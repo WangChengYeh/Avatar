@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.0.2'
+__version__ = '1.1.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -70,6 +70,7 @@ FRONT_CENTRE_FAIL = 25.0         # mm: the figure's axis off the image centre
 FRONT_ARM_FAIL = 25.0            # mm: an arm's height at 30 cm from the axis against 55 cm (arms level)
 
 GREEN, ORANGE, BLUE, GREY = (0, 170, 0), (0, 140, 255), (200, 110, 30), (150, 150, 150)
+PINK, DARK, TEAL = (150, 60, 220), (70, 70, 70), (160, 150, 0)      # the top's edge, the trousers' edge, the body shape
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -451,6 +452,12 @@ SAY = {
              '只看得到手掌的端面，落在框裡，不要畫出往前或往後伸的前臂。線只定高度與指尖，身體的寬度照這個人物畫。',
     'head': '**底圖：只補細節。** 這張是同一個角度的全身照，頭的部分放大 4 倍（所以模糊）。用它當底圖／參考圖（image-to-image），'
             '畫成清楚的頭部特寫：頭的外形、髮型的輪廓、眼睛鼻子嘴巴耳朵的位置都不要動，只把細節畫清楚。背景白色。',
+    'garment': '**衣服的邊線：照著畫。** 粉紅線是上衣的邊（領口、肩帶、下襬），深灰線是褲頭。它們是把正面照和背面照的衣服'
+               '貼到這個人物的身體形狀上、再從這張照片的角度看到的位置：衣服的邊要落在線上（差 1 cm 以內）。'
+               '線只畫在正面照或背面照看得到的那一面（約 {cover}% 的人物）；沒有線的地方照這個人物的衣服接著畫，'
+               '要和有線的地方連得起來。',
+    'body': '**身體的形狀（接近，差約 1 cm）：** 青色線是把人體模板貼合到已經畫好的水平照片後，從這個角度看到的身體外形（肩膀以下）。'
+            '它比綠線準：人物的身體大致落在青色線上；頭和頭髮沒有青色線，照前面的規則畫。',
     'bound': '**輪廓的上限：不要照著填。** 綠線是水平那一圈照片雕出來的外殼，從這個角度看到的樣子：人物要在綠線裡面，'
              '而且比綠線瘦（外殼比真的人胖，手臂尤其是；照著綠線填滿，手臂會變成扁平的厚板）。'
              '橘色（俯角、仰角才有）：手臂要在的位置，由正面照定高度、俯視圖定前後。',
@@ -459,6 +466,27 @@ SAY = {
 
 # ---------------------------------------------------------------------------------------------------------------
 # which stage, and its guides
+
+def body_shape(P, L, cache=None, need=(0, 180)):
+    """the template fitted to the level photos that are there, with the front and the back photo on it
+    (shape_guide.Shape), or None with the reason: (shape, why). It needs the front and the back photo (they define
+    what the figure wears) and a side photo (the thickness: front and back have the same outline)"""
+    have = [a for a in ANGLES if P.has(FULL[a]) and P.image(FULL[a]) is not None]
+    if any(a not in have for a in need) or not {90, 270} & set(have):
+        return None, '要有正面照、背面照和一張側面照才算得出來'
+    try:
+        import shape_guide
+        arms = ct.rebuilt_arms(P.mask(FULL[0]), P.mask('top')) if P.has('top') and P.image('top') is not None else None
+        pts = None if not arms else arms[0] + [0.0, (L['floor'] - L['top']) / L['s'] / 2, 0.0]      # heights from the floor
+        return shape_guide.Shape({a: P.image(FULL[a]) for a in have}, {a: P.mask(FULL[a]) for a in have}, L, cache, arms=pts), ''
+    except Exception as error:                     # no scipy / trimesh, outlines that carve nothing: the old guides stand
+        return None, f'沒有算出來（{type(error).__name__}: {error}）'
+
+
+def add_garments(im, shape, angle, tilt=0.0, body=False):
+    """the garments' edges (and the body's shape) on a guide image; the share of the figure they cover, 0-1"""
+    return shape.draw(im, angle, tilt, colours={'上身的衣物': PINK, '下身的衣物': DARK}, body=TEAL if body else None)
+
 
 def misnamed(folder, names):
     """{name: the file in the folder that was meant to be name.jpg}: the same name with another extension or in
@@ -516,6 +544,11 @@ def make(photos, out, log_path=None):
     if st['stage']:
         L = front_lines(P.mask(FULL[0])) if P.has(FULL[0]) else None
         hull = level_hull(P) if st['key'] in ('top', 'tilted') else None
+        # the garments' lines: the front and the back photo on the fitted template (1.1.0). Stage 2 has them when
+        # a photo is drawn again (the back and the side photo are there by then), stages 3 and 6 from the start
+        shape, shape_why = (None, '')
+        if L and st['key'] in ('level_a', 'level_b', 'tilted') and st['draw']:
+            shape, shape_why = body_shape(P, L, os.path.join(out, 'shape_cache'))
         fails = {}
         for r in st['results']:
             if r['level'] == 'FAIL' and r['photo'] in st['redo']:
@@ -535,14 +568,24 @@ def make(photos, out, log_path=None):
                 im, kind = guide_tilted(P, n, L, hull)
             else:
                 im, kind = None, None
+            extra = []
+            if im is not None and shape is not None and st['key'] in ('level_a', 'level_b', 'tilted'):
+                a_, th_ = (next(a for a in ANGLES if FULL[a] == n), 0.0) if st['key'] != 'tilted' else \
+                    (int(n.split('_')[1][:3]), ct.RING_TILT[n.split('_')[0]])
+                if a_ not in (0, 180) or th_:               # the front and the back photo are the definition
+                    body = kind != 'exact'                  # a flipped outline is exact: no second outline beside it
+                    cover = add_garments(im, shape, a_, th_, body=body)
+                    extra = [SAY['garment'].format(cover=round(100 * cover))] + ([SAY['body']] if body else [])
             if im is not None:
                 f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), im); files[n] = f
-                lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', SAY[kind], '']
+                lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', SAY[kind], ''] + [x for e in extra for x in (e, '')]
             elif n in fails:
                 lines += [f'## `{n}.jpg`', '']
             if n in fails:
                 lines += ['上一次畫的沒有照著線（重畫時以上一次畫的這張為底，只改沒對上的地方，其餘不要動）：'] \
                     + [f'- {m}' for m in fails[n]] + ['']
+        if shape is None and shape_why and st['key'] in ('level_b', 'tilted'):
+            lines += [f'（這一段沒有衣服的邊線：{shape_why}。照其餘的線畫。）', '']
         lines += ['畫的時候把輪廓圖和正面照一起給生圖模型當參考；**交出去的照片上不能留下任何線、框或文字**（那是給你看的）。'
                   '同一個人物、同樣的衣服與光線；規格其餘的部分照 `docs/Workflow-and-Validation.md#生圖規格`。',
                   f'畫好的照片放進 `{os.path.abspath(photos)}`，檔名如上，再跑一次 next_step。', '']

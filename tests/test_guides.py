@@ -249,3 +249,48 @@ def test_when_the_measuring_breaks_the_executor_is_told_to_ask_claude(synth_set,
     body = open(ws / 'issue.md', encoding='utf-8').read()
     assert r['state'] == 'ESCALATE' and '不要重畫' in r['why'] and 'gh issue create' in r['steps'][0] and '--waiting-issue' in r['steps'][-1]
     assert 'operands could not be broadcast' in body and '由 **Gemini** 發' in body and g.FULL[0] in body
+
+
+# ---- 1.1.0: the garments of the front and the back photo, carried to the other angles on the fitted template
+
+def test_garment_lines_come_from_the_front_and_back_photo_on_a_fitted_body(synth_set, tmp_path):
+    """front + back + left side: the template is fitted to their outlines, the front and the back photo are put on
+    it, and seen from 45 deg the garments' edges are where the photo of that angle has them"""
+    import shape_guide as sg
+    P = g.Photos(str(synth_set)); L = g.front_lines(P.mask(g.FULL[0]))
+    use = (0, 180, 90)
+    S = sg.Shape({a: P.image(g.FULL[a]) for a in use}, {a: P.mask(g.FULL[a]) for a in use}, L, cache=str(tmp_path))
+    assert S.garments and S.skin and S.skin not in S.garments.values()
+    for a in (45, 135, 225, 315):
+        d = S.measure(P.image(g.FULL[a]), P.mask(g.FULL[a]), a)
+        assert d and max(d.values()) < 12.0, (a, d)                        # mm; a perfect photo follows the line
+        X, _ = sg.surface(S.V, S.F, S.cam(a), (sg.SIZE, sg.SIZE))
+        m = cv2.resize(P.mask(g.FULL[a]).astype(np.uint8), (sg.SIZE, sg.SIZE), interpolation=cv2.INTER_NEAREST) > 0
+        assert g.differ(~np.isnan(X[..., 0]), m) < 16.0                     # the body's outline: near, not exact
+    # a photo whose garments sit 4 cm lower does not follow the line
+    d = int(0.04 * L['s']); M = np.float32([[1, 0, 0], [0, 1, d]]); size = P.image(g.FULL[45]).shape[1::-1]
+    low = cv2.warpAffine(P.image(g.FULL[45]), M, size, borderValue=(255, 255, 255))
+    low_mask = cv2.warpAffine(P.mask(g.FULL[45]).astype(np.uint8), M, size) > 0
+    was, now = S.measure(P.image(g.FULL[45]), P.mask(g.FULL[45]), 45), S.measure(low, low_mask, 45)
+    assert max(now.values()) > max(was.values()) + 15.0, (was, now)
+    # the same outlines are fitted once
+    assert [f for f in os.listdir(tmp_path) if f.startswith('shape_')]
+
+
+def test_stage_three_guides_carry_the_garment_lines(synth_set, tmp_path):
+    photos = some(synth_set, tmp_path / 'p', [g.FULL[a] for a in (0, 180, 45, 90, 135)])
+    st = g.make(photos, str(tmp_path / 'out'))
+    assert st['stage'] == 3 and len(st['files']) == 3
+    text = open(st['guides'], encoding='utf-8').read()
+    assert text.count('衣服的邊線：照著畫') == 3 and '身體的形狀' not in text       # a flipped outline is exact already
+    im = cv2.imread(str(tmp_path / 'out' / st['files'][g.FULL[315]]))
+    assert (np.abs(im.astype(int) - g.PINK).sum(2) == 0).sum() > 300 or (np.abs(im.astype(int) - g.DARK).sum(2) == 0).sum() > 300
+
+
+def test_without_a_side_photo_there_is_no_shape_and_the_old_guides_stand(synth_set, tmp_path):
+    photos = some(synth_set, tmp_path / 'p', [g.FULL[a] for a in (0, 180)])
+    P = g.Photos(photos); L = g.front_lines(P.mask(g.FULL[0]))
+    shape, why = g.body_shape(P, L)
+    assert shape is None and '側面照' in why
+    st = g.make(photos, str(tmp_path / 'out'))                               # stage 2: the lines only, as before
+    assert st['stage'] == 2 and '衣服的邊線' not in open(st['guides'], encoding='utf-8').read()
