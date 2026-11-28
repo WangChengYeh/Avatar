@@ -177,6 +177,9 @@ def test_synthetic_end_to_end_needs_no_force(synth_set, tmp_path, monkeypatch):
     assert rc == 0 and '沒有要重跑的步驟' in log2, log2[-2000:]
     assert load(again, 'gates.json')['gates'] == load(out, 'gates.json')['gates'] and load(again, 'gates.json')['deliverable']
     assert load(again, 'fit_report.json') == load(out, 'fit_report.json')
+    # 2.41.0: the acceptance also compares the features of the face; perfect photos pass all five close-ups
+    feats = load(out, 'fit_report.json')['features']
+    assert len(feats['views']) == 5 and feats['level'] == 'PASS', feats
     assert open(again / 'body_rigged.glb', 'rb').read() == open(out / 'body_rigged.glb', 'rb').read()
     # the last step's code changed: only that step runs, the three gates before it stand, the result is the same
     ck = load(out / 'work', 'checkpoint.json'); ck['steps']['fit']['fp'] = 'made by other code'
