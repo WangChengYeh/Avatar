@@ -105,7 +105,16 @@ def test_face_step_aligns_closeups(synth_set, tmp_path):
     m = re.search(r'landmark misalignment median ([\d.]+) mm -> ([\d.]+) mm', txt)
     assert m, txt[-1500:]
     before, after = float(m.group(1)), float(m.group(2))
+    import json
+    import trimesh
     assert after < 2.0 and after <= before + 0.1
+    # 2.39.0: the relief only carves. The hull is the outer bound of the face, so no vertex ends in front of it
+    import camera
+    hull = trimesh.load(out / 'work' / 'body33s_noface.ply', process=False).vertices
+    face = trimesh.load(out / 'work' / 'body33s.ply', process=False).vertices
+    c0 = json.load(open(out / 'work' / 'cams33.json'))['head_000deg']
+    forward = (face - hull) @ camera.axes(c0['phi'], c0['th'])[2]
+    assert forward.max() < 1e-5 and forward.min() < -0.005, (forward.min(), forward.max())
     # running the face step again must not apply the correction twice
     import trimesh
     v1 = trimesh.load(out / 'work' / 'body33s.ply', process=False).vertices
