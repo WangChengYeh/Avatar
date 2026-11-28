@@ -37,23 +37,28 @@ import camera
 # alone, as a share of the head (the sliver of shoulders in the frame is not judged).
 LEVEL_PASS, LEVEL_FAIL = 0.015, 0.025
 HEAD_PASS, HEAD_FAIL = 0.06, 0.09
-PERFECT = {'main': 0.9, 'head': 4.0}         # the largest value on perfect photos, both templates (%), for the report
+TILT_PASS, TILT_FAIL = 0.03, 0.045           # the two tilted rings (from above, from below): as the level ring, a share of the figure
+TILT_KINDS = ('el30', 'low20')
+PERFECT = {'main': 0.9, 'head': 4.0, 'tilt': 2.0}         # the largest value on perfect photos, both templates (%), for the report
 COLOURS = 7                                  # colour clusters before shades are joined
 SAME_HUE, SAME_LIGHT = 7.0, 60.0             # Lab a / b and L: closer than this in every pair = shades of one thing
 MIN_PART = 0.02                              # smaller than this share of the figure in both pictures: not reported
 MIN_REGION = 0.008                           # a region of the body smaller than this share of the figure: not judged
 TOLERANCE = 9                                # px at 1024: a part's edge may sit 4 px off
 RIM = 12                                     # px at 1024 (6 mm in a close-up): the rim of a head, where hair mixes with the background
+GARMENT_PASS, GARMENT_FAIL = 8.0, 12.0       # mm: the mean distance between a garment's outline in the model and in the photo
+PERFECT_GARMENT = 7.7                        # mm: the largest on perfect photos (luna 5.3, synth1 4.1, synth2 7.7)
 FIRST = 3                                    # the parts that differ most are the ones to fix this round
 HEAD_FLOOR = 1.40                            # m: a close-up is compared above the shoulders (1.65 m figure)
 SIZE = 1024
 
 
-def load_glb(path):
-    """(vertices, faces, one BGR colour per face) of the model in the file, node transforms applied"""
+def load_glb(path, textured=False):
+    """(vertices, faces, one BGR colour per face) of the model in the file, node transforms applied.
+    textured=True: a fourth value for paint(): (uv of every face corner (F, 3, 2), texture index per face, [BGR textures])"""
     import trimesh
     scene = trimesh.load(path, force='scene', process=False)
-    Vs, Fs, Cs, off = [], [], [], 0
+    Vs, Fs, Cs, UVs, Ts, texs, off = [], [], [], [], [], [], 0
     for m in scene.dump(concatenate=False):
         V, F = np.asarray(m.vertices, float), np.asarray(m.faces)
         mat = getattr(m.visual, 'material', None)
@@ -64,9 +69,12 @@ def load_glb(path):
         tex = cv2.cvtColor(np.asarray(img.convert('RGB')), cv2.COLOR_RGB2BGR); h, w = tex.shape[:2]
         c = np.asarray(uv, float)[F].mean(1)
         Cs.append(tex[np.clip(((1 - c[:, 1]) * h).astype(int), 0, h - 1), np.clip((c[:, 0] * w).astype(int), 0, w - 1)])
+        UVs.append(np.asarray(uv, float)[F]); Ts.append(np.full(len(F), len(texs))); texs.append(tex)
         Vs.append(V); Fs.append(F + off); off += len(V)
     if not Vs:
         raise ValueError(f'{path}: no textured mesh')
+    if textured:
+        return np.vstack(Vs), np.vstack(Fs), np.vstack(Cs), (np.vstack(UVs), np.concatenate(Ts), texs)
     return np.vstack(Vs), np.vstack(Fs), np.vstack(Cs)
 
 
@@ -155,6 +163,42 @@ def render(V, F, C, cam, size=SIZE, full=2048):
     for i in order:
         cv2.fillConvexPoly(im, P[i], C[i].tolist(), shift=2); cv2.fillConvexPoly(mk, P[i], 1, shift=2)
     return im, mk > 0
+
+
+def paint(V, F, skin, cam, size=SIZE, full=2048):
+    """the model seen by a registered camera with its texture read pixel by pixel (BGR image, mask) at `size`.
+    render() gives a face one colour: on the body of the template, whose triangles are 2-3 cm, the edge of a garment
+    became a saw of that size and was compared with the photo's clean edge (2.41.0). skin: the fourth value of
+    load_glb(textured=True)"""
+    UV, which, texs = skin
+    _, _, f = camera.axes(cam['phi'], cam['th'])
+    col, row = camera.project(V, cam)
+    tri = V[F]
+    front = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]) @ f > 0
+    order = np.argsort(camera.depth(tri.mean(1), cam)); order = order[front[order]]
+    xy = np.stack([col, row], 1) * (size / full)
+    P = np.round(xy[F] * 4).astype(np.int32)
+    ids = np.zeros((size, size, 3), np.uint8)
+    for i in order:                                    # the face each pixel shows, as a 24-bit number
+        k = int(i) + 1
+        cv2.fillConvexPoly(ids, P[i], (k & 255, (k >> 8) & 255, (k >> 16) & 255), shift=2)
+    idx = ids[..., 0].astype(np.int64) | (ids[..., 1].astype(np.int64) << 8) | (ids[..., 2].astype(np.int64) << 16)
+    mk = idx > 0
+    ys, xs = np.nonzero(mk); fi = idx[ys, xs] - 1
+    a, b, c = (xy[F[fi, j]] for j in range(3))
+    p = np.stack([xs + 0.5, ys + 0.5], 1) - 0.5        # the pixel's centre in the coordinates the faces were drawn in
+    v0, v1, v2 = b - a, c - a, p - a
+    den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]; den = np.where(np.abs(den) < 1e-9, 1e-9, den)
+    l1 = np.clip((v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / den, 0, 1)
+    l2 = np.clip((v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / den, 0, 1 - l1)
+    uv = (1 - l1 - l2)[:, None] * UV[fi, 0] + l1[:, None] * UV[fi, 1] + l2[:, None] * UV[fi, 2]
+    im = np.full((size, size, 3), 255, np.uint8)
+    for t, tex in enumerate(texs):
+        sel = which[fi] == t
+        if sel.any():
+            h, w = tex.shape[:2]
+            im[ys[sel], xs[sel]] = tex[np.clip(((1 - uv[sel, 1]) * h).astype(int), 0, h - 1), np.clip((uv[sel, 0] * w).astype(int), 0, w - 1)]
+    return im, mk
 
 
 def _feature(im):
@@ -249,6 +293,18 @@ def region_map(V, F, region, cam, photo, model, full):
     return np.where(fig, np.where(R > 0, R, src[lb]), 0).astype(np.uint8)
 
 
+def edge_distance(a, b):
+    """mean distance (px) between the outlines of two masks, both ways; None when one of them has no outline"""
+    def edge(m):
+        return m & (cv2.erode(m.astype(np.uint8), np.ones((3, 3), np.uint8)) == 0)
+    ea, eb = edge(a), edge(b)
+    if not ea.any() or not eb.any():
+        return None
+    da = cv2.distanceTransform((~eb).astype(np.uint8), cv2.DIST_L2, 5)[ea]
+    db = cv2.distanceTransform((~ea).astype(np.uint8), cv2.DIST_L2, 5)[eb]
+    return float(np.r_[da, db].mean())
+
+
 def differs(a, b, tol=TOLERANCE):
     """pixels of a part that lie farther than tol / 2 px from the same part in the other picture, both ways"""
     k = np.ones((tol, tol), np.uint8)
@@ -302,8 +358,8 @@ def names(cen, fam, front_head, back_head, front_body):
 def compare(work, photos, glb, picture=None):
     """{'parts': [names], 'views': [{view, kind, level, worst, parts: {name: (photo %, model %, differs %)}}], 'level'}"""
     cams = json.load(open(os.path.join(work, 'cams33.json')))
-    views = [n for n, c in sorted(cams.items()) if c.get('kind') in ('main', 'head')]
-    V, F, C = load_glb(glb)
+    views = [n for n, c in sorted(cams.items()) if c.get('kind') in ('main', 'head') + TILT_KINDS]
+    V, F, C, skin = load_glb(glb, textured=True)
     shots = {}
     for n in views:
         im = cv2.imread(os.path.join(photos, n + '.jpg')); m = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0)
@@ -312,34 +368,34 @@ def compare(work, photos, glb, picture=None):
         full = m.shape[0]
         ph = cv2.resize(im, (SIZE, SIZE), interpolation=cv2.INTER_AREA)
         pm = cv2.resize(m, (SIZE, SIZE), interpolation=cv2.INTER_NEAREST) > 0
-        rim, rm = render(V, F, C, cams[n], SIZE, full)
+        rim, rm = paint(V, F, skin, cams[n], SIZE, full)
         if cams[n].get('kind') == 'head':              # the head and neck: above the shoulders
             cut = int((cams[n]['cv'] - cams[n]['s'] * HEAD_FLOOR) * SIZE / full)
             pm[max(cut, 0):] = False; rm[max(cut, 0):] = False
         shots[n] = (ph, pm, rim, rm)
     if not shots:
         return dict(parts=[], views=[], level='PASS')
-    kind = lambda n: 'head' if cams[n].get('kind') == 'head' else 'main'
+    kind = lambda n: 'head' if cams[n].get('kind') == 'head' else 'tilt' if cams[n].get('kind') in TILT_KINDS else 'main'
     pal, lab, nm, diffmaps = {}, {}, {}, {}
     for k in ('main', 'head'):
         mine = [n for n in shots if kind(n) == k]
         if not mine:
             continue
         pal[k] = palette([(shots[n][0], shots[n][1]) for n in mine], colours=2 if k == 'head' else COLOURS)
-        for n in mine:
+        for n in mine + ([m for m in shots if kind(m) == 'tilt'] if k == 'main' else []):      # the tilted rings: the level ring's colours
             lab[n] = (parts(shots[n][0], shots[n][1], *pal[k]), parts(shots[n][2], shots[n][3], *pal[k]))
     pick = lambda tag: next((lab[n][0] for n in shots if kind(n) == 'main' and tag in n), None)
     if 'main' in pal:                                  # the skin and the hair of the full-body photos: where the
         front = pick('_000deg'); back = pick('_180deg')    # head is (the top 13 % of the figure)
         top = lambda L: None if L is None else np.where(np.arange(L.shape[0])[:, None] < np.nonzero(L.any(1))[0][0] + 0.13 * np.ptp(np.nonzero(L.any(1))[0]), L, 0)
-        nm['main'] = names(pal['main'][0], pal['main'][1], top(front), top(back), front)
+        nm['main'] = nm['tilt'] = names(pal['main'][0], pal['main'][1], top(front), top(back), front)
     if 'head' in pal:
         nm['head'] = ['頭髮', '皮膚'][:len(pal['head'][0])]
     try:
         region = face_regions(V, F, glb_joints(glb))
     except Exception:                                  # a model without a readable skeleton: one region, the figure
         region = None
-    rows = []
+    rows, garments = [], []
     for n, (Lp, Lr) in lab.items():
         head = kind(n) == 'head'
         tot = max(1, int((Lp > 0).sum()))
@@ -368,16 +424,31 @@ def compare(work, photos, glb, picture=None):
                                                                     100 * d.sum() / tot)
         judged = {k: (v[1] if head else v[3]) for k, v in row.items() if not head or k in ('頭', '全身')}
         worst = max(judged.items(), key=lambda kv: kv[1]) if judged else ('', 0.0)
-        lo, hi = (HEAD_PASS, HEAD_FAIL) if head else (LEVEL_PASS, LEVEL_FAIL)
+        lo, hi = (HEAD_PASS, HEAD_FAIL) if head else (TILT_PASS, TILT_FAIL) if kind(n) == 'tilt' else (LEVEL_PASS, LEVEL_FAIL)
         level = 'FAIL' if worst[1] > 100 * hi else 'WARN' if worst[1] > 100 * lo else 'PASS'
-        rows.append(dict(view=n, kind='head' if head else 'main', level=level, worst=worst[0], value=round(float(worst[1]), 2),
+        rows.append(dict(view=n, kind=kind(n), level=level, worst=worst[0], value=round(float(worst[1]), 2),
                          differs=round(100 * bad.sum() / tot, 2),
                          regions={k: [round(float(v[0]), 1), round(float(v[1]), 1), v[2], round(float(v[3]), 2)]
                                   for k, v in row.items()}))
         diffmaps[n] = (bad, R)
+        if kind(n) == 'main':
+            # 3. the garments one by one: how far the edge of each lies from the photo's (2.41.0). The share of the
+            # figure that differs is small for a strap two centimetres off; its distance is not
+            mm = 1000 * full / (cams[n]['s'] * Lp.shape[0]); items = {}
+            for k, word in enumerate(nm['main']):
+                a, b = Lp == k + 1, Lr == k + 1
+                if '衣物' not in word or a.sum() < MIN_PART * tot or b.sum() < MIN_PART * tot:
+                    continue
+                d = edge_distance(a, b)
+                if d is not None:
+                    items[word] = round(d * mm, 1)
+            if items:
+                w = max(items.values())
+                garments.append(dict(view=n, items=items, worst=max(items, key=items.get),
+                                     level='FAIL' if w > GARMENT_FAIL else 'WARN' if w > GARMENT_PASS else 'PASS'))
     # what to fix this round: the few that differ most, measured against their own limit (a close-up's parts are
     # larger shares of a smaller figure)
-    over = sorted(((r['value'] / (100 * (HEAD_FAIL if r['kind'] == 'head' else LEVEL_FAIL)), r['view'])
+    over = sorted(((r['value'] / (100 * {'head': HEAD_FAIL, 'tilt': TILT_FAIL}.get(r['kind'], LEVEL_FAIL)), r['view'])
                    for r in rows if r['level'] == 'FAIL'), reverse=True)
     first = [v for _, v in over[:FIRST]]
     for r in rows:
@@ -385,13 +456,13 @@ def compare(work, photos, glb, picture=None):
     level = 'FAIL' if any(r['level'] == 'FAIL' for r in rows) else 'WARN' if any(r['level'] == 'WARN' for r in rows) else 'PASS'
     if picture:
         draw(picture, rows, shots, lab, pal, kind, diffmaps)
-    return dict(parts=sorted({w for v in nm.values() for w in v}), views=rows, level=level, first=first)
+    return dict(parts=sorted({w for v in nm.values() for w in v}), views=rows, level=level, first=first, garments=garments)
 
 
 def draw(path, rows, shots, lab, pals, kind, diffmaps, most=6):
     """the views to fix first, then the ones that differ most: photo, the model, and where they differ (red) over
     the regions of the body (their borders in grey)"""
-    limit = lambda r: 100 * (HEAD_FAIL if r['kind'] == 'head' else LEVEL_FAIL)
+    limit = lambda r: 100 * {'head': HEAD_FAIL, 'tilt': TILT_FAIL}.get(r['kind'], LEVEL_FAIL)
     order = sorted(rows, key=lambda r: (not r.get('first'), -r['value'] / limit(r)))[:most]
     tiles = []
     for r in order:
@@ -419,7 +490,8 @@ def lines(res):
     out = []
     for r in res['views']:
         head = r['kind'] == 'head'
-        lo, hi = (HEAD_PASS, HEAD_FAIL) if head else (LEVEL_PASS, LEVEL_FAIL)
+        tilt = r['kind'] == 'tilt'
+        lo, hi = (HEAD_PASS, HEAD_FAIL) if head else (TILT_PASS, TILT_FAIL) if tilt else (LEVEL_PASS, LEVEL_FAIL)
         if head:
             reg = [(k, v) for k, v in r['regions'].items() if k in ('頭', '全身')]
             txt = '、'.join(f'{k} {v[1]:.0f}%' for k, v in reg) or '沒有可比的區域'
@@ -427,8 +499,8 @@ def lines(res):
         else:
             reg = sorted(r['regions'].items(), key=lambda kv: -kv[1][3])
             txt = '、'.join(f'{k} {v[3]:.1f}%（該區的 {v[1]:.0f}%）' for k, v in reg[:4] if v[3] >= 0.1) or '各區都對得上'
-            rule = (f'全身圖：每一區對不上的面積佔整個人物的比例應 ≤ {100 * lo:g}%，> {100 * hi:g}% 判 FAIL；'
-                    f'完美照片 ≤ {PERFECT["main"]:g}%')
+            rule = (f'{"俯角／仰角圖" if tilt else "全身圖"}：每一區對不上的面積佔整個人物的比例應 ≤ {100 * lo:g}%，> {100 * hi:g}% 判 FAIL；'
+                    f'完美照片 ≤ {PERFECT["tilt" if tilt else "main"]:g}%')
         msg = f'[{r["level"]}] {r["view"]} 分區差異: {txt}（整個人物有 {r["differs"]:.1f}% 對不上；{rule}）'
         if r['level'] != 'PASS':
             main = r['regions'][r['worst']][2]
@@ -439,6 +511,20 @@ def lines(res):
                 msg += '這一輪先修標了【這一輪先修】的那幾個，重跑後再看這一張'
             else:
                 msg += '看 parts_compare.jpg 紅色的地方'
+        out.append(msg)
+    return out
+
+
+def garment_lines(res):
+    """the report lines of the garments' edges: one per level full-body photo"""
+    out = []
+    for g in res.get('garments', []):
+        txt = '、'.join(f'{k} {v:.1f} mm' for k, v in g['items'].items())
+        msg = (f'[{g["level"]}] {g["view"]} 衣物的邊界: {txt}（成品裡這件衣物的邊界和照片裡的平均距離；應 ≤ {GARMENT_PASS:g} mm，'
+               f'> {GARMENT_FAIL:g} mm 判 FAIL；完美照片 ≤ {PERFECT_GARMENT:g} mm）')
+        if g['level'] != 'PASS':
+            msg += (f' → 這張照片的「{g["worst"]}」（領口、肩帶、下襬或褲頭）和成品差最多。成品的衣服是所有照片合起來的結果：'
+                    '差得多的那幾張，就是和其他角度畫得不一樣的那幾張')
         out.append(msg)
     return out
 
