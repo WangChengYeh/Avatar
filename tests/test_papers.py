@@ -84,11 +84,19 @@ def test_revised_papers_follow_the_format():
 
 
 def test_no_photos_or_drive_links():
+    """執行者的照片與雲端硬碟連結不放進來。例外（人在 2026-11-29 要的）：完美照片的範例圖，放在 docs/assets/papers/，
+    由示意圖的 SVG 用 <image> 引用"""
     files = PAPERS + [DOCS / 'index.md'] + sorted((DOCS / '_includes').rglob('*.html'))
     for f in files:
         text = f.read_text(encoding='utf-8')
-        for bad in ('drive.google.com', 'docs.google.com', 'drive.usercontent', '<img', '<image', '!['):
+        for bad in ('drive.google.com', 'docs.google.com', 'drive.usercontent', '<img', '!['):
             assert bad not in text, f'{f.relative_to(ROOT)}: 不能有 {bad}（不放照片與雲端硬碟連結）'
+        for href in re.findall(r'<image\b[^>]*>', text):
+            m = re.search(r"href=\"\{\{ '/assets/papers/([\w.-]+)' \| relative_url \}\}\"", href)
+            assert m and (DOCS / 'assets' / 'papers' / m.group(1)).is_file(), f'{f.relative_to(ROOT)}: <image> 只能引用 docs/assets/papers/ 裡的範例圖'
+    allowed = {'02-synth2-silhouettes.jpg', '02-synth2-carve.jpg'}
+    have = {p.name for p in (DOCS / 'assets' / 'papers').glob('*')} if (DOCS / 'assets' / 'papers').is_dir() else set()
+    assert have <= allowed, f'docs/assets/papers/ 多了沒有登記的圖：{sorted(have - allowed)}（只放完美照片做的範例，加進這張清單）'
 
 
 def test_handoff_tracks_every_paper():
