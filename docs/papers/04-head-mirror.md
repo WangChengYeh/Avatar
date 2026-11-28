@@ -22,7 +22,7 @@ learn:
   - 整組都不一致時，一張一張修是修不完的。
 charts:
   iou:
-    n: 6
+    n: 8
     title: 正對面的兩張特寫，一張翻過來之後和另一張的重合度
     form: dot
     min: 0.86
@@ -39,7 +39,7 @@ charts:
       - {label: "斜對角（45°／225°）", value: 0.932, kind: ai}
       - {group: "Gemini 第 15 版（兩張一起重畫後）", label: 四組, value: 0.956, to: 0.977, text: "0.956–0.977", kind: fix}
   outside:
-    n: 7
+    n: 9
     title: 模型的頭，有多少落在側面特寫的輪廓外面
     unit: "%"
     max: 18
@@ -55,7 +55,11 @@ charts:
 
 {% include figs/04-size.html %}
 
+{% include figs/04-synth2-headsize.html %}
+
 所以規格裡有第四圈照片：繞著頭拍 8 張特寫，每 45° 一張，放大成全身照的 4 倍。臉的形狀和顏色主要靠這 8 張。
+
+{% include figs/04-synth2-heads.html %}
 
 麻煩在於 AI 是一張一張畫的。它畫左側面的時候，不記得右側面畫成什麼樣。8 張特寫，可能是 8 顆「很像」的頭。
 
@@ -123,7 +127,7 @@ Gemini 的第 10 版：四道關卡 0 FAIL，側臉仍糊、下巴突出。
 
 把模型一步一步投回照片，看差異在哪一步出現：頭修到符合右側面的特寫之後，左側面的特寫還有 7.0% 落在輪廓外。兩張都是同一顆頭的側面，為什麼不能同時符合？
 
-答案要用到[第 1 篇]({{ '/papers/01-consistency.html' | relative_url }})圖 4 的道理：正對面的兩張照片互為鏡像。先說怎麼量「兩個形狀有多像」：
+答案要用到[第 1 篇]({{ '/papers/01-consistency.html' | relative_url }})圖 5 的道理：正對面的兩張照片互為鏡像。先說怎麼量「兩個形狀有多像」：
 
 {% include figs/04-ioudef.html %}
 

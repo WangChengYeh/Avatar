@@ -22,7 +22,7 @@ learn:
   - 角度只差幾度，離旋轉軸越遠的地方錯得越多。
 charts:
   tilt:
-    n: 3
+    n: 4
     title: 相機實際在 30° 高，程式從輪廓猜出來的高度
     unit: "°"
     form: dot
@@ -36,7 +36,7 @@ charts:
       - {label: 一組 AI 照片, value: 14, to: 19.5, text: "14–19.5", kind: ai}
     note: 每一列是俯角那一圈 8 張照片猜出來的範圍。AI 照片的真正答案不知道，30° 是檔名寫的角度。
   lock:
-    n: 7
+    n: 8
     title: 完美照片做出來的成品，和照片的剪影差異：相機用猜的與照規格固定
     unit: "%"
     max: 9
@@ -59,6 +59,10 @@ charts:
 
 {% include figs/03-what.html %}
 
+規格裡的相機有四種高度。同一個人（完美照片 synth2）看起來是這樣：
+
+{% include figs/03-synth2-rings.html %}
+
 知道了相機，才能做兩件事：
 
 - **雕形狀**（[第 2 篇]({{ '/papers/02-visual-hull.html' | relative_url }})）：照片的輪廓要沿著相機的視線延伸到空間裡。相機擺錯，就削到不該削的地方。
@@ -70,7 +74,7 @@ charts:
 
 ### 原先的演算法
 
-程式假設所有照片都是正交投影（沒有近大遠小，見[第 1 篇]({{ '/papers/01-consistency.html' | relative_url }})的圖 2）。沒有檢查照片是不是真的正交。
+程式假設所有照片都是正交投影（沒有近大遠小，見[第 1 篇]({{ '/papers/01-consistency.html' | relative_url }})的圖 3）。沒有檢查照片是不是真的正交。
 
 ### 遇到的問題
 
@@ -82,7 +86,7 @@ AI 畫的 33 張圖，其實是一般相機的透視，相當於相機在約 5 m
 
 ### 新的做法
 
-- **新增檢查**：量斜角照片裡兩手指尖的中點偏了多少（圖 2）。偏移小於半個臂展的 2% 通過，達到 4% 失敗。
+- **新增檢查**：量斜角照片裡兩手指尖的中點偏了多少（圖 3）。偏移小於半個臂展的 2% 通過，達到 4% 失敗。
 - **生圖的提示詞**加上「正交投影、200 mm 長焦鏡頭、相機非常遠、沒有透視變形」。
 
 ### 結果
@@ -216,7 +220,7 @@ BODY3D_RING_LOCK=1 python body3d/run_all.py ./perfect ./out_lock --name body
 python -m pytest -q tests/test_camera.py
 ```
 
-**補充：寫成式子（可以跳過）。** 圖 4：人高 $$H$$、厚 $$d$$，相機高度角 $$\theta$$、放大倍率 $$s$$ 時，人在照片上的高度約為 $$s\,(H\cos\theta+d\sin\theta)$$：三個未知數只有一條方程。圖 6：角度差 $$\Delta\varphi$$、離軸 $$\rho$$ 的點錯開 $$\rho\,\Delta\varphi$$；$$0.11\ \text{m}\times 6^\circ\approx 12$$ mm。
+**補充：寫成式子（可以跳過）。** 圖 5：人高 $$H$$、厚 $$d$$，相機高度角 $$\theta$$、放大倍率 $$s$$ 時，人在照片上的高度約為 $$s\,(H\cos\theta+d\sin\theta)$$：三個未知數只有一條方程。圖 7：角度差 $$\Delta\varphi$$、離軸 $$\rho$$ 的點錯開 $$\rho\,\Delta\varphi$$；$$0.11\ \text{m}\times 6^\circ\approx 12$$ mm。
 
 ## 參考
 
