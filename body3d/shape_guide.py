@@ -9,7 +9,10 @@ angle to be drawn.
 The body: the MakeHuman template (data/mh_template.npz: the T-posed base mesh as mh_prep.py leaves it for one
 figure, CC0), fitted by steps/mh_fit.py to a hull carved from the outlines of the level photos that are drawn and
 measured. A hull from three outlines is a box seen from 45 deg (its outline 23-28 % off the photo's); the template
-knows a body is round (8-11 % off with three photos, 4-5 % with all eight; perfect photos, 2026-11-29).
+knows a body is round (10-14 % off with three photos, 4-5 % with all eight; perfect photos, 2026-11-29).
+It is the template of stage 3 (same base mesh, same mh_fit.py); the copy in data/ was posed for one figure (luna) by
+mh_prep.py, where stage 3 poses it for each figure in Blender: with its own copy a figure gets 8.5-11.4 %, with
+this one 9.6-13.8 %.
 
 What is carried: only what the front or the back photo sees well (the surface faces that camera by more than
 FACING). Measured on perfect photos, template fitted with front + back + left side: the trousers' edge 0.5-2.8 mm
