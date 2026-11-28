@@ -43,6 +43,7 @@ SAME_HUE, SAME_LIGHT = 7.0, 60.0             # Lab a / b and L: closer than this
 MIN_PART = 0.02                              # smaller than this share of the figure in both pictures: not reported
 MIN_REGION = 0.008                           # a region of the body smaller than this share of the figure: not judged
 TOLERANCE = 9                                # px at 1024: a part's edge may sit 4 px off
+RIM = 12                                     # px at 1024 (6 mm in a close-up): the rim of a head, where hair mixes with the background
 FIRST = 3                                    # the parts that differ most are the ones to fix this round
 HEAD_FLOOR = 1.40                            # m: a close-up is compared above the shoulders (1.65 m figure)
 SIZE = 1024
@@ -207,9 +208,22 @@ def palette(pictures, seed=3, colours=COLOURS):
 
 
 def parts(im, mask, cen, fam):
-    """label picture: 0 = background, 1.. = family + 1"""
+    """label picture: 0 = background, 1.. = family + 1.
+    A head (two colours): within RIM px of the outline a pixel is not given the nearest colour but the colour that,
+    mixed with the white background, comes nearest to it. Fine hair at the outline of a photo is half hair, half
+    background: light, so the nearest colour is the skin, and a ring of 'skin' around the hair differed from a
+    model whose hair ends in a clean edge (Gemini avatar_001 v026, back close-up: 11.2 % of the head, 3.7 % with
+    this; perfect photos, whose edges are clean, unchanged)"""
     f = _feature(im)
     L = fam[((f[:, :, None, :] - cen[None, None]) ** 2).sum(-1).argmin(-1)]
+    if len(cen) == 2 and mask.any():
+        rim = mask & (cv2.erode(mask.astype(np.uint8), np.ones((2 * RIM + 1, 2 * RIM + 1), np.uint8)) == 0)
+        white = _feature(np.full((1, 1, 3), 255, np.uint8))[0, 0]
+        x = f[rim] - white; dist = []
+        for c in cen:                                  # distance to the line from white to this colour
+            v = c - white; t = np.clip(x @ v / max(float(v @ v), 1e-9), 0, 1)
+            dist.append(np.linalg.norm(x - t[:, None] * v, axis=1))
+        L[rim] = fam[np.argmin(dist, 0)]
     L = cv2.medianBlur(L.astype(np.uint8) + 1, 7)
     L[~mask] = 0
     return L
