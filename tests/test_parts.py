@@ -176,3 +176,32 @@ def test_fine_hair_at_the_outline_of_a_head_is_hair_not_skin():
     ear = crisp.copy(); ear[(r < 150) & (r > 138) & (abs(yy - 200) < 30) & (xx > 200)] = skin      # skin at the rim
     e = pc.parts(ear, mask, cen, fam)
     assert (e[(r < 148) & (r > 140) & (abs(yy - 200) < 25) & (xx > 200)] == 2).mean() > 0.9
+
+
+def test_a_garment_two_centimetres_off_is_a_distance_not_a_share():
+    """a strap moved sideways changes a small share of the figure; the distance between the two outlines says how far.
+    Gemini avatar_001 v026: the top's edge lay 8-21 mm from the photo's (perfect photos 1-8 mm) while the share of
+    the figure that differed stayed under the limit"""
+    a = np.zeros((400, 400), bool); a[100:300, 190:210] = True                 # a strap 20 px wide
+    assert pc.edge_distance(a, a) == 0
+    b = np.roll(a, 12, axis=1)
+    assert 7 < pc.edge_distance(a, b) <= 12           # the far edge of one is 8 px from the near edge of the other
+    assert pc.edge_distance(a, np.zeros_like(a)) is None
+    res = dict(garments=[dict(view='07_270deg_right', level='FAIL', worst='上身的衣物', items={'下身的衣物': 5.7, '上身的衣物': 20.7}),
+                         dict(view='01_000deg_front', level='PASS', worst='下身的衣物', items={'下身的衣物': 2.5})])
+    first, second = pc.garment_lines(res)
+    assert first.startswith('[FAIL] 07_270deg_right 衣物的邊界: 下身的衣物 5.7 mm、上身的衣物 20.7 mm') and '「上身的衣物」' in first
+    assert second.startswith('[PASS] 01_000deg_front 衣物的邊界') and '→' not in second
+    assert pc.PERFECT_GARMENT < pc.GARMENT_PASS < pc.GARMENT_FAIL
+
+
+def test_the_model_is_drawn_with_its_texture_pixel_by_pixel():
+    """one big triangle with a two-coloured texture: paint() shows the boundary inside the triangle, render() one colour"""
+    V = np.array([[-0.5, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, 1.0, 0.0]]); F = np.array([[0, 1, 2]])
+    tex = np.zeros((64, 64, 3), np.uint8); tex[:, 32:] = (0, 0, 255)           # left half black, right half red
+    UV = np.array([[[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]]])
+    cam = dict(phi=0.0, th=0.0, s=400.0, cu=256.0, cv=450.0)
+    im, mk = pc.paint(V, F, (UV, np.zeros(1, int), [tex]), cam, 512, 512)
+    assert mk.sum() > 50000
+    left, right = im[400, 150], im[400, 360]
+    assert tuple(left) == (0, 0, 0) and tuple(right) == (0, 0, 255)

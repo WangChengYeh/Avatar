@@ -180,6 +180,8 @@ def test_synthetic_end_to_end_needs_no_force(synth_set, tmp_path, monkeypatch):
     # 2.41.0: the acceptance also compares the features of the face; perfect photos pass all five close-ups
     feats = load(out, 'fit_report.json')['features']
     assert len(feats['views']) == 5 and feats['level'] == 'PASS', feats
+    garments = load(out, 'fit_report.json')['parts']['garments']
+    assert len(garments) == 8 and all(g['level'] == 'PASS' for g in garments), garments
     assert open(again / 'body_rigged.glb', 'rb').read() == open(out / 'body_rigged.glb', 'rb').read()
     # the last step's code changed: only that step runs, the three gates before it stand, the result is the same
     ck = load(out / 'work', 'checkpoint.json'); ck['steps']['fit']['fp'] = 'made by other code'

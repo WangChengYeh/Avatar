@@ -117,6 +117,12 @@ def main():
                     print('  → 這一輪先修（差最多的幾個）：' + '、'.join(parts['first']) + '；修完重跑，再看其餘的')
                 nf += sum(r['level'] == 'FAIL' for r in parts['views']); nw += sum(r['level'] == 'WARN' for r in parts['views'])
                 npass += sum(r['level'] == 'PASS' for r in parts['views'])
+                if parts.get('garments'):            # each garment's edge against the photo's (2.41.0)
+                    print('\n成品的衣物邊界和照片比（8 張水平全身圖：每件衣物的邊界離照片裡的邊界平均多遠）')
+                    for line in part_compare.garment_lines(parts):
+                        print(line)
+                    nf += sum(g['level'] == 'FAIL' for g in parts['garments']); nw += sum(g['level'] == 'WARN' for g in parts['garments'])
+                    npass += sum(g['level'] == 'PASS' for g in parts['garments'])
         feats = None
         if a.glb and a.photos:                       # the features of the face, one by one (2.41.0)
             print('\n成品的五官和照片比（正面、左前、右前特寫：每個五官的位置與形狀；左右側面特寫：側臉的線）')

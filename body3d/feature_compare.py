@@ -88,7 +88,7 @@ def compare(work, photos, glb):
     """{'views': [{view, kind: 'face' | 'side', level, features | bands, worst, ...}], 'level'}"""
     import mediapipe as mp
     cams = json.load(open(os.path.join(work, 'cams33.json')))
-    V, F, C = part_compare.load_glb(glb)
+    V, F, _, skin = part_compare.load_glb(glb, textured=True)
     height = float(V[:, 1].max() - V[:, 1].min()); floor = float(V[:, 1].min())
     groups = features()
     finder = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, refine_landmarks=False, min_detection_confidence=0.3)
@@ -103,7 +103,7 @@ def compare(work, photos, glb):
         if im is None or n not in cams:
             continue
         full = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0).shape[0]
-        drawn, _ = part_compare.render(V, F, C, cams[n], im.shape[0], full)
+        drawn, _ = part_compare.paint(V, F, skin, cams[n], im.shape[0], full)
         a, b = landmarks(im), landmarks(drawn)
         if a is None or b is None:
             rows.append(dict(view=n, kind='face', level='WARN', features={}, worst='',
