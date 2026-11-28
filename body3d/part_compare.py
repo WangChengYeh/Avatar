@@ -37,7 +37,9 @@ import camera
 # alone, as a share of the head (the sliver of shoulders in the frame is not judged).
 LEVEL_PASS, LEVEL_FAIL = 0.015, 0.025
 HEAD_PASS, HEAD_FAIL = 0.06, 0.09
-PERFECT = {'main': 0.9, 'head': 4.0}         # the largest value on perfect photos, both templates (%), for the report
+TILT_PASS, TILT_FAIL = 0.03, 0.045           # the two tilted rings (from above, from below): as the level ring, a share of the figure
+TILT_KINDS = ('el30', 'low20')
+PERFECT = {'main': 0.9, 'head': 4.0, 'tilt': 2.0}         # the largest value on perfect photos, both templates (%), for the report
 COLOURS = 7                                  # colour clusters before shades are joined
 SAME_HUE, SAME_LIGHT = 7.0, 60.0             # Lab a / b and L: closer than this in every pair = shades of one thing
 MIN_PART = 0.02                              # smaller than this share of the figure in both pictures: not reported
@@ -356,7 +358,7 @@ def names(cen, fam, front_head, back_head, front_body):
 def compare(work, photos, glb, picture=None):
     """{'parts': [names], 'views': [{view, kind, level, worst, parts: {name: (photo %, model %, differs %)}}], 'level'}"""
     cams = json.load(open(os.path.join(work, 'cams33.json')))
-    views = [n for n, c in sorted(cams.items()) if c.get('kind') in ('main', 'head')]
+    views = [n for n, c in sorted(cams.items()) if c.get('kind') in ('main', 'head') + TILT_KINDS]
     V, F, C, skin = load_glb(glb, textured=True)
     shots = {}
     for n in views:
@@ -373,20 +375,20 @@ def compare(work, photos, glb, picture=None):
         shots[n] = (ph, pm, rim, rm)
     if not shots:
         return dict(parts=[], views=[], level='PASS')
-    kind = lambda n: 'head' if cams[n].get('kind') == 'head' else 'main'
+    kind = lambda n: 'head' if cams[n].get('kind') == 'head' else 'tilt' if cams[n].get('kind') in TILT_KINDS else 'main'
     pal, lab, nm, diffmaps = {}, {}, {}, {}
     for k in ('main', 'head'):
         mine = [n for n in shots if kind(n) == k]
         if not mine:
             continue
         pal[k] = palette([(shots[n][0], shots[n][1]) for n in mine], colours=2 if k == 'head' else COLOURS)
-        for n in mine:
+        for n in mine + ([m for m in shots if kind(m) == 'tilt'] if k == 'main' else []):      # the tilted rings: the level ring's colours
             lab[n] = (parts(shots[n][0], shots[n][1], *pal[k]), parts(shots[n][2], shots[n][3], *pal[k]))
     pick = lambda tag: next((lab[n][0] for n in shots if kind(n) == 'main' and tag in n), None)
     if 'main' in pal:                                  # the skin and the hair of the full-body photos: where the
         front = pick('_000deg'); back = pick('_180deg')    # head is (the top 13 % of the figure)
         top = lambda L: None if L is None else np.where(np.arange(L.shape[0])[:, None] < np.nonzero(L.any(1))[0][0] + 0.13 * np.ptp(np.nonzero(L.any(1))[0]), L, 0)
-        nm['main'] = names(pal['main'][0], pal['main'][1], top(front), top(back), front)
+        nm['main'] = nm['tilt'] = names(pal['main'][0], pal['main'][1], top(front), top(back), front)
     if 'head' in pal:
         nm['head'] = ['頭髮', '皮膚'][:len(pal['head'][0])]
     try:
@@ -422,14 +424,14 @@ def compare(work, photos, glb, picture=None):
                                                                     100 * d.sum() / tot)
         judged = {k: (v[1] if head else v[3]) for k, v in row.items() if not head or k in ('頭', '全身')}
         worst = max(judged.items(), key=lambda kv: kv[1]) if judged else ('', 0.0)
-        lo, hi = (HEAD_PASS, HEAD_FAIL) if head else (LEVEL_PASS, LEVEL_FAIL)
+        lo, hi = (HEAD_PASS, HEAD_FAIL) if head else (TILT_PASS, TILT_FAIL) if kind(n) == 'tilt' else (LEVEL_PASS, LEVEL_FAIL)
         level = 'FAIL' if worst[1] > 100 * hi else 'WARN' if worst[1] > 100 * lo else 'PASS'
-        rows.append(dict(view=n, kind='head' if head else 'main', level=level, worst=worst[0], value=round(float(worst[1]), 2),
+        rows.append(dict(view=n, kind=kind(n), level=level, worst=worst[0], value=round(float(worst[1]), 2),
                          differs=round(100 * bad.sum() / tot, 2),
                          regions={k: [round(float(v[0]), 1), round(float(v[1]), 1), v[2], round(float(v[3]), 2)]
                                   for k, v in row.items()}))
         diffmaps[n] = (bad, R)
-        if not head:
+        if kind(n) == 'main':
             # 3. the garments one by one: how far the edge of each lies from the photo's (2.41.0). The share of the
             # figure that differs is small for a strap two centimetres off; its distance is not
             mm = 1000 * full / (cams[n]['s'] * Lp.shape[0]); items = {}
@@ -446,7 +448,7 @@ def compare(work, photos, glb, picture=None):
                                      level='FAIL' if w > GARMENT_FAIL else 'WARN' if w > GARMENT_PASS else 'PASS'))
     # what to fix this round: the few that differ most, measured against their own limit (a close-up's parts are
     # larger shares of a smaller figure)
-    over = sorted(((r['value'] / (100 * (HEAD_FAIL if r['kind'] == 'head' else LEVEL_FAIL)), r['view'])
+    over = sorted(((r['value'] / (100 * {'head': HEAD_FAIL, 'tilt': TILT_FAIL}.get(r['kind'], LEVEL_FAIL)), r['view'])
                    for r in rows if r['level'] == 'FAIL'), reverse=True)
     first = [v for _, v in over[:FIRST]]
     for r in rows:
@@ -460,7 +462,7 @@ def compare(work, photos, glb, picture=None):
 def draw(path, rows, shots, lab, pals, kind, diffmaps, most=6):
     """the views to fix first, then the ones that differ most: photo, the model, and where they differ (red) over
     the regions of the body (their borders in grey)"""
-    limit = lambda r: 100 * (HEAD_FAIL if r['kind'] == 'head' else LEVEL_FAIL)
+    limit = lambda r: 100 * {'head': HEAD_FAIL, 'tilt': TILT_FAIL}.get(r['kind'], LEVEL_FAIL)
     order = sorted(rows, key=lambda r: (not r.get('first'), -r['value'] / limit(r)))[:most]
     tiles = []
     for r in order:
@@ -488,7 +490,8 @@ def lines(res):
     out = []
     for r in res['views']:
         head = r['kind'] == 'head'
-        lo, hi = (HEAD_PASS, HEAD_FAIL) if head else (LEVEL_PASS, LEVEL_FAIL)
+        tilt = r['kind'] == 'tilt'
+        lo, hi = (HEAD_PASS, HEAD_FAIL) if head else (TILT_PASS, TILT_FAIL) if tilt else (LEVEL_PASS, LEVEL_FAIL)
         if head:
             reg = [(k, v) for k, v in r['regions'].items() if k in ('頭', '全身')]
             txt = '、'.join(f'{k} {v[1]:.0f}%' for k, v in reg) or '沒有可比的區域'
@@ -496,8 +499,8 @@ def lines(res):
         else:
             reg = sorted(r['regions'].items(), key=lambda kv: -kv[1][3])
             txt = '、'.join(f'{k} {v[3]:.1f}%（該區的 {v[1]:.0f}%）' for k, v in reg[:4] if v[3] >= 0.1) or '各區都對得上'
-            rule = (f'全身圖：每一區對不上的面積佔整個人物的比例應 ≤ {100 * lo:g}%，> {100 * hi:g}% 判 FAIL；'
-                    f'完美照片 ≤ {PERFECT["main"]:g}%')
+            rule = (f'{"俯角／仰角圖" if tilt else "全身圖"}：每一區對不上的面積佔整個人物的比例應 ≤ {100 * lo:g}%，> {100 * hi:g}% 判 FAIL；'
+                    f'完美照片 ≤ {PERFECT["tilt" if tilt else "main"]:g}%')
         msg = f'[{r["level"]}] {r["view"]} 分區差異: {txt}（整個人物有 {r["differs"]:.1f}% 對不上；{rule}）'
         if r['level'] != 'PASS':
             main = r['regions'][r['worst']][2]
