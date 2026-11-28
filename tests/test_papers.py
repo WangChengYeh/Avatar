@@ -94,7 +94,7 @@ def test_no_photos_or_drive_links():
         for href in re.findall(r'<image\b[^>]*>', text):
             m = re.search(r"href=\"\{\{ '/assets/papers/([\w.-]+)' \| relative_url \}\}\"", href)
             assert m and (DOCS / 'assets' / 'papers' / m.group(1)).is_file(), f'{f.relative_to(ROOT)}: <image> 只能引用 docs/assets/papers/ 裡的範例圖'
-    allowed = {'02-synth2-silhouettes.jpg', '02-synth2-carve.jpg', '05-synth2-landmarks.jpg', '05-synth2-relief.jpg',
+    allowed = {'02-synth2-silhouettes.jpg', '02-synth2-carve.jpg', '05-synth2-landmarks.jpg', '05-synth2-relief.jpg', '05-synth2-profile.jpg',
                '01-synth2-33.jpg', '01-synth2-flip.jpg', '03-synth2-rings.jpg', '04-synth2-heads.jpg', '04-synth2-headsize.jpg',
                '06-synth2-texture.jpg', '07-synth2-parts.jpg', '08-synth2-template.jpg', '11-synth2-guide-back.jpg', '11-synth2-guide-head.jpg'}
     have = {p.name for p in (DOCS / 'assets' / 'papers').glob('*')} if (DOCS / 'assets' / 'papers').is_dir() else set()

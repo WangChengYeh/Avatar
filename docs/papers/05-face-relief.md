@@ -44,7 +44,7 @@ charts:
       - {label: v015 原先, value: -8.1, text: "−8.1", kind: ai}
       - {label: v015 新的, value: -24.5, text: "−24.5", kind: fix}
   bulge:
-    n: 10
+    n: 11
     title: 第三次的結果：側面特寫裡，模型的臉比照片的輪廓凸出多少（mm；90° 與 270° 的平均）
     unit: " mm"
     form: dot
@@ -311,6 +311,12 @@ Gemini v026 是第一組照著輪廓圖畫的照片。前三關 0 FAIL，身體�
 第二顆雷時這樣做會得到平的臉，因為當時的外殼少了鼻子。現在外殼的鼻子來自側面特寫，這個前提才成立。
 
 ### 結果
+
+先看形狀。完美照片 synth2 的左側面，同一組照片、兩種做法：
+
+{% include figs/05-synth2-profile.html %}
+
+再看數字：
 
 {% include chart.html id="bulge" %}
 
