@@ -35,7 +35,7 @@ charts:
       - {label: "外殼覆蓋（R63–R83）", value: 20, text: "20 輪", kind: ai}
       - {label: "四關都過、成品不像（v015–v018）", value: 4, text: "4 版", kind: ref}
   exact:
-    n: 7
+    n: 9
     title: 兩種準確的輪廓有多準（輪廓不重疊的面積，佔兩者合起來的 %；0 = 完全一樣）
     unit: "%"
     form: dot
@@ -48,7 +48,7 @@ charts:
       - {group: "全身照的頭放大 4 倍，對上頭部特寫（8 張）", label: 完美照片, value: 0.6, to: 1.0, text: "0.6–1.0", kind: ref}
       - {label: "Gemini v015", value: 1.4, to: 11.7, text: "1.4–11.7", kind: ai}
   found:
-    n: 10
+    n: 12
     title: 把現有的照片照六段量一次（輪廓不重疊的面積 %；門檻寫在每一組的標題）
     unit: "%"
     form: dot
@@ -155,6 +155,8 @@ AI 照字面做了。第 31 輪的 16 張斜角照裡，有 15 張幾乎就是�
 
 {% include figs/11-mirror.html %}
 
+{% include figs/11-synth2-guide-back.html %}
+
 水平一圈的 8 張，兩兩相對（0° 與 180°、45° 與 225°、90° 與 270°、135° 與 315°）。每一對只要畫好一張，另一張的輪廓就定了。現在的流程裡，這件事是畫完之後才檢查的（[第 4 篇]({{ '/papers/04-head-mirror.html' | relative_url }})：兩張側面特寫翻過來的重合度）。
 
 **二、水平的照片，每個部位的高度都一樣。**
@@ -164,6 +166,8 @@ AI 照字面做了。第 31 輪的 16 張斜角照裡，有 15 張幾乎就是�
 **三、頭部特寫就是全身照的頭放大 4 倍。**
 
 {% include figs/11-crop.html %}
+
+{% include figs/11-synth2-guide-head.html %}
 
 **這三種輪廓到底準不準，可以量。** 拿完美照片（用已知的 3D 人物照規格「拍」出來的）來試：把正面照的輪廓翻過來和背面照比，把全身照的頭放大 4 倍和頭部特寫比。再拿 Gemini 畫的照片做同樣的事：
 
@@ -302,7 +306,7 @@ python body3d/run_all.py ./photos ./output --name body     # 第 1 關沒過時�
 ls ./output/ai_fix_request/reference/                       # 輪廓上限、手臂的位置、腳的位置、外殼少掉的部分
 ```
 
-圖 7 的量法：`./output/work/mask_*.png` 是每張照片去背後的輪廓。翻轉：水平照 `01_000deg_front` 與左右翻過來的 `05_180deg_back`（其餘三對同理）算不重疊的比例。放大：全身照以畫面中線、頭頂往下 12.8 cm 為中心取 512 像素見方，放大 4 倍，和同角度的 `head_*deg` 比肩膀以上的部分。
+圖 9 的量法：`./output/work/mask_*.png` 是每張照片去背後的輪廓。翻轉：水平照 `01_000deg_front` 與左右翻過來的 `05_180deg_back`（其餘三對同理）算不重疊的比例。放大：全身照以畫面中線、頭頂往下 12.8 cm 為中心取 512 像素見方，放大 4 倍，和同角度的 `head_*deg` 比肩膀以上的部分。
 
 分段畫：
 
