@@ -20,8 +20,9 @@
   - 改完跑 `python -m pytest -q tests/test_papers.py`。
 - 各 avatar 目前的狀態在 [docs/File-List.md](docs/File-List.md) 第 4 節；處理完 issue／PR 或看過新的結果就更新。
 - 照片與結果包在雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`，用 Google Drive 連結器讀（連結器在 session 開始時載入）。GitHub repo 是公開的：照片、雲端硬碟連結不放進 repo 或 issue，寫路徑。
-- 合併 PR 分兩類（人在 2026-11-27 定的）：
-  - **新功能、會改變程式行為的**（`body3d/` 的檢查、門檻、步驟、next_step 規則、重建／烘焙、AI 工作單的內容）：開 PR，**等人說合併**才合併。
-  - **其它**（只改文件：交接清單、File-List 狀態、SOP 文字、CHANGELOG；只改測試、不動程式行為）：相關測試通過後自己合併，事後告訴人。
-  - 分不清是哪一類時，當作新功能，等人說。
+- 合併 PR（人在 2026-11-29 改的：「以後這類 code merge 看數據決定要不要 merge，不用問我，但是每天要根據這些 PR，更新 Avatar 技術報告」）：
+  - **會改變程式行為的**（`body3d/` 的檢查、門檻、步驟、next_step 規則、重建／烘焙、AI 工作單的內容）：**看數據，自己決定合不合併，不用問人。** 合併的條件都要寫在 PR 裡：完整測試通過；完美照片四關仍然全過，能和真實模型比的沒有變差；目標的 avatar 量得到變好。數據好壞參半或變差就不合併，並說明。合併後告訴人。
+  - **只改文件或測試的**：相關測試通過後自己合併，事後告訴人。
+  - **每天依當天合併的 PR 更新技術報告**（`docs/papers/`）：會改行為的 PR 合併當天，對應那一篇要有這顆雷；交接清單「持續任務」的表一併更新。
+  - 刪除東西、動到 repo 以外的事，仍然先問人。
 - 標明是你做的（[docs/Project-Loop.md#誰做的](docs/Project-Loop.md#誰做的)）：PR／issue 標題開頭 `[Claude]`、加 label `agent:claude`，issue 留言第一行「> 由 **Claude** 回覆」，分支 `claude/…`。

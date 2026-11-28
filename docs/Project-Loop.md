@@ -13,7 +13,7 @@
 | 誰 | 用 GitHub 做什麼 | 用雲端硬碟做什麼 | 什麼時候停 |
 | --- | --- | --- | --- |
 | **ChatGPT／Gemini**（執行者） | `git pull` main（next_step 自動檢查）；處理不掉時**自己發 issue**；程式改動開 PR；在 issue 回報重跑結果 | 每一版跑完，把結果包、無光照 GLB、`gates.json`、`next_step.md` 放到 `avatar/<自己>/<avatar_NNN>/vNNN/`（`next_step.md` 最後一段列出來） | 只有 DONE（等 Claude 時一直跑 `--wait`） |
-| **Claude**（維護者） | 看 issue、PR；修 SOP／程式、開 PR（`Fixes #N`）；新功能的 PR 人說合併才合併，只改文件或測試的自己合併；回覆 issue；更新 [交接清單](Handoff.md) 與 [File-List](File-List.md)；**持續寫[技術報告](#claude-的持續任務技術報告)** | 讀執行者的結果包重現問題（依路徑或檔名找） | 每個 session 結束前更新交接清單 |
+| **Claude**（維護者） | 看 issue、PR；修 SOP／程式、開 PR（`Fixes #N`）；會改程式行為的 PR 看數據自己決定合不合併（2026-11-29 起，條件見 `CLAUDE.md`），只改文件或測試的自己合併，合併後告訴人；每天依當天的 PR 更新技術報告；回覆 issue；更新 [交接清單](Handoff.md) 與 [File-List](File-List.md)；**持續寫[技術報告](#claude-的持續任務技術報告)** | 讀執行者的結果包重現問題（依路徑或檔名找） | 每個 session 結束前更新交接清單 |
 | **人** | 看 issue；看新功能的 PR，說「合併」 | 看 `next_step.md`、客戶頁；準備 `avatar/` 資料夾與連結器權限 | — |
 
 ### 誰做的
@@ -42,7 +42,7 @@ next_step 產生的 issue 已經帶好標題前綴、label 與第一行。人在
 **Claude 的實際操作**
 
 1. 開工讀 [交接清單](Handoff.md)，`gh issue list`／`gh pr list` 看有沒有新的。
-2. 有 issue：用 Drive 連結器拿 issue 寫的路徑裡的結果包，照[診斷 SOP](Diagnosis-Tree.md#診斷-sop) 找原因、補檢查或修程式，開 PR 寫 `Fixes #N`；改程式行為的等人說合併，只改文件或測試的自己合併（CLAUDE.md）。
+2. 有 issue：用 Drive 連結器拿 issue 寫的路徑裡的結果包，照[診斷 SOP](Diagnosis-Tree.md#診斷-sop) 找原因、補檢查或修程式，開 PR 寫 `Fixes #N`；改程式行為的看數據自己決定合不合併，只改文件或測試的自己合併（CLAUDE.md）。
 3. 合併後在 issue 回覆：改了什麼、最低版本、執行者怎麼繼續；執行者回報解決才關閉。
    - 執行者回報 DONE 時，**先複核成品再回覆**：目標是「輸入美美的圖片，輸出很像、也美美的 GLB」，四關 0 FAIL 不等於達標。把 GLB 用照片的相機渲染，和輸入並排看；不像就不通過，寫明差在哪裡。
 4. 合併了會改變程式行為的 PR：同一天更新對應的[技術報告](#claude-的持續任務技術報告)（或加一篇）。

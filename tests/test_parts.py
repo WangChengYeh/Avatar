@@ -156,3 +156,23 @@ def test_a_pixel_only_the_photo_has_takes_the_nearest_region():
     R = pc.region_map(V, F, region, cam, photo, model, pc.SIZE)
     assert set(np.unique(R)) == {0, 1, 4}
     assert (R[300:420, 480:600] == 1).all() and (R[440:540, 780:880] == 4).all() and R[900, 100] == 0
+
+
+def test_fine_hair_at_the_outline_of_a_head_is_hair_not_skin():
+    """the rim of a photographed head is hair mixed with the white background: light, so nearest to the skin. The
+    close-up of Gemini avatar_001 v026 from behind differed by 11 % of the head from a model with the same outline.
+    A pixel at the rim takes the colour that, mixed with white, comes nearest; skin at the rim (an ear) stays skin"""
+    hair, skin = (40, 55, 85), (175, 200, 230)
+    yy, xx = np.mgrid[:400, :400]; r = np.hypot(xx - 200, yy - 200)
+    crisp = np.full((400, 400, 3), 255, np.uint8); crisp[r < 150] = hair; crisp[(r < 150) & (yy > 260)] = skin
+    mask = r < 150
+    alpha = np.clip((150 - r) / 10, 0, 1)[..., None]                    # hair fading into the background over 10 px
+    soft = (alpha * crisp + (1 - alpha) * 255).astype(np.uint8)
+    cen, fam = pc.palette([(crisp, mask)], colours=2)
+    a, b = pc.parts(soft, mask, cen, fam), pc.parts(crisp, mask, cen, fam)
+    top = mask & (yy < 250)
+    assert (a[top] == 1).mean() > 0.995, (a[top] == 1).mean()         # the faded rim of the hair is hair
+    assert pc.differs(a == 1, b == 1) + pc.differs(a == 2, b == 2) < 0.005 * mask.sum()
+    ear = crisp.copy(); ear[(r < 150) & (r > 138) & (abs(yy - 200) < 30) & (xx > 200)] = skin      # skin at the rim
+    e = pc.parts(ear, mask, cen, fam)
+    assert (e[(r < 148) & (r > 140) & (abs(yy - 200) < 25) & (xx > 200)] == 2).mean() > 0.9
