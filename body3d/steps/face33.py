@@ -14,7 +14,9 @@ What it does (cwd = work dir; needs face_lm33.npy from face_landmarks.py and med
      landmarks detected in the 3/4 views (robust loss; landmarks on the far, hidden side are skipped).
   4. The 3/4 head cameras are replaced by the landmark fit; t is spread over the face (thin-plate RBF in the
      head_000 image plane, faded out over 15 mm outside the landmark outline) and the face vertices are moved
-     along the head_000 viewing direction. body33s.ply is rewritten (original kept as body33s_noface.ply).
+     along the head_000 viewing direction, inward only: the hull is the outer bound of the face, so the relief
+     carves eye sockets and cheeks and never pushes the nose or chin out. body33s.ply is rewritten (original kept
+     as body33s_noface.ply).
 usage: python face33.py IMG_DIR"""
 import json, os, shutil, sys
 import cv2
@@ -189,8 +191,15 @@ front = (V[:, 1] > 1.30) & (np.asarray(mesh.vertex_normals) @ f0 > 0.2) & ((V - 
 hull = cv2.convexHull((uvL * 2000).astype(np.int32))
 dist = np.array([cv2.pointPolygonTest(hull, (float(p[0] * 2000), float(p[1] * 2000)), True) / 2000 for p in uvV[front]])
 w = np.clip(dist / FADE, 0, 1)                                          # 0 on / outside the outline, 1 from FADE inside
-d = np.clip(rbf(uvV[front]), -MAX_T, MAX_T) * w
+# The relief only carves (2.39.0). The mesh at this point is the visual hull: every silhouette, the side close-ups'
+# included, already bounds it from outside, so the true face is nowhere in front of it. A landmark that asks for an
+# outward move is a 3/4 close-up that disagrees with the frontal one (drawn turned or shifted), not a missing nose.
+# Measured with outward moves allowed: Gemini avatar_001 v026 nose 13-14 mm and mouth / chin 16-18 mm in front of
+# the side close-ups' outline, synth1 8 / 14 mm; carving only: about 1 mm on both, luna unchanged.
+asked = np.clip(rbf(uvV[front]), -MAX_T, MAX_T) * w
+d = np.minimum(asked, 0.0)
 V2 = V.copy(); V2[front] += d[:, None] * f0
-print(f'  moved {int((np.abs(d) > 1e-4).sum())} vertices, max {1000 * np.abs(d).max():.1f} mm')
+print(f'  moved {int((np.abs(d) > 1e-4).sum())} vertices inward, max {1000 * np.abs(d).max():.1f} mm; '
+      f'{int((asked > 1e-3).sum())} vertices were asked to move outward (max {1000 * max(asked.max(), 0):.1f} mm) and stay on the hull')
 trimesh.Trimesh(V2, F, process=False).export('body33s.ply')
 json.dump(cams, open('cams33.json', 'w'), indent=1)
