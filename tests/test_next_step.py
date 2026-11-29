@@ -41,7 +41,7 @@ G1 = {'1 照片檢查': dict(FAIL=1, WARN=0, PASS=9)}
 def test_states(tmp_path):
     ws = avatar(tmp_path); state = {}
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
-    assert r['state'] == 'DRAW' and '第 1 段' in r['why'] and '01_000deg_front' in r['steps'][0]   # the front photo first
+    assert r['state'] == 'DRAW' and '階段 1.1' in r['why'] and '01_000deg_front' in r['steps'][0]   # the front photo first
     for n in ALL33:
         (ws / 'v001' / 'photos' / f'{n}.jpg').write_bytes(b'x')
     state = {}                                     # an avatar drawn the old way: 33 photos, no stages
