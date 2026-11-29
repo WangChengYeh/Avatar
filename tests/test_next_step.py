@@ -647,3 +647,29 @@ def test_the_rules_that_may_never_be_broken_are_the_same_everywhere():
         for i, m in enumerate(ns.MUST, 1):
             assert f'{i}. {m}' in text, (f, i)
     assert len(ns.MUST) == 10
+
+
+def test_the_person_can_say_it_in_the_chat(tmp_path):
+    """the user, 2026-11-30: "我直接在對話框說要可以". The executor registers the person's words with --said; they
+    count as the answer to a waiting front photo, or as a go after a stop, once, and only if said after the ask"""
+    ws = tmp_path / 'avatar' / 'gemini' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
+    (ph / '01_000deg_front.jpg').write_bytes(b'first')
+    state = {}
+    go = lambda: ns.front_review(str(ws), 1, str(ph), state, 'Gemini', 'avatar_001', None, 'next_step',
+                                 [dict(item='模板的五官', value=5.4, unit='mm', limit=9.0)])
+    r = go()
+    assert r['state'] == 'REVIEW' and '--said' in r['steps'][-1]
+    note = (ws / 'front_review.md').read_text(encoding='utf-8')
+    assert '模板的五官' in note and '5.4 mm' in note and '對話框' in note       # the numbers the person decides on
+    state['said'] = dict(text='ok', at='2000-01-01T00:00:00+00:00')
+    assert go()['state'] == 'REVIEW'                                             # said before the ask: not about this photo
+    state['said'] = dict(text='重畫 要微笑', at='2099-01-01T00:00:00+00:00')
+    r = go()
+    assert r['state'] == 'DRAW' and '要微笑' in state['front_note']
+    (ph / '01_000deg_front.jpg').write_bytes(b'second')
+    assert go()['state'] == 'REVIEW'                                             # the same words are not used twice
+    state['said'] = dict(text='可以', at='2099-01-02T00:00:00+00:00')
+    assert go() is None and state['front_ok']
+    stopped = dict(stopped_at='2026-11-29T00:00:00+00:00', said=dict(text='Go', at='2026-11-30T00:00:00+00:00'))
+    assert ns.go_given(stopped, None) == 'said:2026-11-30T00:00:00+00:00' and ns.go_given(stopped, None) is None
+    assert ns.go_given(dict(stopped_at='2026-11-29T00:00:00+00:00', said=dict(text='ok', at='2026-11-30T00:00:00+00:00')), None) is None
