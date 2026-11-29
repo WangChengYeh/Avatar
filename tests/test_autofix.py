@@ -160,3 +160,31 @@ def test_coverage_short_at_the_feet_goes_to_the_feet():
     assert d[0]['action'].endswith('low20_270deg、el30_315deg') and '相機距離與構圖都不要動' in d[0]['action']
     assert '手臂' in d[1]['cause'] and 'el30' not in d[1]['action']
     assert '俯角／仰角的照片和水平環對不上' in d[2]['cause'] and d[2]['action'].endswith('el30_090deg')
+
+
+def test_the_retouch_sheet_mends_the_photos_furthest_upstream_first(tmp_path):
+    """the user, 2026-11-29: when the first photo is wrong the ones after it are not looked at; it is mended until
+    it is right, then the next two. One makes two, two make four, four make eight: a photo is drawn from the ones
+    before it"""
+    import ai_request
+    leaf = lambda item, photo: dict(item=item, owner='照片', confidence='中', cause='c', action=f'重畫 {photo}', evidence={})
+    photos = tmp_path / 'p'; photos.mkdir()
+    names = ['01_000deg_front', '03_090deg_left', '07_270deg_right', '02_045deg_front_left', 'head_045deg', 'el30_090deg']
+    for n in names:
+        (photos / f'{n}.jpg').write_bytes(b'x')
+    assert [ai_request.upstream_rank(n) for n in names] == [0.0, 2.0, 2.5, 3.0, 4.0, 6.0]
+    leaves = [leaf('俯角環 90° 剪影', 'el30_090deg'), leaf('全身／頭部一致性 45° 上下', 'head_045deg'),
+              leaf('主環 270° 剪影', '07_270deg_right'), leaf('主環 90° 剪影', '03_090deg_left'), leaf('主環 0° 構圖佔比', '01_000deg_front')]
+    def sheet(ls, tag):
+        dst = ai_request.make(str(photos), str(tmp_path / tag), ls)
+        import os
+        return open(os.path.join(dst, 'AI修圖單.md'), encoding='utf-8').read(), sorted(os.listdir(os.path.join(dst, 'photos')))
+    text, redo = sheet(leaves, 'a')
+    assert redo == ['01_000deg_front.jpg'] and '## 1. 01_000deg_front.jpg' in text and '## 2.' not in text
+    assert '先不要動的照片' in text and all(n in text.split('先不要動的照片')[1].split('\n')[0] for n in names[1:] if n != '02_045deg_front_left')
+    text, redo = sheet(leaves[:4], 'b')                       # the front photo is right now: the left side, not yet the right
+    assert redo == ['03_090deg_left.jpg'] and '07_270deg_right' in text.split('先不要動的照片')[1]
+    text, redo = sheet(leaves[:3], 'c')
+    assert redo == ['07_270deg_right.jpg']
+    text, redo = sheet(leaves[:1], 'd')                       # nothing upstream is wrong: no list of photos to leave
+    assert redo == ['el30_090deg.jpg'] and '先不要動的照片' not in text
