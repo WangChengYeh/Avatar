@@ -176,8 +176,11 @@ def build_face(path=FACE, size=1024):
     for k, q in enumerate(xy):
         v2 = q - a; l1 = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / den; l2 = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / den
         inside = np.flatnonzero((l1 >= -1e-6) & (l2 >= -1e-6) & (l1 + l2 <= 1 + 1e-6) & (T[:, :, 1].mean(1) > top - 0.30))
-        if not len(inside):
-            raise RuntimeError(f'landmark {k} is off the template')
+        if not len(inside):                            # a landmark just outside the head's outline: the nearest corner of it
+            head = np.flatnonzero(T[:, :, 1].mean(1) > top - 0.30)
+            dist = np.linalg.norm(T[head][:, :, :2] - q, axis=2); j, c = np.unravel_index(np.argmin(dist), dist.shape)
+            idx[k] = head[j]; w[k] = np.eye(3)[c]
+            continue
         z = (1 - l1[inside] - l2[inside]) * T[inside, 0, 2] + l1[inside] * T[inside, 1, 2] + l2[inside] * T[inside, 2, 2]
         j = inside[np.argmax(z)]; idx[k] = j; w[k] = 1 - l1[j] - l2[j], l1[j], l2[j]
     sets = dict(eye_l=fm.FACEMESH_LEFT_EYE, eye_r=fm.FACEMESH_RIGHT_EYE, brow_l=fm.FACEMESH_LEFT_EYEBROW,
