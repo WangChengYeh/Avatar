@@ -335,10 +335,10 @@ def check_front(P, stance=False):
             if e is not None:
                 e = 1000 * e / s
                 out.append(_r(name, '模板的正面外形', e, FRONT_SHAPE_FAIL, 'mm',
-                              f'脖子以下的身體外形離青色線平均 {e:.0f} mm：身體、手臂、腿的粗細和位置都要落在青色線上（頭和頭髮照這個人物）'))
+                              f'脖子以下的身體外形離模型圖平均 {e:.0f} mm：身體、手臂、腿的粗細和位置都要和模型一樣（頭髮照這個人物）'))
             out.append(_r(name, '模板的站姿（腿）', d, POSE_FAIL, 'mm',
-                          f'兩條腿的中線離青色線（模板的站姿）平均 {d:.0f} mm：兩腳{"比青色線併攏" if wide < 0 else "比青色線張開"} '
-                          f'{abs(wide):.0f} mm。腿要落在青色線的位置上'))
+                          f'兩條腿的中線離模型圖（模板的站姿）平均 {d:.0f} mm：兩腳{"比模型併攏" if wide < 0 else "比模型張開"} '
+                          f'{abs(wide):.0f} mm。腿要站在模型的腿的位置上'))
             # and the face: the eyes, brows, nose and lips where the guide draws the template's (the user: can the
             # eyes, nose, mouth and chin be drawn from the template too?)
             face = getattr(shape_guide.first_outline, 'face', None); found = face_in_photo(P.image(name), t0, t1, W / 2)
@@ -346,7 +346,7 @@ def check_front(P, stance=False):
                 worst = max(((1000 * float(np.linalg.norm(found[np.unique(ids)].mean(0) - face[0][np.unique(ids)].mean(0))) / s, FACE_WORD[k])
                              for k, ids in face[1].items() if k in FACE_WORD), key=lambda v: v[0])
                 out.append(_r(name, '模板的五官', worst[0], FACE_FAIL, 'mm',
-                              f'五官裡離輪廓圖最遠的是{worst[1]}，差 {worst[0]:.0f} mm：眼睛、眉毛、鼻子、嘴要畫在輪廓圖上各自的線的位置'))
+                              f'五官裡離模型圖最遠的是{worst[1]}，差 {worst[0]:.0f} mm：眼睛、眉毛、鼻子、嘴要畫在模型臉上原本的位置'))
         except Exception:                              # no template: the spec's lines alone
             pass
     return out
@@ -520,23 +520,17 @@ def draw_face(im, pts, parts, thick=None):
 
 
 def guide_first(size=None):
-    """the guide of the very first photo: the template's T-pose where the spec wants the figure (image, 'first'),
-    or (None, None) when the template cannot be read"""
+    """what the very first photo is made from: the model picture, the template in its T-pose shaded like a plaster
+    figure where the spec wants the figure (image, 'first'); (None, None) when the template cannot be read.
+    The user, 2026-11-29: give the picture of the model itself, no extra outline; the flow is model picture ->
+    front photo -> back outline -> back photo -> ... Lines drawn over it (heights, an outline, the face) said the
+    same thing twice and the image AI had to turn a drawing into a person; the picture is already the figure"""
     size = size or ct.FRAME_PIXELS
     try:
         import shape_guide
-        m, (top, floor), arms = shape_guide.first_outline(size, FRONT_HEIGHT[0])
+        return shape_guide.first_picture(size, FRONT_HEIGHT[0]), 'first'
     except Exception:
         return None, None
-    im = _canvas((size, size))
-    _hline(im, top, 'head top'); _hline(im, floor, 'floor'); _vline(im, size / 2, 'axis')
-    if arms:
-        _hline(im, arms[0], 'arm upper edge'); _hline(im, arms[1], 'arm lower edge')
-    _outline(im, m, TEAL)
-    face = getattr(shape_guide.first_outline, 'face', None)
-    if face is not None:                               # the template's own face: where the eyes, brows, nose, lips and chin go
-        draw_face(im, *face)
-    return im, 'first'
 
 
 def guide_level(P, angle, L):
@@ -608,14 +602,12 @@ SAY = {
     'body': '**身體的形狀（接近，差約 1 cm）：** 青色線是把人體模板貼合到已經畫好的水平照片後，從這個角度看到的身體外形（肩膀以下）。'
             '它比綠線準：人物的身體大致落在青色線上。頭和頭髮也在青色線裡：那一段不是模板的，是用正面照的寬度和側面照的厚度算出來的頭的外環'
             '（差約 5 mm；髮髻這類凸出來的地方比較不準），頭和頭髮的外形落在線上，頭頂對齊橫線。',
-    'first': '**第一張也有輪廓：照這個姿勢、大小和位置畫。** 青色線是人體模板的 T 字姿勢，放在規格要的位置：人物高佔畫面 84.6%、'
-             '上下左右置中、雙臂水平。腳底對齊橫線，手臂落在兩條手臂線之間，身體的中線在直的虛線上。'
-             '**臉也照線畫，會量**：青色線裡有模板的臉，紫色是臉的外緣和下巴，藍色是眼睛，綠色是眉毛，黃色是鼻子，紅色是嘴；'
-             '這個人物的眼睛、眉毛、鼻子、嘴要畫在各自的線的位置（差超過 9 mm 就要重畫）。青色線的頭頂是沒有頭髮的頭頂：'
-             '頭髮畫在它外面，會比「head top」那條橫線高一點，這是對的；不要為了讓頭髮頂到橫線而把臉往下移。'
-             '**身材和站姿都照青色線，會量**：脖子以下，身體、手臂、腿的粗細和位置都落在青色線上（外形離線平均超過 8 mm 就要重畫；'
-             '兩條腿的中線離線超過 10 mm 也是）。只有頭不必一樣（青色線沒有頭髮）：這個人物的臉、髮型、衣服由這一張決定，'
-             '之後的 32 張都照這一張。',
+    'first': '**模型圖：直接拿它生成正面照。** 這張是人體模型（灰色、沒有頭髮、沒有衣服）的 T 字姿勢，已經放在規格要的位置。'
+             '把它當底圖（image-to-image）交給生圖 AI，畫成這個人物的正面照：**模型的姿勢、身材、手和腳的位置、'
+             '臉上眼睛眉毛鼻子嘴巴下巴的位置都不要動**，只把它變成真人：加上膚色、五官的樣子、髮型、衣服。'
+             '頭髮畫在模型的頭外面（模型是光頭，所以畫好之後頭頂會比模型高一點，這是對的；不要把臉往下移）。背景白色，'
+             '照片上不能留下灰色的模型。**畫完會量**：脖子以下的外形離模型平均超過 8 mm、兩條腿的中線超過 10 mm、'
+             '或五官的位置超過 9 mm，就要重畫。之後的 32 張都照這一張。',
     'stance': '**側面的身體外形：照著畫（會量）。** 青色線是人體模板的側面（每個高度的厚度依正面照的寬度調過），只畫肩膀以下。'
               '正面照和背面照看不出這個人多厚、怎麼站，所以這裡用模板的站姿當作定義：胸、背、腰、臀、腿的前後位置落在青色線上。'
               '頭和頭髮沒有青色線（模板沒有頭髮），照正面照與背面照的髮型畫，頭頂對齊橫線。',

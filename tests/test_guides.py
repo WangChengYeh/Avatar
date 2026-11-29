@@ -42,18 +42,21 @@ def test_perfect_photos_follow_every_line(synth_set):
 
 
 def test_the_very_first_photo_has_an_outline_too(synth_set, tmp_path):
-    """no photo yet: the template's T-pose where the spec wants the figure. A perfect front photo stands where it is"""
+    """no photo yet: the model picture, the template's T-pose where the spec wants the figure (2026-11-29: the picture
+    of the model itself, not a line drawing of it). A perfect front photo stands where it is"""
     photos = str(tmp_path / 'photos'); os.makedirs(photos)
     st = g.make(photos, str(tmp_path / 'guides'))
     assert st['stage'] == 1 and st['draw'] == [g.FULL[0]] and st['files'] == {g.FULL[0]: g.FULL[0] + '_guide.png'}
     im = cv2.imread(str(tmp_path / 'guides' / st['files'][g.FULL[0]]))
-    teal = np.abs(im.astype(int) - g.TEAL).sum(2) == 0
+    assert not (np.abs(im.astype(int) - g.TEAL).sum(2) == 0).any()                 # no outline drawn over it
+    teal = im.max(2) < 240                                                          # the figure: everything that is not white
     rows = np.flatnonzero(teal.any(1)); cols = np.flatnonzero(teal.any(0)); H = im.shape[0]
     assert abs(np.ptp(rows) / H - g.FRONT_HEIGHT[0]) < 0.01 and abs((rows[0] + rows[-1]) / 2 - H / 2) < 0.01 * H
     assert abs((cols[0] + cols[-1]) / 2 - H / 2) < 0.01 * H and np.ptp(cols) > 0.7 * np.ptp(rows)        # arms out
     L = g.front_lines(g.Photos(str(synth_set)).mask(g.FULL[0]))
     assert abs(L['top'] - rows[0]) < 0.02 * H and abs(L['floor'] - rows[-1]) < 0.02 * H                  # the perfect photo's figure
-    assert '第一張也有輪廓' in open(st['guides'], encoding='utf-8').read()
+    said = open(st['guides'], encoding='utf-8').read()
+    assert '模型圖' in said and '會量' in said and '頭髮畫在模型的頭外面' in said
 
 
 def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
@@ -476,9 +479,15 @@ def test_the_first_guide_shows_the_templates_face_and_the_front_photo_is_measure
     centre = lambda k: pts[np.unique(parts[k])].mean(0)
     assert centre('brow_l')[1] < centre('eye_l')[1] < centre('nose')[1] < centre('lips')[1] < pts[np.unique(parts['oval'])][:, 1].max()
     assert abs(centre('eye_l')[1] - centre('eye_r')[1]) < 0.004 * h and centre('eye_r')[0] < size / 2 < centre('eye_l')[0] or centre('eye_l')[0] < size / 2 < centre('eye_r')[0]
+    # what the front photo is made from is the model picture itself: the figure shaded, no line drawn over it
     im, kind = g.guide_first(size)
-    for name, colour in g.FACE_COLOUR.items():
-        assert (np.abs(im.astype(int) - colour).sum(2) < 40).any(), name                              # drawn on the guide
+    grey = (np.ptp(im.astype(int), axis=2) < 6) & (im[..., 0] < 235)
+    assert kind == 'first' and im.shape == (size, size, 3) and (im[0, 0] == 255).all()
+    assert g.differ(grey, m) < 1.5 and len(np.unique(im[m][:, 0])) > 60            # the same figure, in many shades
+    assert not grey[~cv2.dilate(m.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)].any()      # nothing beside it
+    canvas = np.full((size, size, 3), 255, np.uint8); g.draw_face(canvas, pts, parts)
+    for name, colour in g.FACE_COLOUR.items():                                     # the lines of a face, for the later guides
+        assert (np.abs(canvas.astype(int) - colour).sum(2) < 40).any(), name
     # a face moved 3 cm down the photo is off the lines
     s_ = h / 1.65; moved = pts + [0, 0.03 * s_]
     worst = max(1000 * float(np.linalg.norm(moved[np.unique(i)].mean(0) - pts[np.unique(i)].mean(0))) / s_ for k, i in parts.items() if k in g.FACE_WORD)

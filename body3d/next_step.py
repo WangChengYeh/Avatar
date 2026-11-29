@@ -238,7 +238,7 @@ def draw_step(ws, n, photos, me, stance=False):
     look = os.path.join(vdir(ws, n), LOOK)
     if st['stage'] == 1 and os.path.isfile(look):      # an avatar that is drawn again from its front photo: the same person
         give += (f'這個人物已經有長相：把 {look} 也交給生圖 AI，臉、髮型、衣服照它；'
-                 '身材、站姿、手腳的位置、大小照輪廓圖的青色線（舊照片的身材和站姿不要照）。')
+                 '身材、站姿、手腳的位置、五官的位置照模型圖（舊照片的身材、站姿、臉的位置不要照）。')
     return dict(state='DRAW', why=why, steps=[
         give + f'畫這 {len(st["draw"])} 張：{"、".join(st["draw"])}',
         f'把畫好的照片（檔名 <名稱>.jpg，照片上不能留下輪廓圖的線）放進 {photos}' + ('（覆蓋沒照著線的那幾張）' if redo else ''),
