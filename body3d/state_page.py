@@ -25,6 +25,7 @@ import re
 import sys
 
 TRACE, PAGE, THUMBS = 'trace.json', 'state_machine.html', 'trace'
+MAX_PICS = 16                           # thumbnails of one run's blamed photos at most
 THUMB_H = 220                           # px: the height of a thumbnail (a 2048 px photo, about 8 KB)
 RUN_NODES = (('g1', '1 照片檢查'), ('g2', '2 重建'), ('g3', '3 模型'), ('g4', '4 驗收'))
 DONE, CLAUDE = 'done', 'claude'
@@ -78,14 +79,19 @@ def backfill(ws):
     return out
 
 
-def run_event(version, gates, fail, state, why):
+def run_event(version, gates, fail, state, why, diagnosis=None, redo=None, pics=None):
     g = {}
     for k, v in (gates or {}).get('gates', {}).items():
         m = re.match(r'\d+', str(k))
         if m:
             g[m.group()] = dict(PASS=v.get('PASS', 0), WARN=v.get('WARN', 0), FAIL=v.get('FAIL', 0))
+    # why it did not pass and which photos are to blame: the leaves of the diagnosis (diagnose.py), first to fix first
+    causes = [dict(item=d.get('item', ''), cause=d.get('cause', ''), owner=d.get('owner', ''), action=d.get('action', ''),
+                   where=d.get('stage_name', ''), gate=d.get('gate'), confidence=d.get('confidence', ''),
+                   photos=list((d.get('evidence') or {}).get('photos') or []))
+              for d in sorted(diagnosis or [], key=lambda d: d.get('order', 99))]
     return dict(kind='run', version=version, gates=g, fail=list(fail or []), deliverable=bool((gates or {}).get('deliverable')),
-                state=state, why=why)
+                state=state, why=why, causes=causes, redo=list(redo or []), pics=dict(pics or {}))
 
 
 def record(ws, r, extra=None):
@@ -100,14 +106,15 @@ def record(ws, r, extra=None):
     if kind == 'draw':
         e = dict(kind='draw', state=r['state'], why=r['why'], **extra)
     elif kind == 'run':
-        e = run_event(extra['version'], extra.get('gates'), extra.get('fail'), r['state'], r['why'])
+        e = run_event(extra['version'], extra.get('gates'), extra.get('fail'), r['state'], r['why'],
+                      extra.get('diagnosis'), extra.get('redo'), extra.get('pics'))
     else:
         e = dict(kind='note', state=r['state'], why=r['why'], version=extra.get('version'))
     same = lambda x: {k: v for k, v in x.items() if k not in ('at', 'again', 'last', 'backfilled', 'why', 'state', 'then')}
     last = trace[-1] if trace else None
     if last and last['kind'] == e['kind'] == 'run' and last['version'] == e['version']:
         # a version is run once: the same run asked about again (or backfilled without its FAIL items)
-        last.update(gates=e['gates'], fail=e['fail'], deliverable=e['deliverable'])
+        last.update(gates=e['gates'], fail=e['fail'], deliverable=e['deliverable'], causes=e['causes'], redo=e['redo'], pics=e['pics'])
     if last and same(last) == same(e) and (e['kind'] != 'note' or last.get('state') == e['state']):
         if e['kind'] == 'run' and not last.get('state'):
             last['state'], last['why'] = e['state'], e['why']       # a backfilled run: the first time it is decided
@@ -123,12 +130,32 @@ def record(ws, r, extra=None):
     return trace
 
 
+def run_trace(ws, n, out, photos, gates, fail):
+    """what a finished run found, for record(): the gates, the FAIL items, the leaves of its diagnosis (why, whose,
+    which photos), the photos its retouch sheet asks for, and small pictures of the photos named"""
+    diagnosis = _load(os.path.join(out, 'diagnosis.json'), []) or []
+    req = os.path.join(out, 'ai_fix_request', 'photos')
+    redo = sorted(os.path.splitext(f)[0] for f in os.listdir(req) if f.lower().endswith('.jpg')) if os.path.isdir(req) else []
+    named = []
+    for d in diagnosis:
+        for name in (d.get('evidence') or {}).get('photos') or []:
+            if name not in named:
+                named.append(name)
+    pics = {}
+    for name in (named + [x for x in redo if x not in named])[:MAX_PICS]:
+        f = thumb(os.path.join(photos, name + '.jpg'), os.path.join(ws, THUMBS)) if photos else None
+        if f:
+            pics[name] = dict(photo=f)
+    return dict(kind='run', version=n, gates=gates, fail=fail, diagnosis=diagnosis, redo=redo, pics=pics)
+
+
 def draw_trace(ws, n, st, photos, gdir):
     """what a DRAW decision measured, for record(): the numbers of every stage up to this one and small pictures of
     the photos of this stage with their guides"""
     folder = os.path.join(ws, THUMBS)
     rows = lambda res: [dict(photo=x['photo'], item=x['item'], value=x.get('value'), limit=x.get('limit'),
-                             unit=x.get('unit', ''), level=x['level']) for x in res]
+                             unit=x.get('unit', ''), level=x['level'], **({'msg': x['msg']} if x['level'] == 'FAIL' and x.get('msg') else {}))
+                        for x in res]
     pics = {}
     for name in sorted({x['photo'] for x in st['results']} | set(st['redo'])):
         f = thumb(os.path.join(photos, name + '.jpg'), folder)
@@ -240,6 +267,60 @@ def diagram(vs):
     return ''.join(o)
 
 
+def go_backs(trace, vs):
+    """every time the avatar did not go on: [{i, where, to, why: [(photo or '', text)], photos: [names], pics}]"""
+    out = []
+    for i, e in enumerate(trace):
+        later = [v for v in vs if v['i'] > i]
+        if later:
+            n = later[0]['node']
+            to = '交給 Claude' if n == CLAUDE else '交付' if n == DONE else f'階段 {later[0]["label"]}' if n.startswith('s') else \
+                '同一組或修過的照片再跑一次（第 1 關起）'
+        else:                                          # nothing after it yet: what was decided
+            to = {'RETOUCH': '照修圖單重畫（還沒畫回來）', 'ESCALATE': '交給 Claude', 'CODE': '程式的問題：開 PR 給 Claude',
+                  'WAITING': '等 Claude', 'RUN': '再跑一次'}.get(e.get('state'), '（還沒有下一步）')
+        if e['kind'] == 'draw' and e['redo']:
+            why = [(x['photo'], f'{x["item"]}：{x.get("msg") or ""}'.rstrip('：')
+                    + (f'（量到 {num(x.get("value"))} {x.get("unit") or ""}，門檻 {num(x.get("limit"))} {x.get("unit") or ""}）'
+                       if x.get('value') is not None and x.get('limit') else ''))
+                   for x in e['results'] if x['level'] == 'FAIL' and x['photo'] in e['redo']]
+            out.append(dict(i=i, where=f'階段 1.{e["stage"]}', to=f'留在階段 1.{e["stage"]}：重畫', why=why, photos=list(e['redo']),
+                            pics=e.get('pics', {}), version=e.get('version')))
+        elif e['kind'] == 'run' and not e.get('deliverable') and (e['fail'] or any(g['FAIL'] for g in e['gates'].values())):
+            ns = sorted(int(k) for k in e['gates'])
+            why = [('、'.join(c['photos']), f'{c["item"]}：{c["cause"]}（原因在{c["where"]}，歸{c["owner"]}）') for c in e.get('causes', [])]
+            if not why:
+                why = [('', '沒過的項目：' + '、'.join(e['fail']))] if e['fail'] else [('', '這一版沒有留下沒過的項目')]
+                why.append(('', '沒有診斷指出是哪一張照片（補記的版本，或診斷沒有對應的規則）'))
+            photos = []
+            for c in e.get('causes', []):
+                photos += [n for n in c['photos'] if n not in photos]
+            photos += [n for n in e.get('redo', []) if n not in photos]
+            out.append(dict(i=i, where=f'第 {ns[-1]} 關（{dict(RUN_NODES)["g%d" % ns[-1]].split()[1]}）' if ns else '跑 run_all',
+                            to=to, why=why, photos=photos, pics=e.get('pics', {}), version=e.get('version')))
+    return out
+
+
+def back_table(backs, used):
+    if not backs:
+        return '<p class="sub">還沒有退回過：每一站都是往前走的。</p>'
+    o = ['<table class="backs"><thead><tr><th>#</th><th>版本</th><th>在哪裡沒過</th><th>回到哪裡</th><th>為什麼</th><th>哪幾張圖有問題</th></tr></thead><tbody>']
+    for b in backs:
+        why = ''.join('<li>' + (f'<span class="mono">{html.escape(p)}</span>　' if p else '') + html.escape(t) + '</li>' for p, t in b['why'])
+        pics = ''
+        for name in b['photos']:
+            f = (b['pics'].get(name) or {}).get('photo')
+            if f:
+                used.add(f)
+            pics += ('<div class="mini">' + (f'<img data-i="{html.escape(f)}" alt="">' if f else '')
+                     + f'<div class="mono">{html.escape(name)}</div></div>')
+        o.append(f'<tr><td><a href="#e{b["i"]}">{b["i"] + 1}</a></td><td class="mono">' + (f'v{b["version"]:03d}' if b.get('version') else '')
+                 + f'</td><td>{html.escape(b["where"])}</td><td>{html.escape(b["to"])}</td><td><ul>{why}</ul></td>'
+                 f'<td><div class="minis">{pics or "（沒有指出照片）"}</div></td></tr>')
+    o.append('</tbody></table>')
+    return ''.join(o)
+
+
 def num(v):
     if v is None:
         return ''
@@ -290,6 +371,11 @@ def card(i, e, nxt, used):
             used.update(x for x in p.values())
             pics.append(f'<div class="pic {"bad" if name in bad else ""}"><div class="pair">{cell}</div>'
                         f'<div class="mono">{html.escape(name)}{"　沒過" if name in bad else ""}</div></div>')
+        if e['redo']:
+            body.append('<h4>為什麼要重畫</h4><ul>' + ''.join(
+                f'<li><span class="mono">{html.escape(x["photo"])}</span>　{html.escape(x["item"])}'
+                + (f'：{html.escape(x["msg"])}' if x.get('msg') else '') + '</li>'
+                for x in e['results'] if x['level'] == 'FAIL' and x['photo'] in e['redo']) + '</ul>')
         if pics:
             body.append('<div class="pics">' + ''.join(pics) + '</div>')
         if e['results']:
@@ -316,6 +402,22 @@ def card(i, e, nxt, used):
         gates = ''.join(f'<span class="gate {"fail" if g["FAIL"] else "pass"}">{dict(RUN_NODES)["g" + k]}　'
                         f'過 {g["PASS"]}・看 {g["WARN"]}・沒過 {g["FAIL"]}</span>' for k, g in sorted(e['gates'].items()))
         body = [f'<div class="gates">{gates}</div>']
+        if e.get('causes'):
+            body.append('<h4>為什麼沒過、是哪幾張圖（診斷，先修的排前面）</h4>')
+            for c in e['causes']:
+                body.append('<div class="cause"><p><b>' + html.escape(c['item']) + '</b>　' + html.escape(c['cause'])
+                            + f'<br><span class="who">原因在{html.escape(c["where"])}，歸{html.escape(c["owner"])}，信心{html.escape(c["confidence"])}</span></p>'
+                            + ('<p><b>有問題的圖：</b>' + '、'.join(f'<span class="mono">{html.escape(n)}</span>' for n in c['photos']) + '</p>' if c['photos'] else '')
+                            + (f'<p><b>要做的：</b>{html.escape(c["action"])}</p>' if c['action'] else '') + '</div>')
+        elif failed:
+            body.append('<p class="warn">沒有診斷指出是哪一張照片（補記的版本，或診斷沒有對應的規則）。</p>')
+        if e.get('redo'):
+            body.append('<p><b>修圖單要重畫的：</b>' + '、'.join(f'<span class="mono">{html.escape(n)}</span>' for n in e['redo']) + '</p>')
+        if e.get('pics'):
+            used.update(p['photo'] for p in e['pics'].values() if p.get('photo'))
+            body.append('<div class="pics">' + ''.join(
+                f'<div class="pic bad"><figure><img data-i="{html.escape(p["photo"])}" alt=""><figcaption>這一版的</figcaption></figure>'
+                f'<div class="mono">{html.escape(n)}</div></div>' for n, p in sorted(e['pics'].items()) if p.get('photo')) + '</div>')
         if e['fail']:
             body.append('<h4>沒過的項目</h4><ul>' + ''.join(f'<li>{html.escape(x)}</li>' for x in e['fail']) + '</ul>')
         title = '跑 run_all'
@@ -367,6 +469,9 @@ table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{text-align:left
 .r{text-align:right;font-variant-numeric:tabular-nums}tr.fail td{background:var(--failbg)}
 .pics{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.pic{border:1px solid var(--line);border-radius:8px;padding:6px;text-align:center}.pic.bad{border-color:var(--fail);border-width:2px}
 .pair{display:flex;gap:4px}figure{margin:0}figure img{height:180px;display:block;border-radius:4px;background:#fff;cursor:zoom-in}figcaption{font-size:11px;color:var(--mute)}
+.backs td{vertical-align:top}.backs ul{margin:0;padding-left:18px}.minis{display:flex;gap:6px;flex-wrap:wrap}.mini{text-align:center;font-size:11px}
+.mini img{height:92px;display:block;margin:0 auto;border:2px solid var(--fail);border-radius:4px;background:#fff;cursor:zoom-in}
+.cause{border-left:3px solid var(--fail);padding:2px 0 2px 12px;margin:8px 0}.cause p{margin:4px 0}.who{color:var(--mute);font-size:12.5px}
 .go{margin:12px 0 0;color:var(--ink)}.next{margin:4px 0 0;color:var(--mute);font-size:13px}.warn{color:var(--todo)}details{margin-top:8px}summary{cursor:pointer;color:var(--mute);font-size:13px}
 a{color:var(--acc)}#zoom{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;cursor:zoom-out}#zoom img{max-width:96vw;max-height:96vh;background:#fff}
 '''
@@ -390,6 +495,7 @@ def page(ws, trace):
         return later[0] if later else None
     used = set()
     cards = [card(i, e, next_of(i), used) for i, e in enumerate(trace)]
+    back_list = back_table(go_backs(trace, vs), used)
     chips = []; ver = None
     for k, v in enumerate(vs):
         e = trace[v['i']]
@@ -428,6 +534,7 @@ def page(ws, trace):
             '<span><i style="color:var(--todo)"></i>交給 Claude／回來</span><span>箭頭上的數字：走過幾次。藍底：現在在這裡。虛線框：還沒到過。</span></div></div>'
             '<h2>走過的順序</h2>' + note + '<div class="box"><div class="path">' + ''.join(chips) + '</div>'
             '<div class="legend"><span>✓ 過　✗ 沒過（階段 1.x：有照片沒照著線，重畫）　沒有記號：到了這一段，要畫　淡的：路過　點一下跳到那一站</span></div></div>'
+            '<h2>沒有往前的每一次：為什麼、是哪幾張圖</h2><div class="box">' + back_list + '</div>'
             '<h2>每一站</h2>' + ''.join(cards) +
             f'</main><div id="zoom"><img alt=""></div><script>var PICS={json.dumps(pics)};{JS}</script></body></html>')
 
