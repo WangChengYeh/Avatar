@@ -355,6 +355,60 @@ def drive_dir(ws, n):
     return f'avatar/{os.path.basename(os.path.dirname(ws)).lower()}/{os.path.basename(ws)}/v{n:03d}'
 
 
+REVIEW = ('fit_report.json', 'parts_compare.jpg', '04_body_compare.jpg', '05_head_compare.jpg')
+
+
+def two_packages(ws, n, cur, out, d):
+    """the two files a version puts on the Drive (the user, 2026-11-29): <name>_vNNN_photos.zip, the 33 photos as
+    they were drawn and nothing else, and <name>_vNNN_results.zip (_results_FAIL when a gate failed), everything the
+    processing made: what the stage packages hold, without the photos, plus gates.json and the stage log. The stage
+    packages stay in output/deliver; these two are made from them. A few small files of the acceptance are copied
+    to deliver/review/ as well: Claude reads the Drive through a connector that cannot download a file over 10 MB,
+    and the results package is larger. Returns the names to upload"""
+    import zipfile
+    stage = sorted(f for f in os.listdir(d) if '_stage' in f and f.endswith('.zip')) if os.path.isdir(d) else []
+    if not stage:
+        return []
+    name = stage[0].split('_stage')[0]
+    bad = any(f.endswith('_FAIL.zip') for f in stage)
+    pz = f'{name}_v{n:03d}_photos.zip'
+    rz = f'{name}_v{n:03d}_results{"_FAIL" if bad else ""}.zip'
+    newest = max(os.path.getmtime(os.path.join(d, f)) for f in stage)
+    for old in os.listdir(d):                          # never an outdated result beside the new one
+        if old.startswith(f'{name}_v{n:03d}_results') and old != rz:
+            os.remove(os.path.join(d, old))
+    photos = os.path.join(cur, 'photos')
+    pics = sorted(f for f in os.listdir(photos) if f.lower().endswith('.jpg')) if os.path.isdir(photos) else []
+    dst = os.path.join(d, pz)
+    if pics and (not os.path.exists(dst) or os.path.getmtime(dst) < max(os.path.getmtime(os.path.join(photos, f)) for f in pics)):
+        with zipfile.ZipFile(dst + '.tmp', 'w', zipfile.ZIP_STORED) as z:
+            for f in pics:
+                z.write(os.path.join(photos, f), f)
+        os.replace(dst + '.tmp', dst)
+    dst = os.path.join(d, rz)
+    if not os.path.exists(dst) or os.path.getmtime(dst) < newest:
+        rd = os.path.join(d, 'review')
+        shutil.rmtree(rd, ignore_errors=True); os.makedirs(rd)
+        with zipfile.ZipFile(dst + '.tmp', 'w', zipfile.ZIP_DEFLATED) as z:
+            for f in stage:
+                folder = f[len(name) + 1:].replace('_FAIL.zip', '').replace('.zip', '')      # stage1_photos ...
+                with zipfile.ZipFile(os.path.join(d, f)) as src:
+                    for m in src.namelist():
+                        if m.startswith('photos/') or m.endswith('/'):
+                            continue                   # the photos are the other package
+                        data = src.read(m)
+                        z.writestr(f'{folder}/{m}', data, compress_type=zipfile.ZIP_STORED
+                                   if m.lower().endswith(('.jpg', '.png', '.glb')) else zipfile.ZIP_DEFLATED)
+                        if m in REVIEW:
+                            open(os.path.join(rd, m), 'wb').write(data)
+            for extra in (os.path.join(out, 'gates.json'), os.path.join(ws, 'stage_log.json'),
+                          os.path.join(cur, 'guides', 'guides.md')):
+                if os.path.exists(extra):
+                    z.write(extra, os.path.basename(extra))
+        os.replace(dst + '.tmp', dst)
+    return ([pz] if pics else []) + [rz]
+
+
 def drive_files(ws):
     """the latest version's files to put on the Drive, and where"""
     vs = versions(ws)
@@ -365,7 +419,7 @@ def drive_files(ws):
     if not os.path.exists(os.path.join(out, 'gates.json')):
         return None
     d = os.path.join(out, 'deliver')
-    files = sorted(f for f in os.listdir(d) if f.endswith('.zip')) if os.path.isdir(d) else []
+    files = two_packages(ws, n, cur, out, d)
     # the unlit GLB on its own too, so anyone can download a version's model from the Drive without unpacking the
     # 10-28 MB stage 3 pack. Its name carries the version: every version of an avatar makes the same
     # <name>_rigged.glb, and downloaded side by side they could not be told apart. A copy named
@@ -378,7 +432,11 @@ def drive_files(ws):
         if not os.path.exists(dst) or os.path.getmtime(dst) < os.path.getmtime(src):
             shutil.copy2(src, dst)
         glb.append(named)
-    return drive_dir(ws, n), files + glb + ['gates.json', 'next_step.md']
+    review = []                                        # small enough for Claude to read through the Drive connector
+    rd = os.path.join(d, 'review')
+    if os.path.isdir(rd):
+        review = ['review/' + f for f in sorted(os.listdir(rd))]
+    return drive_dir(ws, n), files + glb + ['gates.json', 'next_step.md'] + review
 
 
 def decide(ws, avatar, agent, name, template, state):
@@ -613,10 +671,8 @@ def main(argv=None):
     df = drive_files(ws)
     if df:
         text += ['', f'**雲端硬碟**：用 Google Drive 連結器把這一版的 {"、".join(df[1])} 放到 `{df[0]}/`（已經放過就略過）']
-        # Claude reads the results through the Drive connector, which cannot download a file over 10 MB: the photo
-        # package of v031 (11.2 MB) could not be opened, so whether the photos followed their lines was not measured
-        text += [f'另外把 `photos/` 裡的 33 張照片**一張一張**放到 `{df[0]}/photos/`（不要只放壓縮檔：超過 10 MB 的檔案 Claude 下載不了），'
-                 f'以及這個 avatar 資料夾的 `stage_log.json`（分段畫時哪幾張被放行）放到 `{df[0]}/`。']
+        text += ['（兩個壓縮檔：`…_photos.zip` 只有 33 張原圖；`…_results….zip` 是處理產生的全部東西。`review/` 是驗收的幾個小檔，'
+                 'Claude 透過連結器只讀得到 10 MB 以下的檔案，靠它看結果。都在 `output/deliver/`。）']
     pub = state.get('published', {})
     if pub:
         last = sorted(pub)[-1]

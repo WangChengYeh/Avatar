@@ -12,6 +12,7 @@
 - **俯角仰角輪廓圖裡模板外形的手臂被切掉一段**（`Shape.draw`）：「頭和頭髮不畫」是用水平照片的手臂上緣那一列去切，從下往上看時舉向鏡頭的手臂在畫面上比脖子高，被一起切掉。改成用身體上的高度（頸部以上不畫）。
 - **左側面的說明寫「會量」**，但只有照模板畫的 avatar 才量；不量的改寫成「照這個站姿畫」。
 - **改 `shape_guide.py` 會讓每個人物從頭重跑 18 步**：它只做輪廓圖、不產生任何重建結果，但沒有列在 `run_all.CONTROL_FILES`（`guides.py` 有），所以被算成「沒有步驟認領的程式檔有變」。已列入。
+- **放到雲端硬碟的改成兩個壓縮檔**（人說：33 張原圖一個 zip，處理產生的是另一個 zip）：`next_step.two_packages` 由本機的四個階段結果包做出 `<name>_vNNN_photos.zip`（只有 33 張原圖）與 `<name>_vNNN_results(_FAIL).zip`（其餘全部，加 `gates.json`、`stage_log.json`、`guides.md`），上傳清單改成這兩個＋GLB＋`gates.json`＋`next_step.md`＋`review/`（驗收的 `fit_report.json`、`parts_compare.jpg`、兩張對照圖）。起因：Gemini v031 的照片包含檢查報告共 11.2 MB，超過連結器 10 MB 的下載上限，Claude 打不開；只放原圖是 7.6 MB。結果包仍會超過 10 MB，所以才另放 `review/`。四個階段的結果包照舊留在 `output/deliver/`。
 - `shape_guide.fit` 的前提判斷式寫得繞，改成「要有正面或背面，和一張側面」；兩處說明文字過時（`side_from_front`、`status`）；`next_step` 兩處註解還寫六段。
 - 文件：第 11 篇的摘要與「看完會知道」還停在六段與三顆雷，補到現在的做法；第 9 篇第七顆雷補上和「卡住」規則的衝突。
 - 測試：`test_next_step` 加一個（故意留著的項目不算卡住；同一個上游項目五輪才算；舊紀錄照舊；哪些項目算「被要求修的」）。

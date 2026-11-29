@@ -380,3 +380,37 @@ def test_items_left_for_later_on_purpose_do_not_make_an_avatar_stuck():
     diag = [leaf(tilt, 'el30_090deg', 1), leaf(side, '03_090deg_left', 2)]
     assert ns.asked_items(diag, [side, tilt, '別的']) == [side]
     assert ns.asked_items([dict(item='x', owner='程式', order=1)] + diag, [side, tilt]) is None      # a program item comes first
+
+
+def test_a_version_goes_to_the_drive_as_two_packages(tmp_path):
+    """the user, 2026-11-29: the 33 photos as they were drawn in one zip, everything the processing made in another.
+    The acceptance's small files go beside them: the connector Claude reads the Drive with stops at 10 MB"""
+    import zipfile
+    ws = avatar(tmp_path); v = version(ws, 3, G1, ['x']); d = v / 'output' / 'deliver'; d.mkdir()
+    def pack(name, members):
+        with zipfile.ZipFile(d / name, 'w') as z:
+            for k, data in members.items():
+                z.writestr(k, data)
+    pack('body_stage1_photos_FAIL.zip', {'photos/01_000deg_front.jpg': b'x', 'turnaround_report.png': b'report', 'manifest.json': b'{}'})
+    pack('body_stage4_acceptance_FAIL.zip', {'fit_report.json': b'{"level": "FAIL"}', 'parts_compare.jpg': b'jpg', 'manifest.json': b'{}'})
+    (ws / 'stage_log.json').write_text('{}')
+    where, files = ns.drive_files(str(ws))
+    assert where == 'avatar/chatgpt/avatar_001/v003'
+    assert files[:2] == ['body_v003_photos.zip', 'body_v003_results_FAIL.zip'] and 'gates.json' in files
+    assert not [f for f in files if '_stage' in f]                           # the stage packages stay where they are
+    assert sorted(f for f in files if f.startswith('review/')) == ['review/fit_report.json', 'review/parts_compare.jpg']
+    with zipfile.ZipFile(d / 'body_v003_photos.zip') as z:
+        assert sorted(z.namelist()) == sorted(f'{n}.jpg' for n in ALL33)     # the photos, nothing else
+    with zipfile.ZipFile(d / 'body_v003_results_FAIL.zip') as z:
+        names = z.namelist()
+        assert 'stage1_photos/turnaround_report.png' in names and 'stage4_acceptance/fit_report.json' in names
+        assert 'gates.json' in names and 'stage_log.json' in names and not [m for m in names if m.endswith('.jpg') and 'photos/' in m]
+    assert (d / 'review' / 'fit_report.json').read_bytes() == b'{"level": "FAIL"}'
+    # the gates pass later: the results package loses its _FAIL, the old one is gone
+    (d / 'body_stage1_photos_FAIL.zip').rename(d / 'body_stage1_photos.zip'); (d / 'body_stage4_acceptance_FAIL.zip').rename(d / 'body_stage4_acceptance.zip')
+    import os, time
+    now = time.time() + 5
+    for f in ('body_stage1_photos.zip', 'body_stage4_acceptance.zip'):
+        os.utime(d / f, (now, now))
+    files = ns.drive_files(str(ws))[1]
+    assert 'body_v003_results.zip' in files and not (d / 'body_v003_results_FAIL.zip').exists()
