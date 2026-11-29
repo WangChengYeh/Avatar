@@ -375,6 +375,7 @@ def check_leaves(rep):
             how = ('頭轉的角度要剛好是檔名的角度，頭的輪廓、頭髮蓋住的範圍照「應該的樣子」參考圖（同角度全身照的頭放大 4 倍）；'
                    '看 parts_compare.jpg 這一張紅色的地方')
         elif side and w == '軀幹':
+            cause = f'成品在這個角度的「{w}」和照片對不上'      # not 'mainly the hair': that is the colour the arm's shadow was given
             cause += f'（佔整個人物的 {r["value"]:.1f}%）。從側面看，平舉的手臂正對鏡頭：照片把手畫在胸前或畫出了前臂，擋住上衣的側面'
             how = (('手臂要正對鏡頭，只看得到手掌的端面，蓋在肩膀上、和肩膀同高；不要畫出前臂，手不要伸到胸前。' if r['kind'] == 'main'
                     else '手臂朝鏡頭伸，照輪廓圖橘色的位置畫（從肩膀出來，不是從胸前）；手不要伸到胸前、不要擋住上衣。')
