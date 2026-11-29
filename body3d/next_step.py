@@ -12,7 +12,7 @@ next_step 看最新的版本，讀它的驗收結果、診斷、工作單與過�
     DRAW      分段畫（先給輪廓再畫，body3d/guides.py）：這一段要畫哪幾張、照哪幾張輪廓圖，寫在 vNNN/guides/guides.md；
               畫完放進 vNNN/photos 再跑 next_step：它量這一段有沒有照著線，沒照著的點名重畫，照著了就給下一段的輪廓圖。
               七段都畫完才是 RUN。新的 avatar 一律分段畫；已經在做的 avatar 由 Claude 在 body3d/orders.json 指定
-    START     （不再使用：新的 avatar 從 DRAW 第 1 段開始）
+    START     （不再使用：新的 avatar 從 DRAW 階段 1.1 開始）
     RUN       照片有了、還沒跑；或最新的結果是舊的程式跑的（body3d/ 之後改過）：跑 run_all.py
     RETOUCH   照片的問題：照 AI 修圖單重畫 → 下一個版本 v(N+1)/photos → 跑 run_all.py
     CODE      程式的問題：照 AI 改 code 單改程式 → 開 PR 給 Claude → 等合併
@@ -197,7 +197,7 @@ def draw_step(ws, n, photos, me, stance=False):
     for r in st['results']:
         if r['level'] == 'FAIL' and r['photo'] in redo:
             bad.setdefault(r['photo'], []).append(r['item'])
-    why = f'分段畫，第 {st["stage"]} 段（共 {len(guides.STAGES)} 段）：{st["title"]}'
+    why = f'{guides.stage_name(st["stage"])}（階段 1 照片分 1.1–1.{len(guides.STAGES)} 畫）：{st["title"]}'
     if redo:
         why += '。沒有照著線、要重畫的：' + '；'.join(f'{k}（{"、".join(v)}）' for k, v in sorted(bad.items()))
     if st['misnamed']:

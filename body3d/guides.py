@@ -4,21 +4,22 @@
     python body3d/guides.py PHOTOS OUT          # 看畫到第幾段、寫出這一段的輪廓圖與 OUT/guides.md
     python body3d/guides.py PHOTOS --check      # 只量，不寫圖
 
-33 張照片分七段畫（docs/papers/11-guides-first.md）。水平那一圈是「一生二、二生四、四生八」：每一段都照前面已經定下來
-的東西畫。準確的輪廓只靠規格（人不動、相機水平、沒有近大遠小）就能從已有的照片算出來；俯視與俯角仰角只有「上限」。
+整個專案只有一套編號：階段 1 照片、階段 2 重建、階段 3 模型、階段 4 驗收（第 N 關收階段 N）。畫 33 張照片是階段 1，
+分成 1.1–1.7 七次畫（docs/papers/11-guides-first.md）。水平那一圈是「一生二、二生四、四生八」：每一次都照前面已經
+定下來的東西畫。準確的輪廓只靠規格就能從已有的照片算出來；俯視與俯角仰角只有「上限」。
 
-    段  畫什麼                          輪廓圖                                                    種類
-    1   正面全身照                      人體模板的 T 字姿勢放在規格的位置（姿勢、大小、置中）        姿勢與位置
-    2   背面                            正面輪廓左右翻轉＋高度橫線                                準確
-    3   左側面，再右側面                左：高度橫線、手掌端面的框、人體模板的側面外形（正面與背面    模板的站姿／
-                                        看不出多厚、怎麼站：照模板的站姿畫）；右：左側面翻轉        準確
-    4   左前、左後，再右後、右前        左：人體模板貼合四張輪廓後的身體外形（接近）、正面照與背面照  接近＋準確的線／
-                                        貼上去的衣服邊線、高度與指尖的線；右：對面那張翻轉＋衣服邊線  準確
-    5   頭部特寫 8 張                   同角度全身照的頭放大 4 倍（當底圖，只補細節）               準確
-    6   俯視                            水平圈外殼從上面看（綠線）＋手臂的左右範圍                  上限
-    7   俯角、仰角 16 張                外殼投影（綠線）、手臂（橘）、模板的身體外形與衣服邊線      上限＋接近
+    階段  畫什麼                          輪廓圖                                                    種類
+    1.1   正面全身照                      人體模板的 T 字姿勢放在規格的位置（姿勢、大小、置中）        姿勢與位置
+    1.2   背面                            正面輪廓左右翻轉＋高度橫線                                準確
+    1.3   左側面，再右側面                左：高度橫線、手掌端面的框、人體模板的側面外形（必須照著）；  模板的站姿／
+                                          右：左側面翻轉                                            準確
+    1.4   左前、左後，再右後、右前        左：人體模板貼合四張輪廓後的身體外形（接近）、正面照與背面照  接近＋準確的線／
+                                          貼上去的衣服邊線、高度與指尖的線；右：對面那張翻轉＋衣服邊線  準確
+    1.5   頭部特寫 8 張                   同角度全身照的頭放大 4 倍（當底圖，只補細節）               準確
+    1.6   俯視                            水平圈外殼從上面看（綠線）＋手臂的左右範圍                  上限
+    1.7   俯角、仰角 16 張                外殼投影（綠線）、手臂（橘）、模板的身體外形與衣服邊線      上限＋接近
 
-第 3、4 段各分兩輪：先畫左邊的，量過了才畫右邊的（右邊照左邊翻轉，左邊沒量過就不能當來源）。
+階段 1.3、1.4 各分兩輪：先畫左邊的，量過了才畫右邊的（右邊照左邊翻轉，左邊沒量過就不能當來源）。
 
 每一段畫完就量那一段（check）：沒照著線的照片點名重畫。同一張連續 MAX_TRIES 次沒過就先放行（記在 stage_log.json），
 最後仍由 run_all 的四道關卡判定：這裡的量只是提早說，不是另一道關卡。
@@ -36,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.1.0'
+__version__ = '1.1.1'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -58,6 +59,15 @@ STAGES = (
 )
 ALL = [n for _, _, names in STAGES for n in names]
 LEVEL_KEYS = ('back', 'sides', 'diagonals')
+
+
+def stage_name(i):
+    """how a drawing stage is called everywhere: 階段 1.i. The project has four stages (1 photos, 2 reconstruction,
+    3 model, 4 acceptance; gate N closes stage N) and drawing the 33 photos is stage 1, in seven parts. They used to
+    be 'the 6th 段' beside 'stage 3 of 4': one numbering now (the user, 2026-11-29)"""
+    return f'階段 1.{i}'
+
+
 LEFT_OF = {FULL[a]: a < 180 for a in ANGLES}          # the photos of her left side: drawn before their flips
 MAX_TRIES = 3                    # a photo that fails its stage this many times in a row is let through
 
@@ -600,7 +610,7 @@ def make(photos, out, log_path=None, stance=False):
     for f in os.listdir(out):                      # the guides of earlier stages were made from photos since redrawn
         if f.endswith('_guide.png'):
             os.remove(os.path.join(out, f))
-    lines = [f'# 輪廓圖：第 {st["stage"]} 段（共 {len(STAGES)} 段）　{st["title"]}' if st['stage'] else '# 33 張都畫好了：跑 run_all', '']
+    lines = [f'# 輪廓圖：{stage_name(st["stage"])}（階段 1 照片，分 1.1–1.{len(STAGES)} 畫）　{st["title"]}' if st['stage'] else '# 33 張都畫好了：跑 run_all', '']
     files = {}
     if st['stage']:
         L = front_lines(P.mask(FULL[0])) if P.has(FULL[0]) else None
@@ -686,12 +696,12 @@ def main(argv=None):
     if a.check or not a.out:
         P = Photos(a.photos)
         for i, (key, title, names) in enumerate(STAGES):
-            print(f'第 {i + 1} 段 {title}：{sum(P.has(n) for n in names)}/{len(names)} 張')
+            print(f'{stage_name(i + 1)} {title}：{sum(P.has(n) for n in names)}/{len(names)} 張')
             for r in check_stage(P, key, a.stance):
                 print(f'  [{r["level"]}] {r["photo"]} {r["item"]}: {r["value"]:+g}{r["unit"]}（門檻 {r["limit"]:g}）{r["msg"]}')
         return 0
     st = make(a.photos, a.out, stance=a.stance)
-    print(f'第 {st["stage"]} 段 {st["title"]}：要畫 {"、".join(st["draw"])}；說明在 {st["guides"]}' if st['stage']
+    print(f'{stage_name(st["stage"])} {st["title"]}：要畫 {"、".join(st["draw"])}；說明在 {st["guides"]}' if st['stage']
           else '33 張都畫好了：跑 run_all')
     return 0
 

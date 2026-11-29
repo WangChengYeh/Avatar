@@ -172,7 +172,7 @@ def test_a_new_avatar_is_drawn_stage_by_stage(synth_set, tmp_path):
     state = dict(staged=dict(order=None, version=1, stance=False))     # these photos were not drawn on the template
     go = lambda: ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', None, state)
     r = go()
-    assert r['state'] == 'DRAW' and '第 1 段' in r['why']
+    assert r['state'] == 'DRAW' and '階段 1.1' in r['why']
     photos = str(ws / 'v001' / 'photos')
     seen = []
     for key, title, names in g.STAGES:
@@ -203,7 +203,7 @@ def test_claudes_order_moves_an_avatar_to_stages(synth_set, tmp_path, monkeypatc
     assert go()['steps'][0] == r['steps'][0]                                      # not copied yet: asked again
     some(v1 / 'photos', str(ws / 'v002' / 'photos'))
     r = go()
-    assert r['state'] == 'DRAW' and '第 5 段' in r['why'] and 'head_090deg（頭在畫面裡的高度）' in r['why']
+    assert r['state'] == 'DRAW' and '階段 1.5' in r['why'] and 'head_090deg（頭在畫面裡的高度）' in r['why']
     assert 'head_090deg' in r['steps'][0] and 'head_045deg' not in r['steps'][0]  # the photos that follow are kept
     shutil.copyfile(os.path.join(str(synth_set), 'head_090deg.jpg'), ws / 'v002' / 'photos' / 'head_090deg.jpg')
     r = go()
@@ -222,7 +222,7 @@ def test_an_empty_newest_version_is_filled_from_the_last_one_never_started_over(
     state = dict(staged=dict(order='t1', version=2))
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
     assert r['state'] == 'DRAW' and 'cp ' in r['steps'][0] and 'v001/photos' in r['steps'][0] and 'v002/photos' in r['steps'][0]
-    assert '第 1 段' not in r['why'] and '01_000deg_front' not in r['steps'][0]
+    assert '階段 1.1' not in r['why'] and '01_000deg_front' not in r['steps'][0]
 
 
 def test_a_photo_let_through_stays_let_through_in_the_next_version(synth_set, tmp_path):
@@ -254,7 +254,7 @@ def test_the_33_are_counted_by_name(synth_set, tmp_path):
     photos = some(synth_set, str(ws / 'v001' / 'photos'), [n for n in g.ALL if n != 'top'])
     shutil.copyfile(os.path.join(photos, g.FULL[0] + '.jpg'), os.path.join(photos, 'extra.jpg'))   # 33 files, 32 of the spec
     r = ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', None, {})
-    assert r['state'] == 'DRAW' and '第 6 段' in r['why'] and 'top' in r['steps'][0]
+    assert r['state'] == 'DRAW' and '階段 1.6' in r['why'] and 'top' in r['steps'][0]
 
 
 def test_a_photo_of_another_size_is_named_not_a_crash(synth_set, tmp_path):
@@ -372,4 +372,4 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
     assert g.FULL[90] not in step and state['staged'] == dict(order='t2', version=2, stance=True)
     some(v1 / 'photos', str(ws / 'v002' / 'photos'), [g.FULL[0], g.FULL[180]])
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
-    assert r['state'] == 'DRAW' and '第 3 段' in r['why'] and g.FULL[90] in r['steps'][0]
+    assert r['state'] == 'DRAW' and '階段 1.3' in r['why'] and g.FULL[90] in r['steps'][0]

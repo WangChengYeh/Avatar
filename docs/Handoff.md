@@ -14,6 +14,7 @@
 
 | 項目 | 下一步 | 在哪裡 |
 | --- | --- | --- |
+| **編號只有一套（人在 2026-11-29 定的）** | 畫圖是階段 1 的 1.1–1.7（正面、背面、左右側面、四張斜角、特寫、俯視、俯角仰角），之後階段 2 重建、3 模型、4 驗收；第 N 關收階段 N。以前畫圖叫「第 N 段」，人把 Gemini 回報的「Stage 6（top）」看成階段 6。回報、issue、文件一律用新寫法；18 個步驟用名字不編號。這一頁裡舊的「第 ②③⑥ 段」是歷史紀錄，對照：舊六段的 ②＝1.2＋1.3 左＋1.4 左、③＝右邊三張、④＝1.5、⑤＝1.6、⑥＝1.7 | `guides.stage_name`、`docs/Workflow-and-Validation.md#整個流程只有一套編號` |
 | **人定的優先順序（2026-11-28）：先把一個 avatar 做好，之後再擴** | 做的是 Gemini avatar_001，做到成品像輸入為止。其他事只記在這一頁，不動手：其他體型的完美照片（synth3、synth4）、synth2 露出的兩個檢查誤判（下一列）、ChatGPT 的 avatar、外殼流程的接續量測 | 這一頁 |
 | **完美照片的名字：luna、synth1、synth2（人定）** | `synth1` 是早期成品渲染的那一組（臉是平的，`tests/data/body_rigged.glb`）；`synth2` 是 Gemini v026 的成品渲染的（人選的，2026-11-28），之後的照編號往下。**synth2 只在本機**（`~/Documents/Claude/photos/synth2`、`models/gemini_v026_rigged.glb`）：模型來自 Gemini 的照片，要不要放進公開 repo 的 `tests/data` 人還沒決定，先問再放。**synth2 當完美照片跑第 1 關有 2 個 FAIL，是檢查的誤判，先不修**：`主環 270° 剪影` 6.3%（71% 在腳）、`全身 45° 頭部朝向` 估 33°（應為 45°） | `tests/render_synth.py`、`~/Documents/Claude/` |
 | **本機的工作資料夾是 `~/Documents/Claude/`（人指定），不要放 /tmp** | 重開機清掉過一次 /tmp 的 checkout 和所有實驗。`Avatar/`（clone）、`photos/`、`models/`、`tools/`、`runs/`（`base_*` 是 2.38.0、`v39_*` 是 2.39.0 的三組結果）。跑實驗用 `git worktree` 的凍結副本，不要在跑的時候動同一個資料夾 | `~/Documents/Claude/` |
