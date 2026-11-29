@@ -69,6 +69,7 @@
 | --- | --- | --- | --- | --- |
 | ChatGPT／avatar_001（R 系列） | v033 … v062 | v061（`--template makehuman`，body3d 2.21.0）：第 1 關 0 FAIL，停在第 2 關（3 項 FAIL，R58 是 7 項）；v062 是 pull 後用同一組照片重跑。R54 是最後一版跑完四關的：最終剪影 15.4% FAIL | 頭部特寫彼此不一致（相鄰一致、135／315 鏡像 0.893）；斜角全身照和水平環對不上 | #79、#65 |
 | Gemini／avatar_001 | v002 … v015 | v015（body3d 2.24.1）：四關 0 FAIL、DONE，最終剪影 9.05%；頭部四組鏡像 0.956–0.977 | 側臉貼圖仍糊、肩膀有一塊手：四關沒有比成品貼圖與原圖的檢查（見交接清單）；v012 的第 3 關 FAIL（擺姿勢網格連續性）在 v014 沒有再出現，原因未查 | #84 |
+| Gemini／avatar_001（照模板重畫） | v031 | v031（body3d 2.41.0、guides 1.1.1，2026-11-29）：留正面與背面，其餘 31 張照新的輪廓圖重畫。前三關 0 FAIL；第 4 關 8 FAIL／70 項（同一批檢查下舊照片 v030 是 19 FAIL）；最終剪影 7.66%；斜角的上衣邊界 2.4–5.1 mm（舊 8–21 mm） | 剩下 8 個 FAIL：側面方向 5 個（水平 90°、俯角仰角的 90°／270°，胸前手掌那一塊）、左前特寫 2 個（臉下半偏寬、左眉 9.9 mm）、背面褲頭 15.2 mm。照片包 11.2 MB 下載不了，照片有沒有照著線還沒量；已請 Gemini 逐張上傳（#84）、停在 WAITING |
 
 模板：預設是 MakeHuman（body3d 2.36.0；身體、手指、骨架來自模板，頭用外殼的）。Blender 沒有 MakeHuman 擴充（MPFB）時 `run_all` 會自動安裝（`blender --online-mode --command extension install -s -e mpfb`），裝不了才退回外殼流程。用了哪一個、Blender 有沒有擴充、安裝做了什麼，印在 `run_all` 開頭，並寫在每一版的 `gates.json` 與結果包 `manifest.json`（`template`、`mpfb`、`mpfb_install`）、`next_step.md` 與總覽網頁。兩組完美照片與 Gemini v015 的照片，兩種模板都是四道關卡 0 FAIL（2.34.0）。
 
