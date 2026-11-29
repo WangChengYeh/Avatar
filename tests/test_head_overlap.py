@@ -348,7 +348,11 @@ def test_other_gate4_checks_name_the_photo_to_redraw(tmp_path):
     side = by['分區差異 03_090deg_left']
     assert side['owner'] == '照片' and '只看得到手掌的端面' in side['action'] and ai_request.photos_of(side) == ['03_090deg_left']
     assert '只看得到手掌的端面' not in by['分區差異 low20_270deg']['action'] and '橘色' in by['分區差異 low20_270deg']['action']
-    assert by['分區差異 low20_270deg']['confidence'] == '中' and side['confidence'] == '低'       # 【這一輪先修】 first
+    # none of them is of low confidence: one low leaf sends the executor to ask for help (v032 did, with 2.41.1)
+    import escalate
+    assert all(d['confidence'] == '中' for d in leaves)
+    gates = {'gates': {'1 照片檢查': {'FAIL': 0}, '2 烘焙前檢查': {'FAIL': 0}, '3 GLB 驗證（unlit）': {'FAIL': 0}, '4 最終驗收': {'FAIL': 8}}}
+    assert escalate.auto_reason([dict(d, gate=4) for d in leaves], {'state': 'done'}, gates) is None
     assert '9.9 mm' in by['五官 head_045deg']['cause'] and by['五官 head_045deg']['owner'] == '照片'
     # the back photo defines the person: not redrawn, Claude looks; the side line of the face is the model's depth
     assert by['衣物的邊界 05_180deg_back']['owner'] == '程式' and by['衣物的邊界 05_180deg_back']['stage'] == 2

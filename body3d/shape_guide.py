@@ -461,10 +461,11 @@ class Shape:
     def seen(self, angle, tilt=0.0):
         """(carried labels, the shape's outline), both at the photos' size"""
         k = 1.0; arm = (self.L['arm_bot'] - self.L['arm_top']) * k
-        return carry(self.V, self.F, self.sources, {a: self.cam(a) for a in self._src}, self.cam(angle, tilt),
-                     shape=(self.size, self.size), seen_by=self._src,
-                     fill=self.fill, fill_heights=(self.low + TRUNK * self.tall, self.low + NECK * self.tall),
-                     fill_skip=(self.L['arm_top'] * k - 0.5 * arm, self.L['arm_bot'] * k + 0.5 * arm))
+        lab, figure = carry(self.V, self.F, self.sources, {a: self.cam(a) for a in self._src}, self.cam(angle, tilt),
+                            shape=(self.size, self.size), seen_by=self._src,
+                            fill=self.fill, fill_heights=(self.low + TRUNK * self.tall, self.low + NECK * self.tall),
+                            fill_skip=(self.L['arm_top'] * k - 0.5 * arm, self.L['arm_bot'] * k + 0.5 * arm))
+        return lab, figure
 
     def label(self, image, mask):
         """the label picture of a photo, in this figure's colours"""
