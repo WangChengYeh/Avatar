@@ -122,24 +122,10 @@ def template_faces(d):
     return F[d['body'][F].all(1)]
 
 
-def first_picture(size, share, colour=(205, 205, 205)):
+def first_picture(size, share):
     """the model picture the front photo is made from (the user, 2026-11-29: give the picture of the model itself to
-    the image AI, no extra outline): the template in its T-pose, shaded like a plaster figure on white, where the
-    spec wants the figure. Same placement as first_outline"""
-    d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
-    V, F = finer(*finer(np.c_[p[:, 0], p[:, 2], -p[:, 1]], F)); body = np.unique(F)
-    top = size * (1 - share) / 2; floor = top + share * size; s = (floor - top) / np.ptp(V[body, 1])
-    col = size / 2 + s * (V[:, 0] - (V[body, 0].min() + V[body, 0].max()) / 2); row = floor - s * (V[:, 1] - V[body, 1].min())
-    tri = V[F]; n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-    if (n[:, 2] * (tri.mean(1)[:, 2] - V[body, 2].mean())).mean() < 0:
-        n = -n
-    light = np.array([0.30, 0.45, 0.84]); shade = 0.42 + 0.58 * np.clip(n @ (light / np.linalg.norm(light)), 0, 1)
-    P = np.round(np.stack([col, row], 1)[F] * 4).astype(np.int32); im = np.full((size, size, 3), 255, np.uint8)
-    c = np.array(colour, float)
-    for i in np.argsort(tri.mean(1)[:, 2]):            # far to near; the back of the figure is covered by its front
-        if n[i, 2] > -0.05:
-            cv2.fillConvexPoly(im, P[i], tuple(int(v) for v in c * shade[i]), lineType=cv2.LINE_AA, shift=2)
-    return im
+    the image AI, no extra outline): model_picture seen from the front, where the spec wants the figure"""
+    return model_picture(size, share)
 
 
 def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 205, 205), parts=False):

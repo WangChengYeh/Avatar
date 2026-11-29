@@ -8,16 +8,18 @@
 分成 1.1–1.7 七次畫（docs/papers/11-guides-first.md）。水平那一圈是「一生二、二生四、四生八」：每一次都照前面已經
 定下來的東西畫。準確的輪廓只靠規格就能從已有的照片算出來；俯視與俯角仰角只有「上限」。
 
+    流程（2026-11-29）：模型圖 → AI 正面照 → 背面輪廓圖 → AI 背面照 → ……。每一張輪廓圖是兩層：淡灰色的模型圖
+    （人體模板從那張照片的相機看到的樣子：身體照它），加上從已經畫好的照片算出來的線（衣服、翻轉的輪廓、上限）。
+
     階段  畫什麼                          輪廓圖                                                    種類
-    1.1   正面全身照                      人體模板的 T 字姿勢放在規格的位置（姿勢、大小、置中）        姿勢與位置
-    1.2   背面                            正面輪廓左右翻轉＋高度橫線                                準確
-    1.3   左側面，再右側面                左：高度橫線、手掌端面的框、人體模板的側面外形（必須照著）；  模板的站姿／
-                                          右：左側面翻轉                                            準確
-    1.4   左前、左後，再右後、右前        左：人體模板貼合四張輪廓後的身體外形（接近）、正面照與背面照  接近＋準確的線／
-                                          貼上去的衣服邊線、高度與指尖的線；右：對面那張翻轉＋衣服邊線  準確
+    1.1   正面全身照                      模型圖（模板的 T 字姿勢，沒有線）：直接當底圖生成           照模型（會量）
+    1.2   背面                            正面輪廓左右翻轉＋高度橫線；墊模型圖                       準確
+    1.3   左側面，再右側面                左：模型圖＋上衣、褲子各一圈；右：左側面翻轉；墊模型圖       照模型（會量）／準確
+    1.4   左前、左後，再右後、右前        左：模板貼合四張輪廓後的身體外形、衣服的邊線、高度與指尖的線；  接近＋準確的線／
+                                          右：對面那張翻轉＋衣服邊線；墊模型圖                       準確
     1.5   頭部特寫 8 張                   同角度全身照的頭放大 4 倍（當底圖，只補細節）               準確
-    1.6   俯視                            水平圈外殼從上面看（綠線）＋手臂的左右範圍                  上限
-    1.7   俯角、仰角 16 張                外殼投影（綠線）、手臂（橘）、模板的身體外形與衣服邊線      上限＋接近
+    1.6   俯視                            水平圈外殼從上面看（綠線）＋手臂的左右範圍；墊模型圖        上限
+    1.7   俯角、仰角 16 張                外殼投影（綠線）、手臂（橘）、模板的身體外形與衣服邊線；墊模型圖  上限＋接近
 
 階段 1.3、1.4 各分兩輪：先畫左邊的，量過了才畫右邊的（右邊照左邊翻轉，左邊沒量過就不能當來源）。
 
@@ -37,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.1.3'
+__version__ = '1.1.4'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -85,6 +87,7 @@ ROW_FAIL = 12.0                  # mm: head top / floor of a level photo against
 ARM_ROW_FAIL = 10.0              # mm: upper / lower edge of the arms of a level photo against the front photo
 SPAN_FAIL = 8.0                  # %: hand tip to hand tip against the front photo's times |cos angle| (5 deg at 45 deg)
 FACE_FAIL = 9.0                  # mm: a feature of the face in the front photo against the template's in its guide (gate 4's limit for a feature's place)
+BAND_FAIL = 12.0                 # mm: the part of the body (calf, thigh, hip, waist, chest) furthest from the model's, front or side (an initial value)
 FRONT_SHAPE_FAIL = 8.0           # mm: the front photo's outline below the neck against the template's in its guide (an initial value)
 POSE_FAIL = 10.0                 # mm: the middle of each leg in the front photo against the template's in its guide (an initial value)
 STANCE_FAIL = 8.0                # mm: the left side photo's outline below the shoulders against the template's side outline
@@ -288,6 +291,24 @@ def face_in_photo(image, top, floor, cx, zoom=3):
     return np.array([[c0 + q.x * crop.shape[1] / zoom, r0 + q.y * crop.shape[0] / zoom] for q in res.multi_face_landmarks[0].landmark])
 
 
+BANDS = (('小腿', 0.06, 0.28), ('大腿', 0.28, 0.47), ('臀', 0.47, 0.56), ('腰', 0.56, 0.66), ('胸', 0.66, 0.76))
+
+
+def worst_band(model, photo, top, floor, s, cols=None):
+    """(mm, name) of the part of the body whose outline lies furthest from the model's. The mean over the whole body
+    hides a part that is off: Gemini's front photo passed at 7.3 mm with her waist 16 mm off, and a bust two cup
+    sizes larger than the model's moves the front outline about 1 cm over a few centimetres of height (2.5 cm
+    seen from the side). Each part is measured on its own rows"""
+    import part_compare
+    h = floor - top; out = (0.0, '')
+    for name, a, b in BANDS:
+        r0, r1 = int(floor - b * h), int(floor - a * h); c = slice(*cols) if cols else slice(None)
+        d = part_compare.edge_distance(model[r0:r1, c], photo[r0:r1, c])
+        if d is not None and 1000 * d / s > out[0]:
+            out = (1000 * d / s, name)
+    return out
+
+
 def check_front(P, stance=False):
     """the front photo against the spec; stance: also against the stance of the template its guide shows (an avatar
     drawn on the template)"""
@@ -336,6 +357,11 @@ def check_front(P, stance=False):
                 e = 1000 * e / s
                 out.append(_r(name, '模板的正面外形', e, FRONT_SHAPE_FAIL, 'mm',
                               f'脖子以下的身體外形離模型圖平均 {e:.0f} mm：身體、手臂、腿的粗細和位置都要和模型一樣（頭髮照這個人物）'))
+            half = 0.16 * (t1 - t0)                    # the body, not the arms
+            w = worst_band(t, m, t0, t1, s, (int(W / 2 - half), int(W / 2 + half)))
+            if w[1]:
+                out.append(_r(name, '模板的正面外形（最差的部位）', w[0], BAND_FAIL, 'mm',
+                              f'「{w[1]}」這一段的外形離模型圖 {w[0]:.0f} mm：每個部位的粗細都要和模型一樣（胸、腰、臀、腿），不能只有平均對上'))
             out.append(_r(name, '模板的站姿（腿）', d, POSE_FAIL, 'mm',
                           f'兩條腿的中線離模型圖（模板的站姿）平均 {d:.0f} mm：兩腳{"比模型併攏" if wide < 0 else "比模型張開"} '
                           f'{abs(wide):.0f} mm。腿要站在模型的腿的位置上'))
@@ -393,6 +419,10 @@ def check_level(P, angle, L, stance=False):
                 d = 1000 * d / s
                 out.append(_r(name, '模板的側面外形', d, STANCE_FAIL, 'mm',
                               f'肩膀以下的身體外形離模型圖（模板的站姿）平均 {d:.0f} mm：胸、背、臀、腿的前後位置和粗細要和模型一樣'))
+                w = worst_band(side, m, t0, t1, s)
+                if w[1]:
+                    out.append(_r(name, '模板的側面外形（最差的部位）', w[0], BAND_FAIL, 'mm',
+                                  f'從側面看，「{w[1]}」這一段的外形離模型圖 {w[0]:.0f} mm：胸往前多少、臀往後多少都要和模型一樣'))
         except Exception:                              # no template, no scipy: the lines alone
             pass
     if flipped:
@@ -640,8 +670,7 @@ SAY = {
     'exact': '**準確的輪廓：照著畫。** 藍線是對面那張照片左右翻轉的輪廓，人物的外形要和藍線重合（填滿淺色區域，不要超出）。'
              '虛線是正面照量到的高度：頭頂、手臂的上下緣、腳底都要落在線上。',
     'lines': '**準確的線：照著畫。** 橫的虛線是正面照量到的高度（頭頂 head top、手臂上緣／下緣、腳底 floor），每一條都要對上；'
-             '直的虛線是旋轉軸（axis）與雙手指尖該到的位置（hand tip）：兩條指尖線之間的距離是準確的，左右位置假設手臂在身體正中間的平面上，整體差 1–2 cm 沒關係。橘色方框（側面照才有）：手臂正對鏡頭，'
-             '只看得到手掌的端面，落在框裡，不要畫出往前或往後伸的前臂。線只定高度與指尖，身體的寬度照這個人物畫。',
+             '直的虛線是旋轉軸（axis）與雙手指尖該到的位置（hand tip）：兩條指尖線之間的距離是準確的，左右位置假設手臂在身體正中間的平面上，整體差 1–2 cm 沒關係。側面照的手臂正對鏡頭，只看得到手掌的端面在肩膀上（像模型圖那樣），不要畫出往前或往後伸的前臂。線只定高度與指尖，身體的寬度照這個人物畫。',
     'head': '**底圖：只補細節。** 這張是同一個角度的全身照，頭的部分放大 4 倍（所以模糊）。用它當底圖／參考圖（image-to-image），'
             '畫成清楚的頭部特寫：頭的外形、髮型的輪廓、眼睛鼻子嘴巴耳朵的位置都不要動，只把細節畫清楚。背景白色。',
     'garment': '**衣服的邊線：照著畫。** 粉紅線是上衣的邊（領口、肩帶、下襬），深灰線是褲頭和兩腳的褲腳。它們是把正面照和背面照的衣服'
@@ -655,7 +684,8 @@ SAY = {
              '把它當底圖（image-to-image）交給生圖 AI，畫成這個人物的正面照：**模型的姿勢、身材、手和腳的位置、'
              '臉上眼睛眉毛鼻子嘴巴下巴的位置都不要動**，只把它變成真人：加上膚色、五官的樣子、髮型、衣服。'
              '頭髮畫在模型的頭外面（模型是光頭，所以畫好之後頭頂會比模型高一點，這是對的；不要把臉往下移）。背景白色，'
-             '照片上不能留下灰色的模型。**畫完會量**：脖子以下的外形離模型平均超過 8 mm、兩條腿的中線超過 10 mm、'
+             '照片上不能留下灰色的模型。**身材每個部位都照模型**：胸、腰、臀、腿的粗細和模型一樣（胸部的大小也是：不要畫得比模型大或小）。'
+             '**畫完會量**：脖子以下的外形離模型平均超過 8 mm、任何一個部位（胸、腰、臀、大腿、小腿）超過 12 mm、兩條腿的中線超過 10 mm、'
              '或五官的位置超過 9 mm，就要重畫。之後的 32 張都照這一張。',
     'model': '**淡灰色的人像是模型圖：照它畫。** 它是人體模型從這張照片的角度看到的樣子（沒有頭髮、沒有衣服）。'
              '這個人物的身體、手腳的位置、身材、臉的方向都和它一樣；圖上有顏色的線是從已經畫好的照片算出來的準確位置（衣服的邊、輪廓）。'
