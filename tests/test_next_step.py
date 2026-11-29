@@ -287,6 +287,7 @@ def test_waiting_on_claude_says_to_keep_waiting(tmp_path, capsys):
               open(ws / 'avatar_state.json', 'w'))
     ns.main(['--workspace', str(ws)])
     text = capsys.readouterr().out
+    text = text.split('## 一定要遵守')[0]                # the ten standing rules follow every answer
     assert '# 下一步：WAITING' in text and '--wait' in text and '可以停下來' not in text and '再跑一次' in text
 
 
@@ -634,3 +635,15 @@ def test_the_front_photo_waits_for_the_person(tmp_path, monkeypatch):
     (ph / '01_000deg_front.jpg').write_bytes(b'third')
     assert go(dict(front_ok=ns.front_digest(str(ph)))) is None            # Claude wrote the person's ok into orders.json
     monkeypatch.setenv('NEXT_STEP_OFFLINE', '1')
+
+
+def test_the_rules_that_may_never_be_broken_are_the_same_everywhere():
+    """the user, 2026-11-30: say clearly which rules must be kept. One list (next_step.MUST), printed with every answer
+    and written in the three files an executor reads"""
+    import os
+    root = os.path.dirname(os.path.dirname(os.path.abspath(ns.__file__)))
+    for f in ('docs/Agent-Runbook.md', 'AGENTS.md', 'GEMINI.md'):
+        text = open(os.path.join(root, f), encoding='utf-8').read()
+        for i, m in enumerate(ns.MUST, 1):
+            assert f'{i}. {m}' in text, (f, i)
+    assert len(ns.MUST) == 10

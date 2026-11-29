@@ -4,6 +4,16 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 一定要遵守的十條，每個答案都印
+
+人說：**「哪些是一定要遵守，務必講清楚。」**
+
+Gemini 改正面照、把頭貼到別張、自己後製，沒有一件是指示要求的，但也沒有一句話明講不可以。規則原本散在 runbook 的表格、issue 的留言、各步驟的說明裡，沒有一處說「這幾條沒有例外」。
+
+- `next_step.MUST`：十條，寫在一個地方。`next_step` 每一個答案（`next_step.md`）最後都印。
+- 同樣十條放在 `docs/Agent-Runbook.md`、`AGENTS.md`、`GEMINI.md` 最前面；測試 `test_the_rules_that_may_never_be_broken_are_the_same_everywhere` 逐字比對，四處不會各說各話。
+- `AGENTS.md`、`GEMINI.md` 原本寫「只有 DONE 才可以停」，和 STOP、REVIEW 矛盾，已改。
+
 ## 正面照要人看過才往下畫（REVIEW）
 
 人看了 Gemini v036 說：**「原圖不像了！」**，然後定了：**正面照要人工 review 到漂亮才開始往下做。**
