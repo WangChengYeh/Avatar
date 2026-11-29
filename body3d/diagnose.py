@@ -315,7 +315,7 @@ def diagnose_fit(out):
     except (OSError, ValueError):
         return []
     if rep.get('level') != 'FAIL':
-        return []
+        return check_leaves(rep)
     import fit_report
     rows = sorted(rep.get('rows', []), key=lambda r: -r['xor'])
     over = [r for r in rows if r['xor'] > fit_report.VIEW_WARN]
@@ -339,7 +339,73 @@ def diagnose_fit(out):
                          dict(xor_percent=round(100 * r['xor'], 1), extra_px=r['extra'], missing_px=r['missing'],
                               mean_percent=round(100 * rep['mean'], 1),
                               other_views_over=more if more > 0 else 0)))
-    return out_
+    return out_ + check_leaves(rep)
+
+
+# ---- gate 4: the parts, the garments' edges and the features of the face (part_compare, feature_compare)
+DEFINITION = ('01_000deg_front', '05_180deg_back')     # the photos that define the person: never redrawn for these
+
+
+def check_leaves(rep):
+    """the FAILs of gate 4's other checks as leaves: which photo to redraw, and what in it. v031 (2026-11-29): these
+    checks failed with the silhouette passing, no leaf named a photo, and the executor could only ask for help.
+    A FAIL on the front or the back photo is not the photo's: those two define the person, so the leaf is the
+    program's (Claude looks)"""
+    parts, feats = rep.get('parts') or {}, rep.get('features') or {}
+    out = []
+
+    def add(view, item, path, cause, how, conf, ev):
+        if view in DEFINITION:
+            out.append(leaf(f'{item} {view}', path, cause + '。這張是定義這個人物的照片，不重畫', '程式',
+                            f'{view} 不要動：成品在這裡對不上，是其他照片或程式的問題，交給 Claude 看', '低', ev, stage=2))
+        else:
+            out.append(leaf(f'{item} {view}', path, cause, '照片', f'重畫 {view}：{how}', conf, ev))
+
+    for r in parts.get('views', []):
+        if r.get('level') != 'FAIL':
+            continue
+        v, w = r['view'], r['worst']
+        reg = r.get('regions', {}).get(w, [0, 0, '', 0])
+        cause = f'成品在這個角度的「{w}」和照片對不上' + (f'，主要是{reg[2]}' if reg[2] else '')
+        side = re.search(r'_(090|270)deg', v)
+        if r['kind'] == 'head':
+            cause += f'（這一區有 {r["value"]:.0f}% 對不上）'
+            how = ('頭轉的角度要剛好是檔名的角度，頭的輪廓、頭髮蓋住的範圍照「應該的樣子」參考圖（同角度全身照的頭放大 4 倍）；'
+                   '看 parts_compare.jpg 這一張紅色的地方')
+        elif side and w == '軀幹':
+            cause += f'（佔整個人物的 {r["value"]:.1f}%）。從側面看，平舉的手臂正對鏡頭：照片把手畫在胸前或畫出了前臂，擋住上衣的側面'
+            how = (('手臂要正對鏡頭，只看得到手掌的端面，蓋在肩膀上、和肩膀同高；不要畫出前臂，手不要伸到胸前。' if r['kind'] == 'main'
+                    else '手臂朝鏡頭伸，照輪廓圖橘色的位置畫（從肩膀出來，不是從胸前）；手不要伸到胸前、不要擋住上衣。')
+                   + '胸、背、上衣側面的邊照正面照與背面照；看 parts_compare.jpg 這一張紅色的地方')
+        else:
+            cause += f'（佔整個人物的 {r["value"]:.1f}%）'
+            how = (f'「{w}」照它上游的照片畫（正面、背面，和已經通過的那幾張）：衣服的邊、皮膚露出的範圍、手臂的位置要一致；'
+                   '看 parts_compare.jpg 這一張紅色的地方')
+        add(v, '分區差異', ['關卡 4 最終驗收', '成品與照片分區比對', f'{v} 的「{w}」'], cause, how,
+            '中' if r.get('first') else '低', dict(region=w, percent=r['value'], differs_percent=r.get('differs')))
+    for g in parts.get('garments', []):
+        if g.get('level') != 'FAIL':
+            continue
+        v, w = g['view'], g['worst']
+        add(v, '衣物的邊界', ['關卡 4 最終驗收', '衣物的邊界', f'{v} 的「{w}」'],
+            f'這張照片的「{w}」的邊（領口、肩帶、下襬或褲頭）離成品平均 {g["items"][w]:.1f} mm：和其他角度畫得不一樣',
+            f'「{w}」的邊照正面照與背面照的位置畫（輪廓圖裡粉紅線是上衣的邊、深灰線是褲頭）', '中',
+            dict(garment=w, mm=g['items'][w]))
+    for r in feats.get('views', []):
+        if r.get('level') != 'FAIL':
+            continue
+        v, w = r['view'], r['worst']
+        if r['kind'] == 'face':
+            place, shape = r['features'][w]
+            add(v, '五官', ['關卡 4 最終驗收', '五官的位置與形狀', f'{v} 的「{w}」'],
+                f'成品在這個角度的「{w}」和照片差最多：位置差 {place:.1f} mm、形狀差 {shape:.1f} mm',
+                '頭轉的角度要剛好是檔名的角度（轉太多或太少，五官在臉上的位置就會偏）；五官的高度、左右位置照「應該的樣子」參考圖', '中',
+                dict(feature=w, place_mm=place, shape_mm=shape))
+        else:                                          # the side line of the face is the model's depth: the program's
+            out.append(leaf(f'側臉的線 {v}', ['關卡 4 最終驗收', '側臉的線', f'{v} 的「{w}」'],
+                            f'成品的側臉在「{w}」這一段和照片的輪廓差最多：模型臉部的前後位置不對', '程式',
+                            '查 body3d/steps/face33.py（臉的立體）在這一段的深度', '中', dict(band=w), stage=2))
+    return out
 
 
 def main(argv=None):
