@@ -519,6 +519,14 @@ def draw_face(im, pts, parts, thick=None):
                      FACE_COLOUR.get(name, (90, 90, 90)), thick, cv2.LINE_AA, shift=4)
 
 
+FAINT = 0.38                     # how much of the model picture shows under a guide's lines
+
+
+def faint(picture, share=FAINT):
+    """the model picture washed out towards white, to lie under the lines of a guide"""
+    return (255 - share * (255 - picture.astype(np.float32))).astype(np.uint8)
+
+
 def side_lines(im, P, L, side, face, near):
     """on a side guide: the features of the template's face on the side the camera sees, and the edges of the
     garments as the front and the back photo have them (a hem crosses the side view from its height in front to its
@@ -597,11 +605,7 @@ def guide_level(P, angle, L):
         for tip in (L['tip_l'], L['tip_r']):
             _vline(im, L['cx'] + c * (tip - L['cx']), 'hand tip')
     else:
-        # seen along the arms: only the end of the hand shows, in front of the shoulder
-        h = L['arm_bot'] - L['arm_top']
-        cv2.rectangle(im, (int(L['cx'] - h), int(L['arm_top'])), (int(L['cx'] + h), int(L['arm_bot'])), ORANGE, 3)
-        cv2.putText(im, 'arm seen end-on: only the hand end, inside this box', (int(L['cx'] + h + 12), int(L['arm_top']) + 24),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, ORANGE, 2, cv2.LINE_AA)
+        pass                           # seen along the arms: the model picture under the lines shows the hand end at the shoulder
     if L.get('crotch') and angle in (0, 180):
         _hline(im, L['crotch'], 'crotch')
     if kind == 'exact':                 # the outline last, on top of the lines
@@ -783,10 +787,11 @@ def make(photos, out, log_path=None, stance=False):
                 try:
                     import shape_guide
                     a_ = next(a for a in ANGLES if FULL[a] == n)
-                    side, face, near = shape_guide.side_from_front(P.mask(FULL[0]), L, a_, parts=True)
-                    # the head is the template's too (the user, 2026-11-29: the template's side with what the front
-                    # and the back photo give, so that the face and the clothes line up): its profile is the line of
-                    # the forehead, nose, lips and chin; the hair goes outside it
+                    # every guide carries the picture of the model, faintly (the user, 2026-11-29); the front photo has
+                    # nothing drawn before it, so its guide is the model picture alone. The outline is the model's own:
+                    # the profile of its face, and its raised arm seen end-on at the shoulder
+                    pic, side, face, near = shape_guide.model_picture(im.shape[0], angle=a_, L=L, parts=True)
+                    im[:] = np.minimum(im, faint(pic))
                     _outline(im, side, TEAL)
                     side_lines(im, P, L, side, face, near)
                     extra = [SAY['stance'] if stance else SAY['stance'].replace('照著畫（會量）', '照這個站姿畫')]
