@@ -384,13 +384,15 @@ def check_level(P, angle, L, stance=False):
         try:
             import shape_guide
             import part_compare
-            side = shape_guide.side_from_front(P.mask(FULL[0]), L, 90)
-            r0, r1 = int(L['arm_bot'] + 0.03 * s), int(L['floor'])
+            # the model of the guide, where the spec puts it (the same model the front photo is made from)
+            _, side, _, _ = shape_guide.model_picture(m.shape[0], FRONT_HEIGHT[0], 90.0, parts=True)
+            t0 = m.shape[0] * (1 - FRONT_HEIGHT[0]) / 2; t1 = t0 + FRONT_HEIGHT[0] * m.shape[0]
+            r0, r1 = int(t1 - 0.76 * (t1 - t0)), int(t1)          # below the raised arm
             d = part_compare.edge_distance(side[r0:r1], m[r0:r1])
             if d is not None:
                 d = 1000 * d / s
                 out.append(_r(name, '模板的側面外形', d, STANCE_FAIL, 'mm',
-                              f'肩膀以下的身體外形離青色線（模板的站姿）平均 {d:.0f} mm：胸、背、臀、腿的前後位置要落在青色線上'))
+                              f'肩膀以下的身體外形離模型圖（模板的站姿）平均 {d:.0f} mm：胸、背、臀、腿的前後位置和粗細要和模型一樣'))
         except Exception:                              # no template, no scipy: the lines alone
             pass
     if flipped:
@@ -519,6 +521,15 @@ def draw_face(im, pts, parts, thick=None):
                      FACE_COLOUR.get(name, (90, 90, 90)), thick, cv2.LINE_AA, shift=4)
 
 
+def model_camera(name):
+    """(angle, tilt) of the spec camera of a photo, for the model picture under its guide"""
+    if name == 'top':
+        return 0.0, 90.0
+    if name.split('_')[0] in ct.RING_TILT:
+        return float(int(name.split('_')[1][:3])), ct.RING_TILT[name.split('_')[0]]
+    return float(next(a for a in ANGLES if FULL[a] == name)), 0.0
+
+
 FAINT = 0.38                     # how much of the model picture shows under a guide's lines
 
 
@@ -639,17 +650,21 @@ SAY = {
                '線蓋住約 {cover}% 的人物，剩下沒有線的地方（主要是手臂下面那一小段）照這個人物的衣服接著畫，'
                '要和有線的地方連得起來。',
     'body': '**身體的形狀（接近，差約 1 cm）：** 青色線是把人體模板貼合到已經畫好的水平照片後，從這個角度看到的身體外形（肩膀以下）。'
-            '它比綠線準：人物的身體大致落在青色線上。頭和頭髮也在青色線裡：那一段不是模板的，是用正面照的寬度和側面照的厚度算出來的頭的外環'
-            '（差約 5 mm；髮髻這類凸出來的地方比較不準），頭和頭髮的外形落在線上，頭頂對齊橫線。',
+            '它比綠線準：人物的身體大致落在青色線上。頭和頭髮沒有青色線：照淡灰色的模型和前面的照片畫。',
     'first': '**模型圖：直接拿它生成正面照。** 這張是人體模型（灰色、沒有頭髮、沒有衣服）的 T 字姿勢，已經放在規格要的位置。'
              '把它當底圖（image-to-image）交給生圖 AI，畫成這個人物的正面照：**模型的姿勢、身材、手和腳的位置、'
              '臉上眼睛眉毛鼻子嘴巴下巴的位置都不要動**，只把它變成真人：加上膚色、五官的樣子、髮型、衣服。'
              '頭髮畫在模型的頭外面（模型是光頭，所以畫好之後頭頂會比模型高一點，這是對的；不要把臉往下移）。背景白色，'
              '照片上不能留下灰色的模型。**畫完會量**：脖子以下的外形離模型平均超過 8 mm、兩條腿的中線超過 10 mm、'
              '或五官的位置超過 9 mm，就要重畫。之後的 32 張都照這一張。',
-    'stance': '**側面的身體外形：照著畫（會量）。** 青色線是人體模板的側面（每個高度的厚度依正面照的寬度調過），只畫肩膀以下。'
-              '正面照和背面照看不出這個人多厚、怎麼站，所以這裡用模板的站姿當作定義：胸、背、腰、臀、腿的前後位置落在青色線上。'
-              '頭和頭髮沒有青色線（模板沒有頭髮），照正面照與背面照的髮型畫，頭頂對齊橫線。',
+    'model': '**淡灰色的人像是模型圖：照它畫。** 它是人體模型從這張照片的角度看到的樣子（沒有頭髮、沒有衣服）。'
+             '這個人物的身體、手腳的位置、身材、臉的方向都和它一樣；圖上有顏色的線是從已經畫好的照片算出來的準確位置（衣服的邊、輪廓）。'
+             '頭髮畫在模型的頭外面。交出去的照片上不能留下灰色的模型和任何線。',
+    'stance': '**側面：身體照模型（會量），衣服照輪廓。** 正面照和背面照看不出這個人多厚、怎麼站，所以側面用模型的側面當定義：'
+              '胸、背、腰、臀、腿的前後位置和粗細照淡灰色的模型（肩膀以下的外形離模型平均超過 8 mm 就要重畫）。'
+              '平舉的手臂正對鏡頭：只看得到手掌的端面在肩膀上，就像模型那樣，不要畫出前臂。'
+              '粉紅色那一圈是上衣、深灰色那一圈是褲子：它們的上緣和下緣是正面照與背面照量到的高度，'
+              '衣服的邊要落在這些線上（上衣的肩帶和袖口這張圖沒有畫出來，照正面照與背面照的樣子接上）。',
     'bound': '**輪廓的上限：不要照著填。** 綠線是水平那一圈照片雕出來的外殼，從這個角度看到的樣子：人物要在綠線裡面，'
              '而且比綠線瘦（外殼比真的人胖，手臂尤其是；照著綠線填滿，手臂會變成扁平的厚板）。'
              '橘色（俯角、仰角才有）：手臂要在的位置，由正面照定高度、俯視圖定前後。',
@@ -769,29 +784,34 @@ def make(photos, out, log_path=None, stance=False):
                 im, kind = guide_tilted(P, n, L, hull)
             else:
                 im, kind = None, None
-            extra = []
-            if im is not None and st['key'] == 'sides' and kind == 'lines' and L:
-                # two make four: no photo says how deep the body is, so the left side is drawn in the template's
-                # stance, on the template's outline (the right side is drawn on the left side's flip)
+            extra = []; under = None
+            if im is not None and st['key'] != 'front' and st['key'] != 'heads' and L:
+                # every guide carries the picture of the model, faintly, seen from the camera of the photo to be drawn
+                # (the user, 2026-11-29); the front photo has nothing drawn before it, so its guide is the model
+                # picture alone. An avatar drawn on the template stands where the spec puts the model; one that is
+                # not gets the model where its own front photo stands
                 try:
                     import shape_guide
-                    a_ = next(a for a in ANGLES if FULL[a] == n)
-                    # every guide carries the picture of the model, faintly (the user, 2026-11-29); the front photo has
-                    # nothing drawn before it, so its guide is the model picture alone. The outline is the model's own:
-                    # the profile of its face, and its raised arm seen end-on at the shoulder
-                    pic, side, _, _ = shape_guide.model_picture(im.shape[0], angle=a_, L=L, parts=True)
-                    im[:] = np.minimum(im, faint(pic))
-                    side_lines(im, P, L, side)
-                    extra = [SAY['stance'] if stance else SAY['stance'].replace('照著畫（會量）', '照這個站姿畫')]
+                    a_, th_ = model_camera(n)
+                    under = shape_guide.model_picture(im.shape[0], FRONT_HEIGHT[0], a_, th_, L=None if stance else L, parts=True)
+                    im[:] = np.minimum(im, faint(under[0]))
                 except Exception as error:
-                    extra = [f'（這一張沒有側面的身體外形：{type(error).__name__}: {error}。照高度的線畫。）']
+                    under = None; extra = [f'（這一張沒有模型圖：{type(error).__name__}: {error}。照線畫。）']
+            if under is not None:
+                extra = [SAY['model']]
+            if under is not None and st['key'] == 'sides' and kind == 'lines':
+                # two make four: no photo says how deep the body is, so the left side is the model's side, with the
+                # outlines of the garments as the front and the back photo have them (the right side is drawn on the
+                # left side's flip)
+                side_lines(im, P, L, under[1])
+                extra = [SAY['model'], SAY['stance'] if stance else SAY['stance'].replace('（會量）', '')]
             if im is not None and shape is not None and st['key'] in ('diagonals', 'tilted'):
                 a_, th_ = (next(a for a in ANGLES if FULL[a] == n), 0.0) if st['key'] != 'tilted' else \
                     (int(n.split('_')[1][:3]), ct.RING_TILT[n.split('_')[0]])
                 if a_ not in (0, 180) or th_:               # the front and the back photo are the definition
                     body = kind != 'exact'                  # a flipped outline is exact: no second outline beside it
                     cover = add_garments(im, shape, a_, th_, body=body)
-                    extra = [SAY['garment'].format(cover=round(100 * cover))] + ([SAY['body']] if body else [])
+                    extra = extra + [SAY['garment'].format(cover=round(100 * cover))] + ([SAY['body']] if body else [])
             if im is not None:
                 f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), im); files[n] = f
                 lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', SAY[kind], ''] + [x for e in extra for x in (e, '')]

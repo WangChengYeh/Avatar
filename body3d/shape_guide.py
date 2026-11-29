@@ -643,11 +643,8 @@ class Shape:
             # the head and hair are not the template's: left out by height on the body, not by a row of the picture
             # (seen from above or below a raised arm is higher in the picture than the neck, and was cut off)
             trunk = up(figure & (height < NECK * tall))
-            if self.front is not None and self.side is not None:       # the head and hair: not the template's, the photos'
-                head = head_ring(self.front, self.side[0], self.L, angle, tilt, self.side[1]).astype(np.uint8)
-                if head.shape != trunk.shape:
-                    head = cv2.resize(head, (w, h), interpolation=cv2.INTER_NEAREST)
-                trunk = cv2.morphologyEx(trunk | head, cv2.MORPH_CLOSE, np.ones((2 * thick + 1, 2 * thick + 1), np.uint8))
+            # no outline round the head (the user, 2026-11-29: the outline needs no head; the model picture under
+            # the guide shows it). head_ring stays for whoever wants the head of the photos at another angle
             cs, _ = cv2.findContours(trunk, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
             keep = np.zeros((h, w), np.uint8); cv2.drawContours(keep, cs, -1, 255, thick, cv2.LINE_AA)
             _ink(im, keep, body)

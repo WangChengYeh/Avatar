@@ -79,16 +79,19 @@ def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
     st = g.make(photos, out)
     assert st['stage'] == 3 and st['draw'] == [g.FULL[90]]
     d90 = cv2.imread(os.path.join(out, st['files'][g.FULL[90]]))
-    assert (np.abs(d90.astype(int) - g.ORANGE).sum(2) < 40).sum() > 200 and (np.abs(d90.astype(int) - g.BLUE).sum(2) < 40).sum() < 200
-    teal = np.abs(d90.astype(int) - g.TEAL).sum(2) == 0
-    rows = np.flatnonzero(teal.any(1)); cols = np.flatnonzero(teal.any(0))
-    assert rows[0] >= int(L['arm_top']) - 4 and abs(rows[-1] - L['floor']) < 0.03 * L['s']       # shoulders to the floor
-    assert 0.10 * L['s'] < np.ptp(cols) < 0.45 * L['s'] and '側面的身體外形' in open(st['guides'], encoding='utf-8').read()
+    # the side guide is the model picture, faintly, with the outlines of the garments (2026-11-29): no box for the arm
+    # (the model's hand end is in the picture), no flipped outline
+    assert not (np.abs(d90.astype(int) - g.ORANGE).sum(2) < 40).any() and (np.abs(d90.astype(int) - g.BLUE).sum(2) < 40).sum() < 200
+    washed = (np.ptp(d90.astype(int), axis=2) < 6) & (d90[..., 0] > 170) & (d90[..., 0] < 250)
+    rows = np.flatnonzero(washed.sum(1) > 40); cols = np.flatnonzero(washed.sum(0) > 40)        # not the grey dashes and labels
+    assert washed.sum() > 0.03 * washed.size and abs(rows[0] - L['top']) < 0.04 * L['s'] and abs(rows[-1] - L['floor']) < 0.03 * L['s']
+    said = open(st['guides'], encoding='utf-8').read()
+    assert 0.10 * L['s'] < np.ptp(cols) < 0.45 * L['s'] and '身體照模型' in said and '淡灰色的人像是模型圖' in said
     some(synth_set, photos, [g.FULL[90]])
     st = g.make(photos, out)                                                      # then the right side, on the left one's flip
     assert st['stage'] == 3 and st['draw'] == [g.FULL[270]]
     d270 = cv2.imread(os.path.join(out, st['files'][g.FULL[270]]))
-    assert (np.abs(d270.astype(int) - g.BLUE).sum(2) < 40).sum() > 2000 and '側面的身體外形' not in open(st['guides'], encoding='utf-8').read()
+    assert (np.abs(d270.astype(int) - g.BLUE).sum(2) < 40).sum() > 2000 and '身體照模型' not in open(st['guides'], encoding='utf-8').read()
     # four make eight: the left diagonals first
     some(synth_set, photos, [g.FULL[270]])
     st = g.make(photos, out)
@@ -364,8 +367,8 @@ def test_garment_lines_go_all_the_way_round(synth_set, tmp_path):
             == sg.head_ring(P.mask(g.FULL[0]), P.mask(g.FULL[270]), L, 45, side_angle=270)).mean() > 0.995   # either side photo
     im = np.full(L['shape'] + (3,), 255, np.uint8)
     S.draw(im, 45, body=(9, 8, 7))
-    rows = np.flatnonzero((im == (9, 8, 7)).all(2).any(1))
-    assert rows[0] < L['top'] + 0.02 * (L['floor'] - L['top'])                # the line starts at the top of the head
+    rows = np.flatnonzero((np.abs(im.astype(int) - (9, 8, 7)).sum(2) < 30).any(1))
+    assert rows[0] > L['top'] + 0.10 * (L['floor'] - L['top'])                # the outline has no head: the model picture shows it
     # the rim of a source photo is not read
     rim = P.mask(g.FULL[0]) & ~(cv2.erode(P.mask(g.FULL[0]).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
     assert S.size == P.mask(g.FULL[0]).shape[0] and not (S.sources[0][rim] > 0).any()          # and at the photos' own size
@@ -393,11 +396,11 @@ def test_drawn_on_the_template_the_left_side_must_follow_its_outline(synth_set, 
     st = g.status(photos, stance=True)
     bad = [r for r in st['results'] if r['level'] == 'FAIL']
     assert st['stage'] == 3 and st['redo'] == [g.FULL[90]] and [r['item'] for r in bad] == ['模板的側面外形']
-    assert bad[0]['value'] > g.STANCE_FAIL and '青色線' in bad[0]['msg']
+    assert bad[0]['value'] > g.STANCE_FAIL and '模型圖' in bad[0]['msg']
     # a figure that stands as the template does follows it
     import shape_guide as sg
     P = g.Photos(photos); L = g.front_lines(P.mask(g.FULL[0]))
-    side = sg.side_from_front(P.mask(g.FULL[0]), L, 90)
+    _, side, _, _ = sg.model_picture(P.mask(g.FULL[0]).shape[0], g.FRONT_HEIGHT[0], 90.0, parts=True)      # the model of the guide
     im = np.full(P.image(g.FULL[0]).shape, 255, np.uint8); im[side] = (90, 90, 90)
     cv2.imwrite(os.path.join(photos, g.FULL[90] + '.jpg'), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
     res = [r for r in g.check_stage(g.Photos(photos), 'sides', stance=True) if r['item'] == '模板的側面外形']
