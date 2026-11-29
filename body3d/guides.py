@@ -527,50 +527,39 @@ def faint(picture, share=FAINT):
     return (255 - share * (255 - picture.astype(np.float32))).astype(np.uint8)
 
 
-def side_lines(im, P, L, side, face, near):
-    """on a side guide: the features of the template's face on the side the camera sees, and the edges of the
-    garments as the front and the back photo have them (a hem crosses the side view from its height in front to its
-    height behind; the neckline is marked where it meets the front and the back of the body)"""
+def side_lines(im, P, L, side):
+    """on a side guide: the outlines of the garments, on the model. The user, 2026-11-29: the outline needs no head;
+    find the outline of the top and of the trousers and put them with the model picture. Each garment is the part of
+    the model's body between two lines that cross the side view from a height read off the front photo (at the front
+    of the body) to the height read off the back photo (at its back): the neckline to the hem, the waistband to the
+    hem at the ankle"""
     import shape_guide
-    thick = max(3, im.shape[1] // 400)
-    if face is not None:
-        d = np.load(shape_guide.FACE)
-        parts = {}
-        for k in shape_guide.FACE_PARTS:
-            if k == 'oval':
-                continue
-            pr = np.array([q for q in d[k] if near[q[0]] and near[q[1]]]).reshape(-1, 2)
-            if len(pr):                                # a landmark between the lips lies on the inside of the mouth: seen
-                n = np.linalg.norm(face[pr[:, 0]] - face[pr[:, 1]], axis=1)       # from the side its joins run into the head
-                pr = pr[n <= 3 * max(np.median(n), 1.0)]
-            parts[k] = pr
-        draw_face(im, face, parts, thick=max(2, thick // 2))
     if not (P.has(FULL[180]) and P.image(FULL[180]) is not None):
         return
     try:
         lv = shape_guide.garment_levels(P.image(FULL[0]), P.mask(FULL[0]), P.image(FULL[180]), P.mask(FULL[180]), L)
     except Exception:
         return
-    edge = lambda r: (np.flatnonzero(side[int(r)]) if 0 <= int(r) < side.shape[0] else np.array([]))
-    def across(rf, rb, colour):                        # from the front of the body at row rf to its back at row rb
-        a, b = edge(rf), edge(rb)
-        if len(a) and len(b):
-            facing_left = True                         # a left side photo looks to the left of the picture; its flip is not drawn here
-            p0, p1 = ((a[0], rf), (b[-1], rb)) if facing_left else ((a[-1], rf), (b[0], rb))
-            cv2.line(im, (int(p0[0]), int(p0[1])), (int(p1[0]), int(p1[1])), colour, thick, cv2.LINE_AA)
-    def tick(r, front, colour):
-        a = edge(r)
-        if len(a):
-            x = a[0] if front else a[-1]; n = int(0.03 * (L['floor'] - L['top'])) * (1 if front else -1)
-            cv2.line(im, (int(x), int(r)), (int(x + n), int(r)), colour, thick, cv2.LINE_AA)
+    H, W = side.shape; thick = max(3, W // 400); cols = np.arange(W)
+
+    def below(rf, rb):
+        """the pixels under the line from the front of the body at row rf to its back at row rb"""
+        a, b = np.flatnonzero(side[int(rf)]), np.flatnonzero(side[int(rb)])
+        if not (len(a) and len(b)):
+            return None
+        x0, x1 = float(a[0]), float(b[-1])             # a left side photo looks to the left of the picture
+        line = rf + (rb - rf) * np.clip((cols - x0) / max(x1 - x0, 1.0), 0, 1)
+        return np.arange(H)[:, None] >= line[None, :]
+    body = side.copy(); body[:int(L['arm_top'] - 0.5 * (L['arm_bot'] - L['arm_top']))] = False
     top, low = lv.get('上身的衣物', {}), lv.get('下身的衣物', {})
     if 'front' in top and 'back' in top:
-        across(top['front'][1], top['back'][1], PINK)                 # the hem of the top, all the way across
-        tick(top['front'][0], True, PINK); tick(top['back'][0], False, PINK)      # where the neckline meets the chest and the back
+        a, b = below(top['front'][0], top['back'][0]), below(top['front'][1], top['back'][1])
+        if a is not None and b is not None:
+            _outline(im, body & a & ~b, PINK, thick=thick)
     if 'front' in low and 'back' in low:
-        across(low['front'][0], low['back'][0], DARK)                 # the waistband
-    if 'hem' in low:
-        across(low['hem'], low['hem'], DARK)
+        a = below(low['front'][0], low['back'][0]); b = below(low['hem'], low['hem']) if 'hem' in low else None
+        if a is not None:
+            _outline(im, body & a & (~b if b is not None else True), DARK, thick=thick)
 
 
 def guide_first(size=None):
@@ -790,10 +779,9 @@ def make(photos, out, log_path=None, stance=False):
                     # every guide carries the picture of the model, faintly (the user, 2026-11-29); the front photo has
                     # nothing drawn before it, so its guide is the model picture alone. The outline is the model's own:
                     # the profile of its face, and its raised arm seen end-on at the shoulder
-                    pic, side, face, near = shape_guide.model_picture(im.shape[0], angle=a_, L=L, parts=True)
+                    pic, side, _, _ = shape_guide.model_picture(im.shape[0], angle=a_, L=L, parts=True)
                     im[:] = np.minimum(im, faint(pic))
-                    _outline(im, side, TEAL)
-                    side_lines(im, P, L, side, face, near)
+                    side_lines(im, P, L, side)
                     extra = [SAY['stance'] if stance else SAY['stance'].replace('照著畫（會量）', '照這個站姿畫')]
                 except Exception as error:
                     extra = [f'（這一張沒有側面的身體外形：{type(error).__name__}: {error}。照高度的線畫。）']
