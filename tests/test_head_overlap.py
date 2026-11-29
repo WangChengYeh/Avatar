@@ -314,3 +314,51 @@ def test_a_three_quarter_close_up_that_disagrees_with_the_rest_is_the_one_to_red
     assert diagnose.front_oblique_leaves(['[FAIL] 頭部特寫相鄰一致 head_045deg / head_090deg：x']) == []
     # nothing else failed: the tree stops here and needs no photos or work folder
     assert diagnose.diagnose_prebake('nowhere', 'nowhere', both) == [leaf]
+
+
+def _checks_out(tmp_path):
+    rep = dict(level='PASS', mean=0.077, rows=[],
+               parts=dict(views=[
+                   dict(view='03_090deg_left', kind='main', level='FAIL', worst='軀幹', value=3.43, differs=5.1, first=False,
+                        regions={'軀幹': [51.3, 6.7, '皮膚', 3.43]}),
+                   dict(view='low20_270deg', kind='tilt', level='FAIL', worst='軀幹', value=6.96, differs=12.9, first=True,
+                        regions={'軀幹': [50.0, 13.0, '', 6.96]}),
+                   dict(view='head_045deg', kind='head', level='FAIL', worst='頭', value=9.68, differs=9.0, first=False,
+                        regions={'頭': [90.0, 9.7, '頭髮', 9.0]}),
+                   dict(view='02_045deg_front_left', kind='main', level='WARN', worst='軀幹', value=1.8, differs=3.0,
+                        first=False, regions={'軀幹': [50.0, 3.0, '', 1.8]})],
+                   garments=[dict(view='05_180deg_back', items={'上身的衣物': 1.8, '下身的衣物': 15.2}, worst='下身的衣物', level='FAIL'),
+                             dict(view='04_135deg_back_left', items={'上身的衣物': 13.0}, worst='上身的衣物', level='FAIL')]),
+               features=dict(views=[
+                   dict(view='head_045deg', kind='face', level='FAIL', worst='左眉', features={'左眉': [9.9, 2.2], '鼻': [3.9, 1.9]}),
+                   dict(view='head_090deg', kind='side', level='FAIL', worst='鼻', bands={})]))
+    json.dump(rep, open(tmp_path / 'fit_report.json', 'w'))
+    return tmp_path
+
+
+def test_other_gate4_checks_name_the_photo_to_redraw(tmp_path):
+    """v031 (2026-11-29): the silhouette passed, the parts / garments / features failed, and no leaf named a photo:
+    the executor could only ask for help"""
+    import diagnose
+    import ai_request
+    leaves = diagnose.fix_order(diagnose.diagnose_fit(str(_checks_out(tmp_path))))
+    by = {d['item']: d for d in leaves}
+    assert set(by) == {'分區差異 03_090deg_left', '分區差異 low20_270deg', '分區差異 head_045deg', '衣物的邊界 05_180deg_back',
+                       '衣物的邊界 04_135deg_back_left', '五官 head_045deg', '側臉的線 head_090deg'}, by.keys()      # no WARN
+    side = by['分區差異 03_090deg_left']
+    assert side['owner'] == '照片' and '只看得到手掌的端面' in side['action'] and ai_request.photos_of(side) == ['03_090deg_left']
+    assert '只看得到手掌的端面' not in by['分區差異 low20_270deg']['action'] and '橘色' in by['分區差異 low20_270deg']['action']
+    assert by['分區差異 low20_270deg']['confidence'] == '中' and side['confidence'] == '低'       # 【這一輪先修】 first
+    assert '9.9 mm' in by['五官 head_045deg']['cause'] and by['五官 head_045deg']['owner'] == '照片'
+    # the back photo defines the person: not redrawn, Claude looks; the side line of the face is the model's depth
+    assert by['衣物的邊界 05_180deg_back']['owner'] == '程式' and by['衣物的邊界 05_180deg_back']['stage'] == 2
+    assert by['側臉的線 head_090deg']['owner'] == '程式'
+    assert by['衣物的邊界 04_135deg_back_left']['owner'] == '照片'
+    assert leaves[0]['owner'] == '照片' and leaves[-1]['owner'] == '程式'                          # photos first
+    # the retouch sheet then lists the left side photo alone (the furthest upstream)
+    photos = tmp_path / 'photos'; photos.mkdir()
+    import os
+    dst = ai_request.make(str(photos), str(tmp_path), leaves)
+    sheet = open(os.path.join(dst, 'AI修圖單.md'), encoding='utf-8').read()
+    assert '## 1. 03_090deg_left.jpg' in sheet and '## 2.' not in sheet and '先不要動的照片' in sheet
+    assert '`head_045deg.jpg`' in sheet.split('先不要動的照片')[1].split('\n')[0]
