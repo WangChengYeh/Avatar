@@ -13,7 +13,7 @@
 | 誰 | 用 GitHub 做什麼 | 用雲端硬碟做什麼 | 什麼時候停 |
 | --- | --- | --- | --- |
 | **ChatGPT／Gemini**（執行者） | `git pull` main（next_step 自動檢查）；處理不掉時**自己發 issue**；程式改動開 PR；在 issue 回報重跑結果 | 每一版跑完，把結果包、無光照 GLB、`gates.json`、`next_step.md` 放到 `avatar/<自己>/<avatar_NNN>/vNNN/`（`next_step.md` 最後一段列出來） | 只有 DONE（等 Claude 時一直跑 `--wait`） |
-| **Claude**（維護者） | 看 issue、PR；修 SOP／程式、開 PR（`Fixes #N`）；會改程式行為的 PR 看數據自己決定合不合併（2026-11-29 起，條件見 `CLAUDE.md`），只改文件或測試的自己合併，合併後告訴人；每天依當天的 PR 更新技術報告；回覆 issue；更新 [交接清單](Handoff.md) 與 [File-List](File-List.md)；**持續寫[技術報告](#claude-的持續任務技術報告)** | 讀執行者的結果包重現問題（依路徑或檔名找） | 每個 session 結束前更新交接清單 |
+| **Claude**（維護者） | 看 issue、PR；修 SOP／程式、開 PR（`Fixes #N`）；會改程式行為的 PR 看數據自己決定合不合併（2026-11-29 起，條件見 `CLAUDE.md`），只改文件或測試的自己合併；跑完整測試（約 45 分鐘）還是只跑相關的幾組（約 6 分半）看改到什麼（`CLAUDE.md`），合併後告訴人；每天依當天的 PR 更新技術報告；回覆 issue；更新 [交接清單](Handoff.md) 與 [File-List](File-List.md)；**持續寫[技術報告](#claude-的持續任務技術報告)** | 讀執行者的結果包重現問題（依路徑或檔名找） | 每個 session 結束前更新交接清單 |
 | **人** | 看 issue；看新功能的 PR，說「合併」 | 看 `next_step.md`、客戶頁；準備 `avatar/` 資料夾與連結器權限 | — |
 
 ### 誰做的
