@@ -613,6 +613,10 @@ def main(argv=None):
     df = drive_files(ws)
     if df:
         text += ['', f'**雲端硬碟**：用 Google Drive 連結器把這一版的 {"、".join(df[1])} 放到 `{df[0]}/`（已經放過就略過）']
+        # Claude reads the results through the Drive connector, which cannot download a file over 10 MB: the photo
+        # package of v031 (11.2 MB) could not be opened, so whether the photos followed their lines was not measured
+        text += [f'另外把 `photos/` 裡的 33 張照片**一張一張**放到 `{df[0]}/photos/`（不要只放壓縮檔：超過 10 MB 的檔案 Claude 下載不了），'
+                 f'以及這個 avatar 資料夾的 `stage_log.json`（分段畫時哪幾張被放行）放到 `{df[0]}/`。']
     pub = state.get('published', {})
     if pub:
         last = sorted(pub)[-1]
