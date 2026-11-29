@@ -28,7 +28,8 @@
 | `body3d/run_all.py <photos> <output> --name <名稱>` | 整條流程（照片 → GLB），停或不停都打包各階段結果 |
 | `body3d/check_turnaround.py <photos>` | 只跑照片檢查（第 1 關） |
 | `body3d/run_all.py <photos> <新的輸出> --reuse <上一版的輸出>` | 同一組照片換了程式重跑：沿用上一版裡程式沒變的步驟（每一步的指紋記在 `work/checkpoint.json`），見 [SOP](SOP.md#改了程式之後從哪一步重跑) |
-| `body3d/guides.py <photos> [<out>]` | 分段畫（先給輪廓再畫）：照六段量已有的照片、寫出下一段的輪廓圖與 `guides.md`；`--check` 只量。平常由 next_step 的 DRAW 狀態呼叫 |
+| `body3d/guides.py <photos> [<out>]` | 分段畫（先給輪廓再畫）：照七段量已有的照片、寫出下一段的輪廓圖與 `guides.md`；`--check` 只量。平常由 next_step 的 DRAW 狀態呼叫 |
+| `body3d/shape_guide.py`、`body3d/data/mh_template.npz` | 輪廓圖裡衣服的邊線（guides 1.1.0）：把現成的人體模板貼合到水平照片的輪廓，正面照、背面照貼上去，轉到要畫的角度。由 `guides.py` 呼叫；模板檔是一份 T 字姿勢的 MakeHuman 網格 |
 | `body3d/orders.json` | Claude 對個別 avatar 的指令（`agent/avatar` → 做什麼）。執行者只照 next_step 做，不照 issue 留言做，所以要某個 avatar 做的事寫在這裡；next_step 每次 pull 之後讀 |
 | `body3d/escalate.py <output> --agent … --avatar …` | 整理發給 Claude 的 issue 內文 |
 | `body3d/data_repo.py publish／fetch／list` | GitHub 資料 repo `WangChengYeh/avatar_data` 的 Release（備用，預設不用：repo 是公開的；只在 `AVATAR_DATA_PUBLISH=1` 時上傳） |
