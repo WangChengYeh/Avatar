@@ -142,6 +142,31 @@ def first_picture(size, share, colour=(205, 205, 205)):
     return im
 
 
+def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 205, 205)):
+    """the model picture seen from any camera of the spec: the template in its T-pose, shaded, on white. The user,
+    2026-11-29: every guide carries the picture of the model as well, faintly; the front photo has nothing drawn
+    before it, so its guide is the model picture alone (first_picture is this at angle 0). L: the front photo's lines
+    (the figure stands where that photo has it); without L, where the spec wants it (`share` of the frame)"""
+    d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
+    V, F = finer(*finer(np.c_[p[:, 0], p[:, 2], -p[:, 1]], F)); body = np.unique(F)
+    if L is None:
+        top = size * (1 - share) / 2; L = dict(top=top, floor=top + share * size, cx=size / 2, shape=(size, size))
+    L = dict(L, s=float(L['floor'] - L['top']))        # the figure is 1 unit tall
+    V = V - [(V[body, 0].min() + V[body, 0].max()) / 2, V[body, 1].min(), 0]; V = V / np.ptp(V[body, 1])
+    trunk = V[body][np.abs(V[body, 0]) < 0.06][:, 2]; V[:, 2] -= (trunk.min() + trunk.max()) / 2
+    cam = spec_camera(angle, tilt, L); col, row = camera.project(V, cam); r, u, f = camera.axes(cam['phi'], cam['th'])
+    tri = V[F]; n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    if (np.einsum('ij,ij->i', n, tri.mean(1) - V[body].mean(0)) > 0).mean() < 0.5:
+        n = -n
+    light = 0.30 * r + 0.45 * u + 0.84 * f; shade = 0.42 + 0.58 * np.clip(n @ (light / np.linalg.norm(light)), 0, 1)
+    P = np.round(np.stack([col, row], 1)[F] * 4).astype(np.int32); im = np.full((size, size, 3), 255, np.uint8)
+    c = np.array(colour, float); facing = n @ f
+    for i in np.argsort(tri.mean(1) @ f):              # far to near
+        if facing[i] > -0.05:
+            cv2.fillConvexPoly(im, P[i], tuple(int(v) for v in c * shade[i]), lineType=cv2.LINE_AA, shift=2)
+    return im
+
+
 FACE = os.path.join(HERE, 'data', 'mh_face.npz')
 FACE_PARTS = ('eye_l', 'eye_r', 'brow_l', 'brow_r', 'nose', 'lips', 'oval')
 
