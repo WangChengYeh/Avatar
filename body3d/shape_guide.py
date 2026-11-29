@@ -218,19 +218,20 @@ def first_outline(size, share):
     return m > 0, (top, floor), ((int(rows[0]), int(rows[-1])) if len(rows) else None)
 
 
-def side_from_front(front, L, angle=90):
+def side_from_front(front, L, angle=90, parts=False):
     """the outline of a side view (90 or 270) when only the front photo is there: the template as it stands, each
     height made as much deeper as the photo's figure is wider than the template's there. A front photo does not
     say how deep a body is or how it stands (against the real side photos of perfect sets this outline is 32-46 %
     off); the user's decision (2026-11-29): the figure is drawn in the template's stance and gets an outline to
     follow. An avatar drawn on the template is measured against it (guides.STANCE_FAIL); photos drawn before that
-    are not"""
+    are not. parts=True: (the outline, the template's facial landmarks (468, 2) in this picture or None, the
+    landmarks on the side the camera sees)"""
     H, W = front.shape; s = L['s']; h = (L['floor'] - L['top']) / s
     d = np.load(TEMPLATE); F = template_faces(d)
     # the stance: the template's own (its rest pose: upright, legs straight under the hips). The posed copy was posed
     # for one figure and leans. Its arms hang in the rest pose; a T-pose arm seen from the side is only a hand end
     # at the shoulder, so the arms are left out (they are the vertices far from the axis in the T-posed copy)
-    p = d['rest'].astype(float); V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; body = np.unique(F)
+    p = d['rest'].astype(float); V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; body = np.unique(F); F_all = F
     t = d['posed'].astype(float); arm = np.abs(t[:, 0]) > 0.125 * np.ptp(t[body, 2])
     arm &= t[:, 2] > t[body, 2].min() + 0.70 * np.ptp(t[body, 2])          # Blender: z is up
     F = F[~arm[F].any(1)]
@@ -258,6 +259,42 @@ def side_from_front(front, L, angle=90):
         xs = np.flatnonzero(ts[r])
         if len(xs):
             out[r, int(round(cx + (xs[0] - cx) * ratio[r])):int(round(cx + (xs[-1] - cx) * ratio[r])) + 1] = True
+    if not parts:
+        return out
+    face = face_points(V)
+    if face is None:
+        return out, None, None
+    pts3 = face[0]; col, row = camera.project(pts3, spec_camera(angle, 0.0, L))
+    col = cx + (col - cx) * ratio[np.clip(np.round(row).astype(int), 0, H - 1)]
+    _, _, f = camera.axes(float(angle), 0.0)
+    near = (pts3 - [0, 0, 0]) @ f > -0.012               # her side of the face that looks at this camera, and the midline
+    return out, np.c_[col, row], near
+
+
+def garment_levels(front_im, front_mask, back_im, back_mask, L):
+    """where the garments begin and end, read down the middle of the front and of the back photo (rows of the photos):
+    {'上身的衣物': {'front': (top row, hem row), 'back': (...)}, '下身的衣物': {'front': (waistband row,), 'back': (...),
+    'hem': lowest row of the trousers}}. A level photo of another angle has the same rows: a hem that is at this row
+    in front and that row behind crosses a side view from the one to the other"""
+    size = front_mask.shape[0]; small = lambda m: cv2.resize(m.astype(np.uint8), (SIZE, SIZE), interpolation=cv2.INTER_NEAREST) > 0
+    shots = [(cv2.resize(i, (SIZE, SIZE), interpolation=cv2.INTER_AREA), small(m)) for i, m in ((front_im, front_mask), (back_im, back_mask))]
+    cen, fam = pc.palette(shots); k = size / SIZE
+    lab = [label_picture(i, m > 0, cen, fam) for i, m in ((front_im, front_mask), (back_im, back_mask))]
+    garments, skin = front_garments(lab[0], L, size)
+    lab = [even_edges(x, [skin] + list(garments.values()), k) for x in lab]
+    cx, h = L['cx'], L['floor'] - L['top']; out = {}
+    for word, v in garments.items():
+        out[word] = {}
+        for side, x, mid in (('front', lab[0], cx), ('back', lab[1], size - 1 - cx if False else cx)):
+            band = x[:, int(mid - 0.012 * h):int(mid + 0.012 * h) + 1]
+            rows = np.flatnonzero((band == v).mean(1) > 0.5)
+            rows = rows[(rows > L['arm_top'] - 0.02 * h)] if len(rows) else rows
+            if len(rows) > 0.01 * h:
+                out[word][side] = (int(rows[0]), int(rows[-1]))
+        if word == '下身的衣物':
+            legs = np.flatnonzero((lab[0] == v).any(1))
+            if len(legs) and legs[-1] > L['floor'] - HEM_MAX * h:
+                out[word]['hem'] = int(np.percentile(legs, 99.5))
     return out
 
 

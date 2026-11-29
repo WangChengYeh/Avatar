@@ -519,6 +519,52 @@ def draw_face(im, pts, parts, thick=None):
                      FACE_COLOUR.get(name, (90, 90, 90)), thick, cv2.LINE_AA, shift=4)
 
 
+def side_lines(im, P, L, side, face, near):
+    """on a side guide: the features of the template's face on the side the camera sees, and the edges of the
+    garments as the front and the back photo have them (a hem crosses the side view from its height in front to its
+    height behind; the neckline is marked where it meets the front and the back of the body)"""
+    import shape_guide
+    thick = max(3, im.shape[1] // 400)
+    if face is not None:
+        d = np.load(shape_guide.FACE)
+        parts = {}
+        for k in shape_guide.FACE_PARTS:
+            if k == 'oval':
+                continue
+            pr = np.array([q for q in d[k] if near[q[0]] and near[q[1]]]).reshape(-1, 2)
+            if len(pr):                                # a landmark between the lips lies on the inside of the mouth: seen
+                n = np.linalg.norm(face[pr[:, 0]] - face[pr[:, 1]], axis=1)       # from the side its joins run into the head
+                pr = pr[n <= 3 * max(np.median(n), 1.0)]
+            parts[k] = pr
+        draw_face(im, face, parts, thick=max(2, thick // 2))
+    if not (P.has(FULL[180]) and P.image(FULL[180]) is not None):
+        return
+    try:
+        lv = shape_guide.garment_levels(P.image(FULL[0]), P.mask(FULL[0]), P.image(FULL[180]), P.mask(FULL[180]), L)
+    except Exception:
+        return
+    edge = lambda r: (np.flatnonzero(side[int(r)]) if 0 <= int(r) < side.shape[0] else np.array([]))
+    def across(rf, rb, colour):                        # from the front of the body at row rf to its back at row rb
+        a, b = edge(rf), edge(rb)
+        if len(a) and len(b):
+            facing_left = True                         # a left side photo looks to the left of the picture; its flip is not drawn here
+            p0, p1 = ((a[0], rf), (b[-1], rb)) if facing_left else ((a[-1], rf), (b[0], rb))
+            cv2.line(im, (int(p0[0]), int(p0[1])), (int(p1[0]), int(p1[1])), colour, thick, cv2.LINE_AA)
+    def tick(r, front, colour):
+        a = edge(r)
+        if len(a):
+            x = a[0] if front else a[-1]; n = int(0.03 * (L['floor'] - L['top'])) * (1 if front else -1)
+            cv2.line(im, (int(x), int(r)), (int(x + n), int(r)), colour, thick, cv2.LINE_AA)
+    top, low = lv.get('上身的衣物', {}), lv.get('下身的衣物', {})
+    if 'front' in top and 'back' in top:
+        across(top['front'][1], top['back'][1], PINK)                 # the hem of the top, all the way across
+        tick(top['front'][0], True, PINK); tick(top['back'][0], False, PINK)      # where the neckline meets the chest and the back
+    if 'front' in low and 'back' in low:
+        across(low['front'][0], low['back'][0], DARK)                 # the waistband
+    if 'hem' in low:
+        across(low['hem'], low['hem'], DARK)
+
+
 def guide_first(size=None):
     """what the very first photo is made from: the model picture, the template in its T-pose shaded like a plaster
     figure where the spec wants the figure (image, 'first'); (None, None) when the template cannot be read.
@@ -737,9 +783,12 @@ def make(photos, out, log_path=None, stance=False):
                 try:
                     import shape_guide
                     a_ = next(a for a in ANGLES if FULL[a] == n)
-                    side = shape_guide.side_from_front(P.mask(FULL[0]), L, a_)
-                    side[:int(L['arm_top'])] = False          # the head and hair are not the template's
+                    side, face, near = shape_guide.side_from_front(P.mask(FULL[0]), L, a_, parts=True)
+                    # the head is the template's too (the user, 2026-11-29: the template's side with what the front
+                    # and the back photo give, so that the face and the clothes line up): its profile is the line of
+                    # the forehead, nose, lips and chin; the hair goes outside it
                     _outline(im, side, TEAL)
+                    side_lines(im, P, L, side, face, near)
                     extra = [SAY['stance'] if stance else SAY['stance'].replace('照著畫（會量）', '照這個站姿畫')]
                 except Exception as error:
                     extra = [f'（這一張沒有側面的身體外形：{type(error).__name__}: {error}。照高度的線畫。）']
