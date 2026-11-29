@@ -327,6 +327,7 @@ def test_garment_lines_go_all_the_way_round(synth_set, tmp_path):
     sees) and the trousers had a short stroke of waistband. The side photos fill in her flanks, a hem is a level line
     round each leg at the height the front photo gives, and the mixed-colour rim of a photo is not read"""
     import shape_guide as sg
+    from part_compare import edge_distance as pc_edge
     P = g.Photos(str(synth_set)); L = g.front_lines(P.mask(g.FULL[0]))
     use = (0, 180, 90, 270)
     S = sg.Shape({a: P.image(g.FULL[a]) for a in use}, {a: P.mask(g.FULL[a]) for a in use}, L, cache=str(tmp_path))
@@ -350,6 +351,18 @@ def test_garment_lines_go_all_the_way_round(synth_set, tmp_path):
         S.draw(im, 45, colours={'下身的衣物': (1, 2, 3)})
         rows = np.flatnonzero((im == (1, 2, 3)).all(2).any(1)); floor = L['floor']
         assert (rows > floor - 0.2 * (floor - L['top'])).any() and (rows < floor - 0.3 * (floor - L['top'])).any()   # hems and waistband
+    # the outline of the body goes round the head too: rows of ellipses, the front photo's width by the side photo's depth
+    for a in (45, 315):
+        ring = sg.head_ring(P.mask(g.FULL[0]), P.mask(g.FULL[90]), L, a)
+        neck = int(L['floor'] - sg.NECK * (L['floor'] - L['top'])) - 20
+        d = 1000 * pc_edge(ring[:neck], P.mask(g.FULL[a])[:neck]) / L['s']
+        assert d < 8.0, (a, d)                                                # mm; the hull of four photos is 22-25
+    assert (sg.head_ring(P.mask(g.FULL[0]), P.mask(g.FULL[90]), L, 45)
+            == sg.head_ring(P.mask(g.FULL[0]), P.mask(g.FULL[270]), L, 45, side_angle=270)).mean() > 0.995   # either side photo
+    im = np.full(L['shape'] + (3,), 255, np.uint8)
+    S.draw(im, 45, body=(9, 8, 7))
+    rows = np.flatnonzero((im == (9, 8, 7)).all(2).any(1))
+    assert rows[0] < L['top'] + 0.02 * (L['floor'] - L['top'])                # the line starts at the top of the head
     # the rim of a source photo is not read
     rim = P.mask(g.FULL[0]) & ~(cv2.erode(P.mask(g.FULL[0]).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
     small = cv2.resize(rim.astype(np.uint8), (sg.SIZE, sg.SIZE), interpolation=cv2.INTER_NEAREST) > 0

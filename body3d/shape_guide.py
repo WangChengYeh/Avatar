@@ -59,6 +59,29 @@ def spec_camera(angle, tilt, L, kind='main'):
     return dict(phi=float(angle), th=float(tilt), s=float(L['s']), cu=float(L['cx']), cv=float(cv), kind=kind)
 
 
+def head_ring(front, side, L, angle, tilt=0.0, side_angle=90):
+    """the outline of the head and hair seen from `angle` (a mask as large as the photos, down to NECK), from the
+    front photo and a side photo. The template has no hair and the hull of four photos is a box (seen from 45 deg it
+    is 22-25 mm wider than the head of a perfect photo). A head is round: each row is taken as an ellipse as wide as
+    the front photo shows it and as deep as the side photo does, and the ellipses are looked at from the angle
+    (perfect photos: 3.0-4.6 mm from the photo's own outline; a bun is the least exact part)"""
+    s, cx, floor = L['s'], L['cx'], L['floor']; tall = (floor - L['top']) / s
+    cam = spec_camera(angle, tilt, L); out = np.zeros(front.shape, np.uint8)
+    t = np.linspace(0, 2 * np.pi, 72, endpoint=False); c, sn = np.cos(t), np.sin(t)
+    back = 1.0 if side_angle == 270 else -1.0          # a column of the left side photo is -z, of the right side +z
+    for r in range(int(L['top']), int(floor - NECK * tall * s) + 1):
+        fx, sz = np.flatnonzero(front[r]), np.flatnonzero(side[r])
+        if len(fx) < 2 or len(sz) < 2:
+            continue
+        x0, x1 = (fx[0] - cx) / s, (fx[-1] - cx) / s
+        z0, z1 = sorted((back * (sz[0] - cx) / s, back * (sz[-1] - cx) / s))
+        X = np.c_[(x0 + x1) / 2 + (x1 - x0) / 2 * c, np.full(len(t), (floor - r) / s), (z0 + z1) / 2 + (z1 - z0) / 2 * sn]
+        low = X.copy(); low[:, 1] -= 1.5 / s           # a row has a thickness: it reaches the next one
+        col, row = camera.project(np.r_[X, low], cam)
+        cv2.fillConvexPoly(out, cv2.convexHull(np.c_[col, row].astype(np.float32)).astype(np.int32), 1)
+    return out > 0
+
+
 def carve(masks, L):
     """the hull of level outlines {angle: mask}: (vertices, faces) of its surface, feet on y = 0"""
     from scipy.ndimage import gaussian_filter
@@ -341,6 +364,7 @@ class Shape:
 
     def __init__(self, photos, masks, L, cache=None, arms=None):
         self.L = L; self.full = masks[0].shape[0]
+        self.front = masks.get(0); self.side = next(((masks[a], a) for a in (90, 270) if a in masks), None)
         self.V, self.F = fit(masks, L, cache)
         if arms is not None:                          # where the top photo puts the arms (floor-based heights)
             self.V = arms_onto(self.V, np.unique(self.F), arms)
@@ -405,8 +429,13 @@ class Shape:
         if body is not None:
             # the head and hair are not the template's: left out by height on the body, not by a row of the picture
             # (seen from above or below a raised arm is higher in the picture than the neck, and was cut off)
-            trunk = figure & (height < NECK * tall)
-            cs, _ = cv2.findContours(up(trunk), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+            trunk = up(figure & (height < NECK * tall))
+            if self.front is not None and self.side is not None:       # the head and hair: not the template's, the photos'
+                head = head_ring(self.front, self.side[0], self.L, angle, tilt, self.side[1]).astype(np.uint8)
+                if head.shape != trunk.shape:
+                    head = cv2.resize(head, (w, h), interpolation=cv2.INTER_NEAREST)
+                trunk = cv2.morphologyEx(trunk | head, cv2.MORPH_CLOSE, np.ones((2 * thick + 1, 2 * thick + 1), np.uint8))
+            cs, _ = cv2.findContours(trunk, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
             keep = np.zeros((h, w), np.uint8); cv2.drawContours(keep, cs, -1, 1, thick)
             im[keep > 0] = body
         colours = colours or {}
