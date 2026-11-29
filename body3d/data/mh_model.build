@@ -1,0 +1,26 @@
+{
+ "build": {
+  "cup": "F",
+  "kg": 45.0,
+  "cm": 165.0
+ },
+ "sliders": {
+  "gender": 0.0,
+  "age": 0.5,
+  "muscle": 0.4736,
+  "proportions": 0.6,
+  "height": 0.5,
+  "firmness": 0.5,
+  "weight": 0.001,
+  "cupsize": 0.8525
+ },
+ "measured": {
+  "kg": 45.01,
+  "bust_cm": 90.9,
+  "underbust_cm": 64.1,
+  "waist_cm": 60.7,
+  "hip_cm": 86.7,
+  "breast_ml": 628,
+  "cup": "F"
+ }
+}
