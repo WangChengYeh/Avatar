@@ -419,3 +419,24 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
     some(v1 / 'photos', str(ws / 'v002' / 'photos'), [g.FULL[0], g.FULL[180]])
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
     assert r['state'] == 'DRAW' and '階段 1.3' in r['why'] and g.FULL[90] in r['steps'][0]
+
+
+def test_the_front_photo_stands_as_the_template_in_its_guide(synth_set, tmp_path):
+    """the user, 2026-11-29: the front photo has to match its guide too; where it does not, it is mended. Gemini's
+    front photo (drawn before there was a guide) has the legs together, 56 mm closer than the template's: 28 mm off
+    in the middle of each leg. What is measured is where the legs are, not how thick: her build is her own"""
+    import shape_guide as sg
+    size = 1024; t, (top, floor), _ = sg.first_outline(size, g.FRONT_HEIGHT[0]); s = (floor - top) / 1.65
+    same = g.leg_centres(t, top, floor, size / 2, s)
+    assert not np.isnan(same).any() and (same[:, 0] < 0).all() and (same[:, 1] > 0).all()          # a leg on each side
+    thick = cv2.dilate(t.astype(np.uint8), np.ones((1, 15), np.uint8)) > 0                         # thicker legs, the same place
+    assert np.nanmean(np.abs(g.leg_centres(thick, top, floor, size / 2, s) - same)) < 2.0
+    joined = np.zeros_like(t); rows = np.arange(int(top + 0.55 * (floor - top)), int(floor))
+    joined[rows, size // 2 - 60:size // 2 + 60] = True                                             # legs together: one run
+    closer = g.leg_centres(joined, top, floor, size / 2, s)
+    assert np.nanmean(np.abs(closer - same)) > g.POSE_FAIL and (closer[:, 0] < 0).all() and (closer[:, 1] > 0).all()
+    # only an avatar drawn on the template is measured against it
+    P = g.Photos(str(synth_set))
+    assert not [r for r in g.check_front(P) if '站姿' in r['item']]
+    r = [r for r in g.check_front(P, stance=True) if '站姿' in r['item']]
+    assert len(r) == 1 and r[0]['unit'] == 'mm' and r[0]['limit'] == g.POSE_FAIL and ('併攏' in r[0]['msg'] or '張開' in r[0]['msg'])

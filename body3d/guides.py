@@ -84,6 +84,7 @@ MAX_TRIES = 3                    # a photo that fails its stage this many times 
 ROW_FAIL = 12.0                  # mm: head top / floor of a level photo against the front photo
 ARM_ROW_FAIL = 10.0              # mm: upper / lower edge of the arms of a level photo against the front photo
 SPAN_FAIL = 8.0                  # %: hand tip to hand tip against the front photo's times |cos angle| (5 deg at 45 deg)
+POSE_FAIL = 10.0                 # mm: the middle of each leg in the front photo against the template's in its guide (an initial value)
 STANCE_FAIL = 8.0                # mm: the left side photo's outline below the shoulders against the template's side outline
                                  # (photos not drawn on it: 13-40 mm; no photo was drawn on it yet, so the limit is a first guess)
 FLIP_FAIL = 3.0                  # %: outline against the opposite photo flipped (not shared / union)
@@ -246,7 +247,29 @@ def _r(photo, item, value, limit, unit, msg):
                 level='FAIL' if abs(value) > limit else 'PASS', msg=msg)
 
 
-def check_front(P):
+def leg_centres(m, top, floor, cx, s, steps=24):
+    """where the two legs are, as a list of (her right leg's, her left leg's) distance from the axis in mm, at `steps`
+    heights between 58 % and 94 % of the way from the head top to the floor. Legs that touch are one run of the row:
+    it is taken as two legs of half its width. The middle of a leg does not depend on how thick it is, so this
+    says how she stands, not her build"""
+    out = []
+    for t in np.linspace(0.58, 0.94, steps):
+        row = m[int(round(top + t * (floor - top)))]; cols = np.flatnonzero(row)
+        if len(cols) < 4:
+            out.append((np.nan, np.nan)); continue
+        gaps = np.flatnonzero(np.diff(cols) > 1)
+        if len(gaps):                                  # two legs: the widest gap between them
+            g = gaps[np.argmax(np.diff(cols)[gaps])]
+            a, b = (cols[0] + cols[g]) / 2, (cols[g + 1] + cols[-1]) / 2
+        else:
+            q = (cols[-1] - cols[0]) / 4; a, b = cols[0] + q, cols[-1] - q
+        out.append((1000 * (a - cx) / s, 1000 * (b - cx) / s))
+    return np.array(out)
+
+
+def check_front(P, stance=False):
+    """the front photo against the spec; stance: also against the stance of the template its guide shows (an avatar
+    drawn on the template)"""
     name = FULL[0]; m = P.mask(name); out = []
     L = front_lines(m)
     if L is None:
@@ -274,6 +297,19 @@ def check_front(P):
             d = 1000 * (mid_rows[1] - mid_rows[0]) / s
             out.append(_r(name, f'手臂水平（{word}）', d, FRONT_ARM_FAIL, 'mm',
                           f'{word}的手臂往外{"下垂" if d > 0 else "上揚"} {abs(d):.0f} mm（要水平）'))
+    if stance:
+        try:
+            import shape_guide
+            t, (t0, t1), _ = shape_guide.first_outline(H, FRONT_HEIGHT[0])
+            want = leg_centres(t, t0, t1, W / 2, (t1 - t0) / ((L['floor'] - L['top']) / s))
+            got = leg_centres(m, L['top'], L['floor'], L['cx'], s)
+            d = float(np.nanmean(np.abs(got - want)))
+            wide = float(np.nanmean((got[:, 1] - got[:, 0]) - (want[:, 1] - want[:, 0])))
+            out.append(_r(name, '模板的站姿（腿）', d, POSE_FAIL, 'mm',
+                          f'兩條腿的中線離青色線（模板的站姿）平均 {d:.0f} mm：兩腳{"比青色線併攏" if wide < 0 else "比青色線張開"} '
+                          f'{abs(wide):.0f} mm。腿要落在青色線的位置上（粗細照這個人物，不必和線一樣）'))
+        except Exception:                              # no template: the spec's lines alone
+            pass
     return out
 
 
@@ -387,7 +423,7 @@ def check_stage(P, key, stance=False):
                     for n in odd]
     L = front_lines(P.mask(FULL[0])) if P.has(FULL[0]) else None
     if key == 'front':
-        return check_front(P) if P.has(FULL[0]) else []
+        return check_front(P, stance) if P.has(FULL[0]) else []
     if L is None:
         return []
     if key in LEVEL_KEYS:
@@ -519,6 +555,7 @@ SAY = {
             '（差約 5 mm；髮髻這類凸出來的地方比較不準），頭和頭髮的外形落在線上，頭頂對齊橫線。',
     'first': '**第一張也有輪廓：照這個姿勢、大小和位置畫。** 青色線是人體模板的 T 字姿勢，放在規格要的位置：人物高佔畫面 84.6%、'
              '上下左右置中、雙臂水平。頭頂與腳底對齊橫線，手臂落在兩條手臂線之間，身體的中線在直的虛線上。'
+             '**站姿會量**：兩條腿要站在青色線的位置（兩腳張開的寬度和線一樣），腿的中線離線平均超過 10 mm 就要重畫。'
              '身材不必和青色線一樣（它是一般人的身材，沒有頭髮）：這個人物的胖瘦、髮型、衣服由這一張決定，'
              '之後的 32 張都照這一張。',
     'stance': '**側面的身體外形：照著畫（會量）。** 青色線是人體模板的側面（每個高度的厚度依正面照的寬度調過），只畫肩膀以下。'
