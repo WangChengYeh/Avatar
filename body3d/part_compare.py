@@ -47,7 +47,8 @@ MIN_REGION = 0.008                           # a region of the body smaller than
 TOLERANCE = 9                                # px at 1024: a part's edge may sit 4 px off
 RIM = 12                                     # px at 1024 (6 mm in a close-up): the rim of a head, where hair mixes with the background
 GARMENT_PASS, GARMENT_FAIL = 8.0, 12.0       # mm: the mean distance between a garment's outline in the model and in the photo
-PERFECT_GARMENT = 7.7                        # mm: the largest on perfect photos (luna 5.3, synth1 4.1, synth2 7.7)
+PERFECT_GARMENT = 6.9                        # mm: the largest on perfect photos (luna 5.3, synth1 3.5, synth2 6.9)
+PIECE, SPECK_FAR = 0.03, 40                  # a speck: a piece under this share of a garment and over this many px (8 cm) from the other picture's
 FIRST = 3                                    # the parts that differ most are the ones to fix this round
 HEAD_FLOOR = 1.40                            # m: a close-up is compared above the shoulders (1.65 m figure)
 SIZE = 1024
@@ -305,6 +306,20 @@ def edge_distance(a, b):
     return float(np.r_[da, db].mean())
 
 
+def main_pieces(mask, other, share=PIECE, far=SPECK_FAR):
+    """a garment without its specks: a connected piece is dropped when it is small (under `share` of the garment) and
+    nowhere near the same garment in the other picture (over `far` px). v031 (2026-11-29): a few dark pixels in the
+    hair bun of the back photo took the trousers' colour; 30 cm from the trousers, their outline alone made the mean
+    distance 15 mm with the waistband exactly in place. A strap is small too, but it has the other picture's strap
+    beside it: it stays, and a strap drawn 3 cm off still counts"""
+    n, lab, st, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
+    if n <= 2 or not other.any():
+        return mask
+    near = cv2.distanceTransform((~other).astype(np.uint8), cv2.DIST_L2, 5) <= far
+    keep = [i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= share * mask.sum() or near[lab == i].any()]
+    return np.isin(lab, keep)
+
+
 def differs(a, b, tol=TOLERANCE):
     """pixels of a part that lie farther than tol / 2 px from the same part in the other picture, both ways"""
     k = np.ones((tol, tol), np.uint8)
@@ -439,7 +454,7 @@ def compare(work, photos, glb, picture=None):
                 a, b = Lp == k + 1, Lr == k + 1
                 if '衣物' not in word or a.sum() < MIN_PART * tot or b.sum() < MIN_PART * tot:
                     continue
-                d = edge_distance(a, b)
+                d = edge_distance(main_pieces(a, b), main_pieces(b, a))
                 if d is not None:
                     items[word] = round(d * mm, 1)
             if items:

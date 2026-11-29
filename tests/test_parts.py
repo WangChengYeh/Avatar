@@ -216,3 +216,20 @@ def test_the_tilted_rings_are_compared_too_with_their_own_limit():
     line = pc.lines(res)[0]
     assert line.startswith('[FAIL] low20_090deg 分區差異: 軀幹 12.5%（該區的 31%）') and '俯角／仰角圖' in line
     assert f'> {100 * pc.TILT_FAIL:g}% 判 FAIL' in line and '【這一輪先修】' in line
+
+
+def test_a_speck_far_from_a_garment_is_not_its_edge():
+    """Gemini avatar_001 v031: a few dark pixels in the hair bun of the back photo took the trousers' colour. 30 cm
+    from the trousers, their outline put the mean distance at 15 mm with the waistband exactly in place"""
+    a = np.zeros((600, 400), bool); a[300:550, 120:280] = True                  # the trousers
+    b = a.copy()
+    speck = a.copy(); speck[40:46, 200:206] = True                              # and a speck in the hair
+    assert pc.edge_distance(speck, b) > 3                                       # what it did to the number
+    assert (pc.main_pieces(speck, b) == a).all() and pc.edge_distance(pc.main_pieces(speck, b), pc.main_pieces(b, speck)) == 0
+    # a small piece beside the other picture's garment stays: a strap drawn 3 cm off is what this item measures
+    strap = a.copy(); strap[240:290, 150:156] = True; strap[290:300, 150:156] = False          # not joined to the rest
+    other = a.copy(); other[240:300, 165:171] = True
+    assert (pc.main_pieces(strap, other) == strap).all()
+    assert pc.edge_distance(pc.main_pieces(strap, other), pc.main_pieces(other, strap)) > 0
+    # one piece, or nothing to compare with: as it is
+    assert (pc.main_pieces(a, b) == a).all() and (pc.main_pieces(speck, np.zeros_like(a)) == speck).all()
