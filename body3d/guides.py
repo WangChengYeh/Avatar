@@ -428,7 +428,7 @@ def _outline(im, mask, colour, fill=None, thick=None):
     if fill is not None:
         im[mask] = (0.25 * im[mask] + 0.75 * np.array(fill)).astype(np.uint8)
     cnt, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    cv2.drawContours(im, cnt, -1, colour, thick or max(3, im.shape[1] // 500))
+    cv2.drawContours(im, cnt, -1, colour, thick or max(3, im.shape[1] // 500), cv2.LINE_AA)
 
 
 def guide_first(size=None):

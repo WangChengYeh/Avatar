@@ -127,7 +127,8 @@ def first_outline(size, share):
     its T-pose, as tall as the spec wants the figure (`share` of the frame's height), in the middle of the frame.
     (mask (size, size), the rows of the head top and the floor, the rows of the arms' upper and lower edge)"""
     d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
-    V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; body = np.unique(F)
+    V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]
+    V, F = finer(V, F); body = np.unique(F)             # its 2-3 cm triangles drew an outline of straight pieces
     top = size * (1 - share) / 2; floor = top + share * size; s = (floor - top) / np.ptp(V[body, 1])
     col = size / 2 + s * (V[:, 0] - (V[body, 0].min() + V[body, 0].max()) / 2); row = floor - s * (V[:, 1] - V[body, 1].min())
     m = np.zeros((size, size), np.uint8)
