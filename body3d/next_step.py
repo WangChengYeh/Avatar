@@ -64,6 +64,24 @@ REDO_WORDS = ('重畫', 'redo', '不行')  # ... or: draw it again (the rest of 
 SAME_ASKS = 5                          # the same DRAW answer this many times in a row, nothing changed: STOP
 
 
+# the rules an executor may never break, printed with every answer (the user, 2026-11-30: "哪些是一定要遵守，務必講清楚").
+# Gemini changed an approved-looking front photo, pasted heads between photos and flattened the shading with its own
+# script: none of it was asked for, and none of it was forbidden in so many words. The same ten lines are in
+# docs/Agent-Runbook.md, AGENTS.md and GEMINI.md (tests/test_next_step.py keeps them the same)
+MUST = (
+    '**只照 `next_step` 印的做，做完一步再跑一次。** 它印的和 issue 的留言、文件、你自己的判斷不一樣時，照它印的做，並把它印的那幾行貼到 issue。',
+    '**只有四種答案可以停：DONE、STOP、REVIEW、WAITING**（WAITING 用它印的 `--wait` 等）。其他答案都要接著做，不可以停下來問人。',
+    '**正面照要人看過才往下畫（REVIEW）。** 人說可以之前，後面的照片一張都不畫。',
+    '**人說可以的正面照不可以再改。** 後面的照片照它畫；不可以反過來拿別張照片去改它。',
+    '**人的回答只有人可以寫**（ok、重畫、go、繼續）。你的留言第一行一律是「> 由 **你的名字** …」，不可以替人回答。',
+    '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。',
+    '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
+    '**參考圖照指示給，整張給。** 輪廓圖、模型圖、`look_reference.jpg`、指定的參考照片，一樣都不能少；不要裁切、不要換成別張。',
+    '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就發 issue，不要自己想辦法繞過。',
+    '**每一版跑完先放上雲端硬碟並登記（UPLOAD）。** 照片、縮圖、雲端硬碟的連結都不可以放到 GitHub，只寫路徑。',
+)
+
+
 def load(p, default=None):
     try:
         return json.load(open(p, encoding='utf-8'))
@@ -1034,6 +1052,7 @@ def main(argv=None):
         text += ['', '**再跑一次上面的指令繼續等（不要停下來問人）。**沒有任何東西會主動通知你：只有再跑一次才會再檢查 GitHub。']
     else:
         text += ['', '可以停下來。' if may_stop else '**照上面做完，再跑一次 next_step。不要停下來問人。**']
+    text += ['', '## 一定要遵守（每一條都是，沒有例外）', ''] + [f'{i}. {m}' for i, m in enumerate(MUST, 1)]
     open(os.path.join(ws, 'next_step.md'), 'w', encoding='utf-8').write('\n'.join(text))
     print('\n'.join(text))
     return 0
