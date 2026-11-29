@@ -84,6 +84,7 @@ MAX_TRIES = 3                    # a photo that fails its stage this many times 
 ROW_FAIL = 12.0                  # mm: head top / floor of a level photo against the front photo
 ARM_ROW_FAIL = 10.0              # mm: upper / lower edge of the arms of a level photo against the front photo
 SPAN_FAIL = 8.0                  # %: hand tip to hand tip against the front photo's times |cos angle| (5 deg at 45 deg)
+FRONT_SHAPE_FAIL = 8.0           # mm: the front photo's outline below the neck against the template's in its guide (an initial value)
 POSE_FAIL = 10.0                 # mm: the middle of each leg in the front photo against the template's in its guide (an initial value)
 STANCE_FAIL = 8.0                # mm: the left side photo's outline below the shoulders against the template's side outline
                                  # (photos not drawn on it: 13-40 mm; no photo was drawn on it yet, so the limit is a first guess)
@@ -305,9 +306,22 @@ def check_front(P, stance=False):
             got = leg_centres(m, L['top'], L['floor'], L['cx'], s)
             d = float(np.nanmean(np.abs(got - want)))
             wide = float(np.nanmean((got[:, 1] - got[:, 0]) - (want[:, 1] - want[:, 0])))
+            # her build is the template's too (the user, 2026-11-29: the build follows the template; only a whole
+            # body and limbs drawn on it can match): the outline below the neck against the template's, laid on
+            # her own head top, floor and axis. The head and hair are hers
+            k = (L['floor'] - L['top']) / (t1 - t0)
+            M = np.float32([[k, 0, L['cx'] - k * W / 2], [0, k, L['top'] - k * t0]])
+            laid = cv2.warpAffine(t.astype(np.uint8), M, (W, H), flags=cv2.INTER_NEAREST) > 0
+            neck = int(L['floor'] - shape_guide.NECK * (L['floor'] - L['top']))
+            import part_compare
+            e = part_compare.edge_distance(laid[neck:], m[neck:])
+            if e is not None:
+                e = 1000 * e / s
+                out.append(_r(name, '模板的正面外形', e, FRONT_SHAPE_FAIL, 'mm',
+                              f'脖子以下的身體外形離青色線平均 {e:.0f} mm：身體、手臂、腿的粗細和位置都要落在青色線上（頭和頭髮照這個人物）'))
             out.append(_r(name, '模板的站姿（腿）', d, POSE_FAIL, 'mm',
                           f'兩條腿的中線離青色線（模板的站姿）平均 {d:.0f} mm：兩腳{"比青色線併攏" if wide < 0 else "比青色線張開"} '
-                          f'{abs(wide):.0f} mm。腿要落在青色線的位置上（粗細照這個人物，不必和線一樣）'))
+                          f'{abs(wide):.0f} mm。腿要落在青色線的位置上'))
         except Exception:                              # no template: the spec's lines alone
             pass
     return out
@@ -555,8 +569,8 @@ SAY = {
             '（差約 5 mm；髮髻這類凸出來的地方比較不準），頭和頭髮的外形落在線上，頭頂對齊橫線。',
     'first': '**第一張也有輪廓：照這個姿勢、大小和位置畫。** 青色線是人體模板的 T 字姿勢，放在規格要的位置：人物高佔畫面 84.6%、'
              '上下左右置中、雙臂水平。頭頂與腳底對齊橫線，手臂落在兩條手臂線之間，身體的中線在直的虛線上。'
-             '**站姿會量**：兩條腿要站在青色線的位置（兩腳張開的寬度和線一樣），腿的中線離線平均超過 10 mm 就要重畫。'
-             '身材不必和青色線一樣（它是一般人的身材，沒有頭髮）：這個人物的胖瘦、髮型、衣服由這一張決定，'
+             '**身材和站姿都照青色線，會量**：脖子以下，身體、手臂、腿的粗細和位置都落在青色線上（外形離線平均超過 8 mm 就要重畫；'
+             '兩條腿的中線離線超過 10 mm 也是）。只有頭不必一樣（青色線沒有頭髮）：這個人物的臉、髮型、衣服由這一張決定，'
              '之後的 32 張都照這一張。',
     'stance': '**側面的身體外形：照著畫（會量）。** 青色線是人體模板的側面（每個高度的厚度依正面照的寬度調過），只畫肩膀以下。'
               '正面照和背面照看不出這個人多厚、怎麼站，所以這裡用模板的站姿當作定義：胸、背、腰、臀、腿的前後位置落在青色線上。'

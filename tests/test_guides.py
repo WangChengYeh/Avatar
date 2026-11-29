@@ -377,12 +377,16 @@ def test_without_a_side_photo_there_is_no_shape_and_the_old_guides_stand(synth_s
     assert st['stage'] == 3 and '衣服的邊線' not in open(st['guides'], encoding='utf-8').read()
 
 
-def test_drawn_on_the_template_the_left_side_must_follow_its_outline(synth_set, tmp_path):
+def test_drawn_on_the_template_the_left_side_must_follow_its_outline(synth_set, tmp_path, monkeypatch):
     """everything is drawn by an AI: nobody stands any way before the photos say so. The template's stance is the
     definition, and the left side photo is measured against it (the user, 2026-11-29). Photos drawn before that are
     not (stance=False): their stance is their own"""
     photos = some(synth_set, tmp_path / 'p', [g.FULL[a] for a in (0, 180, 90)])
     assert g.status(photos)['stage'] == 3 and g.status(photos)['draw'] == [g.FULL[270]]          # as before
+    # this set's front photo was not drawn on the template: with the stance binding it is the first to be mended
+    first = g.status(photos, stance=True)
+    assert first['stage'] == 1 and '模板的正面外形' in [r['item'] for r in first['results'] if r['level'] == 'FAIL']
+    monkeypatch.setattr(g, 'FRONT_SHAPE_FAIL', 99.0); monkeypatch.setattr(g, 'POSE_FAIL', 99.0)    # here: the side photo
     st = g.status(photos, stance=True)
     bad = [r for r in st['results'] if r['level'] == 'FAIL']
     assert st['stage'] == 3 and st['redo'] == [g.FULL[90]] and [r['item'] for r in bad] == ['模板的側面外形']
@@ -411,6 +415,7 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
               open(v1 / 'output' / 'gates.json', 'w'))
     monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_001': dict(do='staged', id='t2', issue=84, why='理由。', stance=True,
                                                                          keep=[g.FULL[0], g.FULL[180]])})
+    monkeypatch.setattr(g, 'FRONT_SHAPE_FAIL', 99.0); monkeypatch.setattr(g, 'POSE_FAIL', 99.0)    # a front photo that is on the template
     state = {}
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
     step = r['steps'][0]
@@ -449,3 +454,11 @@ def test_the_front_photo_stands_as_the_template_in_its_guide(synth_set, tmp_path
     assert not [r for r in g.check_front(P) if '站姿' in r['item']]
     r = [r for r in g.check_front(P, stance=True) if '站姿' in r['item']]
     assert len(r) == 1 and r[0]['unit'] == 'mm' and r[0]['limit'] == g.POSE_FAIL and ('併攏' in r[0]['msg'] or '張開' in r[0]['msg'])
+    # her build is the template's too: the outline below the neck. A figure that is the template passes; this set's does not
+    b = [r for r in g.check_front(P, stance=True) if r['item'] == '模板的正面外形']
+    assert len(b) == 1 and b[0]['level'] == 'FAIL' and b[0]['limit'] == g.FRONT_SHAPE_FAIL
+    full = P.mask(g.FULL[0]).shape[0]; t, _, _ = sg.first_outline(full, g.FRONT_HEIGHT[0])
+    d = tmp_path / 'on_template'; d.mkdir()
+    cv2.imwrite(str(d / (g.FULL[0] + '.jpg')), np.where(t[..., None], 90, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    ok = {r['item']: r for r in g.check_front(g.Photos(str(d)), stance=True)}
+    assert ok['模板的正面外形']['level'] == 'PASS' and ok['模板的正面外形']['value'] < 2.0 and ok['模板的站姿（腿）']['level'] == 'PASS'
