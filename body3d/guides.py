@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.1.2'
+__version__ = '1.1.3'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -84,6 +84,9 @@ MAX_TRIES = 3                    # a photo that fails its stage this many times 
 ROW_FAIL = 12.0                  # mm: head top / floor of a level photo against the front photo
 ARM_ROW_FAIL = 10.0              # mm: upper / lower edge of the arms of a level photo against the front photo
 SPAN_FAIL = 8.0                  # %: hand tip to hand tip against the front photo's times |cos angle| (5 deg at 45 deg)
+FACE_FAIL = 9.0                  # mm: a feature of the face in the front photo against the template's in its guide (gate 4's limit for a feature's place)
+FRONT_SHAPE_FAIL = 8.0           # mm: the front photo's outline below the neck against the template's in its guide (an initial value)
+POSE_FAIL = 10.0                 # mm: the middle of each leg in the front photo against the template's in its guide (an initial value)
 STANCE_FAIL = 8.0                # mm: the left side photo's outline below the shoulders against the template's side outline
                                  # (photos not drawn on it: 13-40 mm; no photo was drawn on it yet, so the limit is a first guess)
 FLIP_FAIL = 3.0                  # %: outline against the opposite photo flipped (not shared / union)
@@ -246,7 +249,48 @@ def _r(photo, item, value, limit, unit, msg):
                 level='FAIL' if abs(value) > limit else 'PASS', msg=msg)
 
 
-def check_front(P):
+def leg_centres(m, top, floor, cx, s, steps=24):
+    """where the two legs are, as a list of (her right leg's, her left leg's) distance from the axis in mm, at `steps`
+    heights between 58 % and 94 % of the way from the head top to the floor. Legs that touch are one run of the row:
+    it is taken as two legs of half its width. The middle of a leg does not depend on how thick it is, so this
+    says how she stands, not her build"""
+    out = []
+    for t in np.linspace(0.58, 0.94, steps):
+        row = m[int(round(top + t * (floor - top)))]; cols = np.flatnonzero(row)
+        if len(cols) < 4:
+            out.append((np.nan, np.nan)); continue
+        gaps = np.flatnonzero(np.diff(cols) > 1)
+        if len(gaps):                                  # two legs: the widest gap between them
+            g = gaps[np.argmax(np.diff(cols)[gaps])]
+            a, b = (cols[0] + cols[g]) / 2, (cols[g + 1] + cols[-1]) / 2
+        else:
+            q = (cols[-1] - cols[0]) / 4; a, b = cols[0] + q, cols[-1] - q
+        out.append((1000 * (a - cx) / s, 1000 * (b - cx) / s))
+    return np.array(out)
+
+
+FACE_WORD = {'eye_l': '左眼', 'eye_r': '右眼', 'brow_l': '左眉', 'brow_r': '右眉', 'nose': '鼻子', 'lips': '嘴'}
+
+
+def face_in_photo(image, top, floor, cx, zoom=3):
+    """the facial landmarks (468, 2), in the photo's pixels, of the face in a full-body front photo; None when no face
+    is found or the finder is not installed. The head is a tenth of the picture: it is cut out and enlarged first"""
+    try:
+        import mediapipe as mp
+    except Exception:
+        return None
+    h = floor - top; r0, r1 = int(max(0, top - 0.04 * h)), int(top + 0.22 * h); c0, c1 = int(max(0, cx - 0.13 * h)), int(cx + 0.13 * h)
+    crop = cv2.resize(image[r0:r1, c0:c1], None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC)
+    with mp.solutions.face_mesh.FaceMesh(static_image_mode=True, refine_landmarks=False, min_detection_confidence=0.3) as fm:
+        res = fm.process(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
+    if not res.multi_face_landmarks:
+        return None
+    return np.array([[c0 + q.x * crop.shape[1] / zoom, r0 + q.y * crop.shape[0] / zoom] for q in res.multi_face_landmarks[0].landmark])
+
+
+def check_front(P, stance=False):
+    """the front photo against the spec; stance: also against the stance of the template its guide shows (an avatar
+    drawn on the template)"""
     name = FULL[0]; m = P.mask(name); out = []
     L = front_lines(m)
     if L is None:
@@ -274,6 +318,37 @@ def check_front(P):
             d = 1000 * (mid_rows[1] - mid_rows[0]) / s
             out.append(_r(name, f'手臂水平（{word}）', d, FRONT_ARM_FAIL, 'mm',
                           f'{word}的手臂往外{"下垂" if d > 0 else "上揚"} {abs(d):.0f} mm（要水平）'))
+    if stance:
+        try:
+            import shape_guide
+            # the guide is the frame the photo is drawn in: the photo is compared with it where it lies, not after
+            # being laid on its own head top and floor (hair stands above the template's bare head)
+            t, (t0, t1), _ = shape_guide.first_outline(H, FRONT_HEIGHT[0])
+            want = leg_centres(t, t0, t1, W / 2, s); got = leg_centres(m, t0, t1, W / 2, s)
+            d = float(np.nanmean(np.abs(got - want)))
+            wide = float(np.nanmean((got[:, 1] - got[:, 0]) - (want[:, 1] - want[:, 0])))
+            # her build is the template's too (the user, 2026-11-29: the build follows the template; only a whole
+            # body and limbs drawn on it can match): the outline below the neck. The head and hair are hers
+            neck = int(t1 - shape_guide.NECK * (t1 - t0))
+            import part_compare
+            e = part_compare.edge_distance(t[neck:], m[neck:])
+            if e is not None:
+                e = 1000 * e / s
+                out.append(_r(name, '模板的正面外形', e, FRONT_SHAPE_FAIL, 'mm',
+                              f'脖子以下的身體外形離模型圖平均 {e:.0f} mm：身體、手臂、腿的粗細和位置都要和模型一樣（頭髮照這個人物）'))
+            out.append(_r(name, '模板的站姿（腿）', d, POSE_FAIL, 'mm',
+                          f'兩條腿的中線離模型圖（模板的站姿）平均 {d:.0f} mm：兩腳{"比模型併攏" if wide < 0 else "比模型張開"} '
+                          f'{abs(wide):.0f} mm。腿要站在模型的腿的位置上'))
+            # and the face: the eyes, brows, nose and lips where the guide draws the template's (the user: can the
+            # eyes, nose, mouth and chin be drawn from the template too?)
+            face = getattr(shape_guide.first_outline, 'face', None); found = face_in_photo(P.image(name), t0, t1, W / 2)
+            if face is not None and found is not None:
+                worst = max(((1000 * float(np.linalg.norm(found[np.unique(ids)].mean(0) - face[0][np.unique(ids)].mean(0))) / s, FACE_WORD[k])
+                             for k, ids in face[1].items() if k in FACE_WORD), key=lambda v: v[0])
+                out.append(_r(name, '模板的五官', worst[0], FACE_FAIL, 'mm',
+                              f'五官裡離模型圖最遠的是{worst[1]}，差 {worst[0]:.0f} mm：眼睛、眉毛、鼻子、嘴要畫在模型臉上原本的位置'))
+        except Exception:                              # no template: the spec's lines alone
+            pass
     return out
 
 
@@ -309,13 +384,15 @@ def check_level(P, angle, L, stance=False):
         try:
             import shape_guide
             import part_compare
-            side = shape_guide.side_from_front(P.mask(FULL[0]), L, 90)
-            r0, r1 = int(L['arm_bot'] + 0.03 * s), int(L['floor'])
+            # the model of the guide, where the spec puts it (the same model the front photo is made from)
+            _, side, _, _ = shape_guide.model_picture(m.shape[0], FRONT_HEIGHT[0], 90.0, parts=True)
+            t0 = m.shape[0] * (1 - FRONT_HEIGHT[0]) / 2; t1 = t0 + FRONT_HEIGHT[0] * m.shape[0]
+            r0, r1 = int(t1 - 0.76 * (t1 - t0)), int(t1)          # below the raised arm
             d = part_compare.edge_distance(side[r0:r1], m[r0:r1])
             if d is not None:
                 d = 1000 * d / s
                 out.append(_r(name, '模板的側面外形', d, STANCE_FAIL, 'mm',
-                              f'肩膀以下的身體外形離青色線（模板的站姿）平均 {d:.0f} mm：胸、背、臀、腿的前後位置要落在青色線上'))
+                              f'肩膀以下的身體外形離模型圖（模板的站姿）平均 {d:.0f} mm：胸、背、臀、腿的前後位置和粗細要和模型一樣'))
         except Exception:                              # no template, no scipy: the lines alone
             pass
     if flipped:
@@ -387,7 +464,7 @@ def check_stage(P, key, stance=False):
                     for n in odd]
     L = front_lines(P.mask(FULL[0])) if P.has(FULL[0]) else None
     if key == 'front':
-        return check_front(P) if P.has(FULL[0]) else []
+        return check_front(P, stance) if P.has(FULL[0]) else []
     if L is None:
         return []
     if key in LEVEL_KEYS:
@@ -428,24 +505,86 @@ def _outline(im, mask, colour, fill=None, thick=None):
     if fill is not None:
         im[mask] = (0.25 * im[mask] + 0.75 * np.array(fill)).astype(np.uint8)
     cnt, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    cv2.drawContours(im, cnt, -1, colour, thick or max(3, im.shape[1] // 500))
+    cv2.drawContours(im, cnt, -1, colour, thick or max(3, im.shape[1] // 500), cv2.LINE_AA)
+
+
+FACE_COLOUR = {'eye_l': (170, 60, 0), 'eye_r': (170, 60, 0), 'brow_l': (40, 110, 0), 'brow_r': (40, 110, 0),
+               'nose': (0, 130, 190), 'lips': (40, 40, 200), 'oval': (150, 0, 150)}
+
+
+def draw_face(im, pts, parts, thick=None):
+    """the lines of a face (shape_guide.face_points) on a guide image: pts (468, 2) in its pixels"""
+    thick = thick or max(1, im.shape[1] // 1000)
+    for name, pairs in parts.items():
+        for a, b in pairs:
+            cv2.line(im, tuple(np.round(pts[a] * 16).astype(int)), tuple(np.round(pts[b] * 16).astype(int)),
+                     FACE_COLOUR.get(name, (90, 90, 90)), thick, cv2.LINE_AA, shift=4)
+
+
+def model_camera(name):
+    """(angle, tilt) of the spec camera of a photo, for the model picture under its guide"""
+    if name == 'top':
+        return 0.0, 90.0
+    if name.split('_')[0] in ct.RING_TILT:
+        return float(int(name.split('_')[1][:3])), ct.RING_TILT[name.split('_')[0]]
+    return float(next(a for a in ANGLES if FULL[a] == name)), 0.0
+
+
+FAINT = 0.38                     # how much of the model picture shows under a guide's lines
+
+
+def faint(picture, share=FAINT):
+    """the model picture washed out towards white, to lie under the lines of a guide"""
+    return (255 - share * (255 - picture.astype(np.float32))).astype(np.uint8)
+
+
+def side_lines(im, P, L, side):
+    """on a side guide: the outlines of the garments, on the model. The user, 2026-11-29: the outline needs no head;
+    find the outline of the top and of the trousers and put them with the model picture. Each garment is the part of
+    the model's body between two lines that cross the side view from a height read off the front photo (at the front
+    of the body) to the height read off the back photo (at its back): the neckline to the hem, the waistband to the
+    hem at the ankle"""
+    import shape_guide
+    if not (P.has(FULL[180]) and P.image(FULL[180]) is not None):
+        return
+    try:
+        lv = shape_guide.garment_levels(P.image(FULL[0]), P.mask(FULL[0]), P.image(FULL[180]), P.mask(FULL[180]), L)
+    except Exception:
+        return
+    H, W = side.shape; thick = max(3, W // 400); cols = np.arange(W)
+
+    def below(rf, rb):
+        """the pixels under the line from the front of the body at row rf to its back at row rb"""
+        a, b = np.flatnonzero(side[int(rf)]), np.flatnonzero(side[int(rb)])
+        if not (len(a) and len(b)):
+            return None
+        x0, x1 = float(a[0]), float(b[-1])             # a left side photo looks to the left of the picture
+        line = rf + (rb - rf) * np.clip((cols - x0) / max(x1 - x0, 1.0), 0, 1)
+        return np.arange(H)[:, None] >= line[None, :]
+    body = side.copy(); body[:int(L['arm_top'] - 0.5 * (L['arm_bot'] - L['arm_top']))] = False
+    top, low = lv.get('上身的衣物', {}), lv.get('下身的衣物', {})
+    if 'front' in top and 'back' in top:
+        a, b = below(top['front'][0], top['back'][0]), below(top['front'][1], top['back'][1])
+        if a is not None and b is not None:
+            _outline(im, body & a & ~b, PINK, thick=thick)
+    if 'front' in low and 'back' in low:
+        a = below(low['front'][0], low['back'][0]); b = below(low['hem'], low['hem']) if 'hem' in low else None
+        if a is not None:
+            _outline(im, body & a & (~b if b is not None else True), DARK, thick=thick)
 
 
 def guide_first(size=None):
-    """the guide of the very first photo: the template's T-pose where the spec wants the figure (image, 'first'),
-    or (None, None) when the template cannot be read"""
+    """what the very first photo is made from: the model picture, the template in its T-pose shaded like a plaster
+    figure where the spec wants the figure (image, 'first'); (None, None) when the template cannot be read.
+    The user, 2026-11-29: give the picture of the model itself, no extra outline; the flow is model picture ->
+    front photo -> back outline -> back photo -> ... Lines drawn over it (heights, an outline, the face) said the
+    same thing twice and the image AI had to turn a drawing into a person; the picture is already the figure"""
     size = size or ct.FRAME_PIXELS
     try:
         import shape_guide
-        m, (top, floor), arms = shape_guide.first_outline(size, FRONT_HEIGHT[0])
+        return shape_guide.first_picture(size, FRONT_HEIGHT[0]), 'first'
     except Exception:
         return None, None
-    im = _canvas((size, size))
-    _hline(im, top, 'head top'); _hline(im, floor, 'floor'); _vline(im, size / 2, 'axis')
-    if arms:
-        _hline(im, arms[0], 'arm upper edge'); _hline(im, arms[1], 'arm lower edge')
-    _outline(im, m, TEAL)
-    return im, 'first'
 
 
 def guide_level(P, angle, L):
@@ -466,11 +605,7 @@ def guide_level(P, angle, L):
         for tip in (L['tip_l'], L['tip_r']):
             _vline(im, L['cx'] + c * (tip - L['cx']), 'hand tip')
     else:
-        # seen along the arms: only the end of the hand shows, in front of the shoulder
-        h = L['arm_bot'] - L['arm_top']
-        cv2.rectangle(im, (int(L['cx'] - h), int(L['arm_top'])), (int(L['cx'] + h), int(L['arm_bot'])), ORANGE, 3)
-        cv2.putText(im, 'arm seen end-on: only the hand end, inside this box', (int(L['cx'] + h + 12), int(L['arm_top']) + 24),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, ORANGE, 2, cv2.LINE_AA)
+        pass                           # seen along the arms: the model picture under the lines shows the hand end at the shoulder
     if L.get('crotch') and angle in (0, 180):
         _hline(im, L['crotch'], 'crotch')
     if kind == 'exact':                 # the outline last, on top of the lines
@@ -509,19 +644,27 @@ SAY = {
              '只看得到手掌的端面，落在框裡，不要畫出往前或往後伸的前臂。線只定高度與指尖，身體的寬度照這個人物畫。',
     'head': '**底圖：只補細節。** 這張是同一個角度的全身照，頭的部分放大 4 倍（所以模糊）。用它當底圖／參考圖（image-to-image），'
             '畫成清楚的頭部特寫：頭的外形、髮型的輪廓、眼睛鼻子嘴巴耳朵的位置都不要動，只把細節畫清楚。背景白色。',
-    'garment': '**衣服的邊線：照著畫。** 粉紅線是上衣的邊（領口、肩帶、下襬），深灰線是褲頭。它們是把正面照和背面照的衣服'
+    'garment': '**衣服的邊線：照著畫。** 粉紅線是上衣的邊（領口、肩帶、下襬），深灰線是褲頭和兩腳的褲腳。它們是把正面照和背面照的衣服'
                '貼到這個人物的身體形狀上、再從這張照片的角度看到的位置：衣服的邊要落在線上（差 1 cm 以內）。'
-               '線只畫在正面照或背面照看得到的那一面（約 {cover}% 的人物）；沒有線的地方照這個人物的衣服接著畫，'
+               '正面照和背面照看不到的身體兩側，用已經畫好的側面照補上，所以下襬和褲頭是繞一整圈的；褲腳是照正面照的高度繞腳踝一圈。'
+               '線蓋住約 {cover}% 的人物，剩下沒有線的地方（主要是手臂下面那一小段）照這個人物的衣服接著畫，'
                '要和有線的地方連得起來。',
     'body': '**身體的形狀（接近，差約 1 cm）：** 青色線是把人體模板貼合到已經畫好的水平照片後，從這個角度看到的身體外形（肩膀以下）。'
-            '它比綠線準：人物的身體大致落在青色線上；頭和頭髮沒有青色線，照前面的規則畫。',
-    'first': '**第一張也有輪廓：照這個姿勢、大小和位置畫。** 青色線是人體模板的 T 字姿勢，放在規格要的位置：人物高佔畫面 84.6%、'
-             '上下左右置中、雙臂水平。頭頂與腳底對齊橫線，手臂落在兩條手臂線之間，身體的中線在直的虛線上。'
-             '身材不必和青色線一樣（它是一般人的身材，沒有頭髮）：這個人物的胖瘦、髮型、衣服由這一張決定，'
-             '之後的 32 張都照這一張。',
-    'stance': '**側面的身體外形：照著畫（會量）。** 青色線是人體模板的側面（每個高度的厚度依正面照的寬度調過），只畫肩膀以下。'
-              '正面照和背面照看不出這個人多厚、怎麼站，所以這裡用模板的站姿當作定義：胸、背、腰、臀、腿的前後位置落在青色線上。'
-              '頭和頭髮沒有青色線（模板沒有頭髮），照正面照與背面照的髮型畫，頭頂對齊橫線。',
+            '它比綠線準：人物的身體大致落在青色線上。頭和頭髮沒有青色線：照淡灰色的模型和前面的照片畫。',
+    'first': '**模型圖：直接拿它生成正面照。** 這張是人體模型（灰色、沒有頭髮、沒有衣服）的 T 字姿勢，已經放在規格要的位置。'
+             '把它當底圖（image-to-image）交給生圖 AI，畫成這個人物的正面照：**模型的姿勢、身材、手和腳的位置、'
+             '臉上眼睛眉毛鼻子嘴巴下巴的位置都不要動**，只把它變成真人：加上膚色、五官的樣子、髮型、衣服。'
+             '頭髮畫在模型的頭外面（模型是光頭，所以畫好之後頭頂會比模型高一點，這是對的；不要把臉往下移）。背景白色，'
+             '照片上不能留下灰色的模型。**畫完會量**：脖子以下的外形離模型平均超過 8 mm、兩條腿的中線超過 10 mm、'
+             '或五官的位置超過 9 mm，就要重畫。之後的 32 張都照這一張。',
+    'model': '**淡灰色的人像是模型圖：照它畫。** 它是人體模型從這張照片的角度看到的樣子（沒有頭髮、沒有衣服）。'
+             '這個人物的身體、手腳的位置、身材、臉的方向都和它一樣；圖上有顏色的線是從已經畫好的照片算出來的準確位置（衣服的邊、輪廓）。'
+             '頭髮畫在模型的頭外面。交出去的照片上不能留下灰色的模型和任何線。',
+    'stance': '**側面：身體照模型（會量），衣服照輪廓。** 正面照和背面照看不出這個人多厚、怎麼站，所以側面用模型的側面當定義：'
+              '胸、背、腰、臀、腿的前後位置和粗細照淡灰色的模型（肩膀以下的外形離模型平均超過 8 mm 就要重畫）。'
+              '平舉的手臂正對鏡頭：只看得到手掌的端面在肩膀上，就像模型那樣，不要畫出前臂。'
+              '粉紅色那一圈是上衣、深灰色那一圈是褲子：它們的上緣和下緣是正面照與背面照量到的高度，'
+              '衣服的邊要落在這些線上（上衣的肩帶和袖口這張圖沒有畫出來，照正面照與背面照的樣子接上）。',
     'bound': '**輪廓的上限：不要照著填。** 綠線是水平那一圈照片雕出來的外殼，從這個角度看到的樣子：人物要在綠線裡面，'
              '而且比綠線瘦（外殼比真的人胖，手臂尤其是；照著綠線填滿，手臂會變成扁平的厚板）。'
              '橘色（俯角、仰角才有）：手臂要在的位置，由正面照定高度、俯視圖定前後。',
@@ -641,26 +784,34 @@ def make(photos, out, log_path=None, stance=False):
                 im, kind = guide_tilted(P, n, L, hull)
             else:
                 im, kind = None, None
-            extra = []
-            if im is not None and st['key'] == 'sides' and kind == 'lines' and L:
-                # two make four: no photo says how deep the body is, so the left side is drawn in the template's
-                # stance, on the template's outline (the right side is drawn on the left side's flip)
+            extra = []; under = None
+            if im is not None and st['key'] != 'front' and st['key'] != 'heads' and L:
+                # every guide carries the picture of the model, faintly, seen from the camera of the photo to be drawn
+                # (the user, 2026-11-29); the front photo has nothing drawn before it, so its guide is the model
+                # picture alone. An avatar drawn on the template stands where the spec puts the model; one that is
+                # not gets the model where its own front photo stands
                 try:
                     import shape_guide
-                    a_ = next(a for a in ANGLES if FULL[a] == n)
-                    side = shape_guide.side_from_front(P.mask(FULL[0]), L, a_)
-                    side[:int(L['arm_top'])] = False          # the head and hair are not the template's
-                    _outline(im, side, TEAL)
-                    extra = [SAY['stance'] if stance else SAY['stance'].replace('照著畫（會量）', '照這個站姿畫')]
+                    a_, th_ = model_camera(n)
+                    under = shape_guide.model_picture(im.shape[0], FRONT_HEIGHT[0], a_, th_, L=None if stance else L, parts=True)
+                    im[:] = np.minimum(im, faint(under[0]))
                 except Exception as error:
-                    extra = [f'（這一張沒有側面的身體外形：{type(error).__name__}: {error}。照高度的線畫。）']
+                    under = None; extra = [f'（這一張沒有模型圖：{type(error).__name__}: {error}。照線畫。）']
+            if under is not None:
+                extra = [SAY['model']]
+            if under is not None and st['key'] == 'sides' and kind == 'lines':
+                # two make four: no photo says how deep the body is, so the left side is the model's side, with the
+                # outlines of the garments as the front and the back photo have them (the right side is drawn on the
+                # left side's flip)
+                side_lines(im, P, L, under[1])
+                extra = [SAY['model'], SAY['stance'] if stance else SAY['stance'].replace('（會量）', '')]
             if im is not None and shape is not None and st['key'] in ('diagonals', 'tilted'):
                 a_, th_ = (next(a for a in ANGLES if FULL[a] == n), 0.0) if st['key'] != 'tilted' else \
                     (int(n.split('_')[1][:3]), ct.RING_TILT[n.split('_')[0]])
                 if a_ not in (0, 180) or th_:               # the front and the back photo are the definition
                     body = kind != 'exact'                  # a flipped outline is exact: no second outline beside it
                     cover = add_garments(im, shape, a_, th_, body=body)
-                    extra = [SAY['garment'].format(cover=round(100 * cover))] + ([SAY['body']] if body else [])
+                    extra = extra + [SAY['garment'].format(cover=round(100 * cover))] + ([SAY['body']] if body else [])
             if im is not None:
                 f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), im); files[n] = f
                 lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', SAY[kind], ''] + [x for e in extra for x in (e, '')]

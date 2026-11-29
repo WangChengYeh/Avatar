@@ -35,12 +35,17 @@ import camera                     # noqa: E402
 import part_compare as pc         # noqa: E402
 
 TEMPLATE = os.path.join(HERE, 'data', 'mh_template.npz')
-SIZE = 1024                      # the pictures the labels are compared in
+SIZE = 1024                      # the size the pixel constants below are given at; the work is done at the photos' own size
 VOXEL = 0.006                    # m: the hull the template is fitted to
 FACING = 0.35                    # cos: a surface the source photo sees more obliquely than this is not carried over
 SOURCES = (0, 180)               # the photos that define what the figure wears
+FILL = (90, 270)                 # the side photos: what she wears where neither of those sees her (her flanks)
 MIN_SIDE = 3                     # fewer level outlines than this: no shape
 GARMENT = '衣物'
+HEM_MAX = 0.45                   # of the figure's height: trousers that end above it (shorts) get no hem line
+FILL_FACING = 0.6                # cos: a side photo labels only what it sees this squarely (the front and back reach 70 degrees round)
+RIM = 7                          # px at SIZE: this close to a photo's outline its colours are mixed with the background
+TRUNK = 0.45                     # of the figure's height: the side photos fill in what she wears above it only
 NECK = 0.855                     # of the figure's height: above it the template has no hair and is not drawn
 
 
@@ -52,6 +57,42 @@ def spec_camera(angle, tilt, L, kind='main'):
         h = (L['floor'] - L['top']) / L['s']
         cv = L['shape'][0] / 2 + L['s'] * (h / 2) * np.cos(np.radians(tilt))
     return dict(phi=float(angle), th=float(tilt), s=float(L['s']), cu=float(L['cx']), cv=float(cv), kind=kind)
+
+
+def head_ring(front, side, L, angle, tilt=0.0, side_angle=90):
+    """the outline of the head and hair seen from `angle` (a mask as large as the photos, down to NECK), from the
+    front photo and a side photo. The template has no hair and the hull of four photos is a box (seen from 45 deg it
+    is 22-25 mm wider than the head of a perfect photo). A head is round: each row is taken as an ellipse as wide as
+    the front photo shows it and as deep as the side photo does, and the ellipses are looked at from the angle
+    (perfect photos: 3.0-4.6 mm from the photo's own outline; a bun is the least exact part)"""
+    s, cx, floor = L['s'], L['cx'], L['floor']; tall = (floor - L['top']) / s
+    cam = spec_camera(angle, tilt, L); out = np.zeros(front.shape, np.uint8)
+    t = np.linspace(0, 2 * np.pi, 72, endpoint=False); c, sn = np.cos(t), np.sin(t)
+    back = 1.0 if side_angle == 270 else -1.0          # a column of the left side photo is -z, of the right side +z
+    rows = np.arange(int(L['top']), int(floor - NECK * tall * s) + 1); ext = np.full((len(rows), 4), np.nan)
+    for i, r in enumerate(rows):
+        fx, sz = np.flatnonzero(front[r]), np.flatnonzero(side[r])
+        if len(fx) >= 2 and len(sz) >= 2:
+            ext[i] = fx[0], fx[-1], sz[0], sz[-1]
+    # a row's ends are single pixels of hair: wisps make neighbouring rows differ by a few px and the stack of
+    # ellipses trembled. The ends are steadied over about 6 mm of height (a median, then a mean); the top of the
+    # head keeps its own rows, where the width really changes fast
+    n = 2 * int(round(0.003 * s)) + 1; ok = ~np.isnan(ext[:, 0])
+    if ok.sum() > 2 * n:
+        from scipy.ndimage import median_filter, uniform_filter1d
+        e = ext[ok]; sm = uniform_filter1d(median_filter(e, size=(n, 1), mode='nearest'), n, axis=0, mode='nearest')
+        keep = min(len(e), 3 * n); w = np.clip(np.arange(len(e)) / keep, 0, 1)[:, None]      # blend in below the crown
+        ext[ok] = (1 - w) * e + w * sm
+    for (f0, f1, s0, s1), r in zip(ext, rows):
+        if np.isnan(f0):
+            continue
+        x0, x1 = (f0 - cx) / s, (f1 - cx) / s
+        z0, z1 = sorted((back * (s0 - cx) / s, back * (s1 - cx) / s))
+        X = np.c_[(x0 + x1) / 2 + (x1 - x0) / 2 * c, np.full(len(t), (floor - r) / s), (z0 + z1) / 2 + (z1 - z0) / 2 * sn]
+        low = X.copy(); low[:, 1] -= 1.5 / s           # a row has a thickness: it reaches the next one
+        col, row = camera.project(np.r_[X, low], cam)
+        cv2.fillConvexPoly(out, cv2.convexHull(np.c_[col, row].astype(np.float32)).astype(np.int32), 1)
+    return out > 0
 
 
 def carve(masks, L):
@@ -81,14 +122,131 @@ def template_faces(d):
     return F[d['body'][F].all(1)]
 
 
+def first_picture(size, share, colour=(205, 205, 205)):
+    """the model picture the front photo is made from (the user, 2026-11-29: give the picture of the model itself to
+    the image AI, no extra outline): the template in its T-pose, shaded like a plaster figure on white, where the
+    spec wants the figure. Same placement as first_outline"""
+    d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
+    V, F = finer(*finer(np.c_[p[:, 0], p[:, 2], -p[:, 1]], F)); body = np.unique(F)
+    top = size * (1 - share) / 2; floor = top + share * size; s = (floor - top) / np.ptp(V[body, 1])
+    col = size / 2 + s * (V[:, 0] - (V[body, 0].min() + V[body, 0].max()) / 2); row = floor - s * (V[:, 1] - V[body, 1].min())
+    tri = V[F]; n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    if (n[:, 2] * (tri.mean(1)[:, 2] - V[body, 2].mean())).mean() < 0:
+        n = -n
+    light = np.array([0.30, 0.45, 0.84]); shade = 0.42 + 0.58 * np.clip(n @ (light / np.linalg.norm(light)), 0, 1)
+    P = np.round(np.stack([col, row], 1)[F] * 4).astype(np.int32); im = np.full((size, size, 3), 255, np.uint8)
+    c = np.array(colour, float)
+    for i in np.argsort(tri.mean(1)[:, 2]):            # far to near; the back of the figure is covered by its front
+        if n[i, 2] > -0.05:
+            cv2.fillConvexPoly(im, P[i], tuple(int(v) for v in c * shade[i]), lineType=cv2.LINE_AA, shift=2)
+    return im
+
+
+def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 205, 205), parts=False):
+    """the model picture seen from any camera of the spec: the template in its T-pose, shaded, on white. The user,
+    2026-11-29: every guide carries the picture of the model as well, faintly; the front photo has nothing drawn
+    before it, so its guide is the model picture alone (first_picture is this at angle 0). L: the front photo's lines
+    (the figure stands where that photo has it); without L, where the spec wants it (`share` of the frame).
+    parts=True: (the picture, the figure's mask, the template's facial landmarks (468, 2) in the picture or None,
+    which of them are on the side of the face this camera sees)"""
+    d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
+    V0 = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; face = face_points(V0) if parts else None
+    V, F = finer(*finer(V0, F)); body = np.unique(F)
+    if L is None:
+        top = size * (1 - share) / 2; L = dict(top=top, floor=top + share * size, cx=size / 2, shape=(size, size))
+    L = dict(L, s=float(L['floor'] - L['top']))        # the figure is 1 unit tall
+    move = np.array([(V[body, 0].min() + V[body, 0].max()) / 2, V[body, 1].min(), 0]); scale = np.ptp(V[body, 1])
+    V = (V - move) / scale
+    trunk = V[body][np.abs(V[body, 0]) < 0.06][:, 2]; back = (trunk.min() + trunk.max()) / 2; V[:, 2] -= back
+    cam = spec_camera(angle, tilt, L); col, row = camera.project(V, cam); r, u, f = camera.axes(cam['phi'], cam['th'])
+    tri = V[F]; n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    if (np.einsum('ij,ij->i', n, tri.mean(1) - V[body].mean(0)) > 0).mean() < 0.5:
+        n = -n
+    light = 0.30 * r + 0.45 * u + 0.84 * f; shade = 0.42 + 0.58 * np.clip(n @ (light / np.linalg.norm(light)), 0, 1)
+    P = np.round(np.stack([col, row], 1)[F] * 4).astype(np.int32); im = np.full((size, size, 3), 255, np.uint8)
+    c = np.array(colour, float); facing = n @ f
+    for i in np.argsort(tri.mean(1) @ f):              # far to near
+        if facing[i] > -0.05:
+            cv2.fillConvexPoly(im, P[i], tuple(int(v) for v in c * shade[i]), lineType=cv2.LINE_AA, shift=2)
+    if not parts:
+        return im
+    mask = im.max(2) < 250
+    if face is None:
+        return im, mask, None, None
+    pts = (face[0] - move) / scale; pts[:, 2] -= back
+    fc, fr = camera.project(pts, cam); head = pts[:, [0, 2]].mean(0)
+    near = (pts[:, [0, 2]] - head) @ np.array([f[0], f[2]]) > -0.008        # the half of the face turned to the camera, and its middle
+    return im, mask, np.c_[fc, fr], near
+
+
+FACE = os.path.join(HERE, 'data', 'mh_face.npz')
+FACE_PARTS = ('eye_l', 'eye_r', 'brow_l', 'brow_r', 'nose', 'lips', 'oval')
+
+
+def build_face(path=FACE, size=1024):
+    """find the features of the template's own face and keep where they lie on its surface (run once; needs mediapipe).
+    The template has a face: drawn shaded from the front, the face-landmark finder the pipeline already uses reads
+    its eyes, brows, nose, lips and the oval of the face with the chin. Each landmark is kept as a triangle of the
+    template and three weights, so it moves with the template wherever that is fitted or looked at from"""
+    import mediapipe as mp
+    d = np.load(TEMPLATE); F0 = template_faces(d); p = d['posed'].astype(float); V0 = np.c_[p[:, 0], p[:, 2], -p[:, 1]]
+    V, F = finer(*finer(V0, F0)); top = V[:, 1].max(); s = size / 0.34; cx = (V[:, 0].min() + V[:, 0].max()) / 2
+    tri = V[F]; n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    if (n[:, 2] * (tri.mean(1)[:, 2] - V[:, 2].mean())).mean() < 0:
+        n = -n
+    light = np.array([0.25, 0.35, 0.9]); shade = np.clip(n @ (light / np.linalg.norm(light)), 0, 1)
+    P = np.round(np.stack([size / 2 + s * (V[:, 0] - cx), 0.06 * size + s * (top - V[:, 1])], 1)[F] * 4).astype(np.int32)
+    im = np.full((size, size, 3), 255, np.uint8)
+    for i in np.argsort(tri.mean(1)[:, 2]):
+        if tri[i, :, 1].mean() > top - 0.30 and n[i, 2] > -0.2:
+            cv2.fillConvexPoly(im, P[i], tuple(int(v) for v in np.array([150, 175, 225.0]) * (0.35 + 0.65 * shade[i])), shift=2)
+    fm = mp.solutions.face_mesh
+    with fm.FaceMesh(static_image_mode=True, refine_landmarks=False, min_detection_confidence=0.2) as finder:
+        r = finder.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB))
+    if not r.multi_face_landmarks:
+        raise RuntimeError('no face found on the template')
+    xy = np.array([[(q.x * size - size / 2) / s + cx, top - (q.y * size - 0.06 * size) / s] for q in r.multi_face_landmarks[0].landmark])
+    # each landmark onto the front of the template as it is stored (not the finer copy): triangle + weights
+    T = V0[F0]; a, b, c = T[:, 0, :2], T[:, 1, :2], T[:, 2, :2]; v0, v1 = b - a, c - a
+    den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]; den = np.where(np.abs(den) < 1e-12, 1e-12, den)
+    idx, w = np.zeros(len(xy), np.int64), np.zeros((len(xy), 3))
+    for k, q in enumerate(xy):
+        v2 = q - a; l1 = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / den; l2 = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / den
+        inside = np.flatnonzero((l1 >= -1e-6) & (l2 >= -1e-6) & (l1 + l2 <= 1 + 1e-6) & (T[:, :, 1].mean(1) > top - 0.30))
+        if not len(inside):                            # a landmark just outside the head's outline: the nearest corner of it
+            head = np.flatnonzero(T[:, :, 1].mean(1) > top - 0.30)
+            dist = np.linalg.norm(T[head][:, :, :2] - q, axis=2); j, c = np.unravel_index(np.argmin(dist), dist.shape)
+            idx[k] = head[j]; w[k] = np.eye(3)[c]
+            continue
+        z = (1 - l1[inside] - l2[inside]) * T[inside, 0, 2] + l1[inside] * T[inside, 1, 2] + l2[inside] * T[inside, 2, 2]
+        j = inside[np.argmax(z)]; idx[k] = j; w[k] = 1 - l1[j] - l2[j], l1[j], l2[j]
+    sets = dict(eye_l=fm.FACEMESH_LEFT_EYE, eye_r=fm.FACEMESH_RIGHT_EYE, brow_l=fm.FACEMESH_LEFT_EYEBROW,
+                brow_r=fm.FACEMESH_RIGHT_EYEBROW, nose=fm.FACEMESH_NOSE, lips=fm.FACEMESH_LIPS, oval=fm.FACEMESH_FACE_OVAL)
+    np.savez_compressed(path, tri=F0[idx].astype(np.int32), w=w.astype(np.float32),
+                        **{k: np.array(sorted(v), np.int16) for k, v in sets.items()})
+    return path
+
+
+def face_points(V):
+    """the template's facial landmarks on a template whose vertices are V (as stored: before finer()): (468, 3), and
+    {part: (n, 2) pairs of landmarks to join}; None when the face file is not there"""
+    if not os.path.exists(FACE):
+        return None
+    d = np.load(FACE)
+    return (V[d['tri']] * d['w'][..., None]).sum(1), {k: d[k] for k in FACE_PARTS}
+
+
 def first_outline(size, share):
     """the outline the very first photo (the front view) is drawn on, when there is no photo at all: the template in
     its T-pose, as tall as the spec wants the figure (`share` of the frame's height), in the middle of the frame.
     (mask (size, size), the rows of the head top and the floor, the rows of the arms' upper and lower edge)"""
     d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
-    V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; body = np.unique(F)
+    V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; face = face_points(V)
+    V, F = finer(V, F); body = np.unique(F)             # its 2-3 cm triangles drew an outline of straight pieces
     top = size * (1 - share) / 2; floor = top + share * size; s = (floor - top) / np.ptp(V[body, 1])
-    col = size / 2 + s * (V[:, 0] - (V[body, 0].min() + V[body, 0].max()) / 2); row = floor - s * (V[:, 1] - V[body, 1].min())
+    x0, y0 = (V[body, 0].min() + V[body, 0].max()) / 2, V[body, 1].min()
+    col = size / 2 + s * (V[:, 0] - x0); row = floor - s * (V[:, 1] - y0)
+    first_outline.face = None if face is None else (np.c_[size / 2 + s * (face[0][:, 0] - x0), floor - s * (face[0][:, 1] - y0)], face[1])
     m = np.zeros((size, size), np.uint8)
     for t in np.round(np.stack([col, row], 1)[F]).astype(np.int32):
         cv2.fillConvexPoly(m, t, 1)
@@ -97,19 +255,20 @@ def first_outline(size, share):
     return m > 0, (top, floor), ((int(rows[0]), int(rows[-1])) if len(rows) else None)
 
 
-def side_from_front(front, L, angle=90):
+def side_from_front(front, L, angle=90, parts=False):
     """the outline of a side view (90 or 270) when only the front photo is there: the template as it stands, each
     height made as much deeper as the photo's figure is wider than the template's there. A front photo does not
     say how deep a body is or how it stands (against the real side photos of perfect sets this outline is 32-46 %
     off); the user's decision (2026-11-29): the figure is drawn in the template's stance and gets an outline to
     follow. An avatar drawn on the template is measured against it (guides.STANCE_FAIL); photos drawn before that
-    are not"""
+    are not. parts=True: (the outline, the template's facial landmarks (468, 2) in this picture or None, the
+    landmarks on the side the camera sees)"""
     H, W = front.shape; s = L['s']; h = (L['floor'] - L['top']) / s
     d = np.load(TEMPLATE); F = template_faces(d)
     # the stance: the template's own (its rest pose: upright, legs straight under the hips). The posed copy was posed
     # for one figure and leans. Its arms hang in the rest pose; a T-pose arm seen from the side is only a hand end
     # at the shoulder, so the arms are left out (they are the vertices far from the axis in the T-posed copy)
-    p = d['rest'].astype(float); V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; body = np.unique(F)
+    p = d['rest'].astype(float); V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; body = np.unique(F); F_all = F
     t = d['posed'].astype(float); arm = np.abs(t[:, 0]) > 0.125 * np.ptp(t[body, 2])
     arm &= t[:, 2] > t[body, 2].min() + 0.70 * np.ptp(t[body, 2])          # Blender: z is up
     F = F[~arm[F].any(1)]
@@ -137,6 +296,42 @@ def side_from_front(front, L, angle=90):
         xs = np.flatnonzero(ts[r])
         if len(xs):
             out[r, int(round(cx + (xs[0] - cx) * ratio[r])):int(round(cx + (xs[-1] - cx) * ratio[r])) + 1] = True
+    if not parts:
+        return out
+    face = face_points(V)
+    if face is None:
+        return out, None, None
+    pts3 = face[0]; col, row = camera.project(pts3, spec_camera(angle, 0.0, L))
+    col = cx + (col - cx) * ratio[np.clip(np.round(row).astype(int), 0, H - 1)]
+    _, _, f = camera.axes(float(angle), 0.0)
+    near = (pts3 - [0, 0, 0]) @ f > -0.012               # her side of the face that looks at this camera, and the midline
+    return out, np.c_[col, row], near
+
+
+def garment_levels(front_im, front_mask, back_im, back_mask, L):
+    """where the garments begin and end, read down the middle of the front and of the back photo (rows of the photos):
+    {'上身的衣物': {'front': (top row, hem row), 'back': (...)}, '下身的衣物': {'front': (waistband row,), 'back': (...),
+    'hem': lowest row of the trousers}}. A level photo of another angle has the same rows: a hem that is at this row
+    in front and that row behind crosses a side view from the one to the other"""
+    size = front_mask.shape[0]; small = lambda m: cv2.resize(m.astype(np.uint8), (SIZE, SIZE), interpolation=cv2.INTER_NEAREST) > 0
+    shots = [(cv2.resize(i, (SIZE, SIZE), interpolation=cv2.INTER_AREA), small(m)) for i, m in ((front_im, front_mask), (back_im, back_mask))]
+    cen, fam = pc.palette(shots); k = size / SIZE
+    lab = [label_picture(i, m > 0, cen, fam) for i, m in ((front_im, front_mask), (back_im, back_mask))]
+    garments, skin = front_garments(lab[0], L, size)
+    lab = [even_edges(x, [skin] + list(garments.values()), k) for x in lab]
+    cx, h = L['cx'], L['floor'] - L['top']; out = {}
+    for word, v in garments.items():
+        out[word] = {}
+        for side, x, mid in (('front', lab[0], cx), ('back', lab[1], size - 1 - cx if False else cx)):
+            band = x[:, int(mid - 0.012 * h):int(mid + 0.012 * h) + 1]
+            rows = np.flatnonzero((band == v).mean(1) > 0.5)
+            rows = rows[(rows > L['arm_top'] - 0.02 * h)] if len(rows) else rows
+            if len(rows) > 0.01 * h:
+                out[word][side] = (int(rows[0]), int(rows[-1]))
+        if word == '下身的衣物':
+            legs = np.flatnonzero((lab[0] == v).any(1))
+            if len(legs) and legs[-1] > L['floor'] - HEM_MAX * h:
+                out[word]['hem'] = int(np.percentile(legs, 99.5))
     return out
 
 
@@ -229,14 +424,20 @@ def surface(V, F, cam, shape):
     return X, cosv
 
 
-def carry(V, F, labels, cams, target, shape=(SIZE, SIZE), seen_by=None):
+def carry(V, F, labels, cams, target, shape=(SIZE, SIZE), seen_by=None, fill=None, fill_heights=None, fill_skip=None):
     """the label pictures of the source photos {name: uint8 (h, w)} seen by `target`: (labels (h, w), 0 where no
     source sees the surface well; the figure's outline as the shape gives it). cams: {name: camera} of the sources;
-    seen_by: {name: surface(...)} of the sources when the caller keeps them"""
+    seen_by: {name: surface(...)} of the sources when the caller keeps them. fill: {name: label picture} of photos
+    that only label what no source did (the side photos on her flanks: the front and the back photo define what
+    she wears wherever they see her). fill_heights: (low, high) on the body, the fill photos label only there (the
+    trunk: down the legs the near leg hides the far one and a side photo says nothing new); fill_skip: (row0, row1) of
+    the fill photos that are not read (the raised arm seen end-on lies over the chest there)"""
     Xt, _ = surface(V, F, target, shape)
     figure = ~np.isnan(Xt[..., 0]); ys, xs = np.nonzero(figure); X = Xt[ys, xs]
-    out = np.zeros(shape, np.uint8); best = np.zeros(len(X), np.float32)
-    for n, lab in labels.items():
+    out = np.zeros(shape, np.uint8); best = np.zeros(len(X), np.float32); first = len(labels)
+    for i, (n, lab) in enumerate(list(labels.items()) + list((fill or {}).items())):
+        if i == first:                                 # the fill photos: only where no source labelled
+            best = np.where(out[ys, xs] > 0, 2.0, 0.0).astype(np.float32)
         c = cams[n]; Xs, cs = seen_by[n] if seen_by and n in seen_by else surface(V, F, c, shape)
         _, _, f = camera.axes(c['phi'], c['th']); k = shape[0] / c.get('size', shape[0])
         zs = np.where(np.isnan(Xs[..., 0]), -9.0, Xs @ f)
@@ -245,6 +446,12 @@ def carry(V, F, labels, cams, target, shape=(SIZE, SIZE), seen_by=None):
         ci, ri = np.clip(ci, 0, shape[1] - 1), np.clip(ri, 0, shape[0] - 1)
         face = cs[ri, ci]
         good = ok & (X @ f >= zs[ri, ci] - 0.012) & (face > FACING) & (lab[ri, ci] > 0) & (face > best)
+        if i >= first:                                 # a fill photo is read only where it looks at the surface squarely
+            good &= face > FILL_FACING
+        if i >= first and fill_heights is not None:
+            good &= (X[:, 1] > fill_heights[0]) & (X[:, 1] < fill_heights[1])
+        if i >= first and fill_skip is not None:
+            good &= (ri < fill_skip[0]) | (ri > fill_skip[1])
         out[ys[good], xs[good]] = lab[ri, ci][good]; best[good] = face[good]
     return out, figure
 
@@ -256,7 +463,7 @@ def front_garments(lab, L, size):
     k = size / L['shape'][0]; top, floor, cx = L['top'] * k, L['floor'] * k, L['cx'] * k; h = floor - top
     def mode(r0, r1, c0, c1):
         v = lab[int(r0):int(r1), int(c0):int(c1)]; v = v[v > 0]
-        return int(np.bincount(v).argmax()) if len(v) > 50 else 0
+        return int(np.bincount(v).argmax()) if len(v) > 50 * k * k else 0
     arm0, arm1 = L['arm_top'] * k, L['arm_bot'] * k
     skin = mode(arm0, arm1, cx + 0.25 * h, cx + 0.40 * h) or mode(arm0, arm1, cx - 0.40 * h, cx - 0.25 * h)
     chest = mode(arm1 + 0.03 * h, arm1 + 0.10 * h, cx - 0.06 * h, cx + 0.06 * h)
@@ -282,40 +489,80 @@ def tidy(lab, garments):
     return out
 
 
-def borders(lab, label, others, min_run=60):
+def borders(lab, label, others, min_run=60, k=1.0):
     """pixels of `label` that touch one of the labels `others` (where a garment meets the skin or another garment;
     not where the labelled area ends, not a shadow inside it), runs shorter than min_run px left out"""
     m = lab == label
     other = np.isin(lab, list(others)).astype(np.uint8)
     n, cc, st, _ = cv2.connectedComponentsWithStats(other, connectivity=8)
     for i in range(1, n):                              # a sliver of 'skin' inside a garment is a fold or a shadow
-        if st[i, cv2.CC_STAT_AREA] < 300:
+        if st[i, cv2.CC_STAT_AREA] < 300 * k * k:
             other[cc == i] = 0
-    out = m & (cv2.dilate(other, np.ones((3, 3), np.uint8)) > 0)
+    n = 2 * int(round(k)) + 1                          # at the photos' size the two are a pixel or two apart: mixed colours between
+    out = m & (cv2.dilate(other, np.ones((n, n), np.uint8)) > 0)
     n, cc, st, _ = cv2.connectedComponentsWithStats(out.astype(np.uint8), connectivity=8)
     for i in range(1, n):
-        if st[i, cv2.CC_STAT_AREA] < min_run:
+        if st[i, cv2.CC_STAT_AREA] < min_run * k:
             out[cc == i] = False
     return out
 
 
-def garment_distance(carried, photo, garments, skin, px_per_mm):
+def garment_distance(carried, photo, garments, skin, px_per_mm, k=1.0):
     """{garment: how far (mm, mean) the photo's border of that garment lies from the carried one}. One way: every
     point of a carried line must have the photo's border near it; a border the photo has where nothing was carried
     (the side no source sees) is not counted"""
-    known = cv2.erode((carried > 0).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    e = 2 * int(round(4 * k)) + 1
+    known = cv2.erode((carried > 0).astype(np.uint8), np.ones((e, e), np.uint8)) > 0
     a_lab = tidy(np.where(known, carried, 0), garments); b_lab = tidy(photo, garments)
     out = {}
     for word, v in garments.items():
         others = {skin} | (set(garments.values()) - {v})
-        a, b = borders(a_lab, v, others), borders(b_lab, v, others, min_run=20)
-        if a.sum() < 40:
+        a, b = borders(a_lab, v, others, k=k), borders(b_lab, v, others, min_run=20, k=k)
+        if a.sum() < 40 * k:
             continue
-        if b.sum() < 40:
+        if b.sum() < 40 * k:
             out[word] = float('inf')                       # the photo has no such border at all
             continue
         out[word] = float(cv2.distanceTransform((~b).astype(np.uint8), cv2.DIST_L2, 5)[a].mean() / px_per_mm)
     return out
+
+
+def label_picture(image, mask, cen, fam, strip=256):
+    """part_compare.parts of a picture of any size, a strip of rows at a time (it holds every pixel against every
+    colour at once: a 2048 px photo in one piece is a gigabyte)"""
+    out = np.zeros(mask.shape, np.uint8); pad = 8
+    for r in range(0, mask.shape[0], strip):
+        a, b = max(0, r - pad), min(mask.shape[0], r + strip + pad)
+        if mask[a:b].any():
+            out[r:r + strip] = pc.parts(image[a:b], mask[a:b], cen, fam)[r - a:r - a + strip]
+    return out
+
+
+def even_edges(lab, labels, k=1.0):
+    """a label picture whose parts end in even edges: a pixel takes the label most of its neighbours have (within about
+    4 mm). Where a garment meets the skin the colour of single pixels flips with every fold, shadow and block of the
+    JPEG; the edge that is carried to another angle is the one a person would draw through them"""
+    n = 2 * int(round(4 * k)) + 1; best = np.zeros(lab.shape, np.float32); out = lab.copy()
+    for v in labels:
+        share = cv2.blur((lab == v).astype(np.float32), (n, n))
+        take = share > best; out[take] = v; best[take] = share[take]
+    out[lab == 0] = 0
+    return out
+
+
+def finer(V, F):
+    """the template's surface with every triangle split in four and rounded (Loop): its triangles are 2-3 cm, and
+    the outline of the body drawn from them was a row of straight pieces"""
+    import trimesh
+    used = np.unique(F); idx = np.full(len(V), -1); idx[used] = np.arange(len(used))
+    v, f = trimesh.remesh.subdivide_loop(V[used], idx[F], iterations=1)
+    return np.asarray(v), np.asarray(f)
+
+
+def _ink(im, alpha, colour):
+    """draw `colour` on the image through a soft mask (0-255)"""
+    a = (alpha.astype(np.float32) / 255)[..., None]
+    im[:] = (im * (1 - a) + np.array(colour, np.float32) * a + 0.5).astype(np.uint8)
 
 
 class Shape:
@@ -324,54 +571,92 @@ class Shape:
 
     def __init__(self, photos, masks, L, cache=None, arms=None):
         self.L = L; self.full = masks[0].shape[0]
+        self.front = masks.get(0); self.side = next(((masks[a], a) for a in (90, 270) if a in masks), None)
         self.V, self.F = fit(masks, L, cache)
         if arms is not None:                          # where the top photo puts the arms (floor-based heights)
             self.V = arms_onto(self.V, np.unique(self.F), arms)
+        self.V, self.F = finer(self.V, self.F)
+        # everything is done at the photos' own size. At 1024 px and doubled for the guide, every edge was a staircase
+        self.size = self.full; self.k = k = self.size / SIZE
         small = lambda m: cv2.resize(m.astype(np.uint8), (SIZE, SIZE), interpolation=cv2.INTER_NEAREST) > 0
-        shots = {a: (cv2.resize(photos[a], (SIZE, SIZE), interpolation=cv2.INTER_AREA), small(masks[a])) for a in photos}
-        self.cen, self.fam = pc.palette(list(shots.values()))
-        self.lab = {a: pc.parts(im, m, self.cen, self.fam) for a, (im, m) in shots.items()}
-        self.garments, self.skin = front_garments(self.lab[0], L, SIZE)
-        self.sources = {a: self.lab[a] for a in SOURCES if a in self.lab}
-        self._src = {a: surface(self.V, self.F, self.cam(a), (SIZE, SIZE)) for a in self.sources}
+        self.cen, self.fam = pc.palette([(cv2.resize(photos[a], (SIZE, SIZE), interpolation=cv2.INTER_AREA), small(masks[a])) for a in photos])
+        shots = {a: (photos[a], masks[a] > 0) for a in photos}
+        self.lab = {a: label_picture(im, m, self.cen, self.fam) for a, (im, m) in shots.items()}
+        # the outermost pixels of a photo's figure are its colour mixed with the white behind it: trousers there read
+        # as skin, and carried round to her flank that was a strip of 'skin' down the hip. Not read
+        rim = 2 * int(round(RIM * k / 2)) + 1
+        inner = {a: cv2.erode(m.astype(np.uint8), np.ones((rim, rim), np.uint8)) > 0 for a, (_, m) in shots.items()}
+        self.garments, self.skin = front_garments(self.lab[0], L, self.size)
+        even = {a: even_edges(self.lab[a], [self.skin] + list(self.garments.values()), k) for a in self.lab}
+        carried_from = {a: np.where(inner[a], even[a], 0).astype(np.uint8) for a in self.lab}
+        self.sources = {a: carried_from[a] for a in SOURCES if a in self.lab}
+        self.fill = {a: carried_from[a] for a in FILL if a in self.lab}
+        self._src = {a: surface(self.V, self.F, self.cam(a), (self.size, self.size)) for a in list(self.sources) + list(self.fill)}
+        ys = self.V[np.unique(self.F), 1]; self.low, self.tall = float(ys.min()), float(np.ptp(ys))
+        self.hems = self._hems()
+
+    def _hems(self):
+        """{-1 | 1 (which leg, by the sign of x on the body): the height on the body where the trousers end}, read
+        off the front photo: the lowest of the trousers on each leg. A hem is a level line round the leg, so it is
+        drawn from this height all the way round; borders carried from photos break up where one leg hides the other"""
+        v = self.garments.get('下身的衣物')
+        if v is None or 0 not in self.sources:
+            return {}
+        X = self._src[0][0]; m = (self.sources[0] == v) & ~np.isnan(X[..., 0]); out = {}
+        for sign in (-1, 1):
+            h = X[..., 1][m & (np.sign(np.nan_to_num(X[..., 0])) == sign)]
+            if len(h) > 200 and np.percentile(h, 1) - self.low < HEM_MAX * self.tall:      # shorts end above: no hem line
+                out[sign] = float(np.percentile(h, 1))
+        return out
 
     def cam(self, angle, tilt=0.0):
         return dict(spec_camera(angle, tilt, self.L), size=self.full)
 
     def seen(self, angle, tilt=0.0):
-        """(carried labels at SIZE, the shape's outline at SIZE)"""
-        return carry(self.V, self.F, self.sources, {a: self.cam(a) for a in self.sources}, self.cam(angle, tilt), seen_by=self._src)
+        """(carried labels, the shape's outline), both at the photos' size"""
+        k = 1.0; arm = (self.L['arm_bot'] - self.L['arm_top']) * k
+        lab, figure = carry(self.V, self.F, self.sources, {a: self.cam(a) for a in self._src}, self.cam(angle, tilt),
+                            shape=(self.size, self.size), seen_by=self._src,
+                            fill=self.fill, fill_heights=(self.low + TRUNK * self.tall, self.low + NECK * self.tall),
+                            fill_skip=(self.L['arm_top'] * k - 0.5 * arm, self.L['arm_bot'] * k + 0.5 * arm))
+        return lab, figure
 
     def label(self, image, mask):
         """the label picture of a photo, in this figure's colours"""
-        return pc.parts(cv2.resize(image, (SIZE, SIZE), interpolation=cv2.INTER_AREA),
-                        cv2.resize(mask.astype(np.uint8), (SIZE, SIZE), interpolation=cv2.INTER_NEAREST) > 0, self.cen, self.fam)
+        return even_edges(label_picture(image, mask > 0, self.cen, self.fam), [self.skin] + list(self.garments.values()), self.k)
 
     def measure(self, image, mask, angle, tilt=0.0):
         """{garment: mm} of a photo against the garments carried to its angle"""
         carried, _ = self.seen(angle, tilt)
-        return garment_distance(carried, self.label(image, mask), self.garments, self.skin, self.L['s'] * SIZE / self.full / 1000)
+        return garment_distance(carried, self.label(image, mask), self.garments, self.skin, self.L['s'] / 1000, k=self.k)
 
     def draw(self, im, angle, tilt=0.0, colours=None, body=None):
         """the garments' borders (and, with body=colour, the shape's outline below the shoulders) on a guide image.
         Returns the share of the shape's figure the carried labels cover"""
         carried, figure = self.seen(angle, tilt)
-        Xt, _ = surface(self.V, self.F, self.cam(angle, tilt), (SIZE, SIZE))
-        height = np.nan_to_num(Xt[..., 1], nan=0.0); tall = float(np.ptp(self.V[np.unique(self.F), 1]))
+        Xt, _ = surface(self.V, self.F, self.cam(angle, tilt), (self.size, self.size))
+        height = np.nan_to_num(Xt[..., 1], nan=0.0) - self.low; tall = self.tall
         covered = float((carried > 0).sum() / max(1, figure.sum())); carried = tidy(carried, self.garments)
         h, w = im.shape[:2]; thick = max(3, h // 400)
         up = lambda m: cv2.resize(m.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)
         if body is not None:
             # the head and hair are not the template's: left out by height on the body, not by a row of the picture
             # (seen from above or below a raised arm is higher in the picture than the neck, and was cut off)
-            trunk = figure & (height < NECK * tall)
-            cs, _ = cv2.findContours(up(trunk), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-            keep = np.zeros((h, w), np.uint8); cv2.drawContours(keep, cs, -1, 1, thick)
-            im[keep > 0] = body
+            trunk = up(figure & (height < NECK * tall))
+            # no outline round the head (the user, 2026-11-29: the outline needs no head; the model picture under
+            # the guide shows it). head_ring stays for whoever wants the head of the photos at another angle
+            cs, _ = cv2.findContours(trunk, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+            keep = np.zeros((h, w), np.uint8); cv2.drawContours(keep, cs, -1, 255, thick, cv2.LINE_AA)
+            _ink(im, keep, body)
         colours = colours or {}
         for word, v in self.garments.items():
-            b = borders(carried, v, {self.skin} | (set(self.garments.values()) - {v}))
+            b = borders(carried, v, {self.skin} | (set(self.garments.values()) - {v}), k=self.k)
             if word == '下身的衣物':                    # the waistband only: a stroke down a leg is where the two legs
                 b &= height > 0.57 * tall              # overlap or a fold, not an edge of the garment
-            im[cv2.dilate(up(b), np.ones((thick, thick), np.uint8)) > 0] = colours.get(word, (150, 60, 200))
+                for sign, hem in self.hems.items():    # the hems: the level line round each leg at the front photo's height
+                    leg = figure & (np.sign(np.nan_to_num(Xt[..., 0])) == sign) & (height < 0.45 * tall)
+                    under = (leg & (height < hem - self.low)).astype(np.uint8)
+                    b |= leg & (height >= hem - self.low) & (cv2.dilate(under, np.ones((3, 3), np.uint8)) > 0)
+            line = cv2.dilate(up(b), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (thick, thick))) * 255
+            _ink(im, cv2.GaussianBlur(line, (0, 0), 0.7), colours.get(word, (150, 60, 200)))
         return covered

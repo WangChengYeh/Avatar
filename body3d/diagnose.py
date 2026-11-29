@@ -350,14 +350,16 @@ def check_leaves(rep):
     """the FAILs of gate 4's other checks as leaves: which photo to redraw, and what in it. v031 (2026-11-29): these
     checks failed with the silhouette passing, no leaf named a photo, and the executor could only ask for help.
     A FAIL on the front or the back photo is not the photo's: those two define the person, so the leaf is the
-    program's (Claude looks)"""
+    program's (Claude looks). No leaf is of low confidence: one such leaf sends the executor to ask for help
+    (escalate.auto_reason), and v032 did, with 2.41.1's leaves, for a view that was not even first in line. What is
+    measured here is measured; which of them is mended first is the retouch sheet's order (upstream first)"""
     parts, feats = rep.get('parts') or {}, rep.get('features') or {}
     out = []
 
     def add(view, item, path, cause, how, conf, ev):
         if view in DEFINITION:
             out.append(leaf(f'{item} {view}', path, cause + '。這張是定義這個人物的照片，不重畫', '程式',
-                            f'{view} 不要動：成品在這裡對不上，是其他照片或程式的問題，交給 Claude 看', '低', ev, stage=2))
+                            f'{view} 不要動：成品在這裡對不上，是其他照片或程式的問題，交給 Claude 看', '中', ev, stage=2))
         else:
             out.append(leaf(f'{item} {view}', path, cause, '照片', f'重畫 {view}：{how}', conf, ev))
 
@@ -373,6 +375,7 @@ def check_leaves(rep):
             how = ('頭轉的角度要剛好是檔名的角度，頭的輪廓、頭髮蓋住的範圍照「應該的樣子」參考圖（同角度全身照的頭放大 4 倍）；'
                    '看 parts_compare.jpg 這一張紅色的地方')
         elif side and w == '軀幹':
+            cause = f'成品在這個角度的「{w}」和照片對不上'      # not 'mainly the hair': that is the colour the arm's shadow was given
             cause += f'（佔整個人物的 {r["value"]:.1f}%）。從側面看，平舉的手臂正對鏡頭：照片把手畫在胸前或畫出了前臂，擋住上衣的側面'
             how = (('手臂要正對鏡頭，只看得到手掌的端面，蓋在肩膀上、和肩膀同高；不要畫出前臂，手不要伸到胸前。' if r['kind'] == 'main'
                     else '手臂朝鏡頭伸，照輪廓圖橘色的位置畫（從肩膀出來，不是從胸前）；手不要伸到胸前、不要擋住上衣。')
@@ -382,7 +385,7 @@ def check_leaves(rep):
             how = (f'「{w}」照它上游的照片畫（正面、背面，和已經通過的那幾張）：衣服的邊、皮膚露出的範圍、手臂的位置要一致；'
                    '看 parts_compare.jpg 這一張紅色的地方')
         add(v, '分區差異', ['關卡 4 最終驗收', '成品與照片分區比對', f'{v} 的「{w}」'], cause, how,
-            '中' if r.get('first') else '低', dict(region=w, percent=r['value'], differs_percent=r.get('differs')))
+            '中', dict(region=w, percent=r['value'], differs_percent=r.get('differs'), first=bool(r.get('first'))))
     for g in parts.get('garments', []):
         if g.get('level') != 'FAIL':
             continue

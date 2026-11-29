@@ -42,18 +42,21 @@ def test_perfect_photos_follow_every_line(synth_set):
 
 
 def test_the_very_first_photo_has_an_outline_too(synth_set, tmp_path):
-    """no photo yet: the template's T-pose where the spec wants the figure. A perfect front photo stands where it is"""
+    """no photo yet: the model picture, the template's T-pose where the spec wants the figure (2026-11-29: the picture
+    of the model itself, not a line drawing of it). A perfect front photo stands where it is"""
     photos = str(tmp_path / 'photos'); os.makedirs(photos)
     st = g.make(photos, str(tmp_path / 'guides'))
     assert st['stage'] == 1 and st['draw'] == [g.FULL[0]] and st['files'] == {g.FULL[0]: g.FULL[0] + '_guide.png'}
     im = cv2.imread(str(tmp_path / 'guides' / st['files'][g.FULL[0]]))
-    teal = np.abs(im.astype(int) - g.TEAL).sum(2) == 0
+    assert not (np.abs(im.astype(int) - g.TEAL).sum(2) == 0).any()                 # no outline drawn over it
+    teal = im.max(2) < 240                                                          # the figure: everything that is not white
     rows = np.flatnonzero(teal.any(1)); cols = np.flatnonzero(teal.any(0)); H = im.shape[0]
     assert abs(np.ptp(rows) / H - g.FRONT_HEIGHT[0]) < 0.01 and abs((rows[0] + rows[-1]) / 2 - H / 2) < 0.01 * H
     assert abs((cols[0] + cols[-1]) / 2 - H / 2) < 0.01 * H and np.ptp(cols) > 0.7 * np.ptp(rows)        # arms out
     L = g.front_lines(g.Photos(str(synth_set)).mask(g.FULL[0]))
     assert abs(L['top'] - rows[0]) < 0.02 * H and abs(L['floor'] - rows[-1]) < 0.02 * H                  # the perfect photo's figure
-    assert '第一張也有輪廓' in open(st['guides'], encoding='utf-8').read()
+    said = open(st['guides'], encoding='utf-8').read()
+    assert '模型圖' in said and '會量' in said and '頭髮畫在模型的頭外面' in said
 
 
 def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
@@ -76,16 +79,19 @@ def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
     st = g.make(photos, out)
     assert st['stage'] == 3 and st['draw'] == [g.FULL[90]]
     d90 = cv2.imread(os.path.join(out, st['files'][g.FULL[90]]))
-    assert (np.abs(d90.astype(int) - g.ORANGE).sum(2) < 40).sum() > 200 and (np.abs(d90.astype(int) - g.BLUE).sum(2) < 40).sum() < 200
-    teal = np.abs(d90.astype(int) - g.TEAL).sum(2) == 0
-    rows = np.flatnonzero(teal.any(1)); cols = np.flatnonzero(teal.any(0))
-    assert rows[0] >= int(L['arm_top']) - 4 and abs(rows[-1] - L['floor']) < 0.03 * L['s']       # shoulders to the floor
-    assert 0.10 * L['s'] < np.ptp(cols) < 0.45 * L['s'] and '側面的身體外形' in open(st['guides'], encoding='utf-8').read()
+    # the side guide is the model picture, faintly, with the outlines of the garments (2026-11-29): no box for the arm
+    # (the model's hand end is in the picture), no flipped outline
+    assert not (np.abs(d90.astype(int) - g.ORANGE).sum(2) < 40).any() and (np.abs(d90.astype(int) - g.BLUE).sum(2) < 40).sum() < 200
+    washed = (np.ptp(d90.astype(int), axis=2) < 6) & (d90[..., 0] > 170) & (d90[..., 0] < 250)
+    rows = np.flatnonzero(washed.sum(1) > 40); cols = np.flatnonzero(washed.sum(0) > 40)        # not the grey dashes and labels
+    assert washed.sum() > 0.03 * washed.size and abs(rows[0] - L['top']) < 0.04 * L['s'] and abs(rows[-1] - L['floor']) < 0.03 * L['s']
+    said = open(st['guides'], encoding='utf-8').read()
+    assert 0.10 * L['s'] < np.ptp(cols) < 0.45 * L['s'] and '身體照模型' in said and '淡灰色的人像是模型圖' in said
     some(synth_set, photos, [g.FULL[90]])
     st = g.make(photos, out)                                                      # then the right side, on the left one's flip
     assert st['stage'] == 3 and st['draw'] == [g.FULL[270]]
     d270 = cv2.imread(os.path.join(out, st['files'][g.FULL[270]]))
-    assert (np.abs(d270.astype(int) - g.BLUE).sum(2) < 40).sum() > 2000 and '側面的身體外形' not in open(st['guides'], encoding='utf-8').read()
+    assert (np.abs(d270.astype(int) - g.BLUE).sum(2) < 40).sum() > 2000 and '身體照模型' not in open(st['guides'], encoding='utf-8').read()
     # four make eight: the left diagonals first
     some(synth_set, photos, [g.FULL[270]])
     st = g.make(photos, out)
@@ -322,6 +328,52 @@ def test_garment_lines_come_from_the_front_and_back_photo_on_a_fitted_body(synth
     assert [f for f in os.listdir(tmp_path) if f.startswith('shape_')]
 
 
+def test_garment_lines_go_all_the_way_round(synth_set, tmp_path):
+    """the user, 2026-11-29, looking at the 45 deg guide: the lines stopped at the axis (only the half the front photo
+    sees) and the trousers had a short stroke of waistband. The side photos fill in her flanks, a hem is a level line
+    round each leg at the height the front photo gives, and the mixed-colour rim of a photo is not read"""
+    import shape_guide as sg
+    from part_compare import edge_distance as pc_edge
+    P = g.Photos(str(synth_set)); L = g.front_lines(P.mask(g.FULL[0]))
+    use = (0, 180, 90, 270)
+    S = sg.Shape({a: P.image(g.FULL[a]) for a in use}, {a: P.mask(g.FULL[a]) for a in use}, L, cache=str(tmp_path))
+    assert set(S.fill) == {90, 270} and set(S.sources) == {0, 180}
+    for a in (45, 225):
+        both, figure = S.seen(a)
+        alone, _ = sg.carry(S.V, S.F, S.sources, {b: S.cam(b) for b in S.sources}, S.cam(a), shape=(S.size, S.size))
+        k = both > 0; only = alone > 0
+        assert k.sum() > only.sum() and (both[only] == alone[only]).all()     # the side photos add, and change nothing
+        # every column of the trunk at the waist has a label: the waistband can be drawn across the whole figure
+        X, _ = sg.surface(S.V, S.F, S.cam(a), (S.size, S.size)); h = np.nan_to_num(X[..., 1], nan=-1) - S.low
+        band = figure & (h > 0.56 * S.tall) & (h < 0.66 * S.tall)
+        cols = np.flatnonzero(band.any(0)); got = np.flatnonzero((band & k).any(0))
+        assert len(got) > 0.9 * len(cols), (a, len(got), len(cols))
+        d = S.measure(P.image(g.FULL[a]), P.mask(g.FULL[a]), a)
+        assert d and max(d.values()) < 12.0, (a, d)
+    if '下身的衣物' in S.garments:
+        legs = S.hems                                   # long trousers: a hem on each leg, near the ankle, the same height
+        assert set(legs) == {-1, 1} and abs(legs[-1] - legs[1]) < 0.03 and all(v - S.low < 0.2 * S.tall for v in legs.values())
+        im = np.full(L['shape'] + (3,), 255, np.uint8)
+        S.draw(im, 45, colours={'下身的衣物': (1, 2, 3)})
+        rows = np.flatnonzero((im == (1, 2, 3)).all(2).any(1)); floor = L['floor']
+        assert (rows > floor - 0.2 * (floor - L['top'])).any() and (rows < floor - 0.3 * (floor - L['top'])).any()   # hems and waistband
+    # the outline of the body goes round the head too: rows of ellipses, the front photo's width by the side photo's depth
+    for a in (45, 315):
+        ring = sg.head_ring(P.mask(g.FULL[0]), P.mask(g.FULL[90]), L, a)
+        neck = int(L['floor'] - sg.NECK * (L['floor'] - L['top'])) - 20
+        d = 1000 * pc_edge(ring[:neck], P.mask(g.FULL[a])[:neck]) / L['s']
+        assert d < 8.0, (a, d)                                                # mm; the hull of four photos is 22-25
+    assert (sg.head_ring(P.mask(g.FULL[0]), P.mask(g.FULL[90]), L, 45)
+            == sg.head_ring(P.mask(g.FULL[0]), P.mask(g.FULL[270]), L, 45, side_angle=270)).mean() > 0.995   # either side photo
+    im = np.full(L['shape'] + (3,), 255, np.uint8)
+    S.draw(im, 45, body=(9, 8, 7))
+    rows = np.flatnonzero((np.abs(im.astype(int) - (9, 8, 7)).sum(2) < 30).any(1))
+    assert rows[0] > L['top'] + 0.10 * (L['floor'] - L['top'])                # the outline has no head: the model picture shows it
+    # the rim of a source photo is not read
+    rim = P.mask(g.FULL[0]) & ~(cv2.erode(P.mask(g.FULL[0]).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+    assert S.size == P.mask(g.FULL[0]).shape[0] and not (S.sources[0][rim] > 0).any()          # and at the photos' own size
+
+
 def test_without_a_side_photo_there_is_no_shape_and_the_old_guides_stand(synth_set, tmp_path):
     photos = some(synth_set, tmp_path / 'p', [g.FULL[a] for a in (0, 180)])
     P = g.Photos(photos); L = g.front_lines(P.mask(g.FULL[0]))
@@ -331,20 +383,24 @@ def test_without_a_side_photo_there_is_no_shape_and_the_old_guides_stand(synth_s
     assert st['stage'] == 3 and '衣服的邊線' not in open(st['guides'], encoding='utf-8').read()
 
 
-def test_drawn_on_the_template_the_left_side_must_follow_its_outline(synth_set, tmp_path):
+def test_drawn_on_the_template_the_left_side_must_follow_its_outline(synth_set, tmp_path, monkeypatch):
     """everything is drawn by an AI: nobody stands any way before the photos say so. The template's stance is the
     definition, and the left side photo is measured against it (the user, 2026-11-29). Photos drawn before that are
     not (stance=False): their stance is their own"""
     photos = some(synth_set, tmp_path / 'p', [g.FULL[a] for a in (0, 180, 90)])
     assert g.status(photos)['stage'] == 3 and g.status(photos)['draw'] == [g.FULL[270]]          # as before
+    # this set's front photo was not drawn on the template: with the stance binding it is the first to be mended
+    first = g.status(photos, stance=True)
+    assert first['stage'] == 1 and '模板的正面外形' in [r['item'] for r in first['results'] if r['level'] == 'FAIL']
+    monkeypatch.setattr(g, 'FRONT_SHAPE_FAIL', 99.0); monkeypatch.setattr(g, 'POSE_FAIL', 99.0); monkeypatch.setattr(g, 'FACE_FAIL', 999.0)    # here: the side photo
     st = g.status(photos, stance=True)
     bad = [r for r in st['results'] if r['level'] == 'FAIL']
     assert st['stage'] == 3 and st['redo'] == [g.FULL[90]] and [r['item'] for r in bad] == ['模板的側面外形']
-    assert bad[0]['value'] > g.STANCE_FAIL and '青色線' in bad[0]['msg']
+    assert bad[0]['value'] > g.STANCE_FAIL and '模型圖' in bad[0]['msg']
     # a figure that stands as the template does follows it
     import shape_guide as sg
     P = g.Photos(photos); L = g.front_lines(P.mask(g.FULL[0]))
-    side = sg.side_from_front(P.mask(g.FULL[0]), L, 90)
+    _, side, _, _ = sg.model_picture(P.mask(g.FULL[0]).shape[0], g.FRONT_HEIGHT[0], 90.0, parts=True)      # the model of the guide
     im = np.full(P.image(g.FULL[0]).shape, 255, np.uint8); im[side] = (90, 90, 90)
     cv2.imwrite(os.path.join(photos, g.FULL[90] + '.jpg'), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
     res = [r for r in g.check_stage(g.Photos(photos), 'sides', stance=True) if r['item'] == '模板的側面外形']
@@ -365,6 +421,7 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
               open(v1 / 'output' / 'gates.json', 'w'))
     monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_001': dict(do='staged', id='t2', issue=84, why='理由。', stance=True,
                                                                          keep=[g.FULL[0], g.FULL[180]])})
+    monkeypatch.setattr(g, 'FRONT_SHAPE_FAIL', 99.0); monkeypatch.setattr(g, 'POSE_FAIL', 99.0); monkeypatch.setattr(g, 'FACE_FAIL', 999.0)    # a front photo that is on the template
     state = {}
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
     step = r['steps'][0]
@@ -373,3 +430,73 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
     some(v1 / 'photos', str(ws / 'v002' / 'photos'), [g.FULL[0], g.FULL[180]])
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
     assert r['state'] == 'DRAW' and '階段 1.3' in r['why'] and g.FULL[90] in r['steps'][0]
+    # an order that keeps nothing: all 33 again, the front photo first, the old front photo kept for her look only
+    monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_001': dict(do='staged', id='t3', issue=84, why='理由。', stance=True, keep=[])})
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    assert r['state'] == 'DRAW' and '整組重畫' in r['why'] and '*.jpg' not in r['steps'][0] and ns.LOOK in r['steps'][0]
+    assert state['staged'] == dict(order='t3', version=3, stance=True)
+    (ws / 'v003' / 'photos').mkdir(parents=True); shutil.copy(v1 / 'photos' / (g.FULL[0] + '.jpg'), ws / 'v003' / ns.LOOK)
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    assert r['state'] == 'DRAW' and '階段 1.1' in r['why'] and g.FULL[0] in r['steps'][0]
+    assert ns.LOOK in r['steps'][0] and '站姿' in r['steps'][0] and os.path.exists(ws / 'v003' / 'guides' / (g.FULL[0] + '_guide.png'))
+
+
+def test_the_front_photo_stands_as_the_template_in_its_guide(synth_set, tmp_path):
+    """the user, 2026-11-29: the front photo has to match its guide too; where it does not, it is mended. Gemini's
+    front photo (drawn before there was a guide) has the legs together, 56 mm closer than the template's: 28 mm off
+    in the middle of each leg. What is measured is where the legs are, not how thick: her build is her own"""
+    import shape_guide as sg
+    size = 1024; t, (top, floor), _ = sg.first_outline(size, g.FRONT_HEIGHT[0]); s = (floor - top) / 1.65
+    same = g.leg_centres(t, top, floor, size / 2, s)
+    assert not np.isnan(same).any() and (same[:, 0] < 0).all() and (same[:, 1] > 0).all()          # a leg on each side
+    thick = cv2.dilate(t.astype(np.uint8), np.ones((1, 15), np.uint8)) > 0                         # thicker legs, the same place
+    assert np.nanmean(np.abs(g.leg_centres(thick, top, floor, size / 2, s) - same)) < 2.0
+    joined = np.zeros_like(t); rows = np.arange(int(top + 0.55 * (floor - top)), int(floor))
+    joined[rows, size // 2 - 60:size // 2 + 60] = True                                             # legs together: one run
+    closer = g.leg_centres(joined, top, floor, size / 2, s)
+    assert np.nanmean(np.abs(closer - same)) > g.POSE_FAIL and (closer[:, 0] < 0).all() and (closer[:, 1] > 0).all()
+    # only an avatar drawn on the template is measured against it
+    P = g.Photos(str(synth_set))
+    assert not [r for r in g.check_front(P) if '站姿' in r['item']]
+    r = [r for r in g.check_front(P, stance=True) if '站姿' in r['item']]
+    assert len(r) == 1 and r[0]['unit'] == 'mm' and r[0]['limit'] == g.POSE_FAIL and ('併攏' in r[0]['msg'] or '張開' in r[0]['msg'])
+    # her build is the template's too: the outline below the neck. A figure that is the template passes; this set's does not
+    b = [r for r in g.check_front(P, stance=True) if r['item'] == '模板的正面外形']
+    assert len(b) == 1 and b[0]['level'] == 'FAIL' and b[0]['limit'] == g.FRONT_SHAPE_FAIL
+    full = P.mask(g.FULL[0]).shape[0]; t, _, _ = sg.first_outline(full, g.FRONT_HEIGHT[0])
+    d = tmp_path / 'on_template'; d.mkdir()
+    cv2.imwrite(str(d / (g.FULL[0] + '.jpg')), np.where(t[..., None], 90, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    ok = {r['item']: r for r in g.check_front(g.Photos(str(d)), stance=True)}
+    assert ok['模板的正面外形']['level'] == 'PASS' and ok['模板的正面外形']['value'] < 2.0 and ok['模板的站姿（腿）']['level'] == 'PASS'
+
+
+def test_the_first_guide_shows_the_templates_face_and_the_front_photo_is_measured_against_it(synth_set):
+    """the user, 2026-11-29: can the eyes, nose, mouth and chin be drawn from the template too? The template has a
+    face; the landmark finder reads it, and each landmark is kept on the template's surface (data/mh_face.npz)"""
+    import shape_guide as sg
+    size = 2048; m, (top, floor), _ = sg.first_outline(size, g.FRONT_HEIGHT[0]); pts, parts = sg.first_outline.face
+    assert pts.shape == (468, 2) and set(parts) == set(sg.FACE_PARTS)
+    h = floor - top
+    assert (pts[:, 1] > top).all() and (pts[:, 1] < top + 0.16 * h).all() and (np.abs(pts[:, 0] - size / 2) < 0.06 * h).all()
+    assert m[np.round(pts[:, 1]).astype(int), np.round(pts[:, 0]).astype(int)].mean() > 0.97          # on the head
+    centre = lambda k: pts[np.unique(parts[k])].mean(0)
+    assert centre('brow_l')[1] < centre('eye_l')[1] < centre('nose')[1] < centre('lips')[1] < pts[np.unique(parts['oval'])][:, 1].max()
+    assert abs(centre('eye_l')[1] - centre('eye_r')[1]) < 0.004 * h and centre('eye_r')[0] < size / 2 < centre('eye_l')[0] or centre('eye_l')[0] < size / 2 < centre('eye_r')[0]
+    # what the front photo is made from is the model picture itself: the figure shaded, no line drawn over it
+    im, kind = g.guide_first(size)
+    grey = (np.ptp(im.astype(int), axis=2) < 6) & (im[..., 0] < 235)
+    assert kind == 'first' and im.shape == (size, size, 3) and (im[0, 0] == 255).all()
+    assert g.differ(grey, m) < 1.5 and len(np.unique(im[m][:, 0])) > 60            # the same figure, in many shades
+    assert not grey[~cv2.dilate(m.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)].any()      # nothing beside it
+    canvas = np.full((size, size, 3), 255, np.uint8); g.draw_face(canvas, pts, parts)
+    for name, colour in g.FACE_COLOUR.items():                                     # the lines of a face, for the later guides
+        assert (np.abs(canvas.astype(int) - colour).sum(2) < 40).any(), name
+    # a face moved 3 cm down the photo is off the lines
+    s_ = h / 1.65; moved = pts + [0, 0.03 * s_]
+    worst = max(1000 * float(np.linalg.norm(moved[np.unique(i)].mean(0) - pts[np.unique(i)].mean(0))) / s_ for k, i in parts.items() if k in g.FACE_WORD)
+    assert worst > g.FACE_FAIL
+    # the finder reads a full-body front photo (its head enlarged); a picture without a face gives nothing
+    P = g.Photos(str(synth_set)); L = g.front_lines(P.mask(g.FULL[0]))
+    found = g.face_in_photo(P.image(g.FULL[0]), L['top'], L['floor'], L['cx'])
+    assert found is None or found.shape == (468, 2)
+    assert g.face_in_photo(np.full((512, 512, 3), 255, np.uint8), 40, 470, 256) is None
