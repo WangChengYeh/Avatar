@@ -392,10 +392,11 @@ def test_drawn_on_the_template_the_left_side_must_follow_its_outline(synth_set, 
     # this set's front photo was not drawn on the template: with the stance binding it is the first to be mended
     first = g.status(photos, stance=True)
     assert first['stage'] == 1 and '模板的正面外形' in [r['item'] for r in first['results'] if r['level'] == 'FAIL']
-    monkeypatch.setattr(g, 'FRONT_SHAPE_FAIL', 99.0); monkeypatch.setattr(g, 'POSE_FAIL', 99.0); monkeypatch.setattr(g, 'FACE_FAIL', 999.0)    # here: the side photo
+    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL'):
+        monkeypatch.setattr(g, k, 999.0)    # here: the side photo
     st = g.status(photos, stance=True)
     bad = [r for r in st['results'] if r['level'] == 'FAIL']
-    assert st['stage'] == 3 and st['redo'] == [g.FULL[90]] and [r['item'] for r in bad] == ['模板的側面外形']
+    assert st['stage'] == 3 and st['redo'] == [g.FULL[90]] and [r['item'] for r in bad] == ['模板的側面外形']    # the part-by-part limit is off here
     assert bad[0]['value'] > g.STANCE_FAIL and '模型圖' in bad[0]['msg']
     # a figure that stands as the template does follows it
     import shape_guide as sg
@@ -421,7 +422,8 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
               open(v1 / 'output' / 'gates.json', 'w'))
     monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_001': dict(do='staged', id='t2', issue=84, why='理由。', stance=True,
                                                                          keep=[g.FULL[0], g.FULL[180]])})
-    monkeypatch.setattr(g, 'FRONT_SHAPE_FAIL', 99.0); monkeypatch.setattr(g, 'POSE_FAIL', 99.0); monkeypatch.setattr(g, 'FACE_FAIL', 999.0)    # a front photo that is on the template
+    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL'):
+        monkeypatch.setattr(g, k, 999.0)    # a front photo that is on the template
     state = {}
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
     step = r['steps'][0]
@@ -500,3 +502,30 @@ def test_the_first_guide_shows_the_templates_face_and_the_front_photo_is_measure
     found = g.face_in_photo(P.image(g.FULL[0]), L['top'], L['floor'], L['cx'])
     assert found is None or found.shape == (468, 2)
     assert g.face_in_photo(np.full((512, 512, 3), 255, np.uint8), 40, 470, 256) is None
+
+
+def test_a_part_of_the_body_that_is_off_is_not_hidden_by_the_rest(tmp_path):
+    """the user, 2026-11-29: the model picture is a C cup and the front photo is drawn an F cup: what then? The mean
+    over the whole outline hides it (Gemini's front photo passed at 7.3 mm with her waist 16 mm off). Each part of
+    the body is measured on its own rows; the worst one is the item"""
+    import shape_guide as sg
+    size = 1024; t, (top, floor), _ = sg.first_outline(size, g.FRONT_HEIGHT[0]); s_ = (floor - top) / 1.65; h = floor - top
+    assert g.worst_band(t, t, top, floor, s_)[0] == 0
+    wide = t.copy(); r0, r1 = int(floor - 0.74 * h), int(floor - 0.68 * h)                 # the chest, 6 cm of height
+    grow = int(round(0.022 * s_))                                                           # 22 mm wider on each side
+    wide[r0:r1] = cv2.dilate(t[r0:r1].astype(np.uint8), np.ones((1, 2 * grow + 1), np.uint8)) > 0
+    half = 0.16 * h; cols = (int(size / 2 - half), int(size / 2 + half))
+    import part_compare
+    neck = int(floor - sg.NECK * h)
+    whole = 1000 * part_compare.edge_distance(t[neck:], wide[neck:]) / s_
+    mm, name = g.worst_band(t, wide, top, floor, s_, cols)
+    assert whole < g.FRONT_SHAPE_FAIL and name == '胸' and mm > 2 * whole, (whole, mm, name)       # the mean passes; the chest does not hide
+    # as a photo: drawn on the model but for the chest
+    d = tmp_path / 'p'; d.mkdir(); full = 2048
+    T, (t0, t1), _ = sg.first_outline(full, g.FRONT_HEIGHT[0]); hh = t1 - t0; W = T.copy()
+    a, b = int(t1 - 0.75 * hh), int(t1 - 0.67 * hh); k = int(round(0.03 * hh / 1.65))
+    W[a:b] = cv2.dilate(T[a:b].astype(np.uint8), np.ones((1, 2 * k + 1), np.uint8)) > 0
+    cv2.imwrite(str(d / (g.FULL[0] + '.jpg')), np.where(W[..., None], 90, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    res = {r['item']: r for r in g.check_front(g.Photos(str(d)), stance=True)}
+    assert res['模板的正面外形']['level'] == 'PASS' and res['模板的正面外形（最差的部位）']['level'] == 'FAIL'
+    assert '胸' in res['模板的正面外形（最差的部位）']['msg']
