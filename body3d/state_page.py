@@ -31,7 +31,7 @@ RUN_NODES = (('g1', '1 照片檢查'), ('g2', '2 重建'), ('g3', '3 模型'), (
 DONE, CLAUDE, STOP = 'done', 'claude', 'stop'
 SIDE = (CLAUDE, STOP)
 ASKS_NOTED = 3                          # the same answer this many times is worth a line on the page
-STAGE_TITLES = ('正面', '背面', '左右側面', '四個斜角', '頭部特寫', '俯視', '俯角與仰角')
+STAGE_TITLES = ('正面', '背面', '左右側面', '四個斜角', '頭部放大圖', '俯視', '俯角與仰角')
 
 
 def _load(p, default):

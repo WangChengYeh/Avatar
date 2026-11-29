@@ -9,26 +9,26 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
          卻削掉 5.0% 的腳。「斜角照手臂」改和重建的手臂比（正面照定高度、俯視照定前後，也就是修圖單的橘色區域）：
          原本和水平環外殼的手臂比，兩者不一致，R77 的 el30_315deg 照橘色區域修了反而更差（45 → 48%）；改了之後它是 15%
          （通過），真正差最多的是 el30_135deg（49%）。沒有俯視照時仍用原本的量。外殼覆蓋不足、少的是腳時，點名的照片改依「缺」與「超出」排序。
-  1.50.0 「正面／斜面一致性」判 FAIL 時多印一行「→」：要重畫的是那張斜面特寫，以及照什麼畫（五官的高度與彼此的距離、
-         臉相對頭髮的大小和正面特寫一致）。這一項原本沒有建議，診斷也沒有規則（列為未分類）。門檻不變。
+  1.50.0 「正面／斜面一致性」判 FAIL 時多印一行「→」：要重畫的是那張斜面放大圖，以及照什麼畫（五官的高度與彼此的距離、
+         臉相對頭髮的大小和正面放大圖一致）。這一項原本沒有建議，診斷也沒有規則（列為未分類）。門檻不變。
   1.49.0 第 10i 項「全視角外殼覆蓋」寫出少在哪個部位（頭、手臂的高度、軀幹、腿、腳，佔人物面積的 %），少的主要是腳時改叫
          人修腳並點名照片；新增第 10j 項「雙腳的位置」（只報 WARN）：正面、背面、左右側面四張水平照決定的腳，每張全身照的腳
          超出它多少（完美照片 ≤ 2.6%，> 4% 提醒）。ChatGPT R63–R72 十輪停在覆蓋率 94%：訊息叫它修斜角照的相機距離與對準，
          少掉的其實是腳（1.3–3.8%）與手臂的上下緣（1.7–3.0%）；只把斜角照的腳修到參考位置，覆蓋率回到 95.4–97.5%。
-  1.48.1 「頭部特寫相鄰一致」8 組裡有 5 組以上不一致時，要重畫的清單是整圈 8 張（原本只列出現在兩組裡的特寫：R55 6 組
+  1.48.1 「頭部放大圖相鄰一致」8 組裡有 5 組以上不一致時，要重畫的清單是整圈 8 張（原本只列出現在兩組裡的放大圖：R55 6 組
          FAIL 只點名 4 張，修了三輪仍有 3–7 組 FAIL）。
-  1.48.0 第 11e 項擴大到四組相對的頭部特寫（0/180、45/225、90/270、135/315：正交投影下相差 180° 的輪廓互為鏡像，完美照片
-         四組 0.999–1.000）；項目名稱改為「頭部特寫鏡像」。ChatGPT R54 135/315 0.893、45/225 0.932，只查 90/270 時放過。
-  1.47.0 新增第 11e 項「頭部側面特寫鏡像」：head_090 和左右鏡像的 head_270 輪廓重合度（頭頂下 22 cm，先對齊左右位置），
-         ≥ 0.95 通過、< 0.92 FAIL（完美照片 ≥ 0.999）。Gemini avatar_001 v010 0.891、ChatGPT R54 0.921：兩張側面特寫不是
+  1.48.0 第 11e 項擴大到四組相對的頭部放大圖（0/180、45/225、90/270、135/315：正交投影下相差 180° 的輪廓互為鏡像，完美照片
+         四組 0.999–1.000）；項目名稱改為「頭部放大圖鏡像」。ChatGPT R54 135/315 0.893、45/225 0.932，只查 90/270 時放過。
+  1.47.0 新增第 11e 項「頭部側面放大圖鏡像」：head_090 和左右鏡像的 head_270 輪廓重合度（頭頂下 22 cm，先對齊左右位置），
+         ≥ 0.95 通過、< 0.92 FAIL（完美照片 ≥ 0.999）。Gemini avatar_001 v010 0.891、ChatGPT R54 0.921：兩張側面放大圖不是
          同一顆頭，側臉貼圖貼歪，其他頭部項目都通過。
   1.46.0 三項形狀檢查收緊（Gemini v009、ChatGPT R54 逐張比對第 4 關剪影）：全視角外殼覆蓋 < 97% WARN、< 95% FAIL
          （原 96 / 93）；外殼切割 > 4.5% FAIL（原 6%）；斜角照手臂 > 45% FAIL（原 50%）。外殼覆蓋不足時列出該角度
          與對面角度的俯角／仰角照，修圖單直接指名。
-  1.45.0 「頭部特寫相鄰一致」門檻收緊為 > 6 WARN、> 8 FAIL（完美照片 1–5）：ChatGPT R54 每一組 8–13，側面臉仍糊，
+  1.45.0 「頭部放大圖相鄰一致」門檻收緊為 > 6 WARN、> 8 FAIL（完美照片 1–5）：ChatGPT R54 每一組 8–13，側面臉仍糊，
          舊門檻只給 WARN。整圈都對不上時（5 張以上）改叫整組 8 張一次重畫，不再一張張補。
-  1.44.0 烘焙前新增「頭部特寫相鄰一致」：相鄰 45° 的兩張頭部特寫在同一塊皮膚上的亮度差中位數，> 8 WARN、> 12 FAIL，
-         並列出要重畫的特寫（Gemini v003、ChatGPT R52 側面臉糊成一塊：相鄰特寫的臉頰、下巴畫得不一樣）。
+  1.44.0 烘焙前新增「頭部放大圖相鄰一致」：相鄰 45° 的兩張頭部放大圖在同一塊皮膚上的亮度差中位數，> 8 WARN、> 12 FAIL，
+         並列出要重畫的放大圖（Gemini v003、ChatGPT R52 側面臉糊成一塊：相鄰放大圖的臉頰、下巴畫得不一樣）。
   1.43.0 第 10i 項分開身體與手臂：手臂只用正面與俯視照重建（arms33），斜角照不切手臂；外殼切割只算身體（≤ 3% 通過、> 6% FAIL，
          完美照片 ≤ 2.1%）；新增「斜角照手臂」（≤ 40% 通過、> 50% FAIL，完美照片 8–36%）；「斜角照是外殼形狀」改看手臂。
          R33–R41 8 輪覆蓋率 85–89% 沒進步：被切的幾乎全是 3 張斜對角的手臂，修圖單卻只說「重畫切最多的幾張」。
@@ -38,31 +38,31 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
   1.41.1 烘焙前檢查新增「網格落地」：重建網格最低點 ±1.5 cm 內通過、超過 ±3 cm FAIL（R17 MakeHuman −5.2 cm）。
   1.41.0 新增第 10i 項全視角外殼覆蓋：24 張全身圖用規格相機一起雕出外殼，量它蓋住每張水平全身圖的比例（≥ 96% 通過、
          < 93% FAIL；完美照片 ≥ 97.2%）。R17 各項都只到 WARN，一起雕卻把身體切瘦（側面 73%，成品比照片小 25–32%）。
-  1.40.0 烘焙前檢查新增「頭部特寫環對準點」：重建的特寫相機對準點離旋轉軸 ≤ 3 mm 通過、> 5 mm FAIL（完美照片 ≤ 1 mm；
-         R14 21.5 mm，3/4 特寫左右貼錯位置）。headreg 同時修正：照片通過時對準點固定在旋轉軸上。
-  1.39.0 新增第 11c 項特寫臉部位置：規格相機下，45° / 315° 特寫的臉放回同角度全身圖，和全身圖的臉比（以 0° 為準）。
+  1.40.0 烘焙前檢查新增「頭部放大圖環對準點」：重建的放大圖相機對準點離旋轉軸 ≤ 3 mm 通過、> 5 mm FAIL（完美照片 ≤ 1 mm；
+         R14 21.5 mm，3/4 放大圖左右貼錯位置）。headreg 同時修正：照片通過時對準點固定在旋轉軸上。
+  1.39.0 新增第 11c 項放大圖臉部位置：規格相機下，45° / 315° 放大圖的臉放回同角度全身圖，和全身圖的臉比（以 0° 為準）。
          ≤ 3 mm 通過、> 6 mm FAIL；完美照片 ≤ 0.6 mm。R13 照片檢查 0 FAIL 卻在烘焙前檢查 FAIL 11 項，原因就是這個（8–9 mm）。
   1.38.0 移除 --mode ai / photo：照片一律要先經 AI 修正才能進來，只有一套門檻（原 ai 模式：完美照片 + 小餘裕，
          翻轉複製、光線翻轉、解析度、地面陰影等判 FAIL）。--mode photo 的較寬門檻刪除。
          臉部檢查改為必要：沒裝 mediapipe 時第 11 / 11b 項判 FAIL（原 WARN）。移除 --camera-check 與結束碼 3：
          0 FAIL 就回傳 0，臉部 WARN 不再讓流程放寬相機角度。
   1.37.0 會直接造成重建缺陷、完美照片又遠在門檻內的 WARN 改判 FAIL：第 10f 項同一表面亮度中位數（含避開邊界）> 6 / 255；
-         第 10h 項耳朵 > 5 mm（原 8）；特寫放大倍率 > 3%（原 4%）；俯角 / 仰角距離 > 2%（原 2.5%）；俯仰角 > 4°（原 5°）。
+         第 10h 項耳朵 > 5 mm（原 8）；放大圖的倍率 > 3%（原 4%）；俯角 / 仰角距離 > 2%（原 2.5%）；俯仰角 > 4°（原 5°）。
   1.36.0 新增第 11b 項頭部朝向：0° / 45° / 315° 用 MediaPipe 3D 特徵點量臉的轉向，要等於檔名角度（≤ 8° 通過、> 12° FAIL），
-         特寫和同角度全身圖一致（≤ 4° 通過、> 8° FAIL）。完美照片 40–47°、兩者差 ≤ 1°。
+         放大圖和同角度全身圖一致（≤ 4° 通過、> 8° FAIL）。完美照片 40–47°、兩者差 ≤ 1°。
   1.35.0 角度門檻依完美照片收緊：水平環 ≤ 3° 通過、> 5° FAIL（原 5° / 8°）；俯角 / 仰角環 ≤ 5°、> 7° FAIL（原 6° / 9°）。
   1.34.0 完美照片改用 Yoga2 教練 luna-v1.glb（T-pose），以新舊兩個模型都 0 FAIL / 0 WARN 校準：去背改用整張畫面的
          背景（手臂伸到畫面邊緣時不再被當背景）；外殼的旋轉軸改用鏡像對；第 10c 項只提醒（手 > 6%、頭 > 12%）；
          俯角 / 仰角環大小一致 < 6%、≥ 8% FAIL；側面不量對準高度；預期高度與水平相差 < 2% 的視角不換算俯仰角；
-         臉部 3/4 偏差改為兩個模型的中間值，±4.5% 通過、> 7% FAIL；9b 特寫只比頭髮與皮膚。
-         新增構圖佔比（第 2 項）、特寫頭頂位置與輪廓清晰度（第 8b 項）。
+         臉部 3/4 偏差改為兩個模型的中間值，±4.5% 通過、> 7% FAIL；9b 放大圖只比頭髮與皮膚。
+         新增構圖佔比（第 2 項）、放大圖頭頂位置與輪廓清晰度（第 8b 項）。
   1.33.0 規格身高集中為 SPEC_HEIGHT，可用 --height 指定（預設 1.65 m），身體中心 = 半個身高。
-         第 10d 項頭部特寫 90° / 270° 也比放大倍率（只量頭頂下 12 cm）。新增第 10g 項特寫亮度、第 10h 項耳朵位置（#25）。
+         第 10d 項頭部放大圖 90° / 270° 也比放大倍率（只量頭頂下 12 cm）。新增第 10g 項放大圖亮度、第 10h 項耳朵位置（#25）。
          主環側面藍色 ≤ 3.5%、> 4.5% FAIL（完美照片 3.0%）。烘焙前檢查依完美照片校準（#28）：對位複核 1.35%、
-         失敗 2% 圖高；臉頰 P90 ≤ 20；全身／特寫 P90 ≤ 35；五官尺寸只列 INFO。
+         失敗 2% 圖高；臉頰 P90 ≤ 20；全身／放大圖 P90 ≤ 35；五官尺寸只列 INFO。
   1.32.0 依完美照片重新校準（完美照片 0 WARN）。第 10e 項左右置中改用鏡像對的旋轉軸對畫面中央（取代逐張
          水平：逐張的左右邊界是指尖，手臂畫斜會被當成對準偏差）；逐張只量上下對準，≤ 15 mm 通過、> 30 mm FAIL
-         （完美照片最多 11.3 mm）。第 9b 項只報 WARN，俯角／仰角對同角度水平圖、頭部特寫對其他特寫、俯視只比頭髮
+         （完美照片最多 11.3 mm）。第 9b 項只報 WARN，俯角／仰角對同角度水平圖、頭部放大圖對其他放大圖、俯視只比頭髮
          與皮膚（完美照片原有 11 個 WARN：看到的是不同表面）。
   1.31.0 第 10e 項逐張檢查全身 3D 對準點距畫面中央的絕對偏差。
   1.30.0 全身視角共用身體幾何中心，規格身高 1.65 m 時離地 0.825 m。
@@ -77,12 +77,12 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
          光線規格改為固定在人身上的全方位均勻柔光：第 6c 項畫面左右亮度差 > 8% FAIL；第 10f 項相鄰角度同一表面亮度。
          第 10c 項在 AI 模式 ≥ 5% 判 FAIL（#23）。
          第 10e 項：對準點與俯仰角（左右置中、俯仰角、上下對準點）。
-         第 10d 項：相機距離固定。全身圖（水平、俯角、仰角、俯視）同一構圖，同角度人物寬度要相同；頭部特寫
+         第 10d 項：相機距離固定。全身圖（水平、俯角、仰角、俯視）同一構圖，同角度人物寬度要相同；頭部放大圖
          固定放大 HEAD_ZOOM = 4 倍（畫面寬 1.95 / 0.4875 m）。
-  1.22.0 烘焙前比對全身照與同角度的頭部特寫，並檢查頭部相機及臉部深度修正。
+  1.22.0 烘焙前比對全身照與同角度的頭部放大圖，並檢查頭部相機及臉部深度修正。
   1.21.0 --mode ai（預設）/ photo：AI 生成的圖可以重來，門檻改成「完美照片 + 小餘裕」，翻轉複製、光線翻轉、
          解析度、背景 / 陰影等 WARN 在 ai 模式判 FAIL；俯角 / 仰角環大小一致改比相差 180° 的兩張；
-         第 11 項：臉部一致性（頭部特寫 0° / 45° / 315° 都要找得到臉；五官比例、頭髮高度 / 臉高要和正面一致，
+         第 11 項：臉部一致性（頭部放大圖 0° / 45° / 315° 都要找得到臉；五官比例、頭髮高度 / 臉高要和正面一致，
          扣掉偵測偏差後 ±2%，> 4% 判 FAIL；1.34.0 起 ±4.5%，> 7% FAIL）
   1.20.0 疊圖及 CSV 加入亮度一致率、五官對位誤差與獨立的覆蓋率判定。
   1.19.0 新增各視角照片回投到正面及背面的疊圖、差異圖與覆蓋率。
@@ -102,7 +102,7 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
   1.7.0  第 8 項：俯視圖與主環一致性（主環重建形狀從正上方投影，身體中段覆蓋率 ≥ 97%），輸出 *_top_check.png 對照圖
   1.6.0  第 7c 項：腳踝一致性（相差 180° 的兩張，差 > 8% 判 FAIL）；第 7 項身材比例改判 FAIL
   1.5.0  33 張全部必要（四個環各 8 張 + 俯視）；九、AI 生成注意事項；俯角 / 仰角 / 頭部環檢查角度、翻轉、光線
-  1.4.0  第 0 項完整性清單；第 7b 項腳間距；第 8 項額外圖片（俯視、俯角、頭部特寫、仰角）
+  1.4.0  第 0 項完整性清單；第 7b 項腳間距；第 8 項額外圖片（俯視、俯角、頭部放大圖、仰角）
   1.3.0  斜角鏡像比對只比手臂以下（排除透視造成的手臂長短差）
   1.2.0  第 6c 項：由光線方向偵測左右翻轉的圖
   1.1.0  第 6b 項：偵測同組內的左右翻轉複製
@@ -124,7 +124,7 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
     工作資料夾需有 cams33.json、uvmesh.npz、face_lm33.npy 和頭部照片遮罩。
     全身／頭部比對依 8 個水平角度配對，並使用全身照的遮罩。
     共同覆蓋 < 60% 判 FAIL，< 80% 提醒複核。共同可見區的亮度差 P90 > 35/255 判 WARN（臉頰 > 20/255）。
-    有 MediaPipe 與特寫特徵點時，0° / 45° / 315° 另比對眼、鼻、嘴投影。
+    有 MediaPipe 與放大圖特徵點時，0° / 45° / 315° 另比對眼、鼻、嘴投影。
     五官對位另讀取 face_lm33_045.npy 與 face_lm33_315.npy。臉部修正前後量測使用
     body33s_noface.ply、body33s.ply 與 cams33.json 的 pre_face 相機。
     加 --view-overlay-dir 報告資料夾 可輸出正背面疊圖與 body_head_overlap.png / .csv。
@@ -153,11 +153,11 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
   C. 俯角環 8 張【必要】相機往下俯 30°，和主環同樣 8 個角度、同樣距離，對準同一個身體中心
      → 補肩膀與手臂上方、頭頂、髮髻、腳背的形狀與貼圖。
 
-  D. 頭部特寫環 8 張【必要】000/045/090/135/180/225/270/315（同主環角度）
+  D. 頭部放大圖環 8 張【必要】000/045/090/135/180/225/270/315（同主環角度）
        相機水平、放大為全身圖的 4 倍（畫面寬 0.4875 m），對準頭部中心（旋轉軸上、頭頂下半個頭高，約 12.8 cm），
        頭頂離畫面上緣約 24%；頭頂到畫面下緣（頭到肩）≥ 畫面高 60%；8 張構圖相同；
        同樣的髮型、表情、光線。
-     → 全身圖裡臉只有約 200 像素高，特寫讓臉、眼睛、髮絲、髮髻清楚。
+     → 全身圖裡臉只有約 200 像素高，放大圖讓臉、眼睛、髮絲、髮髻清楚。
 
   E. 仰角環 8 張【必要】相機往上仰 20°，和主環同樣 8 個角度、同樣距離，對準同一個身體中心
      → 補下巴下方、手臂下方（腋下）、髮髻下緣。
@@ -189,7 +189,7 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
   - 若用 A-pose（--pose apose）：手臂約 45° 往下張開，所有角度張開程度一致。
   - 雙腳與肩同寬、平行站立，腳尖朝前，重心平均，站直。
   - 頭朝正前方，不轉頭、不歪頭、不低頭；表情自然固定。第 11b 項量 0° / 45° / 315° 臉的轉向：要等於檔名角度
-    （≤ 8° 通過、> 12° FAIL），特寫和同角度全身圖一致（≤ 4° 通過、> 8° FAIL）。AI 常把斜角的臉轉向鏡頭。
+    （≤ 8° 通過、> 12° FAIL），放大圖和同角度全身圖一致（≤ 4° 通過、> 8° FAIL）。AI 常把斜角的臉轉向鏡頭。
   - 左右兩手高度對稱（差 < 身高 3%）。
   - 每一張都是同一個姿勢：只有「相機換了位置」，手、腳、頭的相對位置不能變。
   - 不要用左右翻轉來產生另一側（例如把 45° 翻成 315°）：臉、髮線、衣服的不對稱
@@ -211,11 +211,11 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
   - 主環：相機水平、對準身體中心。俯角環、仰角環、俯視也對準同一個身體中心。
   - 相機距離固定（第 10d 項）：全身圖（水平、俯角、仰角、俯視）同一構圖，同角度人物左右寬度相同，
     俯視圖與正面同寬。差 ≤ 1% 通過，> 2% FAIL。
-    頭部特寫固定放大為全身圖的 4 倍（頭寬差 ≤ 2%，> 3% FAIL；8 個角度都比，側面只量頭頂下 12 cm）。
-    特寫和同角度全身圖要是同一張畫的放大：第 10h 項比耳朵位置（頭部對齊後耳朵帶位移 ≤ 3 mm，> 5 mm FAIL）。
+    頭部放大圖固定放大為全身圖的 4 倍（頭寬差 ≤ 2%，> 3% FAIL；8 個角度都比，側面只量頭頂下 12 cm）。
+    放大圖和同角度全身圖要是同一張畫的放大：第 10h 項比耳朵位置（頭部對齊後耳朵帶位移 ≤ 3 mm，> 5 mm FAIL）。
     構圖數字與提示詞見第九節。
   - 對準點與俯仰角（第 10e 項）：相差 180° 的兩張剪影左右對稱，由此求出旋轉軸，所有全身圖與俯視圖的旋轉軸要在
-    畫面正中央（差 ≤ 5 mm 通過，俯角／仰角差 > 12 mm FAIL，其餘 > 10 mm FAIL），頭部特寫另成一組。
+    畫面正中央（差 ≤ 5 mm 通過，俯角／仰角差 > 12 mm FAIL，其餘 > 10 mm FAIL），頭部放大圖另成一組。
     25 張全身圖逐張估算身體中心（離地半個身高）的上下位置，距畫面中央 ≤ 15 mm 通過，> 30 mm FAIL。
     俯角 / 仰角環的人物高度要符合 +30° / −20° 正交投影的縮短
     （換算俯仰角差 ≤ 2°，> 4° FAIL；預期高度和水平相差 < 2% 的角度量不出來，不判），
@@ -230,10 +230,10 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
     以上門檻都用「完美照片」校正：Yoga2 教練 luna-v1.glb（tests/data，T-pose）與舊測試模型依本規格正交渲染的
     33 張（tests/render_synth.py），兩組都要 0 FAIL / 0 WARN。
   - 全身完整入鏡，頭頂與腳底上下都留白，手尖不要碰到畫面左右邊緣
-    （頭部特寫只要求頭頂不被切到）。
+    （頭部放大圖只要求頭頂不被切到）。
   - 每張的人物高度差 < 2%；頭頂與腳底在畫面中的位置差 < 圖高 2%。
   - 構圖佔比（第 2 項）：水平環人物高佔畫面 84.6%（身高 / 畫面寬 1.95 m），差 ≤ 2 個百分點通過，> 8 判 FAIL。
-  - 特寫頭頂位置（第 8b 項）：頭頂離上緣 23.7%，差 ≤ 3 個百分點通過，否則提醒（重建會自己估特寫對準點）。
+  - 放大圖頭頂位置（第 8b 項）：頭頂離上緣 23.7%，差 ≤ 3 個百分點通過，否則提醒（重建會自己估放大圖對準點）。
   - 人物置中；旋轉軸（身體中心）在每張圖同一個水平位置（第 10e 項）。
 
 六、背景與光線（本腳本第 1 項會檢查）
@@ -245,9 +245,9 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
     第 6c 項粗篩畫面左右亮度差（> 6% 判 WARN）。第 10f 項比較共同表面的亮度
     （中位數絕對差 > 3 或 P90 > 18 / 255 報 WARN；中位數與避開邊界的中位數都 > 6 / 255 判 FAIL：
     光線跟著相機轉，烘焙後會有色差接縫）。
-    第 9b 項粗篩各區 Lab L 中位數（俯角／仰角對同角度水平圖，水平主環與頭部特寫對同組其他張，
+    第 9b 項粗篩各區 Lab L 中位數（俯角／仰角對同角度水平圖，水平主環與頭部放大圖對同組其他張，
     俯視只比頭髮與皮膚），亮差 > 18 / 255 只報 WARN。
-    第 10g 項把頭部特寫縮回全身尺度，和同角度全身圖的頭部比亮度（中位數差 > 3 / 255 報 WARN）。
+    第 10g 項把頭部放大圖縮回全身尺度，和同角度全身圖的頭部比亮度（中位數差 > 3 / 255 報 WARN）。
   - 人物與背景顏色要有對比（白衣服配白背景會去背失敗）。
   - 不要有 AI 留下的灰白雜點（黏在身體邊緣的無色色塊，本腳本第 1b 項）。
   - 33 張圖鎖定同一組曝光、白平衡、光源方向與強度，各視角不使用自動曝光。
@@ -269,7 +269,7 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
   A 主環     NN_AAAdeg_說明.jpg   例: 01_000deg_front.jpg … 08_315deg_front_right.jpg
   B 俯視     top.jpg
   C 俯角環   el30_AAAdeg.jpg      例: el30_000deg.jpg、el30_045deg.jpg … el30_315deg.jpg
-  D 頭部特寫 head_AAAdeg.jpg      例: head_000deg.jpg … head_315deg.jpg
+  D 頭部放大圖 head_AAAdeg.jpg      例: head_000deg.jpg … head_315deg.jpg
   E 仰角環   low20_AAAdeg.jpg     例: low20_000deg.jpg、low20_045deg.jpg … low20_315deg.jpg
   - 每組每個角度只放一張，主環正面以 01_000deg 開頭。
   - AAA 是三位數角度；角度方向：數字增加 = 相機往她的左側繞（從上往下看是逆時針）。
@@ -287,13 +287,13 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
       將旋轉軸上、離地半個身高的身體中心放在畫面正中央。身高 1.65 m 時，中心離地 82.5 cm。
       水平環：人物高約佔畫面高 85%（1.65 / 1.95 = 84.6%），頭頂和腳底各留約 7.7%，人物左右置中。
       同一角度的水平、俯角、仰角圖，人物左右寬度（指尖到指尖）要相同；俯視圖和正面一樣寬。
-    頭部特寫全部同一個構圖：放大為全身圖的 4 倍（畫面寬 0.4875 m），頭寬約佔畫面寬三分之一。
+    頭部放大圖全部同一個構圖：放大為全身圖的 4 倍（畫面寬 0.4875 m），頭寬約佔畫面寬三分之一。
       對準頭部中心：旋轉軸上、頭頂下半個頭高（約 12.8 cm），頭頂離上緣約 24%；8 張相同，頭頂在每張的同一高度。
     全身圖每張加上：
       same camera distance and framing in every full-body view, only the camera angle changes,
       aim at the same 3D body centre in every full-body view, halfway up the figure on the vertical
       rotation axis, and place it at the image centre; the level views fill about 85 % of the height
-    頭部特寫每張加上：
+    頭部放大圖每張加上：
       head close-up at 4x the full-body zoom, same camera distance in every close-up, camera aimed at the
       centre of the head, head width about one third of the image width, head top at the same height in
       every close-up
@@ -1518,22 +1518,22 @@ def face_position_check(views, extra):
         if a in views and a in heads and views[a].get('m') is not None and heads[a].get('im') is not None:
             off[a] = face_offset(views[a]['im'], views[a]['m'], heads[a]['im'])
     if 'nomp' in [o for o in off.values() if isinstance(o, str)]:
-        return [(FAIL, '特寫臉部位置', '沒有安裝 mediapipe，第 11c 項無法檢查（必裝：pip install "mediapipe==0.10.14"）')]
+        return [(FAIL, '放大圖臉部位置', '沒有安裝 mediapipe，第 11c 項無法檢查（必裝：pip install "mediapipe==0.10.14"）')]
     ref = off.get(0)
     if ref is None:
-        return [(WARN, '特寫臉部位置', '0° 的特寫或全身圖找不到臉，第 11c 項無法比較（第 11 / 11b 項會說明）')]
+        return [(WARN, '放大圖臉部位置', '0° 的放大圖或全身圖找不到臉，第 11c 項無法比較（第 11 / 11b 項會說明）')]
     out = []
     for a in (45, 315):
         o = off.get(a)
         if o is None:
-            out.append((WARN, f'head {a}° 臉部位置', '特寫或全身圖找不到臉，無法比較'))
+            out.append((WARN, f'head {a}° 臉部位置', '放大圖或全身圖找不到臉，無法比較'))
             continue
         d = o - ref; e = float(np.hypot(*d))
         lvl = PASS if e <= FACEPOS_PASS else WARN if e <= FACEPOS_FAIL else FAIL
-        msg = (f'特寫的臉放回全身圖，和全身圖的臉差 {e:.1f} mm（左右 {d[0]:+.1f}、上下 {d[1]:+.1f}，以 0° 為準；'
+        msg = (f'放大圖的臉放回全身圖，和全身圖的臉差 {e:.1f} mm（左右 {d[0]:+.1f}、上下 {d[1]:+.1f}，以 0° 為準；'
                f'應 ≤ {FACEPOS_PASS:g} mm，> {FACEPOS_FAIL:g} mm 判 FAIL；完美照片 ≤ 0.6 mm）')
         if lvl != PASS:
-            msg += (' → 特寫和同角度全身圖的臉位置不同：烘焙時特寫的五官會貼到錯的位置（兩層臉）。重新生成這張特寫，'
+            msg += (' → 放大圖和同角度全身圖的臉位置不同：烘焙時放大圖的五官會貼到錯的位置（兩層臉）。重新生成這張放大圖，'
                     '它必須是同角度全身圖頭部的 4 倍放大，眼睛、鼻子、嘴的位置和全身圖一致')
         out.append((lvl, f'head {a}° 臉部位置', msg))
     return out
@@ -1575,15 +1575,15 @@ def head_yaw_check(views, extra):
             if lvl != PASS and expect:
                 msg += (' → 臉轉得' + ('不夠（頭朝鏡頭轉）' if y < expect else '太多')
                         + '：頭要朝正前方、和身體同方向，只有相機繞著轉'
-                        + ('；特寫的相機角度要和檔名相同' if what == 'head' else ''))
+                        + ('；放大圖的相機角度要和檔名相同' if what == 'head' else ''))
             out.append((lvl, f'{what} {a}° 頭部朝向', msg))
         if close is not None and body is not None and expect:
             d = abs(close - body)
             lvl = PASS if d <= YAW_PAIR_PASS else WARN if d <= YAW_PAIR_FAIL else FAIL
-            msg = f'特寫 {close:.0f}° 對全身圖 {body:.0f}°（差 {d:.0f}°，應 ≤ {YAW_PAIR_PASS:g}°，> {YAW_PAIR_FAIL:g}° 判 FAIL）'
+            msg = f'放大圖 {close:.0f}° 對全身圖 {body:.0f}°（差 {d:.0f}°，應 ≤ {YAW_PAIR_PASS:g}°，> {YAW_PAIR_FAIL:g}° 判 FAIL）'
             if lvl != PASS:
-                msg += ' → 特寫和同角度全身圖的臉朝向不同：重新生成特寫，臉的角度和全身圖一致'
-            out.append((lvl, f'head {a}° 特寫對全身朝向', msg))
+                msg += ' → 放大圖和同角度全身圖的臉朝向不同：重新生成放大圖，臉的角度和全身圖一致'
+            out.append((lvl, f'head {a}° 放大圖對全身朝向', msg))
     return out
 
 
@@ -1595,13 +1595,13 @@ def face_check(extra):
     for a in FACE_VIEWS:
         v = heads.get(a)
         if v is None or v.get('m') is None:
-            out.append((FAIL, f'head {a}° 臉部', '缺少可用的頭部特寫'))
+            out.append((FAIL, f'head {a}° 臉部', '缺少可用的頭部放大圖'))
             continue
         r = face_measures(v['im'], v['m'])
         if r == 'nomp':
             return [(FAIL, '臉部一致性', '沒有安裝 mediapipe，第 11 項無法檢查（必裝：pip install "mediapipe==0.10.14"）')]
         if r is None:
-            out.append((FAIL, f'head {a}° 臉部', '找不到臉（MediaPipe）：正面 / 3/4 頭部特寫要清楚看到五官，'
+            out.append((FAIL, f'head {a}° 臉部', '找不到臉（MediaPipe）：正面 / 3/4 頭部放大圖要清楚看到五官，'
                                                    '不要被頭髮遮住，也不要轉超過 45°'))
         else:
             M[a] = r
@@ -1619,7 +1619,7 @@ def face_check(extra):
                    f'（應在 ±{100 * pass_limit:.0f}% 內，> {100 * fail_limit:.0f}% 判 FAIL）')
             if lvl != PASS:
                 if k == 'hair':
-                    msg += (' → 這張 3/4 特寫的' + ('臉畫得比正面大（或頭髮比較扁）' if dev < 0 else '臉畫得比正面小（或頭髮比較蓬）') +
+                    msg += (' → 這張 3/4 放大圖的' + ('臉畫得比正面大（或頭髮比較扁）' if dev < 0 else '臉畫得比正面小（或頭髮比較蓬）') +
                             '：重建用頭髮輪廓對齊相機，臉會和正面錯開，貼圖出現兩層臉。重新生成，要求和 head_000 '
                             '同一個髮型、同樣的頭髮蓬度、同樣的臉部大小')
                 else:
@@ -1883,7 +1883,7 @@ def report_region_lightness(views, extra, output_dir=None):
             overlay[labels == 0] = picture[labels == 0]
             cv2.imwrite(str(output_dir / (Path(photo['name']).stem + '_regions.png')), overlay)
     rows = []
-    print(f'\n9b. 分區亮度粗篩（各區域 Lab L 中位數，俯角／仰角對同角度水平圖，水平主環與頭部特寫對同組其他張，俯視圖只比頭髮和皮膚。'
+    print(f'\n9b. 分區亮度粗篩（各區域 Lab L 中位數，俯角／仰角對同角度水平圖，水平主環與頭部放大圖對同組其他張，俯視圖只比頭髮和皮膚。'
           f'亮差 > {REGION_LUMA_LIMIT:g}/255 報 WARN，只供複核，同一表面的亮度由第 10f 項驗收）')
     for cat, angle, photo in photos:
         name = photo['name']
@@ -2411,14 +2411,14 @@ def head_ring_aim(cameras):
 def report_head_ring_aim(cameras):
     q = head_ring_aim(cameras)
     if q is None:
-        print('[WARN] 頭部特寫環對準點：少於 3 張正交頭部相機，無法計算')
+        print('[WARN] 頭部放大圖環對準點：少於 3 張正交頭部相機，無法計算')
         return False
     d = float(np.hypot(*q))
     status = PASS if d <= HEAD_AIM_PASS else WARN if d <= HEAD_AIM_FAIL else FAIL
-    msg = (f'[{status}] 頭部特寫環對準點：離旋轉軸 {1000 * d:.1f} mm（左右 {1000 * q[0]:+.1f}、前後 {1000 * q[1]:+.1f} mm；'
+    msg = (f'[{status}] 頭部放大圖環對準點：離旋轉軸 {1000 * d:.1f} mm（左右 {1000 * q[0]:+.1f}、前後 {1000 * q[1]:+.1f} mm；'
            f'應 ≤ {1000 * HEAD_AIM_PASS:g} mm，> {1000 * HEAD_AIM_FAIL:g} mm 判 FAIL；完美照片 ≤ 1 mm）')
     if status != PASS:
-        msg += ' → 重建把特寫相機的對準點擬合到旋轉軸外（頭髮／髮髻的剪影），3/4 特寫會左右貼錯位置：程式（headreg）'
+        msg += ' → 重建把放大圖相機的對準點擬合到旋轉軸外（頭髮／髮髻的剪影），3/4 放大圖會左右貼錯位置：程式（headreg）'
     print(msg)
     return status == FAIL
 
@@ -2548,9 +2548,9 @@ def report_face_depth(frontal, scale, depth_change):
 def front_oblique_advice():
     """what to do when the frontal close-up's features do not land on a 3/4 close-up's (median > 2 % of the photo
     height after the face relief): that close-up draws another face. Until 1.50.0 this FAIL had no advice"""
-    return ('這張斜面特寫的五官位置和正面特寫湊不成同一張臉（常見：AI 把斜面特寫的臉畫得比正面大、長，或五官高度不同）；'
-            '重畫這張：照同角度全身圖頭部的 4 倍放大，眼睛、鼻子、嘴巴的高度和彼此的距離與正面特寫一致，'
-            '臉相對頭髮的大小與正面特寫一致')
+    return ('這張斜面放大圖的五官位置和正面放大圖湊不成同一張臉（常見：AI 把斜面放大圖的臉畫得比正面大、長，或五官高度不同）；'
+            '重畫這張：照同角度全身圖頭部的 4 倍放大，眼睛、鼻子、嘴巴的高度和彼此的距離與正面放大圖一致，'
+            '臉相對頭髮的大小與正面放大圖一致')
 
 
 def report_face_reconstruction(work, cameras, landmarks, photo_height):
@@ -2640,10 +2640,10 @@ def head_pair_advice(n_redo):
     """how to redraw the close-ups that disagree: one or two -> match the neighbours; most of the ring -> the whole
     ring at once from one reference (R54: three redrawn one by one, every pair still 8-13)"""
     if n_redo >= 5:
-        return ('整圈特寫彼此都對不上（不是一兩張的問題）：不要一張張補，整組 8 張一次重畫：同一個人、同一個光源方向'
+        return ('整圈放大圖彼此都對不上（不是一兩張的問題）：不要一張張補，整組 8 張一次重畫：同一個人、同一個光源方向'
                 '（固定在人身上，不跟著鏡頭轉）、同一個膚色與曝光；以 head_000deg 為準，每張都是同角度全身圖頭部的 4 倍放大，'
                 '臉頰、下巴、耳朵在相鄰兩張裡的位置和形狀一致')
-    return ('相鄰角度的特寫把臉頰、下巴畫得不一樣（位置、形狀或明暗），烘焙後側面會糊成一塊；'
+    return ('相鄰角度的放大圖把臉頰、下巴畫得不一樣（位置、形狀或明暗），烘焙後側面會糊成一塊；'
             '照同角度全身圖頭部的 4 倍放大重畫，和相鄰兩張的臉一致')
 
 
@@ -2653,7 +2653,7 @@ def report_head_pairs(folder, work, cameras):
         with np.load(work / 'uvmesh.npz') as mesh:
             points, normals = head_surface_samples(mesh['pos'], mesh['nrm'], mesh['tri'])
     except (OSError, KeyError, ValueError) as error:
-        print(f'[WARN] 頭部特寫相鄰一致：讀不到網格（{error}）')
+        print(f'[WARN] 頭部放大圖相鄰一致：讀不到網格（{error}）')
         return False
     views = {}
     for a in range(0, 360, 45):
@@ -2673,7 +2673,7 @@ def report_head_pairs(folder, work, cameras):
         if b not in views:
             continue
         common = views[a][1] & views[b][1]
-        label = f'頭部特寫相鄰一致 head_{a:03d}deg / head_{b:03d}deg'
+        label = f'頭部放大圖相鄰一致 head_{a:03d}deg / head_{b:03d}deg'
         if common.sum() < HEAD_PAIR_MIN:
             print(f'[INFO] {label}：共同看到的皮膚太少（{common.sum()} 點），略過')
             continue
@@ -2694,7 +2694,7 @@ def report_head_pairs(folder, work, cameras):
         redo = [f'head_{a:03d}deg' for a in (shared or sorted(count))]
         if len(worst) >= HEAD_PAIR_RING:                          # R55 (#79): 6 pairs failed, 4 close-ups were named,
             redo = [f'head_{a:03d}deg' for a in range(0, 360, 45)]   # three rounds of patching, 3-7 pairs still fail
-        print(f'  → 要重畫的頭部特寫：{"、".join(redo)}。{head_pair_advice(len(redo))}')
+        print(f'  → 要重畫的頭部放大圖：{"、".join(redo)}。{head_pair_advice(len(redo))}')
     return failed
 
 
@@ -2891,7 +2891,7 @@ def compare_body_head_landmarks(im, work, head, head_camera, body_camera, triang
     close = np.load(path)
     if (close.ndim != 2 or close.shape[0] < 468 or close.shape[1] < 2 or
             not np.isfinite(close[:, :2]).all()):
-        raise ValueError('缺少可用的頭部特寫特徵點')
+        raise ValueError('缺少可用的頭部放大圖特徵點')
     if head_camera.get('D') or body_camera.get('D'):
         raise ValueError('五官量測需要正交相機')
     points = triangles.reshape(-1, 3)
@@ -2997,7 +2997,7 @@ def report_body_head_pairs(folder, work, cameras, overlay_dir=None):
                 if level == FAIL or (level == WARN and geometry_status == PASS):
                     geometry_status = level
                 print(f'[{level}] {label} {part}：中位偏移 {pixels:.1f} px（全身照），'
-                      f'換算頭部特寫 {equivalent:.1f} px（{count} 點）')
+                      f'換算頭部放大圖 {equivalent:.1f} px（{count} 點）')
         if geometry_status == FAIL or (geometry_status in (WARN, 'NOT_MEASURED') and status == PASS):
             status = FAIL if geometry_status == FAIL else WARN
         failed |= status == FAIL
@@ -3379,7 +3379,7 @@ def main():
 
     views, extra = load_photos(args.folder, args.out)
     print(f'主環找到 {len(views)} 張: ' + ', '.join(f'{a}°' for a in sorted(views)))
-    for k, lab_ in (('top', '俯視'), ('el30', '俯角環'), ('head', '頭部特寫'), ('low20', '仰角')):
+    for k, lab_ in (('top', '俯視'), ('el30', '俯角環'), ('head', '頭部放大圖'), ('low20', '仰角')):
         if extra[k]:
             print(f'{lab_} {len(extra[k])} 張: ' + ', '.join(v['name'] for _, v in sorted(extra[k].items())))
 
@@ -3401,7 +3401,7 @@ def main():
            ('全部缺（el30_000deg … el30_315deg）' if len(miss) == 8 else f'缺 {", ".join(f"el30_{a:03d}deg" for a in miss)}')
            if miss else '8 張都有')
     miss = [a for a in ring if a not in extra['head']]
-    report(FAIL if miss else PASS, 'D 頭部特寫環',
+    report(FAIL if miss else PASS, 'D 頭部放大圖環',
            ('全部缺（head_000deg … head_315deg）' if len(miss) == 8 else f'缺 {", ".join(f"head_{a:03d}deg" for a in miss)}')
            if miss else '8 張都有')
     miss = [a for a in ring if a not in extra['low20']]
@@ -3690,7 +3690,7 @@ def main():
 
     # ---- 8. extra image sets (B–E)
     if any(extra.values()):
-        print('\n8. 額外圖片檢查（俯視 / 俯角環 / 頭部特寫 / 仰角）')
+        print('\n8. 額外圖片檢查（俯視 / 俯角環 / 頭部放大圖 / 仰角）')
     for cat, items in extra.items():
         hs_ = []
         for a, v in sorted(items.items()):
@@ -3823,9 +3823,9 @@ def main():
     if htops:
         ht = float(np.median(htops))
         lvl = PASS if abs(ht - HEAD_TOP) <= HEAD_TOP_PASS else WARN
-        report(lvl, '特寫頭頂位置', f'頭部特寫的頭頂離上緣 {100 * ht:.1f}% 圖高，規格 {100 * HEAD_TOP:.1f}%'
+        report(lvl, '放大圖頭頂位置', f'頭部放大圖的頭頂離上緣 {100 * ht:.1f}% 圖高，規格 {100 * HEAD_TOP:.1f}%'
                f'（對準頭部中心、頭頂下半個頭高；差 ≤ {100 * HEAD_TOP_PASS:g} 個百分點通過）'
-               + ('' if lvl == PASS else ' → 特寫對準點' + ('偏低（頭被放在畫面上方）' if ht < HEAD_TOP else '偏高')
+               + ('' if lvl == PASS else ' → 放大圖對準點' + ('偏低（頭被放在畫面上方）' if ht < HEAD_TOP else '偏高')
                   + '：相機對準頭部中心，頭頂離上緣約 24%'))
 
 
@@ -3901,7 +3901,7 @@ def main():
     # ---- 10d. fixed camera distance
     dist = distance_check(good, extra) if args.pose == 'tpose' else {}
     if dist:
-        print(f'\n10d. 相機距離固定（全身圖同寬 {BODY_FRAME} m 構圖；頭部特寫放大 {HEAD_ZOOM:.2f} 倍，{HEAD_FRAME:.2f} m 構圖）')
+        print(f'\n10d. 相機距離固定（全身圖同寬 {BODY_FRAME} m 構圖；頭部放大圖是 {HEAD_ZOOM:.2f} 倍，{HEAD_FRAME:.2f} m 構圖）')
         for (cat, a), (dv, dl) in dist.items():
             head = cat == 'head'
             p_, f_ = (ZOOM_PASS, ZOOM_FAIL) if head else (WIDTH_PASS, WIDTH_FAIL)
@@ -3927,7 +3927,7 @@ def main():
                             'T-pose 手臂水平，和主環同角度的手臂位置相同')
                 else:
                     msg += (' → 相機距離 / 構圖和規格不同：這張畫' + ('大' if (dl if dl is not None else dv) > 0 else '小') + '了。'
-                            + (f'頭部特寫一律用同一個距離，頭寬約為畫面寬的 {100 * 0.16 / HEAD_FRAME:.0f}%，重新生成這張'
+                            + (f'頭部放大圖一律用同一個距離，頭寬約為畫面寬的 {100 * 0.16 / HEAD_FRAME:.0f}%，重新生成這張'
                                if head else '所有全身圖（水平、俯角、仰角、俯視）用同一個相機距離與構圖，重新生成這張'))
             report(lvl, tag, msg)
 
@@ -3938,7 +3938,7 @@ def main():
 
         def lvl3(x, p_, f_):
             return (PASS if abs(x) <= p_ else WARN if abs(x) <= f_ else FAIL), p_, f_
-        name = {'main': '主環', 'el30': '俯角環', 'low20': '仰角環', 'top': '俯視', 'head': '頭部特寫'}
+        name = {'main': '主環', 'el30': '俯角環', 'low20': '仰角環', 'top': '俯視', 'head': '頭部放大圖'}
         for key in ('centre', 'head_centre'):
             for (cat, a), dv in aim[key].items():
                 lvl, p_, f_ = lvl3(dv, CENTRE_PASS, CENTRE_TILTED_FAIL if cat in ('el30', 'low20') else CENTRE_FAIL)
@@ -4009,33 +4009,33 @@ def main():
     # ---- 10g. lighting of the head close-ups against the full-body view at the same angle
     hl = head_luma_check(good, extra.get('head', {})) if extra.get('head') else {}
     if hl:
-        print('\n10g. 頭部特寫亮度（特寫縮回全身尺度，和同角度全身圖的頭部比亮度：同一表面、同一方向，光線一致就一樣亮）')
+        print('\n10g. 頭部放大圖亮度（放大圖縮回全身尺度，和同角度全身圖的頭部比亮度：同一表面、同一方向，光線一致就一樣亮）')
         for a, (med, p90, n) in hl.items():
-            label = f'head {a}° 特寫亮度'
+            label = f'head {a}° 放大圖亮度'
             if med is None:
-                report(WARN, label, f'未量測：特寫與全身圖頭部重疊僅 {n} 點，至少需 {SURF_MIN_SAMPLES} 點，請先看第 10d / 10e 項')
+                report(WARN, label, f'未量測：放大圖與全身圖頭部重疊僅 {n} 點，至少需 {SURF_MIN_SAMPLES} 點，請先看第 10d / 10e 項')
                 continue
             mp_ = HEAD_LUMA_PASS
             lvl = WARN if abs(med) > mp_ else PASS
-            msg = (f'特寫減全身圖頭部亮度：中位數 {med:+.1f} / 255（P90 {p90:.0f}，多為髮型輪廓差，只供參考；{n} 點；'
+            msg = (f'放大圖減全身圖頭部亮度：中位數 {med:+.1f} / 255（P90 {p90:.0f}，多為髮型輪廓差，只供參考；{n} 點；'
                    f'中位數絕對值 ≤ {mp_:g}，超標報 WARN）')
             if lvl != PASS:
-                msg += (' → 特寫比全身圖' + ('亮' if med > 0 else '暗') + '：特寫的光線或曝光和全身圖不同，'
+                msg += (' → 放大圖比全身圖' + ('亮' if med > 0 else '暗') + '：放大圖的光線或曝光和全身圖不同，'
                         '烘焙時臉部和脖子會有色差。重新生成，光線固定在人身上、各張曝光相同')
             report(lvl, label, msg)
 
     # ---- 10h. ears: close-up against the full-body view at the same angle
     ears = ear_check(good, extra.get('head', {})) if extra.get('head') else {}
     if ears:
-        print('\n10h. 耳朵位置（特寫縮回全身尺度，和同角度全身圖比對：頭部對齊後，耳朵帶（頭頂下 6–14 cm）的位置要一致）')
+        print('\n10h. 耳朵位置（放大圖縮回全身尺度，和同角度全身圖比對：頭部對齊後，耳朵帶（頭頂下 6–14 cm）的位置要一致）')
         for a, (d, (hx, hy), ncc) in ears.items():
             ep, ef = EAR_PASS, EAR_FAIL
             lvl = PASS if d <= ep else WARN if d <= ef else FAIL
             msg = (f'耳朵相對頭部偏移 {1000 * d:.1f} mm（應 ≤ {1000 * ep:g} mm，> {1000 * ef:g} mm 判 FAIL；'
                    f'頭部整體位移 {1000 * hx:+.0f} / {1000 * hy:+.0f} mm，耳朵帶結構相關 {ncc:.2f}，完美照片 0.99）')
             if lvl != PASS:
-                msg += (' → 特寫裡的耳朵位置和全身圖不同：烘焙時兩張疊在一起會有耳朵重影（#17）。'
-                        '重新生成這張特寫，耳朵的高度與前後位置和同角度全身圖一致')
+                msg += (' → 放大圖裡的耳朵位置和全身圖不同：烘焙時兩張疊在一起會有耳朵重影（#17）。'
+                        '重新生成這張放大圖，耳朵的高度與前後位置和同角度全身圖一致')
             report(lvl, f'head {a}° 耳朵位置', msg)
 
     # ---- 10i. all-view hull coverage: what the full-body photos carve together
@@ -4127,13 +4127,13 @@ def main():
 
     # ---- 11. face consistency of the head close-ups
     if extra.get('head'):
-        print('\n11. 臉部一致性（頭部特寫 0° / 45° / 315°：找得到臉、五官比例、頭髮高度和臉的比例要一致）')
+        print('\n11. 臉部一致性（頭部放大圖 0° / 45° / 315°：找得到臉、五官比例、頭髮高度和臉的比例要一致）')
         face_results = face_check(extra)
         for lvl, lab, msg in face_results:
             report(lvl, lab, msg)
         pairs = [(a, a + 180) for a in (0, 45, 90, 135) if extra['head'].get(a) and extra['head'].get(a + 180)]
         if pairs:
-            print('\n11e. 相對的兩張特寫是同一顆頭（相差 180° 的兩張，一張左右鏡像後輪廓要和另一張重合：頭頂下 22 cm，先對齊左右位置）')
+            print('\n11e. 相對的兩張放大圖是同一顆頭（相差 180° 的兩張，一張左右鏡像後輪廓要和另一張重合：頭頂下 22 cm，先對齊左右位置）')
         for a, b in pairs:
             pm = head_profile_mirror(extra['head'][a]['m'], extra['head'][b]['m'])
             if not pm:
@@ -4147,11 +4147,11 @@ def main():
                 msg += (f' → {na} 和 {nb} 畫的不是同一顆頭（大小、後腦勺、髮髻、鼻子或下巴的位置不同）：'
                         '重建只有一顆頭，這兩個方向的貼圖會貼歪（臉頰糊掉、下巴突出）。兩張一起重畫：先畫好一張，另一張以它的'
                         '左右鏡像為準，頭的大小、髮髻的位置與大小、鼻尖與下巴的高度都相同')
-            report(lvl, f'頭部特寫鏡像 {na} / {nb}', msg)
-        print('\n11b. 頭部朝向（0° / 45° / 315°：臉的轉向要等於檔名角度，特寫和同角度全身圖一致；需要 mediapipe）')
+            report(lvl, f'頭部放大圖鏡像 {na} / {nb}', msg)
+        print('\n11b. 頭部朝向（0° / 45° / 315°：臉的轉向要等於檔名角度，放大圖和同角度全身圖一致；需要 mediapipe）')
         for lvl, lab, msg in head_yaw_check(good, extra):
             report(lvl, lab, msg)
-        print('\n11c. 特寫臉部位置（45° / 315° 特寫的臉放回同角度全身圖，以 0° 為準；需要 mediapipe）')
+        print('\n11c. 放大圖臉部位置（45° / 315° 放大圖的臉放回同角度全身圖，以 0° 為準；需要 mediapipe）')
         for lvl, lab, msg in face_position_check(good, extra):
             report(lvl, lab, msg)
 

@@ -11,8 +11,8 @@
 
 一個修正要「證明有用」才啟用（PROVEN）：在對照實驗（同一組照片，只差這幾張）裡，它要讓後面的關卡（不只是照片檢查
 自己）變好。目前沒有經過證明的修正，所以未通過一律停下、交給 AI 重畫：
-    第 11c 項 特寫臉部位置  平移特寫可以讓照片檢查通過，但 R14 對照實驗顯示烘焙前檢查的上下偏移只改善 5–6 px：
-                            特寫環的上下對準是共用的，平移一張會被整個環吸收一部分（docs/Diagnosis-Tree.md）。
+    第 11c 項 放大圖臉部位置  平移放大圖可以讓照片檢查通過，但 R14 對照實驗顯示烘焙前檢查的上下偏移只改善 5–6 px：
+                            放大圖環的上下對準是共用的，平移一張會被整個環吸收一部分（docs/Diagnosis-Tree.md）。
                             修正程式留著（kind='facepos'），沒有啟用。
 
 用法:
@@ -98,7 +98,7 @@ def plan(img, fail_lines):
             continue
         e = float(np.hypot(*d))
         if e > MAX_SHIFT_MM:
-            reasons.append(f'head {a}° 臉部位置：差 {e:.1f} mm，超過 {MAX_SHIFT_MM:g} mm，不是構圖小偏差，要重畫特寫')
+            reasons.append(f'head {a}° 臉部位置：差 {e:.1f} mm，超過 {MAX_SHIFT_MM:g} mm，不是構圖小偏差，要重畫放大圖')
             continue
         k = s * ct.HEAD_ZOOM / 1000.0                                    # close-up px per mm
         dx, dy = float(-d[0] * k), float(-d[1] * k)
@@ -116,7 +116,7 @@ def plan(img, fail_lines):
         if dy < 0 and not touches['t']: cut[:int(np.ceil(-dy)), :] = True
         lost = int((cm & cut).sum())
         if lost > 0.001 * cm.sum():
-            reasons.append(f'head {a}° 臉部位置：平移 ({dx:+.0f}, {dy:+.0f}) px 會切到人（{lost} px），要重畫特寫')
+            reasons.append(f'head {a}° 臉部位置：平移 ({dx:+.0f}, {dy:+.0f}) px 會切到人（{lost} px），要重畫放大圖')
             continue
         fixed = shift(close, dx, dy)
         d2, _ = _face_rel(img, a, fixed)                                 # verify with the same measurement
@@ -124,7 +124,7 @@ def plan(img, fail_lines):
         if e2 is None or e2 > ct.FACEPOS_PASS:
             reasons.append(f'head {a}° 臉部位置：平移後仍差 {e2 if e2 is not None else "?"} mm，信心不夠')
             continue
-        items.append(dict(photo=f'head_{a:03d}deg.jpg', kind='特寫臉部位置（第 11c 項）', dx_px=round(dx, 1),
+        items.append(dict(photo=f'head_{a:03d}deg.jpg', kind='放大圖臉部位置（第 11c 項）', dx_px=round(dx, 1),
                           dy_px=round(dy, 1), before_mm=round(e, 1), after_mm=round(e2, 1), image=fixed))
     ok = bool(items) and not reasons
     return dict(ok=ok, items=items, reasons=reasons)

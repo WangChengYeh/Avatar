@@ -95,7 +95,7 @@ def test_blender_script_error_fails_the_step(synth_set, tmp_path):
 
 
 def test_face_step_aligns_closeups(synth_set, tmp_path):
-    """face33：用臉部特徵點對齊 3/4 頭部特寫；對齊後特徵點誤差中位數 < 2 mm，且不比對齊前差"""
+    """face33：用臉部特徵點對齊 3/4 頭部放大圖；對齊後特徵點誤差中位數 < 2 mm，且不比對齊前差"""
     import re
     out = tmp_path / 'f'
     for step in ('cams', 'refine', 'arms', 'round', 'legs', 'mesh', 'headreg', 'face', 'face3d'):

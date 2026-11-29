@@ -510,7 +510,7 @@ def lines(res):
         if head:
             reg = [(k, v) for k, v in r['regions'].items() if k in ('頭', '全身')]
             txt = '、'.join(f'{k} {v[1]:.0f}%' for k, v in reg) or '沒有可比的區域'
-            rule = f'頭部特寫：頭這一區對不上的比例應 ≤ {100 * lo:g}%，> {100 * hi:g}% 判 FAIL；完美照片 ≤ {PERFECT["head"]:g}%'
+            rule = f'頭部放大圖：頭這一區對不上的比例應 ≤ {100 * lo:g}%，> {100 * hi:g}% 判 FAIL；完美照片 ≤ {PERFECT["head"]:g}%'
         else:
             reg = sorted(r['regions'].items(), key=lambda kv: -kv[1][3])
             txt = '、'.join(f'{k} {v[3]:.1f}%（該區的 {v[1]:.0f}%）' for k, v in reg[:4] if v[3] >= 0.1) or '各區都對得上'

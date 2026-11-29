@@ -17,7 +17,7 @@
 | 俯角相機 | 8 張實際 30° 的正交影像估成 16°–26.5°，正面那張另被估成 5 m 透視相機。用真正的 4 m 透視圖時，8 張俯角圖估成 3.0–4.25 m | 使用渲染時的相機設定作為基準。[估計方法](https://github.com/WangChengYeh/Avatar/blob/fff1f02b1fde4813afa5d9fe8560f837665c8a24/body3d/steps/cams33.py#L90-L149) |
 | 測試套件 | 預設 `pytest -q` 為 31 通過、1 跳過。單獨執行跳過的端到端測試時，4K 烘焙被終止，測試失敗 | Python 3.12.14、Blender 4.3.2、OpenCV 5.1.0 |
 
-剪影差異的分母是照片剪影面積。這項比對使用重建時的照片，並跳過頭部特寫與正上方視角。下節另列使用提供照片的補測結果。[指標實作](https://github.com/WangChengYeh/Avatar/blob/fff1f02b1fde4813afa5d9fe8560f837665c8a24/body3d/fit_report.py#L44-L56)
+剪影差異的分母是照片剪影面積。這項比對使用重建時的照片，並跳過頭部放大圖與正上方視角。下節另列使用提供照片的補測結果。[指標實作](https://github.com/WangChengYeh/Avatar/blob/fff1f02b1fde4813afa5d9fe8560f837665c8a24/body3d/fit_report.py#L44-L56)
 
 ## 提供的 33 視角照片補測
 
@@ -34,7 +34,7 @@
 
 重建相機把標為 30° 的俯角環估為 **14°–19.5°**，把標為 −20° 的仰角環估為 **−10.5° 至 −4°**。這是相對檔名角度的差異，這組照片的真實相機參數未知。優先複查仰角 315° 與俯角 180°，兩張同時有顯著的比例差異與較大的成品剪影差異。
 
-從完成綁骨的無光照 GLB 渲染正面、左右 45° 與左右側面。相較輸入頭部特寫，兩側臉頰仍可見長條色帶，315° 斜視最明顯，呈灰暗色並自太陽穴延伸至下顎。這些色帶直接出現在重建成品中。頭部對位的 90° 側面估成 107.5°，可作為調查接縫時的線索。兩個 GLB 通過結構驗證，但此成品仍有可見貼圖接縫，五官比例也需另做特徵點比對。
+從完成綁骨的無光照 GLB 渲染正面、左右 45° 與左右側面。相較輸入頭部放大圖，兩側臉頰仍可見長條色帶，315° 斜視最明顯，呈灰暗色並自太陽穴延伸至下顎。這些色帶直接出現在重建成品中。頭部對位的 90° 側面估成 107.5°，可作為調查接縫時的線索。兩個 GLB 通過結構驗證，但此成品仍有可見貼圖接縫，五官比例也需另做特徵點比對。
 
 ## 重現指令
 
@@ -71,7 +71,7 @@ python body3d/fit_report.py /path/to/output/work --region body
 
 ### 4. 剪影擬合可產生看似合理但有偏差的相機
 
-2.3.0 只會替俯角與仰角環搜尋透視距離，水平主環仍以正交建模，頭部特寫也維持水平正交。俯角偏差在已知相機設定的合成圖上重現。將 `BODY3D_MAX_DPHI` 與 `BODY3D_MAX_DTH` 都設為 0，保留同一輸入與其他重建設定後，全身平均剪影差異由 7.68% 降至 6.15%。現有透視測試允許 16 張正交圖中最多 3 張被誤判，也允許實際 4 m 的俯角視圖估在 2.5–6.5 m；現有斷言給了相機估計較寬的容差。[水平環設定](https://github.com/WangChengYeh/Avatar/blob/fff1f02b1fde4813afa5d9fe8560f837665c8a24/body3d/steps/cams33.py#L32-L42) · [頭部對位](https://github.com/WangChengYeh/Avatar/blob/fff1f02b1fde4813afa5d9fe8560f837665c8a24/body3d/steps/headreg33.py#L11-L27) · [既有測試](https://github.com/WangChengYeh/Avatar/blob/fff1f02b1fde4813afa5d9fe8560f837665c8a24/tests/test_run_all.py#L70-L80)
+2.3.0 只會替俯角與仰角環搜尋透視距離，水平主環仍以正交建模，頭部放大圖也維持水平正交。俯角偏差在已知相機設定的合成圖上重現。將 `BODY3D_MAX_DPHI` 與 `BODY3D_MAX_DTH` 都設為 0，保留同一輸入與其他重建設定後，全身平均剪影差異由 7.68% 降至 6.15%。現有透視測試允許 16 張正交圖中最多 3 張被誤判，也允許實際 4 m 的俯角視圖估在 2.5–6.5 m；現有斷言給了相機估計較寬的容差。[水平環設定](https://github.com/WangChengYeh/Avatar/blob/fff1f02b1fde4813afa5d9fe8560f837665c8a24/body3d/steps/cams33.py#L32-L42) · [頭部對位](https://github.com/WangChengYeh/Avatar/blob/fff1f02b1fde4813afa5d9fe8560f837665c8a24/body3d/steps/headreg33.py#L11-L27) · [既有測試](https://github.com/WangChengYeh/Avatar/blob/fff1f02b1fde4813afa5d9fe8560f837665c8a24/tests/test_run_all.py#L70-L80)
 
 **驗收**　用已知相機參數的合成組分別記錄角度誤差、透視誤判數、全身剪影差異與頭部特徵點的投影誤差。實際人物的臉部驗收需使用同一組原始照片做多視角對照。
 

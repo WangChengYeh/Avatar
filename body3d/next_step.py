@@ -460,15 +460,17 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     if st['stage'] > 1 and (state or {}).get('front_ok'):
         # Gemini, v033-v036: the front photo was close to the look at 階段 1.1; then the head close-ups were drawn with
         # another haircut and pasted back into the front photo, and the person drifted away with every stage
-        give += ('**正面照人已經看過、說可以了：不要再改它。** 後面的照片照它畫（特寫的臉、髮型、髮色要和它一樣），'
-                 '不可以反過來把特寫或別張照片合成回正面照；正面照一變，就會再停下來請人看。')
+        give += ('**正面照人已經看過、說可以了：不要再改它。** 後面的照片照它畫（放大圖的臉、髮型、髮色要和它一樣），'
+                 '不可以反過來把放大圖或別張照片合成回正面照；正面照一變，就會再停下來請人看。')
     look = os.path.join(vdir(ws, n), LOOK)
     old_heads = os.path.join(vdir(ws, n), LOOK_HEADS)
     if os.path.isdir(old_heads) and st['stage'] == 1:
-        give += f'{old_heads}/head_000deg.jpg 是同一個人放大的臉（舊的正面特寫）：也交給生圖 AI，五官的樣子、膚質、光影照它。'
+        give += f'{old_heads}/head_000deg.jpg 是同一個人放大的臉（舊的正面放大圖）：也交給生圖 AI，五官的樣子、膚質、光影照它。'
     if os.path.isdir(old_heads) and st.get('key') == 'heads':
-        give += (f'**每一張特寫，把 {old_heads}/ 裡同角度的那一張舊特寫也交給生圖 AI：長相、髮型、膚質、光影、寫實的程度照它。** '
-                 '底圖（全身照放大 4 倍，模糊）只定頭的位置、大小和方向，不要照它的模糊去猜五官；也不要換髮型。')
+        give += (f'**每一張放大圖，把 {old_heads}/ 裡同角度的那一張舊放大圖也交給生圖 AI：長相、髮型、膚質、光影、寫實的程度照它。** '
+                 '底圖（全身照放大 4 倍，模糊）只定頭的位置、大小和方向，不要照它的模糊去猜五官；也不要換髮型。'
+                 '這 8 張只是把頭放大，不是另一種照片：對生圖 AI 不要說「特寫」「close-up」「portrait」（會帶來另一種畫風），'
+                 '要說「把全身照的頭放大 4 倍，畫清楚，其他都不變」。')
     give += ('照片要是生圖 AI 直接畫出來的樣子：不要用自己的程式後製（去陰影、把膚色拉成固定的數值、把頭貼到別張照片）來讓檢查通過；'
              '某一項怎麼畫都過不了，照 next_step 求救，那是程式或門檻的問題。')
     if st['stage'] == 1 and os.path.isfile(look):      # an avatar that is drawn again from its front photo: the same person
@@ -788,7 +790,7 @@ def decide(ws, avatar, agent, name, template, state):
                 older = [os.path.join(d, 'photos') for n_, d in vs if (not first or n_ < first[0]) and has_photos(os.path.join(d, 'photos'))]
                 heads = [older[-1] if older else photos]
             return dict(state='DRAW', why='Claude 要這個 avatar 從正面照開始整組重畫：' + order.get('why', '')
-                                          + f' {os.path.basename(new)} 不複製任何照片；舊的正面照和 8 張舊的頭部特寫只留一份當長相的參考（不是輪廓，不要照它的站姿）',
+                                          + f' {os.path.basename(new)} 不複製任何照片；舊的正面照和 8 張舊的頭部放大圖只留一份當長相的參考（不是輪廓，不要照它的站姿）',
                         steps=[f'mkdir -p {q(new + "/photos")} {q(os.path.join(new, LOOK_HEADS))} && cp {q(src)} {q(look)} && '
                                f'cp {q(heads[0])}/head_*.jpg {q(os.path.join(new, LOOK_HEADS))}/', me])
         if keep:                                       # only the photos that define the figure; the rest is drawn again

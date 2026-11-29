@@ -152,7 +152,7 @@ def lines(res):
             txt = '、'.join(f'{k} 位置差 {v[0]:.1f} mm／形狀差 {v[1]:.1f} mm' for k, v in r['features'].items())
             rule = (f'位置應 ≤ {PLACE_PASS:g} mm，> {PLACE_FAIL:g} mm 判 FAIL；形狀應 ≤ {SHAPE_PASS:g} mm，> {SHAPE_FAIL:g} mm 判 FAIL；'
                     f'完美照片 ≤ {PERFECT["place"]:g}／{PERFECT["shape"]:g} mm')
-            tip = f'成品在這個角度的「{r["worst"]}」和照片差最多。先看第 2 關的「正面／斜面一致性」：這張特寫和正面特寫對不上時要重畫這一張；對得上，就是模型的臉在這個方向的形狀不對'
+            tip = f'成品在這個角度的「{r["worst"]}」和照片差最多。先看第 2 關的「正面／斜面一致性」：這張放大圖和正面放大圖對不上時要重畫這一張；對得上，就是模型的臉在這個方向的形狀不對'
         else:
             txt = '、'.join(f'{k} {v:+.1f} mm' for k, v in r['bands'].items())
             rule = (f'側臉的線，正值是成品比照片凸出；每一段應在 ±{LINE_PASS:g} mm 內，超過 ±{LINE_FAIL:g} mm 判 FAIL；'

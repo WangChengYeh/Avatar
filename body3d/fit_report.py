@@ -125,7 +125,7 @@ def main():
                     npass += sum(g['level'] == 'PASS' for g in parts['garments'])
         feats = None
         if a.glb and a.photos:                       # the features of the face, one by one (2.41.0)
-            print('\n成品的五官和照片比（正面、左前、右前特寫：每個五官的位置與形狀；左右側面特寫：側臉的線）')
+            print('\n成品的五官和照片比（正面、左前、右前放大圖：每個五官的位置與形狀；左右側面放大圖：側臉的線）')
             try:
                 import feature_compare
                 feats = feature_compare.compare(a.work, a.photos, a.glb)

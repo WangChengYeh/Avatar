@@ -17,9 +17,9 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
    5 round     3D 開運算讓外形圓滑（round33.py）
    6 legs      腿部嚴格雕刻：兩腿之間的外殼殘留；軀幹前後厚度以水平側面照為準（legs33.py）
    7 mesh      Marching cubes + 平滑 + 減面 → body33s.ply（mesh33s.py）
-   8 headreg   頭部特寫相機對位（headreg33.py），再把頭修到 8 張特寫的輪廓（headsil33.py）
+   8 headreg   頭部放大圖相機對位（headreg33.py），再把頭修到 8 張放大圖的輪廓（headsil33.py）
    9 face      MediaPipe 臉部特徵點（face_landmarks.py，必要）
-  10 face3d    用臉部特徵點對齊 3/4 頭部特寫相機、補出鼻子 / 眼窩（face33.py，必要）
+  10 face3d    用臉部特徵點對齊 3/4 頭部放大圖相機、補出鼻子 / 眼窩（face33.py，必要）
   11 uv        Blender 展 UV（bl_uv33s.py）；--template makehuman：擬合 MakeHuman 人體（mh33.py）
   12 bake      頭部投影重疊檢查、多視角貼圖烘焙（bake33.py）
   13 export    Blender 匯出有貼圖的 GLB + 預覽圖（bl_export.py）
@@ -28,8 +28,8 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
   16 unlit     材質標為 KHR_materials_unlit（glb_unlit.py）
   17 verify    verify_glb.py 驗證兩個 GLB（有 FAIL 時結束碼 1）
   18 fit       最終驗收：成品網格以最終相機投影回 24 張全身原圖，剪影平均不一致 > 10% 判 FAIL（fit_report.py --accept）；
-               再把成品 GLB 和 8 張水平全身圖、8 張頭部特寫做差異，依關節分區（part_compare.py）
-               ；五官逐項比：正面、左前、右前特寫的眼、眉、鼻、嘴的位置與形狀，左右側面特寫的側臉線（feature_compare.py）
+               再把成品 GLB 和 8 張水平全身圖、8 張頭部放大圖做差異，依關節分區（part_compare.py）
+               ；五官逐項比：正面、左前、右前放大圖的眼、眉、鼻、嘴的位置與形狀，左右側面放大圖的側臉線（feature_compare.py）
 
 輸出（OUT_DIR）:
     {name}_rigged.glb        無光照材質（照片已含光影，建議用這個）
@@ -669,7 +669,7 @@ def main(argv=None):
             if os.path.exists(dst):
                 os.remove(dst)
             if not os.path.exists(f):
-                raise RuntimeError(f'缺少頭部特寫 {f}：臉部步驟是必要的')
+                raise RuntimeError(f'缺少頭部放大圖 {f}：臉部步驟是必要的')
             # exit 2 = no face found: the photo check has already failed it, so only --force goes on (results _FAIL)
             run([py, S('face_landmarks.py'), f, dst], work, log, ok_codes=(0, 2) if go_on else (0,))
 
