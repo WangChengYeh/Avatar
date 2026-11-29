@@ -284,7 +284,12 @@ def borders(lab, label, others, min_run=60):
     """pixels of `label` that touch one of the labels `others` (where a garment meets the skin or another garment;
     not where the labelled area ends, not a shadow inside it), runs shorter than min_run px left out"""
     m = lab == label
-    out = m & (cv2.dilate(np.isin(lab, list(others)).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+    other = np.isin(lab, list(others)).astype(np.uint8)
+    n, cc, st, _ = cv2.connectedComponentsWithStats(other, connectivity=8)
+    for i in range(1, n):                              # a sliver of 'skin' inside a garment is a fold or a shadow
+        if st[i, cv2.CC_STAT_AREA] < 300:
+            other[cc == i] = 0
+    out = m & (cv2.dilate(other, np.ones((3, 3), np.uint8)) > 0)
     n, cc, st, _ = cv2.connectedComponentsWithStats(out.astype(np.uint8), connectivity=8)
     for i in range(1, n):
         if st[i, cv2.CC_STAT_AREA] < min_run:
@@ -349,6 +354,8 @@ class Shape:
         """the garments' borders (and, with body=colour, the shape's outline below the shoulders) on a guide image.
         Returns the share of the shape's figure the carried labels cover"""
         carried, figure = self.seen(angle, tilt)
+        Xt, _ = surface(self.V, self.F, self.cam(angle, tilt), (SIZE, SIZE))
+        height = np.nan_to_num(Xt[..., 1], nan=0.0); tall = float(np.ptp(self.V[np.unique(self.F), 1]))
         covered = float((carried > 0).sum() / max(1, figure.sum())); carried = tidy(carried, self.garments)
         h, w = im.shape[:2]; thick = max(3, h // 400)
         up = lambda m: cv2.resize(m.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)
@@ -360,5 +367,7 @@ class Shape:
         colours = colours or {}
         for word, v in self.garments.items():
             b = borders(carried, v, {self.skin} | (set(self.garments.values()) - {v}))
+            if word == '下身的衣物':                    # the waistband only: a stroke down a leg is where the two legs
+                b &= height > 0.57 * tall              # overlap or a fold, not an edge of the garment
             im[cv2.dilate(up(b), np.ones((thick, thick), np.uint8)) > 0] = colours.get(word, (150, 60, 200))
         return covered
