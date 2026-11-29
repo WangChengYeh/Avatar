@@ -10,7 +10,7 @@
 python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 ```
 
-工作區在你自己的機器上（agent 與 avatar 名稱從路徑來，不用另外給）。每個版本做完，**用 Google Drive 連結器把結果放到雲端硬碟** `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`：`next_step.md` 最後一段「雲端硬碟」會列出要放的檔和位置：**兩個壓縮檔**（人在 2026-11-29 定的）：`<name>_vNNN_photos.zip` 只有 33 張原圖；`<name>_vNNN_results.zip`（有關卡沒過時是 `_results_FAIL`）是處理產生的全部東西（各階段的報告、重建、模型、驗收、`gates.json`、分段紀錄）。另外放無光照 GLB（檔名帶版本）、`gates.json`、`next_step.md`，以及 `review/` 裡驗收的幾個小檔（Claude 透過連結器只讀得到 10 MB 以下的檔案，結果包通常超過）。Claude 也用連結器從那裡讀。GitHub repo 是公開的，照片不放 GitHub、不附在 issue，**雲端硬碟的連結也不貼**（issue、PR、留言裡只寫路徑，Claude 用連結器依路徑找）：
+工作區在你自己的機器上（agent 與 avatar 名稱從路徑來，不用另外給）。每個版本做完，**用 Google Drive 連結器把結果放到雲端硬碟** `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`：`next_step.md` 最後一段「雲端硬碟」會列出要放的檔和位置：**兩個壓縮檔**（人在 2026-11-29 定的）：`<name>_vNNN_photos.zip` 只有 33 張原圖；`<name>_vNNN_results.zip`（有關卡沒過時是 `_results_FAIL`）是處理產生的全部東西（各階段的報告、重建、模型、驗收、`gates.json`、分段紀錄）。另外放無光照 GLB（檔名帶版本）、`gates.json`、`next_step.md`、`state_machine.html`（走過的路，在 avatar 資料夾；每一版都放當時最新的），以及 `review/` 裡驗收的幾個小檔（Claude 透過連結器只讀得到 10 MB 以下的檔案，結果包通常超過）。Claude 也用連結器從那裡讀。GitHub repo 是公開的，照片不放 GitHub、不附在 issue，**雲端硬碟的連結也不貼**（issue、PR、留言裡只寫路徑，Claude 用連結器依路徑找）：
 
 ```
 ~/avatar/
@@ -24,6 +24,8 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 │       ├── avatar_state.json     ← next_step 的記錄（每一輪的 FAIL、等待中的 issue／PR）
 │       ├── stage_log.json        ← 分段畫：每張照片沒照著線的次數（連續 3 次就先放行；跨版本保留）
 │       ├── next_step.md          ← 下一步（人只要看這個）
+│       ├── state_machine.html    ← 走過的路：狀態圖、每一站量到的數字和照片小圖（next_step 每跑一次更新；不用自己做）
+│       ├── trace.json、trace/    ← 上面那一頁的原始記錄和小圖（不要刪）
 │       └── issue.md              ← 要發給 Claude 的 issue 內文（需要時才有；寫雲端硬碟的路徑）
 └── gemini/
     └── avatar_001/ …        ← 每個執行者的 avatar 各自從 001 編號

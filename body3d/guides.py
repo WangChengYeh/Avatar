@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.1.6'
+__version__ = '1.1.7'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -788,7 +788,7 @@ def status(photos, log=None, stance=False, model=None, cache=None):
     the versions that failed]} from earlier calls, updated here"""
     record = the_model(model, cache)                    # before anything is measured against it
     P = Photos(photos); log = log if log is not None else {}
-    waived = []
+    waived = []; before = []                           # before: what the stages already passed measured (state_page)
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
         res = check_stage(P, key, stance)
@@ -812,8 +812,10 @@ def status(photos, log=None, stance=False, model=None, cache=None):
                 if left:
                     draw = left; redo = [n for n in redo if n in left]; missing = [n for n in missing if n in left]
             return dict(stage=i + 1, key=key, title=title, draw=draw, redo=redo, results=res, waived=waived, P=P,
-                        misnamed=misnamed(photos, missing), model=record)
-    return dict(stage=None, key=None, title='33 張都畫好了', draw=[], redo=[], results=[], waived=waived, P=P, misnamed={}, model=record)
+                        misnamed=misnamed(photos, missing), model=record, before=before)
+        before.append(dict(stage=i + 1, results=res))
+    return dict(stage=None, key=None, title='33 張都畫好了', draw=[], redo=[], results=[], waived=waived, P=P, misnamed={},
+                model=record, before=before)
 
 
 def make(photos, out, log_path=None, stance=False, model=None, cache=None):

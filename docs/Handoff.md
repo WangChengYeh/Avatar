@@ -14,6 +14,7 @@
 
 | 項目 | 下一步 | 在哪裡 |
 | --- | --- | --- |
+| **人要的：跑完有一頁 state machine 可以複核（2026-11-29，guides 1.1.7）** | 已做：`body3d/state_page.py`，`next_step` 每次決定記一筆（`trace.json`），畫成 avatar 資料夾的 `state_machine.html`（狀態圖、走過的順序、每一站的數字與小圖），跟結果一起放雲端硬碟。要看的：Gemini 重畫這一輪的那一頁（它是第一個從頭有記錄的）；舊的版本只補得回跑完的結果 | `body3d/state_page.py`、第 9 篇第九顆雷 |
 | **人問：後面的圖有沒有強調參考前面的圖（2026-11-29，guides 1.1.6）** | 原本幾乎沒有（只在最後一行提正面照）。已改：每一張列出它的參考照片（`guides.references`），說明寫「身體照模型圖、位置照線、長相照參考照片」。要看的：Gemini 畫回來的 33 張是不是同一個人 | `body3d/guides.py`、第 11 篇第十顆雷 |
 | **每個人物先選模型的身材（人定的，2026-11-29，guides 1.1.5）** | 已做：`body3d/model_build.py`，預設 F 罩杯、45 公斤、165 公分（罩杯用胸部體積定；皮尺量法在這個模型上是錯的，第 11 篇第九顆雷）；`orders.json` 的 `model`；畫圖的一方在 `guides.md` 與 `next_step` 被告知；模型的五個方向 1:1、不含背面。**沒做的**：① 階段 3（`steps/mh_prep.py`）仍用原本的拉桿，要改成同一個身材得跑完整測試；② 身高只支援 165；③ 不是預設的身材還沒有人實際做過（要 Blender，路徑有測到「沒有資料夾就報錯」，沒有實跑）；④ 重做模型的做法與試驗在本機 `runs/build/` | `body3d/model_build.py`、`body3d/data/mh_model.build`、第 11 篇 |
 | **人問：模型是 C、正面照畫成 F 怎麼辦（2026-11-29）** | 人的做法：模型的六個方向放在一張圖上給 AI（`model_views.png`，每階段都附；`shape_guide.model_sheet`），已做，有沒有用等 Gemini 畫回來看。另外已加逐部位的檢查（guides 1.1.4，第 11 篇第八顆雷）：胸、腰、臀、大腿、小腿各自量，最差的超過 12 mm 重畫正面照；v032 是 12.0 mm。**沒做的**：① 「每個人物選模型的身材」（要比標準模型豐滿就換模型，MakeHuman 的 `cupsize` 等參數在 `steps/mh_prep.py`）；人還沒說要不要；② 輪廓不變、只靠陰影畫得豐滿的情況量不到；③ 沒人呼叫的 `side_from_front`、`head_ring`、`draw_face` 要不要刪；④ 不是照模板畫的人物該不該墊模型圖；⑤ 第 11 篇第七顆雷要重排 | `body3d/guides.py`（`worst_band`、`BAND_FAIL`）、第 11 篇 |

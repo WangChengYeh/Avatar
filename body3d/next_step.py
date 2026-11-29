@@ -223,6 +223,12 @@ def draw_step(ws, n, photos, me, stance=False, model=None):
             f'{me} --waiting-issue N   # 登記等待；Claude 修好後 next_step 會叫你 pull、繼續'])
     if not st['stage']:
         return None
+    trace = None
+    try:                                               # what was measured, for the page of the way this avatar went
+        import state_page
+        trace = state_page.draw_trace(ws, n, st, photos, gdir)
+    except Exception:
+        pass
     redo = st['redo']
     bad = {}
     for r in st['results']:
@@ -256,7 +262,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None):
     if st['stage'] == 1 and os.path.isfile(look):      # an avatar that is drawn again from its front photo: the same person
         give += (f'這個人物已經有長相：把 {look} 也交給生圖 AI，臉、髮型、衣服照它；'
                  '身材、站姿、手腳的位置、五官的位置照模型圖（舊照片的身材、站姿、臉的位置不要照）。')
-    return dict(state='DRAW', why=why, steps=[
+    return dict(state='DRAW', why=why, trace=trace, steps=[
         give + f'畫這 {len(st["draw"])} 張：{"、".join(st["draw"])}',
         f'把畫好的照片（檔名 <名稱>.jpg，照片上不能留下輪廓圖的線）放進 {photos}' + ('（覆蓋沒照著線的那幾張）' if redo else ''),
         me])
@@ -647,6 +653,26 @@ def decide(ws, avatar, agent, name, template, state):
         f'{me} --waiting-issue N   # 登記等待；Claude 關閉 issue 後 next_step 會叫你 pull、重跑'])
 
 
+def record_way(ws, r, measured):
+    """this decision into WS/trace.json and the page of the way the avatar went, WS/state_machine.html
+    (state_page.py); the page's path, or None when it could not be written (a page never stops the work)"""
+    try:
+        sys.path.insert(0, HERE)
+        import state_page
+        vs = versions(ws)
+        cn, cur = vs[-1] if vs else (0, None)
+        if measured is None and cur:
+            out = os.path.join(cur, 'output')
+            running = (load(os.path.join(out, 'progress.json'), {}) or {}).get('state') == 'running'
+            if os.path.exists(os.path.join(out, 'gates.json')) and not running:
+                measured = dict(kind='run', version=cn, gates=load(os.path.join(out, 'gates.json'), {}), fail=fail_items(out))
+        measured = measured or dict(version=cn or None)
+        return state_page.write(ws, state_page.record(ws, r, measured))
+    except Exception as error:
+        print(f'（走過的路沒有記到：{type(error).__name__}: {error}）', file=sys.stderr)
+        return None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='下一步做什麼')
     ap.add_argument('--workspace', required=True, help='這個 avatar 的資料夾：…/avatar/<chatgpt|gemini>/<avatar_NNN>')
@@ -680,6 +706,7 @@ def main(argv=None):
     else:
         r = decide(ws, a.avatar, a.agent, a.name, a.template, state)
     on_claude = bool(r.pop('claude', False))
+    page = record_way(ws, r, r.pop('trace', None))
     state['last'] = dict(r, at=datetime.datetime.now().astimezone().isoformat(timespec='seconds'))
     rt = state.get('report_to')                         # still shown on DONE (the last report), then cleared
     if rt and r['state'] == 'DONE':
@@ -703,7 +730,12 @@ def main(argv=None):
                     '`blender --online-mode --command extension install -s -e mpfb`，裝好後下一版就是 MakeHuman'
                     if made['template'] == 'hull' and made.get('mpfb') is False else '')]
     df = drive_files(ws)
+    if page:
+        text += ['', f'**走過的路**：`{page}`（狀態圖：階段 1.1 → 1.2 → … → 四道關卡，哪一關沒過退回哪裡、每一站量到的數字和照片的小圖；'
+                     '每跑一次 next_step 更新。裡面有照片的小圖：只放雲端硬碟，不要放到公開的 GitHub）']
     if df:
+        if page:
+            df = (df[0], df[1] + [os.path.basename(page) + '（在 avatar 的資料夾，每一版都放最新的）'])
         text += ['', f'**雲端硬碟**：用 Google Drive 連結器把這一版的 {"、".join(df[1])} 放到 `{df[0]}/`（已經放過就略過）']
         text += ['（兩個壓縮檔：`…_photos.zip` 只有 33 張原圖；`…_results….zip` 是處理產生的全部東西。`review/` 是驗收的幾個小檔，'
                  'Claude 透過連結器只讀得到 10 MB 以下的檔案，靠它看結果。都在 `output/deliver/`。）']

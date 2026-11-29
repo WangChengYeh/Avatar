@@ -414,3 +414,47 @@ def test_a_version_goes_to_the_drive_as_two_packages(tmp_path):
         os.utime(d / f, (now, now))
     files = ns.drive_files(str(ws))[1]
     assert 'body_v003_results.zip' in files and not (d / 'body_v003_results_FAIL.zip').exists()
+
+
+def test_the_way_an_avatar_went_is_recorded_and_drawn(tmp_path, capsys):
+    """every decision of next_step goes into trace.json and state_machine.html: the stages it went through, what was
+    measured, where it went back to (the user, 2026-11-29). The same answer twice is counted, not repeated"""
+    import state_page
+    ws = avatar(tmp_path)
+    version(ws, 1, gates=G1, fails=['頭太小'])
+    ns.main(['--workspace', str(ws)]); ns.main(['--workspace', str(ws)])
+    trace = json.load(open(ws / 'trace.json'))
+    assert [e['kind'] for e in trace] == ['run'] and trace[0]['again'] == 2 and trace[0]['fail'] == ['頭太小']
+    assert trace[0]['gates'] == {'1': dict(PASS=9, WARN=0, FAIL=1)}
+    page = (ws / 'state_machine.html').read_text(encoding='utf-8')
+    assert '狀態圖' in page and '停在第 1 關' in page and '頭太小' in page
+    assert 'state_machine.html' in (ws / 'next_step.md').read_text(encoding='utf-8')
+    version(ws, 2, gates={**G0, '2 烘焙前檢查': dict(FAIL=0, WARN=0, PASS=3), '3 成品': dict(FAIL=0, WARN=0, PASS=3),
+                          '4 驗收': dict(FAIL=0, WARN=0, PASS=3)}, deliverable=True)
+    ns.main(['--workspace', str(ws)])
+    trace = json.load(open(ws / 'trace.json'))
+    vs = state_page.visits(trace)
+    assert [v['node'] for v in vs][-5:] == ['g1', 'g2', 'g3', 'g4', 'done'] and vs[0]['node'] == 'g1' and vs[0]['ok'] is False
+    assert '四道關卡全過' in (ws / 'state_machine.html').read_text(encoding='utf-8')
+
+
+def test_the_way_back_is_an_edge_of_its_own():
+    """階段 1.1 -> 1.2 -> 第 2 關沒過 -> 1.1: the way back is counted, and the page says where the avatar is now"""
+    import state_page
+    row = lambda level: dict(photo='05_180deg_back', item='翻轉的輪廓', value=4.0, limit=3, unit='%', level=level)
+    draw = lambda stage, redo=(), res=(): dict(kind='draw', version=1, stage=stage, title='', draw=list(redo) or ['x'], redo=list(redo),
+                                               waived=[], results=list(res), before=[], pics={}, state='DRAW', why='', at='2026-11-29T10:00:00+08:00')
+    run = dict(kind='run', version=1, gates={'1': dict(PASS=9, WARN=0, FAIL=0), '2': dict(PASS=3, WARN=0, FAIL=2)}, fail=['左右偏移'],
+               deliverable=False, state='RETOUCH', why='照片的問題', at='2026-11-29T11:00:00+08:00')
+    trace = [draw(1), draw(2), draw(2, ['05_180deg_back'], [row('FAIL')]), run, dict(draw(1), version=2)]
+    vs = state_page.visits(trace)
+    assert [v['label'] for v in vs] == ['1.1', '1.2', '1.2', '1', '2', '1.1']
+    e = state_page.edges(vs)
+    assert e[('g2', 's1')] == 1 and e[('s1', 's2')] == 1 and ('s2', 's2') not in e
+    page = state_page.page('/x/avatar/gemini/avatar_001', trace)
+    assert 'class="e back"' in page and '階段 1.1' in page and '沒照著線，重畫' in page and '<b>1</b><span>次退回前面' in page
+
+
+def test_state_page_is_a_control_file():
+    import run_all
+    assert 'state_page.py' in run_all.CONTROL_FILES     # recording the way makes no result: it forces no rerun
