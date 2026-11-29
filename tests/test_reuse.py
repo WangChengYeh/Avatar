@@ -69,7 +69,7 @@ def test_a_change_moves_the_fingerprints_from_its_own_step_on(tmp_path):
     assert after('steps/camera.py') == 'cams'
     assert after('check_turnaround.py') == 'check'
     assert after('deliver.py') == 'check' and after('diagnose.py') == 'check'       # no step owns them: everything
-    assert after('next_step.py') is None and after('guides.py') is None             # they make no result
+    assert after('next_step.py') is None and after('guides.py') is None and after('shape_guide.py') is None   # they make no result
     # the version line of run_all.py alone is no change; another line of it is
     p = os.path.join(root, 'run_all.py'); src = open(p, encoding='utf-8').read()
     open(p, 'w', encoding='utf-8').write(src.replace(f"__version__ = '{run_all.__version__}'", "__version__ = '9.9.9'"))

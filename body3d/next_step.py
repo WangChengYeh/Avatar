@@ -104,10 +104,16 @@ def progressed(a, b):
 def stuck(runs):
     """runs (oldest first, one code) -> the FAIL items that are stuck (empty: none): in every run of the last
     MAX_ROUNDS, or in every run of the last STALL_ROUNDS retries, none of which made progress"""
+    def asked(r):
+        # what the executor was asked to mend in that run: the retouch sheet lists the photos furthest upstream only
+        # (ai_request.make), the items of the photos after them stay on purpose until those are right. Counting
+        # them made every avatar "stuck" after MAX_ROUNDS rounds of mending the photos before them
+        return set(r['asked']) if r.get('asked') is not None else set(r.get('fail', []))
+
     def common(rs):
-        s = set(rs[0].get('fail', []))
+        s = asked(rs[0])
         for r in rs[1:]:
-            s &= set(r.get('fail', []))
+            s &= asked(r)
         return s
     if len(runs) >= MAX_ROUNDS and common(runs[-MAX_ROUNDS:]):
         return common(runs[-MAX_ROUNDS:])
@@ -115,6 +121,24 @@ def stuck(runs):
     if len(last) == STALL_ROUNDS + 1 and not any(progressed(a, b) for a, b in zip(last, last[1:])):
         return common(last)
     return set()
+
+
+def asked_items(diagnosis, items):
+    """of the FAIL items of a run, the ones the retouch sheet asks to mend now: those of the photos furthest
+    upstream (ai_request.upstream_rank). None when the first thing to mend is not a photo (then every item counts)"""
+    photo = [d for d in diagnosis or [] if d.get('owner') == '照片']
+    first = sorted(diagnosis, key=lambda d: d.get('order', 99))[0] if diagnosis else None
+    if not photo or not first or first.get('owner') != '照片':
+        return None
+    try:
+        sys.path.insert(0, HERE)
+        import ai_request
+    except Exception:
+        return None
+    rank = lambda d: min([ai_request.upstream_rank(p) for p in ai_request.photos_of(d)] or [9.0])
+    top = min(rank(d) for d in photo)
+    names = {d['item'] for d in photo if rank(d) == top}
+    return sorted(i for i in items if any(i == n or i.startswith(n) or n.startswith(i) for n in names))
 
 
 def gh(*args):
@@ -171,7 +195,7 @@ def orders():
 
 
 def draw_step(ws, n, photos, me, stance=False):
-    """the DRAW state for version n, or None when its six stages are drawn and measured"""
+    """the DRAW state for version n, or None when its seven parts (階段 1.1-1.7) are drawn and measured"""
     sys.path.insert(0, HERE)
     import guides
     gdir = os.path.join(vdir(ws, n), 'guides')
@@ -435,7 +459,7 @@ def decide(ws, avatar, agent, name, template, state):
             f'{me} --wait   # 程式自己等：每分鐘檢查一次 GitHub，Claude 的修正一合併就回來告訴你下一步；'
             '等不到也會在沙盒逾時之前回來，再跑一次同一個指令繼續等'])
     if not out or not (os.path.exists(os.path.join(out, 'gates.json')) or os.path.exists(os.path.join(out, 'progress.json'))):
-        # drawn in stages: this version is run only when its six stages are drawn and follow their lines
+        # drawn in stages: this version is run only when the seven parts of stage 1 are drawn and follow their lines
         n_spec = sum(os.path.isfile(os.path.join(photos, n_ + '.jpg')) for n_ in ALL33)   # the 33 of the spec, by name
         if state.get('staged') or n_spec < 33:
             state.setdefault('staged', dict(order=None, version=cn))
@@ -491,7 +515,7 @@ def decide(ws, avatar, agent, name, template, state):
     items = fail_items(out)
     code = made_by.get('hash') or made_by.get('commit')
     if not history or history[-1].get('out') != out:
-        history.append(dict(out=out, photos=photos, fail=items, code=code, reached=reached(gates),
+        history.append(dict(out=out, photos=photos, fail=items, asked=asked_items(diagnosis, items), code=code, reached=reached(gates),
                             at=datetime.datetime.now().astimezone().isoformat(timespec='seconds')))
     repeated = stuck([r for r in history if r.get('code') == code])
     reason = escalate.REASONS[1] if repeated else None
