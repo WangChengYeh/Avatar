@@ -15,6 +15,7 @@ def setup_module():
     os.environ['NEXT_STEP_OFFLINE'] = '1'          # these tests do not ask GitHub
     ns.code_changed_since = lambda commit: False   # the outputs here were made by this code
     ns.orders = lambda: {}                         # Claude's live orders (body3d/orders.json) are not part of these tests
+    ns.UPLOAD_GATE = False                         # nor is the upload gate, except in its own test
 
 
 def version(ws, n, gates=None, fails=(), deliverable=False, photos=True):
@@ -79,6 +80,7 @@ def test_stuck_counts_only_retries_without_progress():
     assert not ns.stuck([run_('abc'), run_('abc'), run_('ab')])      # the last retry made progress
     assert ns.stuck([run_('abc'), run_('ab'), run_('ab'), run_('ab')]) == {'a', 'b'}   # then two retries without
     assert not ns.stuck([run_('a'), run_('b'), run_('c')])                 # no item in all three
+    assert ns.stuck([run_('a'), run_('b'), run_('a')]) == {'a'}            # mended, and back: stuck, though in no three in a row
     assert not ns.stuck([run_('ab'), run_('ab'), run_('abx', 2)])          # got to a later gate: progress
     assert ns.stuck([run_('a'), run_('ab'), run_('abc')])                  # worse is not progress
     assert ns.stuck([run_('abc', 2), run_('ac', 1), run_('ac', 1)])         # back at an earlier gate: not progress
@@ -472,3 +474,124 @@ def test_the_way_back_is_an_edge_of_its_own():
 def test_state_page_is_a_control_file():
     import run_all
     assert 'state_page.py' in run_all.CONTROL_FILES     # recording the way makes no result: it forces no rerun
+
+
+def test_an_avatar_stops_after_five_rounds_without_a_delivery(tmp_path):
+    """the user, 2026-11-29: 5 rounds and it has to stop. Claude mends the code, it is run again, it fails again: that
+    loop had no end (Gemini reached v032). After TOTAL_ROUNDS finished runs without a delivery the answer is STOP,
+    for a person, whatever failed; a new order from Claude starts a new count"""
+    ws = avatar(tmp_path); state = {}
+    for n in range(1, ns.TOTAL_ROUNDS):
+        version(ws, n, gates=G1, fails=[f'第 {n} 種毛病'])       # a different item every round: never "the same FAIL"
+        assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] != 'STOP'
+    version(ws, ns.TOTAL_ROUNDS, gates=G1, fails=['又一種'])
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)
+    assert r['state'] == 'STOP' and '5 輪' in r['why'] and 'gh issue create' in r['steps'][0] and '停下來' in r['steps'][-1]
+    assert 'state_machine.html' in (ws / 'stop.md').read_text(encoding='utf-8')
+    import state_page                                  # on the page: the run ends in the stop node
+    x = dict(r); ns.record_way(str(ws), x, None)
+    assert state_page.visits(json.load(open(ws / 'trace.json')))[-1]['node'] == 'stop'
+    again = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)
+    assert again['state'] == 'STOP' and 'gh issue' not in again['steps'][0]          # the comment is posted once
+    # a delivery is never a stop; an avatar that was already far along starts counting where it is
+    version(ws, ns.TOTAL_ROUNDS + 1, gates=G0, deliverable=True)
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] == 'DONE'
+    ws2 = tmp_path / 'avatar' / 'gemini' / 'avatar_001'; ws2.mkdir(parents=True)
+    for n in range(1, 9):
+        version(ws2, n, gates=G1, fails=['x'])
+    s2 = {}
+    assert ns.decide(str(ws2), 'avatar_001', 'Gemini', 'body', 'hull', s2)['state'] != 'STOP' and s2['rounds_from'] == 8
+    # a go from the person: TOTAL_ROUNDS more rounds, counted from the next version, and then it stops again
+    import shutil; shutil.rmtree(ws / f'v{ns.TOTAL_ROUNDS + 1:03d}')
+    old = ns.orders
+    try:
+        ns.orders = lambda: {'chatgpt/avatar_001': dict(go='2026-11-30 人說 go')}
+        assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] != 'STOP'
+        assert state['rounds_from'] == ns.TOTAL_ROUNDS + 1 and 'stopped' not in state
+        for n in range(ns.TOTAL_ROUNDS + 1, 2 * ns.TOTAL_ROUNDS):
+            version(ws, n, gates=G1, fails=[f'第 {n} 種'])
+            assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] != 'STOP'
+        version(ws, 2 * ns.TOTAL_ROUNDS, gates=G1, fails=['還是'])
+        assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] == 'STOP'    # the same go is not a second go
+    finally:
+        ns.orders = old
+
+
+def test_only_the_owners_go_on_the_issue_counts(monkeypatch):
+    """the go may be a comment on the avatar's issue: the first word "go" or "繼續", by the repo's owner, after the stop.
+    The repo is public: anyone else's "go" is not one"""
+    monkeypatch.delenv('NEXT_STEP_OFFLINE', raising=False)
+    state = dict(stopped_at='2026-11-29T12:00:00+08:00', report_to=dict(kind='issue', number=84))
+    say = lambda *rows: monkeypatch.setattr(ns, 'gh', lambda *a: '\n'.join('\t'.join(r) for r in rows))
+    say(('someone', '2026-11-29T05:00:00Z', 'go'))
+    assert ns.go_given(state, None) is None                       # not the owner
+    say((ns.OWNER, '2026-11-29T03:00:00Z', 'go'))
+    assert ns.go_given(state, None) is None                       # before the stop
+    say((ns.OWNER, '2026-11-29T05:00:00Z', '我覺得可以再 go 一次嗎'))
+    assert ns.go_given(state, None) is None                       # not the first word
+    say((ns.OWNER, '2026-11-29T05:00:00Z', '> 由 **Claude** 發：go'))
+    assert ns.go_given(state, None) is None                       # an agent's comment, posted from the same account
+    say((ns.OWNER, '2026-11-29T05:00:00Z', 'Go，再試一次'))
+    assert ns.go_given(state, None) == '2026-11-29T05:00:00Z'
+    assert ns.go_given(dict(state, go='2026-11-29T05:00:00Z'), None) is None     # used already
+    say((ns.OWNER, '2026-11-29T06:00:00Z', '繼續'))
+    assert ns.go_given(state, None) == '2026-11-29T06:00:00Z'
+    monkeypatch.setenv('NEXT_STEP_OFFLINE', '1')
+
+
+def test_the_same_answer_again_and_again_stops(tmp_path, capsys):
+    """a DRAW answer asked SAME_ASKS times with nothing changed (no photo put, or the same file put back) ends in STOP:
+    a photo is let through after three *different* tries, so the same one never got there, and nothing else ended it"""
+    import state_page
+    ws = avatar(tmp_path)
+    r = lambda: dict(state='DRAW', why='階段 1.2：背面', steps=['畫'])
+    measured = lambda: dict(kind='draw', version=1, stage=2, title='背面', draw=['05_180deg_back'], redo=['05_180deg_back'], waived=[],
+                            results=[dict(photo='05_180deg_back', item='翻轉的輪廓', value=9, limit=3, unit='%', level='FAIL')],
+                            before=[], pics={})
+    stopper = lambda why: ns.stop(str(ws), {}, 'ChatGPT', 'avatar_001', why, 'next_step')
+    for k in range(ns.SAME_ASKS):
+        x = r(); ns.record_way(str(ws), x, measured(), stopper=stopper)
+        assert x['state'] == ('STOP' if k == ns.SAME_ASKS - 1 else 'DRAW')
+    trace = json.load(open(ws / 'trace.json'))
+    assert trace[-1]['state'] == 'STOP' and state_page.visits(trace)[-1]['node'] == 'stop'
+    page = (ws / 'state_machine.html').read_text(encoding='utf-8')
+    assert '要注意的' in page and f'同一個答案問了 {ns.SAME_ASKS} 次' in page and '停下來等人決定' in page
+
+
+def test_a_skipped_stage_is_pointed_out():
+    """photos of several stages put in at once: the stage in between never had its guides made. The page says so"""
+    import state_page
+    stages = [['01'], ['05'], ['03', '07'], ['02']]
+    d = lambda stage, have: dict(kind='draw', version=1, stage=stage, title='', draw=['x'], redo=[], waived=[], results=[], before=[],
+                                 pics={}, have=have, stages=stages, state='DRAW', why='', at='2026-11-29T10:00:00+08:00')
+    ok = [d(1, []), d(2, ['01']), d(3, ['01', '05'])]
+    assert state_page.flags(ok) == []
+    skipped = [d(1, []), d(2, ['01']), d(4, ['01', '05', '03', '07'])]          # 1.3's photos came with 1.2's
+    f = state_page.flags(skipped)
+    assert len(f) == 1 and f[0][0] == 2 and '跳過了階段 1.3' in f[0][1] and '03、07' in f[0][1]
+    copied = [d(2, ['01', '03', '07']), d(4, ['01', '05', '03', '07'])]          # they were there before: copied, not skipped
+    assert state_page.flags(copied) == []
+
+
+def test_a_finished_version_is_uploaded_before_anything_else(tmp_path, capsys, monkeypatch):
+    """the user, 2026-11-29: when a new round starts, the last one has to be on the Drive. A finished version that is
+    not registered as uploaded gets one answer, UPLOAD; --uploaded registers it and the real next step comes. An
+    avatar already under way is asked for its latest finished version only, not for all the old ones"""
+    monkeypatch.setattr(ns, 'UPLOAD_GATE', True)
+    ws = avatar(tmp_path)
+    for n in (1, 2, 3):
+        version(ws, n, gates=G1, fails=['頭太小'])
+    sp = ws / 'avatar_state.json'
+    ns.main(['--workspace', str(ws)])
+    st = json.load(open(sp))
+    assert st['last']['state'] == 'UPLOAD' and 'v003' in st['last']['why'] and st['upload_from'] == 3
+    assert 'avatar/chatgpt/avatar_001/v003' in st['last']['steps'][0] and '--uploaded v003' in st['last']['steps'][1]
+    ns.main(['--workspace', str(ws)])
+    assert json.load(open(sp))['last']['state'] == 'UPLOAD'                   # asking again does not get past it
+    assert ns.main(['--workspace', str(ws), '--uploaded', 'v009']) == 2       # no such finished version
+    ns.main(['--workspace', str(ws), '--uploaded', 'v003'])
+    st = json.load(open(sp))
+    assert st['uploaded'] == [3] and st['last']['state'] not in ('UPLOAD',) and 'v003' in st['uploaded_at']
+    version(ws, 4, gates=G1, fails=['頭太小'])                                 # the next round: uploaded first again
+    ns.main(['--workspace', str(ws)])
+    assert json.load(open(sp))['last']['state'] == 'UPLOAD' and 'v004' in json.load(open(sp))['last']['why']

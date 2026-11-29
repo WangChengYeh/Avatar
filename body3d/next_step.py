@@ -18,12 +18,17 @@ next_step 看最新的版本，讀它的驗收結果、診斷、工作單與過�
     CODE      程式的問題：照 AI 改 code 單改程式 → 開 PR 給 Claude → 等合併
     ESCALATE  處理不掉：發 GitHub issue 給 Claude（內文已寫好）→ 等
     WAITING   issue 或 PR 還沒解決：等；Claude 合併了修正（程式變了）或 issue／PR 關閉，就繼續（issue 開著也一樣，跑完回報到 issue）
+    STOP      停下來等人決定：跑完 TOTAL_ROUNDS（5）輪還沒交付，或同一個 DRAW 的答案連問 SAME_ASKS（5）次都沒有變。
+              照它寫的在 issue 留一次言，然後停；不要再重畫、不要再跑。人說 go 才會再動，而且每一次 go 最多再跑 5 輪：
+              repo 的擁有者在這個 avatar 的 issue 留言、第一個字寫 go（或「繼續」），或 body3d/orders.json 有新的 go
+    UPLOAD    有一版跑完了、還沒登記放到雲端硬碟：先照它列的放上去，再跑 next_step.py … --uploaded vNNN 登記。
+              登記了才會給重畫、重跑、停下來的指示（程式看不到雲端硬碟，所以要你登記）
     DONE      四包都是好的：做交付檢查
 
 每個有結果的版本，執行者用 Google Drive 連結器放到雲端硬碟 avatar/<agent>/<avatar>/vNNN/（next_step.md 會寫要放哪些檔、
 放到哪裡），issue 內文寫雲端硬碟的路徑。GitHub repo 是公開的：照片不上傳到 GitHub（資料 repo 的 Release 只在
 AVATAR_DATA_PUBLISH=1 時上傳）。
-只有 DONE 和 WAITING 可以停下來。其他狀態照指令做完，再跑一次 next_step，不要問人要不要繼續。
+只有 DONE、STOP 和 WAITING 可以停下來。其他狀態照指令做完，再跑一次 next_step，不要問人要不要繼續。
 結果也寫在 WS/next_step.md 與 WS/avatar_state.json。
 """
 import argparse
@@ -48,6 +53,12 @@ WAIT_FIRST, WAIT_MAX, WAIT_MIN, WAIT_POLL = 300, 1200, 60, 60     # seconds
 STALE_RUN = 1800                       # progress.json says "running" and has not changed for this long: it was killed
 STALL_ROUNDS = 2                       # this many retries in a row without progress, a FAIL item still there -> escalate
 MAX_ROUNDS = 5                         # a FAIL item in this many runs in a row, progress or not -> escalate
+TOTAL_ROUNDS = 5                       # this many finished runs of an avatar without a delivery: STOP, a person decides
+                                       # (the user, 2026-11-29: "5 輪就該停"). Counted from the avatar's rounds_from
+UPLOAD_GATE = True                     # a finished version goes to the Drive, and is registered, before anything else
+OWNER = 'WangChengYeh'                 # the person: only this GitHub account's "go" lets a stopped avatar go on
+GO_WORDS = ('go', '繼續')              # the first word of the person's comment on the avatar's issue
+SAME_ASKS = 5                          # the same DRAW answer this many times in a row, nothing changed: STOP
 
 
 def load(p, default=None):
@@ -119,7 +130,11 @@ def stuck(runs):
         return common(runs[-MAX_ROUNDS:])
     last = runs[-(STALL_ROUNDS + 1):]
     if len(last) == STALL_ROUNDS + 1 and not any(progressed(a, b) for a, b in zip(last, last[1:])):
-        return common(last)
+        # an item that was mended and is back is stuck too: A fails, then B, then A again never had one item in
+        # every run, was never "stuck", and was sent to redraw for ever. A different item every round is not (the
+        # retouch sheet mends the photos furthest upstream first, one after the other); TOTAL_ROUNDS ends that
+        back = asked(last[-1]) & set().union(*[asked(r) for r in last[:-1]])
+        return common(last) or back
     return set()
 
 
@@ -198,6 +213,76 @@ def orders():
 
 
 LOOK = 'look_reference.jpg'          # in a version's folder: the old front photo, for the look of a figure drawn again
+
+
+def rounds_done(ws, state):
+    """the versions that count as rounds of this avatar: run to the end (gates.json, not still running), not
+    deliverable, from state['rounds_from'] on. Read from the folders: a version rerun under new code is a round too
+    (Claude mends the code, it is run again, it fails again: that loop had no end, Gemini reached v032)"""
+    out = []
+    for n, d in versions(ws):
+        o = os.path.join(d, 'output')
+        g = load(os.path.join(o, 'gates.json'), None)
+        if n < state.get('rounds_from', 1) or g is None or g.get('deliverable'):
+            continue
+        if (load(os.path.join(o, 'progress.json'), {}) or {}).get('state') == 'running':
+            continue
+        out.append(n)
+    return out
+
+
+def go_given(state, order):
+    """the id of a go the person gave since this avatar stopped, or None. A go lets it run TOTAL_ROUNDS more rounds, no
+    more (the user, 2026-11-29: "每次 go 最多加 5 輪"), and it is given on GitHub, two ways: the avatar's entry in
+    body3d/orders.json gets a new `go` (any text that was not there before; Claude writes it when the person says
+    so), or the repo's owner comments on the avatar's issue with "go" or "繼續" as the first word. Anyone can comment
+    on a public repo: only the owner's comment counts, and only one made after the stop. Claude and the executors
+    post from the owner's account too: their comments start with the line "> 由 **<agent>** …" (docs/Project-Loop.md),
+    which is never a go, and none of them may write a comment that starts with "go" """
+    if (order or {}).get('go') and str(order['go']) != str(state.get('go')):
+        return str(order['go'])
+    rt = state.get('report_to') or state.get('waiting') or ({'kind': 'issue', 'number': order['issue']} if (order or {}).get('issue') else None)
+    since = state.get('stopped_at')
+    if not rt or rt.get('kind') != 'issue' or not since or os.environ.get('NEXT_STEP_OFFLINE'):
+        return None
+    raw = gh('issue', 'view', str(rt['number']), '--repo', 'WangChengYeh/Avatar', '--json', 'comments', '--jq',
+             r'.comments[] | [.author.login, .createdAt, (.body | split("\n")[0])] | @tsv')
+    t0 = datetime.datetime.fromisoformat(since)
+    for line in (raw or '').splitlines():
+        who, at, first = (line.split('\t') + ['', ''])[:3]
+        try:
+            t = datetime.datetime.fromisoformat(at.replace('Z', '+00:00'))
+        except ValueError:
+            continue
+        word = re.split(r'[\s，,。.!！:：]', first.strip(), 1)[0].lower()
+        if who == OWNER and t > t0 and word in GO_WORDS and at != state.get('go'):
+            return at
+    return None
+
+
+def stop(ws, state, agent, avatar, why, me):
+    """the STOP state: one comment for the people, then nothing until a new order"""
+    q = shlex.quote
+    vs = versions(ws); cn = vs[-1][0] if vs else 0
+    note = os.path.join(ws, 'stop.md')
+    open(note, 'w', encoding='utf-8').write(
+        f'> 由 **{agent}** 回報（執行者，{avatar}）\n\n**停下來了，等人決定。** {why}\n\n'
+        f'走過的路（每一站量到的數字、為什麼沒有往前、是哪幾張圖）：雲端硬碟 `{drive_dir(ws, cn)}/state_machine.html`\n\n'
+        f'要繼續的話，請 {OWNER} 在這個 issue 留言，第一個字寫 **go**（或「繼續」）：會再跑最多 {TOTAL_ROUNDS} 輪，到了再停。'
+        '（也可以由 Claude 在 `body3d/orders.json` 這個 avatar 的項目寫一個新的 `go`。）\n')
+    rt = state.get('report_to') or state.get('waiting')
+    title = f'[{agent}] [STOP] {avatar}：停下來等人決定'
+    post = (f'gh issue comment {rt["number"]} --repo WangChengYeh/Avatar --body-file {q(note)}   # 或用 GitHub 連結器在 #{rt["number"]} 留言，內文是這個檔'
+            if rt and rt.get('kind') == 'issue' else
+            f'gh issue create --repo WangChengYeh/Avatar --title {q(title)} --body-file {q(note)} --label {q(agent_label(agent))} --label sop-escalation'
+            '   # 或用 GitHub 連結器開 issue，內文是這個檔')
+    first = state.get('stopped') != why
+    state['stopped'] = why
+    if first:
+        state['stopped_at'] = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+    return dict(state='STOP', why=why, steps=(
+        [post, f'把 {os.path.join(ws, "state_machine.html")} 放到雲端硬碟 {drive_dir(ws, cn)}/'] if first else ['（已經留過言：不用再留）'])
+        + [f'停下來。不要重畫、不要再跑 run_all。人說 go 之後（在 issue 留言，或 orders.json 有新的 go），再跑這個指令：它會再給最多 {TOTAL_ROUNDS} 輪。' + me])
 
 
 def draw_step(ws, n, photos, me, stance=False, model=None):
@@ -440,12 +525,26 @@ def two_packages(ws, n, cur, out, d):
     return ([pz] if pics else []) + [rz]
 
 
-def drive_files(ws):
-    """the latest version's files to put on the Drive, and where"""
+def not_uploaded(ws, state):
+    """the finished versions (gates.json there, not still running) from state['upload_from'] on that are not
+    registered as put on the Drive (`--uploaded vNNN`), oldest first"""
+    out = []
+    for n, d in versions(ws):
+        o = os.path.join(d, 'output')
+        if n < state.get('upload_from', 1) or n in state.get('uploaded', []) or not os.path.exists(os.path.join(o, 'gates.json')):
+            continue
+        if (load(os.path.join(o, 'progress.json'), {}) or {}).get('state') == 'running':
+            continue
+        out.append(n)
+    return out
+
+
+def drive_files(ws, n=None):
+    """a version's files to put on the Drive, and where (the latest version when n is None)"""
     vs = versions(ws)
     if not vs:
         return None
-    n, cur = vs[-1]
+    n, cur = vs[-1] if n is None else (n, vdir(ws, n))
     out = os.path.join(cur, 'output')
     if not os.path.exists(os.path.join(out, 'gates.json')):
         return None
@@ -494,6 +593,22 @@ def decide(ws, avatar, agent, name, template, state):
             return dict(state='UPDATE', why=f'GitHub 上的 main 比本機新 {n_behind} 個 commit（Claude 合併了新的 SOP／程式）：'
                                             '先 pull，再跑一次 next_step；重建或檢查的程式有變才需要重跑',
                         steps=steps)
+    # a finished version is on the Drive before anything else is done (the user, 2026-11-29): a new round used to be
+    # started with the last one never uploaded, and the reminder (the latest version's files) was gone with the new
+    # version. The program cannot see the Drive: the executor registers the upload with --uploaded
+    if 'upload_from' not in state:                     # an avatar already under way: from its latest finished version on
+        fin = [n for n, d in vs if os.path.exists(os.path.join(d, 'output', 'gates.json'))]
+        state['upload_from'] = fin[-1] if fin else 1
+    todo = not_uploaded(ws, state) if UPLOAD_GATE else []
+    if todo:
+        n_ = todo[0]
+        where, files = drive_files(ws, n_)
+        d_ = os.path.join(vdir(ws, n_), 'output', 'deliver')
+        return dict(state='UPLOAD', why=f'v{n_:03d} 跑完了，還沒有登記放到雲端硬碟。先放上去，再做別的（重畫、重跑、停下來都一樣）：'
+                                        '下一輪開始之後，這一版的照片和結果就沒有人會再提醒你放',
+                    steps=[f'用 Google Drive 連結器把 v{n_:03d} 的這些檔放到雲端硬碟 `{where}/`：{"、".join(files)}'
+                           f'（壓縮檔、GLB、review/ 在 {d_}；gates.json 在 {os.path.dirname(d_)}；next_step.md、state_machine.html 在 {ws}）',
+                           f'{me} --uploaded v{n_:03d}   # 放好了才登記：登記之後才會給下一步'])
     if not photos:
         target = cur if cur and not out else vdir(ws, cn + 1)
         tn = int(os.path.basename(target)[1:])
@@ -520,6 +635,7 @@ def decide(ws, avatar, agent, name, template, state):
     if order and order.get('do') == 'staged' and (sg.get('order') != order['id'] or sg.get('version', 0) > cn):
         new = vdir(ws, cn + 1)
         state['staged'] = dict(order=order['id'], version=cn + 1, stance=bool(order.get('stance')))
+        state['rounds_from'] = cn + 1                  # a new order from Claude: its rounds are counted from here
         if order.get('issue'):
             state['waiting'] = None
             state['report_to'] = dict(kind='issue', number=order['issue'])
@@ -538,6 +654,20 @@ def decide(ws, avatar, agent, name, template, state):
         return dict(state='DRAW', why='Claude 把這個 avatar 改成分段畫（先給輪廓再畫）：' + order.get('why', '')
                                       + f' 先把目前的照片複製到 {os.path.basename(new)}，下一步會告訴你哪幾張要照輪廓圖重畫',
                     steps=[f'mkdir -p {q(new + "/photos")} && cp {q(photos)}/*.jpg {q(new + "/photos")}/', me])
+    # the avatar's rounds: TOTAL_ROUNDS finished runs without a delivery and it stops for a person, whatever failed and
+    # whoever was to mend it. Old avatars start counting at the version they are at; a new order starts a new count
+    state.setdefault('rounds_from', cn or 1)           # an avatar already under way: the version it is at is round 1
+    limit = TOTAL_ROUNDS
+    done = rounds_done(ws, state)
+    if out and cn in done and len(done) >= limit:
+        go = go_given(state, order)
+        if go:                                         # the person said go: TOTAL_ROUNDS more, counted from the next version
+            state['go'] = go; state['rounds_from'] = cn + 1; done = []
+            state.pop('stopped', None); state.pop('stopped_at', None)
+    if out and cn in done and len(done) >= limit:
+        return stop(ws, state, agent, avatar, f'從 v{state["rounds_from"]:03d} 起已經跑完 {len(done)} 輪（{"、".join(f"v{n:03d}" for n in done)}），'
+                                              f'還沒有可以交付的結果；上限是 {limit} 輪。再重畫或再改程式之前，要人看過、決定怎麼走。', me)
+    state.pop('stopped', None)
     # waiting on Claude: an issue or a PR
     w = state.get('waiting')
     if w:
@@ -653,7 +783,7 @@ def decide(ws, avatar, agent, name, template, state):
         f'{me} --waiting-issue N   # 登記等待；Claude 關閉 issue 後 next_step 會叫你 pull、重跑'])
 
 
-def record_way(ws, r, measured):
+def record_way(ws, r, measured, stopper=None):
     """this decision into WS/trace.json and the page of the way the avatar went, WS/state_machine.html
     (state_page.py); the page's path, or None when it could not be written (a page never stops the work)"""
     try:
@@ -669,7 +799,15 @@ def record_way(ws, r, measured):
                 measured = state_page.run_trace(ws, cn, out, ph if os.path.isdir(ph) else None,
                                                 load(os.path.join(out, 'gates.json'), {}), fail_items(out))
         measured = measured or dict(version=cn or None)
-        return state_page.write(ws, state_page.record(ws, r, measured))
+        trace = state_page.record(ws, r, measured)
+        if r['state'] == 'DRAW' and trace[-1].get('again', 1) >= SAME_ASKS and stopper:
+            # the same answer SAME_ASKS times, the photos not changed in between (the same file put back, or none
+            # put at all): asking again changes nothing, and nothing else ever ended it
+            asked = trace[-1]['again']
+            r.clear(); r.update(stopper(f'同一個答案已經問了 {asked} 次，照片都沒有變（要畫的沒有放進來，或放回去的是同一張）。'
+                                        '再問一次也是同樣的答案，所以停下來。'))
+            trace = state_page.record(ws, r, dict(version=cn or None))
+        return state_page.write(ws, trace)
     except Exception as error:
         print(f'（走過的路沒有記到：{type(error).__name__}: {error}）', file=sys.stderr)
         return None
@@ -684,6 +822,7 @@ def main(argv=None):
     ap.add_argument('--template', default=None, choices=['makehuman', 'hull', 'auto'],
                     help='不寫就是 run_all 的預設：MakeHuman 模板（沒有 MakeHuman 擴充時 run_all 會自動安裝，裝不了才退回外殼）')
     ap.add_argument('--waiting-issue', type=int); ap.add_argument('--waiting-pr', type=int)
+    ap.add_argument('--uploaded', metavar='vNNN', help='登記這一版已經放到雲端硬碟（放好了才登記）')
     ap.add_argument('--wait', type=float, nargs='?', const=0, default=None, metavar='分鐘',
                     help='WAITING（等 Claude）時不馬上結束：每分鐘檢查一次，最多等這麼久就回來；不給數字就自己學沙盒的時限')
     a = ap.parse_args(argv)
@@ -698,6 +837,14 @@ def main(argv=None):
         state['waiting'] = dict(kind='issue' if a.waiting_issue else 'pr', number=a.waiting_issue or a.waiting_pr,
                                 code=current_code())   # the wait is over once the code changes (wait_answered)
         state.pop('report_to', None)
+    if a.uploaded:
+        m = re.fullmatch(r'v?0*(\d+)', a.uploaded.strip())
+        if not m or not os.path.exists(os.path.join(vdir(ws, int(m.group(1))), 'output', 'gates.json')):
+            print(f'--uploaded {a.uploaded}：沒有這個跑完的版本（寫成 v033 這樣）'); return 2
+        n_up = int(m.group(1))
+        if n_up not in state.setdefault('uploaded', []):
+            state['uploaded'].append(n_up)
+            state.setdefault('uploaded_at', {})[f'v{n_up:03d}'] = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
     auto_publish(ws, state)
     waited = None
     if a.wait is not None:
@@ -708,13 +855,14 @@ def main(argv=None):
     else:
         r = decide(ws, a.avatar, a.agent, a.name, a.template, state)
     on_claude = bool(r.pop('claude', False))
-    page = record_way(ws, r, r.pop('trace', None))
+    q_me = f'{shlex.quote(sys.executable)} {shlex.quote(os.path.join(REPO, "body3d", "next_step.py"))} --workspace {shlex.quote(ws)}'
+    page = record_way(ws, r, r.pop('trace', None), stopper=lambda why: stop(ws, state, a.agent, a.avatar, why, q_me))
     state['last'] = dict(r, at=datetime.datetime.now().astimezone().isoformat(timespec='seconds'))
     rt = state.get('report_to')                         # still shown on DONE (the last report), then cleared
     if rt and r['state'] == 'DONE':
         state.pop('report_to', None)
     json.dump(state, open(sp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    stop = r['state'] in ('DONE', 'WAITING') and not on_claude
+    may_stop = r['state'] in ('DONE', 'WAITING', 'STOP') and not on_claude
     text = [f'# 下一步：{r["state"]}', '', f'原因：{r["why"]}', ''] + [f'{i}. `{s}`' if s.startswith(('python', 'gh ', 'mkdir', 'cd ', '/', "'"))
                                                                    else f'{i}. {s}' for i, s in enumerate(r['steps'], 1)]
     if rt:
@@ -738,7 +886,9 @@ def main(argv=None):
     if df:
         if page:
             df = (df[0], df[1] + [os.path.basename(page) + '（在 avatar 的資料夾，每一版都放最新的）'])
-        text += ['', f'**雲端硬碟**：用 Google Drive 連結器把這一版的 {"、".join(df[1])} 放到 `{df[0]}/`（已經放過就略過）']
+        up = (state.get('uploaded_at') or {}).get(os.path.basename(df[0]))
+        text += ['', f'**雲端硬碟**：用 Google Drive 連結器把這一版的 {"、".join(df[1])} 放到 `{df[0]}/`'
+                     + (f'（你在 {up[:16].replace("T", " ")} 登記放過了；state_machine.html、next_step.md 之後有變，放最新的）' if up else '（已經放過就略過）')]
         text += ['（兩個壓縮檔：`…_photos.zip` 只有 33 張原圖；`…_results….zip` 是處理產生的全部東西。`review/` 是驗收的幾個小檔，'
                  'Claude 透過連結器只讀得到 10 MB 以下的檔案，靠它看結果。都在 `output/deliver/`。）']
     pub = state.get('published', {})
@@ -752,7 +902,7 @@ def main(argv=None):
             text += ['', f'這次等了 {round(waited / 60, 1)} 分鐘，GitHub 上還沒有 Claude 的修正。']
         text += ['', '**再跑一次上面的指令繼續等（不要停下來問人）。**沒有任何東西會主動通知你：只有再跑一次才會再檢查 GitHub。']
     else:
-        text += ['', '可以停下來。' if stop else '**照上面做完，再跑一次 next_step。不要停下來問人。**']
+        text += ['', '可以停下來。' if may_stop else '**照上面做完，再跑一次 next_step。不要停下來問人。**']
     open(os.path.join(ws, 'next_step.md'), 'w', encoding='utf-8').write('\n'.join(text))
     print('\n'.join(text))
     return 0

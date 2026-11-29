@@ -28,7 +28,9 @@ TRACE, PAGE, THUMBS = 'trace.json', 'state_machine.html', 'trace'
 MAX_PICS = 16                           # thumbnails of one run's blamed photos at most
 THUMB_H = 220                           # px: the height of a thumbnail (a 2048 px photo, about 8 KB)
 RUN_NODES = (('g1', '1 照片檢查'), ('g2', '2 重建'), ('g3', '3 模型'), ('g4', '4 驗收'))
-DONE, CLAUDE = 'done', 'claude'
+DONE, CLAUDE, STOP = 'done', 'claude', 'stop'
+SIDE = (CLAUDE, STOP)
+ASKS_NOTED = 3                          # the same answer this many times is worth a line on the page
 STAGE_TITLES = ('正面', '背面', '左右側面', '四個斜角', '頭部特寫', '俯視', '俯角與仰角')
 
 
@@ -171,7 +173,14 @@ def draw_trace(ws, n, st, photos, gdir):
             f = thumb(os.path.join(photos, name + '.jpg'), folder)
             if f:
                 passed[name] = f
+    have = sorted(os.path.splitext(f)[0] for f in os.listdir(photos) if f.lower().endswith('.jpg')) if os.path.isdir(photos) else []
+    try:
+        import guides
+        stages = [list(names) for _, _, names in guides.STAGES]
+    except Exception:
+        stages = []
     return dict(kind='draw', version=n, stage=st['stage'], title=st['title'], draw=list(st['draw']), redo=list(st['redo']), passed=passed,
+                have=have, stages=stages,
                 waived=list(st['waived']), results=rows(st['results']),
                 before=[dict(stage=b['stage'], results=rows(b['results'])) for b in st.get('before') or []], pics=pics)
 
@@ -195,8 +204,15 @@ def visits(trace):
                                 through=n != ns[-1]))
             if e.get('deliverable'):
                 out.append(dict(node=DONE, ok=True, i=i, label='交付'))
-            elif {'ESCALATE', 'CODE'} & ({e.get('state')} | {t['state'] for t in e.get('then', [])}):
-                out.append(dict(node=CLAUDE, ok=None, i=i, label='Claude'))
+            else:
+                said = [e.get('state')] + [t['state'] for t in e.get('then', [])]
+                if {'ESCALATE', 'CODE'} & set(said):
+                    out.append(dict(node=CLAUDE, ok=None, i=i, label='Claude'))
+                if 'STOP' in said:                     # the round limit: it stops here for a person
+                    out.append(dict(node=STOP, ok=None, i=i, label='停'))
+        elif e.get('state') == 'STOP':
+            if not out or out[-1]['node'] != STOP:
+                out.append(dict(node=STOP, ok=None, i=i, label='停'))
         elif e.get('state') in ('ESCALATE', 'WAITING', 'CODE') and '還在跑' not in e.get('why', ''):
             if not out or out[-1]['node'] != CLAUDE:
                 out.append(dict(node=CLAUDE, ok=None, i=i, label='Claude'))
@@ -217,7 +233,7 @@ def diagram(vs):
         + [(k, v.split()[0], v.split()[1]) for k, v in RUN_NODES] + [(DONE, '交付', '四包都好')]
     W, H, step, x0, y0, bw, bh = 1230, 340, 100, 16, 96, 82, 52
     pos = {k: (x0 + i * step, y0) for i, (k, _, _) in enumerate(nodes)}
-    pos[CLAUDE] = (x0 + 9 * step, y0 + 170)
+    pos[CLAUDE] = (x0 + 9 * step, y0 + 170); pos[STOP] = (x0 + 6 * step, y0 + 170)
     seen = {}
     for v in vs:
         s = seen.setdefault(v['node'], dict(n=0, bad=0))
@@ -232,8 +248,8 @@ def diagram(vs):
         if a not in pos or b not in pos:
             continue
         (ax, ay), (bx, by) = pos[a], pos[b]
-        if CLAUDE in (a, b):
-            down = b == CLAUDE
+        if a in SIDE or b in SIDE:
+            down = b in SIDE
             sx, sy = ax + bw / 2 + (6 if down else -6), (ay + bh if down else ay)
             ex, ey = bx + bw / 2 + (6 if down else -6), (by if down else by + bh)
             o.append(f'<path class="e side" d="M{sx},{sy} C{sx},{(sy + ey) / 2} {ex},{(sy + ey) / 2} {ex},{ey}" marker-end="url(#ah)"/>')
@@ -248,23 +264,48 @@ def diagram(vs):
             sx, ex = ax + bw / 2 + (-8 if back else 8), bx + bw / 2 + (8 if back else -8)
             y = ay + bh if back else ay
             cy = y + lift if back else y - lift * 0.55
-            o.append(f'<path class="e {"back" if back else "fwd"}" d="M{sx},{y} C{sx},{cy} {ex},{cy} {ex},{y + (2 if back else -2)}" marker-end="url(#ah)"/>')
+            o.append(f'<path class="e {"back" if back else "fwd skip"}" d="M{sx},{y} C{sx},{cy} {ex},{cy} {ex},{y + (2 if back else -2)}" marker-end="url(#ah)"/>')
             o.append(f'<text class="ec {"bk" if back else ""}" x="{(sx + ex) / 2}" y="{y + (lift * 0.75 + 12 if back else -lift * 0.42 - 4)}" text-anchor="middle">{c}</text>')
-    for k, name, sub in nodes + [(CLAUDE, 'Claude', '發 issue／等')]:
-        if k == CLAUDE and k not in seen:
+    for k, name, sub in nodes + [(CLAUDE, 'Claude', '發 issue／等'), (STOP, '停', '等人決定')]:
+        if k in SIDE and k not in seen:
             continue
         x, y = pos[k]; s = seen.get(k)
-        cls = 'n' + (' here' if k == here else '') + ('' if s else ' never') + (' bad' if s and s['bad'] else '')
+        cls = 'n' + (' here' if k == here else '') + (' stop' if k == STOP else '') + ('' if s else ' never') + (' bad' if s and s['bad'] else '')
         o.append(f'<g class="{cls}"><rect x="{x}" y="{y}" width="{bw}" height="{bh}" rx="9"/>'
                  f'<text class="nt" x="{x + bw / 2}" y="{y + 22}" text-anchor="middle">{name}</text>'
                  f'<text class="ns" x="{x + bw / 2}" y="{y + 40}" text-anchor="middle">{sub}</text>'
-                 + (f'<text class="nc" x="{x + bw / 2}" y="{y + bh + 15 if k == CLAUDE else y - 7}" text-anchor="middle">到過 {s["n"]} 次'
+                 + (f'<text class="nc" x="{x + bw / 2}" y="{y + bh + 15 if k in SIDE else y - 7}" text-anchor="middle">到過 {s["n"]} 次'
                     + (f'・沒過 {s["bad"]}' if s['bad'] else '') + '</text>' if s else '') + '</g>')
     o.append(f'<text class="grp" x="{x0}" y="26">階段 1　照片，分七段畫，每一段量有沒有照著輪廓圖</text>'
              f'<text class="grp" x="{x0 + 7 * step}" y="26">跑 run_all：四道關卡</text>'
              f'<path class="brace" d="M{x0},34 H{x0 + 6 * step + bw}"/><path class="brace" d="M{x0 + 7 * step},34 H{x0 + 10 * step + bw}"/>')
     o.append('</svg>')
     return ''.join(o)
+
+
+def flags(trace):
+    """what a reviewer should look at: [(i, text)]. A stage that was skipped (its photos appeared without their guides
+    ever being made), the same answer asked again and again, photos let through, a stop"""
+    out = []
+    prev = None
+    for i, e in enumerate(trace):
+        if e['kind'] == 'draw' and e.get('again', 1) >= ASKS_NOTED:
+            out.append((i, f'階段 1.{e["stage"]}：同一個答案問了 {e["again"]} 次，照片都沒有變（沒有放進來，或放回去的是同一張）'))
+        if e['kind'] == 'draw' and e.get('waived') and not (prev and prev['kind'] == 'draw' and prev.get('waived') == e['waived']):
+            out.append((i, '連續沒照著線、先放行的照片（帶著沒過的照片往下走）：' + '、'.join(e['waived'])))
+        for t in [e] + list(e.get('then', [])):
+            if t.get('state') == 'STOP':
+                out.append((i, '停下來等人決定：' + (t.get('why') or '')))
+        if prev and prev['kind'] == 'draw' and prev.get('stages') and e.get('version') == prev.get('version') and e['kind'] in ('draw', 'run'):
+            upto = e['stage'] - 1 if e['kind'] == 'draw' else len(prev['stages'])
+            for k in range(prev['stage'] + 1, upto + 1):          # the stages between the two stops
+                new = [n for n in prev['stages'][k - 1] if n not in prev.get('have', [])]
+                if new:
+                    out.append((i, f'跳過了階段 1.{k}：它的照片（{"、".join(new)}）是和前一段一起放進來的，這一段的輪廓圖從來沒有產生過，'
+                                   '所以不是照輪廓圖畫的。照片仍然量過，但該回去照輪廓圖重畫'))
+        if e['kind'] in ('draw', 'run'):
+            prev = e
+    return out
 
 
 def go_backs(trace, vs):
@@ -274,11 +315,11 @@ def go_backs(trace, vs):
         later = [v for v in vs if v['i'] > i]
         if later:
             n = later[0]['node']
-            to = '交給 Claude' if n == CLAUDE else '交付' if n == DONE else f'階段 {later[0]["label"]}' if n.startswith('s') else \
+            to = '交給 Claude' if n == CLAUDE else '停下來等人決定' if n == STOP else '交付' if n == DONE else f'階段 {later[0]["label"]}' if n.startswith('s') else \
                 '同一組或修過的照片再跑一次（第 1 關起）'
         else:                                          # nothing after it yet: what was decided
             to = {'RETOUCH': '照修圖單重畫（還沒畫回來）', 'ESCALATE': '交給 Claude', 'CODE': '程式的問題：開 PR 給 Claude',
-                  'WAITING': '等 Claude', 'RUN': '再跑一次'}.get(e.get('state'), '（還沒有下一步）')
+                  'WAITING': '等 Claude', 'RUN': '再跑一次', 'STOP': '停下來等人決定', 'UPLOAD': '先放到雲端硬碟', 'UPLOAD': '先放到雲端硬碟（還沒登記）'}.get(e.get('state'), '（還沒有下一步）')
         if e['kind'] == 'draw' and e['redo']:
             why = [(x['photo'], f'{x["item"]}：{x.get("msg") or ""}'.rstrip('：')
                     + (f'（量到 {num(x.get("value"))} {x.get("unit") or ""}，門檻 {num(x.get("limit"))} {x.get("unit") or ""}）'
@@ -422,8 +463,8 @@ def card(i, e, nxt, used):
             body.append('<h4>沒過的項目</h4><ul>' + ''.join(f'<li>{html.escape(x)}</li>' for x in e['fail']) + '</ul>')
         title = '跑 run_all'
     else:
-        verdict, cls = {'ESCALATE': '發 issue 給 Claude', 'WAITING': '等', 'CODE': '程式的問題，開 PR', 'UPDATE': '更新程式',
-                        'RUN': '開始跑', 'DRAW': '準備照片', 'DONE': '交付'}.get(e['state'], e['state']), 'note'
+        verdict, cls = {'ESCALATE': '發 issue 給 Claude', 'WAITING': '等', 'CODE': '程式的問題，開 PR', 'UPDATE': '更新程式', 'STOP': '停下來等人決定',
+                        'RUN': '開始跑', 'DRAW': '準備照片', 'DONE': '交付'}.get(e['state'], e['state']), 'fail' if e['state'] == 'STOP' else 'note'
         body = []; title = e['state']
     go = f'<p class="go"><b>決定：</b>{html.escape(e.get("state") or "")}　{html.escape(e.get("why") or "")}</p>' if e.get('why') else ''
     for t in e.get('then', []):
@@ -449,9 +490,9 @@ h3{font-size:16px;margin:0}h4{font-size:13px;margin:14px 0 6px;color:var(--mute)
 .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto}
 svg{width:100%;min-width:900px;height:auto;display:block}
 svg .n rect{fill:var(--card);stroke:var(--ink);stroke-width:1.4}svg .n.never rect{stroke:var(--line);stroke-dasharray:4 3}
-svg .n.never text{fill:var(--mute)}svg .n.bad rect{stroke:var(--fail)}svg .n.here rect{fill:var(--accbg);stroke:var(--acc);stroke-width:3}
+svg .n.never text{fill:var(--mute)}svg .n.bad rect{stroke:var(--fail)}svg .n.stop rect{stroke:var(--fail);stroke-width:2.4}svg .n.here rect{fill:var(--accbg);stroke:var(--acc);stroke-width:3}
 svg .nt{font-weight:700;font-size:15px;fill:var(--ink)}svg .ns{font-size:11px;fill:var(--mute)}svg .nc{font-size:10.5px;fill:var(--mute)}
-svg .e{fill:none;stroke-width:1.8}svg .e.fwd{stroke:var(--pass)}svg .e.back{stroke:var(--fail)}svg .e.side{stroke:var(--todo)}
+svg .e{fill:none;stroke-width:1.8}svg .e.fwd{stroke:var(--pass)}svg .e.back{stroke:var(--fail)}svg .e.side{stroke:var(--todo)}svg .e.skip{stroke-dasharray:6 4}
 svg .ec{font-size:12px;font-weight:700;fill:var(--pass)}svg .ec.bk{fill:var(--fail)}svg .ec.sd{fill:var(--todo)}svg .grp{font-size:12.5px;fill:var(--mute)}
 svg .brace{stroke:var(--line);stroke-width:2;fill:none}
 .legend{display:flex;gap:18px;flex-wrap:wrap;color:var(--mute);font-size:12.5px;margin-top:8px}.legend i{display:inline-block;width:22px;height:0;border-top:2.5px solid;vertical-align:middle;margin-right:6px}
@@ -469,7 +510,7 @@ table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{text-align:left
 .r{text-align:right;font-variant-numeric:tabular-nums}tr.fail td{background:var(--failbg)}
 .pics{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.pic{border:1px solid var(--line);border-radius:8px;padding:6px;text-align:center}.pic.bad{border-color:var(--fail);border-width:2px}
 .pair{display:flex;gap:4px}figure{margin:0}figure img{height:180px;display:block;border-radius:4px;background:#fff;cursor:zoom-in}figcaption{font-size:11px;color:var(--mute)}
-.backs td{vertical-align:top}.backs ul{margin:0;padding-left:18px}.minis{display:flex;gap:6px;flex-wrap:wrap}.mini{text-align:center;font-size:11px}
+.notes{margin:0;padding-left:18px}.notes li{margin:3px 0}.backs td{vertical-align:top}.backs ul{margin:0;padding-left:18px}.minis{display:flex;gap:6px;flex-wrap:wrap}.mini{text-align:center;font-size:11px}
 .mini img{height:92px;display:block;margin:0 auto;border:2px solid var(--fail);border-radius:4px;background:#fff;cursor:zoom-in}
 .cause{border-left:3px solid var(--fail);padding:2px 0 2px 12px;margin:8px 0}.cause p{margin:4px 0}.who{color:var(--mute);font-size:12.5px}
 .go{margin:12px 0 0;color:var(--ink)}.next{margin:4px 0 0;color:var(--mute);font-size:13px}.warn{color:var(--todo)}details{margin-top:8px}summary{cursor:pointer;color:var(--mute);font-size:13px}
@@ -496,6 +537,9 @@ def page(ws, trace):
     used = set()
     cards = [card(i, e, next_of(i), used) for i, e in enumerate(trace)]
     back_list = back_table(go_backs(trace, vs), used)
+    notes = flags(trace); noted = {i for i, _ in notes}
+    note_list = ('<ul class="notes">' + ''.join(f'<li><a href="#e{i}">第 {i + 1} 站</a>　{html.escape(t)}</li>' for i, t in notes) + '</ul>'
+                 if notes else '<p class="sub">沒有：沒有跳過的階段、沒有重複問同一個答案、沒有放行的照片、沒有停下來。</p>')
     chips = []; ver = None
     for k, v in enumerate(vs):
         e = trace[v['i']]
@@ -503,16 +547,17 @@ def page(ws, trace):
             ver = e.get('version'); chips.append(f'<span class="v">v{ver:03d}</span>' if ver else '')
         elif k:
             chips.append('<span class="ar">→</span>')
-        cls = 'side' if v['node'] == CLAUDE else 'thru' if v.get('through') and v['ok'] else \
+        cls = 'side' if v['node'] == CLAUDE else 'bad' if v['node'] == STOP else 'thru' if v.get('through') and v['ok'] else \
             'ok' if v['ok'] else 'bad' if v['ok'] is False else ''
         mark = ' ✓' if v['ok'] else ' ✗' if v['ok'] is False else ''
+        mark += ' ⚠' if v['i'] in noted and k == first_visit[v['i']] else ''
         chips.append(f'<a class="{cls}" href="#e{v["i"]}">{html.escape(v["label"])}{mark}</a>')
     runs = [e for e in trace if e['kind'] == 'run']
-    backs = sum(c for (a, b), c in edges(vs).items() if a != CLAUDE and b != CLAUDE and
+    backs = sum(c for (a, b), c in edges(vs).items() if a not in SIDE and b not in SIDE and
                 [n for n in ('s1', 's2', 's3', 's4', 's5', 's6', 's7', 'g1', 'g2', 'g3', 'g4', DONE)].index(b) <
                 [n for n in ('s1', 's2', 's3', 's4', 's5', 's6', 's7', 'g1', 'g2', 'g3', 'g4', DONE)].index(a))
     here = vs[-1]['label'] if vs else '還沒開始'
-    here = {'交付': '交付', 'Claude': '等 Claude'}.get(here, '階段 ' + here)
+    here = {'交付': '交付', 'Claude': '等 Claude', '停': '停，等人決定', '還沒開始': '還沒開始'}.get(here, '階段 ' + here)
     vers = sorted({e['version'] for e in trace if e.get('version')})
     tiles = [(here, '現在在'), (len(vers), '個版本'), (len(runs), '次跑完 run_all'), (backs, '次退回前面'),
              (sum(len(e['redo']) for e in trace if e['kind'] == 'draw'), '張次被叫回去重畫')]
@@ -531,9 +576,10 @@ def page(ws, trace):
             '<div class="tiles">' + ''.join(f'<div class="tile"><b>{html.escape(str(a))}</b><span>{b}</span></div>' for a, b in tiles) + '</div>'
             '<h2>狀態圖</h2><div class="box">' + diagram(vs) +
             '<div class="legend"><span><i style="color:var(--pass)"></i>往前（過了）</span><span><i style="color:var(--fail)"></i>退回前面（沒過）</span>'
-            '<span><i style="color:var(--todo)"></i>交給 Claude／回來</span><span>箭頭上的數字：走過幾次。藍底：現在在這裡。虛線框：還沒到過。</span></div></div>'
+            '<span><i style="color:var(--todo)"></i>交給 Claude／回來</span><span><i style="color:var(--pass);border-top-style:dashed"></i>跳過中間幾段（照片本來就有，或一起放進來的：看「要注意的」）</span><span>箭頭上的數字：走過幾次。藍底：現在在這裡。虛線框：還沒到過。</span></div></div>'
             '<h2>走過的順序</h2>' + note + '<div class="box"><div class="path">' + ''.join(chips) + '</div>'
-            '<div class="legend"><span>✓ 過　✗ 沒過（階段 1.x：有照片沒照著線，重畫）　沒有記號：到了這一段，要畫　淡的：路過　點一下跳到那一站</span></div></div>'
+            '<div class="legend"><span>✓ 過　✗ 沒過（階段 1.x：有照片沒照著線，重畫）　⚠ 要注意，見下面　沒有記號：到了這一段，要畫　淡的：路過　點一下跳到那一站</span></div></div>'
+            '<h2>要注意的</h2><div class="box">' + note_list + '</div>'
             '<h2>沒有往前的每一次：為什麼、是哪幾張圖</h2><div class="box">' + back_list + '</div>'
             '<h2>每一站</h2>' + ''.join(cards) +
             f'</main><div id="zoom"><img alt=""></div><script>var PICS={json.dumps(pics)};{JS}</script></body></html>')
