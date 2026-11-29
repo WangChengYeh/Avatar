@@ -12,6 +12,7 @@ import next_step as ns
 
 
 def setup_module():
+    ns.UPLOAD_GATE = False                         # the upload gate has its own test (test_next_step)
     os.environ['NEXT_STEP_OFFLINE'] = '1'
     ns.code_changed_since = lambda commit: False
     ns.orders = lambda: {}                         # Claude's live orders (body3d/orders.json) are not part of these tests
