@@ -4,16 +4,21 @@
     python body3d/guides.py PHOTOS OUT          # 看畫到第幾段、寫出這一段的輪廓圖與 OUT/guides.md
     python body3d/guides.py PHOTOS --check      # 只量，不寫圖
 
-33 張照片分六段畫（docs/papers/11-guides-first.md）。前四段的輪廓是「準確的」：只靠規格（人不動、相機水平、沒有
-近大遠小）就能從已有的照片算出來，照著畫就對。後兩段只有「上限」：外殼比人胖，照著填就錯。
+33 張照片分七段畫（docs/papers/11-guides-first.md）。水平那一圈是「一生二、二生四、四生八」：每一段都照前面已經定下來
+的東西畫。準確的輪廓只靠規格（人不動、相機水平、沒有近大遠小）就能從已有的照片算出來；俯視與俯角仰角只有「上限」。
 
-    段  畫什麼                              輪廓圖                                        種類
-    1   正面全身照                          沒有（照文字規格）                            —
-    2   背面、左側、左前、左後（4 張）      背面：正面輪廓左右翻轉；其餘：高度橫線、指尖直線  準確
-    3   右後、右側、右前（3 張）            對面那張的輪廓左右翻轉＋高度橫線              準確
-    4   頭部特寫 8 張                       同角度全身照的頭放大 4 倍（當底圖，只補細節）   準確
-    5   俯視                                水平圈外殼從上面看（綠線）＋手臂的左右範圍      上限
-    6   俯角、仰角 16 張                    外殼投影（綠線）、手臂要在的位置（橘）          上限
+    段  畫什麼                          輪廓圖                                                    種類
+    1   正面全身照                      人體模板的 T 字姿勢放在規格的位置（姿勢、大小、置中）        姿勢與位置
+    2   背面                            正面輪廓左右翻轉＋高度橫線                                準確
+    3   左側面，再右側面                左：高度橫線、手掌端面的框、人體模板的側面外形（正面與背面    模板的站姿／
+                                        看不出多厚、怎麼站：照模板的站姿畫）；右：左側面翻轉        準確
+    4   左前、左後，再右後、右前        左：人體模板貼合四張輪廓後的身體外形（接近）、正面照與背面照  接近＋準確的線／
+                                        貼上去的衣服邊線、高度與指尖的線；右：對面那張翻轉＋衣服邊線  準確
+    5   頭部特寫 8 張                   同角度全身照的頭放大 4 倍（當底圖，只補細節）               準確
+    6   俯視                            水平圈外殼從上面看（綠線）＋手臂的左右範圍                  上限
+    7   俯角、仰角 16 張                外殼投影（綠線）、手臂（橘）、模板的身體外形與衣服邊線      上限＋接近
+
+第 3、4 段各分兩輪：先畫左邊的，量過了才畫右邊的（右邊照左邊翻轉，左邊沒量過就不能當來源）。
 
 每一段畫完就量那一段（check）：沒照著線的照片點名重畫。同一張連續 MAX_TRIES 次沒過就先放行（記在 stage_log.json），
 最後仍由 run_all 的四道關卡判定：這裡的量只是提早說，不是另一道關卡。
@@ -38,13 +43,22 @@ FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 
 ANGLES = tuple(range(0, 360, 45))
 STAGES = (
     ('front', '正面全身照', [FULL[0]]),
-    ('level_a', '背面、左側、左前、左後', [FULL[a] for a in (180, 45, 90, 135)]),
-    ('level_b', '右後、右側、右前（對面那張的翻轉）', [FULL[a] for a in (225, 270, 315)]),
+    # one makes two, two make four, four make eight (the user, 2026-11-29): every stage is drawn on what the stages
+    # before it fix. Front -> back: its flipped outline, exact. Front + back -> the two sides: the heights only (how
+    # deep the body is and how it stands is not in a front or a back photo: a template's guess of the side outline
+    # is 32-46 % off the real one of a set drawn without it). The user's decision: the figure is drawn in the
+    # template's stance, on the template's side outline; the right side is drawn on the left side's flip. The four -> the four diagonals: the template fitted to the four outlines and the garments of the front
+    # and the back photo on it (shape_guide.py)
+    ('back', '背面（正面的翻轉）', [FULL[180]]),
+    ('sides', '左側面、右側面', [FULL[a] for a in (90, 270)]),
+    ('diagonals', '左前、左後、右後、右前', [FULL[a] for a in (45, 135, 225, 315)]),
     ('heads', '頭部特寫', [f'head_{a:03d}deg' for a in ANGLES]),
     ('top', '俯視', ['top']),
     ('tilted', '俯角與仰角', [f'{r}_{a:03d}deg' for r in ('el30', 'low20') for a in ANGLES]),
 )
 ALL = [n for _, _, names in STAGES for n in names]
+LEVEL_KEYS = ('back', 'sides', 'diagonals')
+LEFT_OF = {FULL[a]: a < 180 for a in ANGLES}          # the photos of her left side: drawn before their flips
 MAX_TRIES = 3                    # a photo that fails its stage this many times in a row is let through
 
 # what "followed the line" means. Calibrated on the two perfect sets (renders of known models with the spec cameras:
@@ -60,6 +74,8 @@ MAX_TRIES = 3                    # a photo that fails its stage this many times 
 ROW_FAIL = 12.0                  # mm: head top / floor of a level photo against the front photo
 ARM_ROW_FAIL = 10.0              # mm: upper / lower edge of the arms of a level photo against the front photo
 SPAN_FAIL = 8.0                  # %: hand tip to hand tip against the front photo's times |cos angle| (5 deg at 45 deg)
+STANCE_FAIL = 8.0                # mm: the left side photo's outline below the shoulders against the template's side outline
+                                 # (photos not drawn on it: 13-40 mm; no photo was drawn on it yet, so the limit is a first guess)
 FLIP_FAIL = 3.0                  # %: outline against the opposite photo flipped (not shared / union)
 HEAD_FAIL = 5.0                  # %: close-up outline above the shoulders against the full-body head enlarged 4x
 HEAD_AIM_FAIL = 10.0             # mm: where the head sits in a close-up against the full-body head enlarged 4x
@@ -251,8 +267,9 @@ def check_front(P):
     return out
 
 
-def check_level(P, angle, L):
-    """a level photo against the front photo's lines and, when the opposite photo is there, its flipped outline"""
+def check_level(P, angle, L, stance=False):
+    """a level photo against the front photo's lines and, when the opposite photo is there, its flipped outline.
+    stance: the left side photo also against the template's side outline (an avatar drawn on the template)"""
     name = FULL[angle]; m = P.mask(name); out = []
     rows = np.flatnonzero(m.any(1)); cols = np.flatnonzero(m.any(0)); s = L['s']
     if len(rows) < 50:
@@ -278,6 +295,19 @@ def check_level(P, angle, L):
         d = 100 * ((cols[-1] - cols[0]) - want) / want
         out.append(_r(name, '指尖到指尖', d, SPAN_FAIL, '%',
                       f'雙手指尖的距離比兩條直線{"寬" if d > 0 else "窄"} {abs(d):.1f}%'))
+    if stance and angle == 90:
+        try:
+            import shape_guide
+            import part_compare
+            side = shape_guide.side_from_front(P.mask(FULL[0]), L, 90)
+            r0, r1 = int(L['arm_bot'] + 0.03 * s), int(L['floor'])
+            d = part_compare.edge_distance(side[r0:r1], m[r0:r1])
+            if d is not None:
+                d = 1000 * d / s
+                out.append(_r(name, '模板的側面外形', d, STANCE_FAIL, 'mm',
+                              f'肩膀以下的身體外形離青色線（模板的站姿）平均 {d:.0f} mm：胸、背、臀、腿的前後位置要落在青色線上'))
+        except Exception:                              # no template, no scipy: the lines alone
+            pass
     if flipped:
         d = differ(m, P.mask(opp)[:, ::-1])
         out.append(_r(name, '翻轉的輪廓', d, FLIP_FAIL, '%',
@@ -327,7 +357,7 @@ def check_top(P, L, hull):
     return out
 
 
-def check_stage(P, key):
+def check_stage(P, key, stance=False):
     """[{photo, item, value, limit, unit, level, msg}] for the photos of a stage that are there"""
     unread = [n for n in STAGES_BY_KEY[key] if P.has(n) and P.image(n) is None]
     if unread:
@@ -350,9 +380,9 @@ def check_stage(P, key):
         return check_front(P) if P.has(FULL[0]) else []
     if L is None:
         return []
-    if key in ('level_a', 'level_b'):
+    if key in LEVEL_KEYS:
         names = dict(STAGES_BY_KEY[key])
-        return [r for a in ANGLES if FULL[a] in names and P.has(FULL[a]) for r in check_level(P, a, L)]
+        return [r for a in ANGLES if FULL[a] in names and P.has(FULL[a]) for r in check_level(P, a, L, stance)]
     if key == 'heads':
         return [r for a in ANGLES if P.has(f'head_{a:03d}deg') for r in check_head(P, a)]
     if key == 'top' and P.has('top'):
@@ -391,11 +421,28 @@ def _outline(im, mask, colour, fill=None, thick=None):
     cv2.drawContours(im, cnt, -1, colour, thick or max(3, im.shape[1] // 500))
 
 
+def guide_first(size=None):
+    """the guide of the very first photo: the template's T-pose where the spec wants the figure (image, 'first'),
+    or (None, None) when the template cannot be read"""
+    size = size or ct.FRAME_PIXELS
+    try:
+        import shape_guide
+        m, (top, floor), arms = shape_guide.first_outline(size, FRONT_HEIGHT[0])
+    except Exception:
+        return None, None
+    im = _canvas((size, size))
+    _hline(im, top, 'head top'); _hline(im, floor, 'floor'); _vline(im, size / 2, 'axis')
+    if arms:
+        _hline(im, arms[0], 'arm upper edge'); _hline(im, arms[1], 'arm lower edge')
+    _outline(im, m, TEAL)
+    return im, 'first'
+
+
 def guide_level(P, angle, L):
     """(image, what it is: 'exact' with the opposite photo's flipped outline, else 'lines', the lines to say)"""
     im = _canvas(L['shape'])
     opp = FULL[(angle + 180) % 360]
-    # only the back view and the three views of stage 3 are drawn on a flipped outline; 45 / 90 / 135 are the
+    # only the back view and the three views of her right side are drawn on a flipped outline; 45 / 90 / 135 are the
     # ones the others are flipped from
     kind = 'exact' if P.has(opp) and angle >= 180 else 'lines'
     c = np.cos(np.radians(angle))
@@ -458,6 +505,13 @@ SAY = {
                '要和有線的地方連得起來。',
     'body': '**身體的形狀（接近，差約 1 cm）：** 青色線是把人體模板貼合到已經畫好的水平照片後，從這個角度看到的身體外形（肩膀以下）。'
             '它比綠線準：人物的身體大致落在青色線上；頭和頭髮沒有青色線，照前面的規則畫。',
+    'first': '**第一張也有輪廓：照這個姿勢、大小和位置畫。** 青色線是人體模板的 T 字姿勢，放在規格要的位置：人物高佔畫面 84.6%、'
+             '上下左右置中、雙臂水平。頭頂與腳底對齊橫線，手臂落在兩條手臂線之間，身體的中線在直的虛線上。'
+             '身材不必和青色線一樣（它是一般人的身材，沒有頭髮）：這個人物的胖瘦、髮型、衣服由這一張決定，'
+             '之後的 32 張都照這一張。',
+    'stance': '**側面的身體外形：照著畫（會量）。** 青色線是人體模板的側面（每個高度的厚度依正面照的寬度調過），只畫肩膀以下。'
+              '正面照和背面照看不出這個人多厚、怎麼站，所以這裡用模板的站姿當作定義：胸、背、腰、臀、腿的前後位置落在青色線上。'
+              '頭和頭髮沒有青色線（模板沒有頭髮），照正面照與背面照的髮型畫，頭頂對齊橫線。',
     'bound': '**輪廓的上限：不要照著填。** 綠線是水平那一圈照片雕出來的外殼，從這個角度看到的樣子：人物要在綠線裡面，'
              '而且比綠線瘦（外殼比真的人胖，手臂尤其是；照著綠線填滿，手臂會變成扁平的厚板）。'
              '橘色（俯角、仰角才有）：手臂要在的位置，由正面照定高度、俯視圖定前後。',
@@ -499,7 +553,7 @@ def misnamed(folder, names):
     return {n: have[n.lower()] for n in names if n.lower() in have and have[n.lower()] != n + '.jpg'}
 
 
-def status(photos, log=None):
+def status(photos, log=None, stance=False):
     """{'stage': 1..6 or None when all 33 are drawn and measured, 'key', 'title', 'draw': the photos to draw now,
     'results': this stage's measurements, 'waived': photos let through after MAX_TRIES}. log: {photo: [digests of
     the versions that failed]} from earlier calls, updated here"""
@@ -507,7 +561,7 @@ def status(photos, log=None):
     waived = []
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
-        res = check_stage(P, key)
+        res = check_stage(P, key, stance)
         bad = sorted({r['photo'] for r in res if r['level'] == 'FAIL'})
         redo = []
         for n in bad:
@@ -520,12 +574,19 @@ def status(photos, log=None):
             else:
                 redo.append(n)
         if missing or redo:
-            return dict(stage=i + 1, key=key, title=title, draw=missing + redo, redo=redo, results=res, waived=waived, P=P,
+            draw = missing + redo
+            if key in ('sides', 'diagonals'):
+                # the left ones first: a right one is drawn on the flip of its opposite, which has to be drawn and
+                # measured before it can be a source
+                left = [n for n in draw if LEFT_OF[n]]
+                if left:
+                    draw = left; redo = [n for n in redo if n in left]; missing = [n for n in missing if n in left]
+            return dict(stage=i + 1, key=key, title=title, draw=draw, redo=redo, results=res, waived=waived, P=P,
                         misnamed=misnamed(photos, missing))
     return dict(stage=None, key=None, title='33 張都畫好了', draw=[], redo=[], results=[], waived=waived, P=P, misnamed={})
 
 
-def make(photos, out, log_path=None):
+def make(photos, out, log_path=None, stance=False):
     """write the guides of the stage to draw now into `out` (one PNG per photo, guides.md, stage.json); returns the
     status without the photo cache. log_path: where the failed tries of every photo are kept (default: in `out`).
     next_step keeps one for the whole avatar: a photo let through after MAX_TRIES stays let through in the next
@@ -533,7 +594,7 @@ def make(photos, out, log_path=None):
     os.makedirs(out, exist_ok=True)
     log_path = log_path or os.path.join(out, 'stage_log.json')
     log = json.load(open(log_path, encoding='utf-8')) if os.path.exists(log_path) else {}
-    st = status(photos, log)
+    st = status(photos, log, stance)
     json.dump(log, open(log_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     P = st.pop('P')
     for f in os.listdir(out):                      # the guides of earlier stages were made from photos since redrawn
@@ -544,21 +605,23 @@ def make(photos, out, log_path=None):
     if st['stage']:
         L = front_lines(P.mask(FULL[0])) if P.has(FULL[0]) else None
         hull = level_hull(P) if st['key'] in ('top', 'tilted') else None
-        # the garments' lines: the front and the back photo on the fitted template (1.1.0). Stage 2 has them when
-        # a photo is drawn again (the back and the side photo are there by then), stages 3 and 6 from the start
+        # the garments' lines: the front and the back photo on the fitted template (1.1.0), for the diagonals (the
+        # front, the back and both side photos are there by then) and the tilted rings
         shape, shape_why = (None, '')
-        if L and st['key'] in ('level_a', 'level_b', 'tilted') and st['draw']:
+        if L and st['key'] in ('diagonals', 'tilted') and st['draw']:
             shape, shape_why = body_shape(P, L, os.path.join(out, 'shape_cache'))
         fails = {}
         for r in st['results']:
             if r['level'] == 'FAIL' and r['photo'] in st['redo']:
                 fails.setdefault(r['photo'], []).append(r['msg'])
         if st['key'] == 'front':
-            lines += ['這一段沒有輪廓圖：照 `docs/Workflow-and-Validation.md#生圖規格` 畫**正面全身照 1 張**，'
+            lines += ['照 `docs/Workflow-and-Validation.md#生圖規格` 畫**正面全身照 1 張**，'
                       f'存成 `{FULL[0]}.jpg`。之後的 32 張都從這一張長出來，所以這一張要最仔細：T 字姿勢（雙臂水平）、'
                       '人物高佔畫面 84.6%、上下左右置中、白色背景、沒有方向性的光。', '']
         for n in st['draw']:
-            if st['key'] in ('level_a', 'level_b') and L:
+            if st['key'] == 'front':
+                im, kind = guide_first()
+            elif st['key'] in LEVEL_KEYS and L:
                 a = next(a for a in ANGLES if FULL[a] == n); im, kind = guide_level(P, a, L)
             elif st['key'] == 'heads':
                 a = int(n[5:8]); im, kind = head_reference(P, a)[0], 'head'
@@ -569,7 +632,19 @@ def make(photos, out, log_path=None):
             else:
                 im, kind = None, None
             extra = []
-            if im is not None and shape is not None and st['key'] in ('level_a', 'level_b', 'tilted'):
+            if im is not None and st['key'] == 'sides' and kind == 'lines' and L:
+                # two make four: no photo says how deep the body is, so the left side is drawn in the template's
+                # stance, on the template's outline (the right side is drawn on the left side's flip)
+                try:
+                    import shape_guide
+                    a_ = next(a for a in ANGLES if FULL[a] == n)
+                    side = shape_guide.side_from_front(P.mask(FULL[0]), L, a_)
+                    side[:int(L['arm_top'])] = False          # the head and hair are not the template's
+                    _outline(im, side, TEAL)
+                    extra = [SAY['stance']]
+                except Exception as error:
+                    extra = [f'（這一張沒有側面的身體外形：{type(error).__name__}: {error}。照高度的線畫。）']
+            if im is not None and shape is not None and st['key'] in ('diagonals', 'tilted'):
                 a_, th_ = (next(a for a in ANGLES if FULL[a] == n), 0.0) if st['key'] != 'tilted' else \
                     (int(n.split('_')[1][:3]), ct.RING_TILT[n.split('_')[0]])
                 if a_ not in (0, 180) or th_:               # the front and the back photo are the definition
@@ -584,7 +659,7 @@ def make(photos, out, log_path=None):
             if n in fails:
                 lines += ['上一次畫的沒有照著線（重畫時以上一次畫的這張為底，只改沒對上的地方，其餘不要動）：'] \
                     + [f'- {m}' for m in fails[n]] + ['']
-        if shape is None and shape_why and st['key'] in ('level_b', 'tilted'):
+        if shape is None and shape_why and st['key'] in ('diagonals', 'tilted'):
             lines += [f'（這一段沒有衣服的邊線：{shape_why}。照其餘的線畫。）', '']
         lines += ['畫的時候把輪廓圖和正面照一起給生圖模型當參考；**交出去的照片上不能留下任何線、框或文字**（那是給你看的）。'
                   '同一個人物、同樣的衣服與光線；規格其餘的部分照 `docs/Workflow-and-Validation.md#生圖規格`。',
@@ -605,16 +680,17 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=f'guides {__version__}：先給輪廓再畫')
     ap.add_argument('photos'); ap.add_argument('out', nargs='?')
     ap.add_argument('--check', action='store_true', help='每一段都量，只印結果，不寫圖')
+    ap.add_argument('--stance', action='store_true', help='左側面照也量有沒有照著模板的側面外形（照模板畫的 avatar）')
     ap.add_argument('--version', action='version', version=f'guides {__version__}')
     a = ap.parse_args(argv)
     if a.check or not a.out:
         P = Photos(a.photos)
         for i, (key, title, names) in enumerate(STAGES):
             print(f'第 {i + 1} 段 {title}：{sum(P.has(n) for n in names)}/{len(names)} 張')
-            for r in check_stage(P, key):
+            for r in check_stage(P, key, a.stance):
                 print(f'  [{r["level"]}] {r["photo"]} {r["item"]}: {r["value"]:+g}{r["unit"]}（門檻 {r["limit"]:g}）{r["msg"]}')
         return 0
-    st = make(a.photos, a.out)
+    st = make(a.photos, a.out, stance=a.stance)
     print(f'第 {st["stage"]} 段 {st["title"]}：要畫 {"、".join(st["draw"])}；說明在 {st["guides"]}' if st['stage']
           else '33 張都畫好了：跑 run_all')
     return 0

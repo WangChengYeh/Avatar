@@ -11,7 +11,7 @@ next_step 看最新的版本，讀它的驗收結果、診斷、工作單與過�
     UPDATE    GitHub 上的 main 有新的 SOP／程式（Claude 合併了）：git pull，用目前的照片從頭重跑
     DRAW      分段畫（先給輪廓再畫，body3d/guides.py）：這一段要畫哪幾張、照哪幾張輪廓圖，寫在 vNNN/guides/guides.md；
               畫完放進 vNNN/photos 再跑 next_step：它量這一段有沒有照著線，沒照著的點名重畫，照著了就給下一段的輪廓圖。
-              六段都畫完才是 RUN。新的 avatar 一律分段畫；已經在做的 avatar 由 Claude 在 body3d/orders.json 指定
+              七段都畫完才是 RUN。新的 avatar 一律分段畫；已經在做的 avatar 由 Claude 在 body3d/orders.json 指定
     START     （不再使用：新的 avatar 從 DRAW 第 1 段開始）
     RUN       照片有了、還沒跑；或最新的結果是舊的程式跑的（body3d/ 之後改過）：跑 run_all.py
     RETOUCH   照片的問題：照 AI 修圖單重畫 → 下一個版本 v(N+1)/photos → 跑 run_all.py
@@ -164,17 +164,19 @@ def orders():
     """what Claude tells an avatar to do, by 'agent/avatar' (body3d/orders.json, read after every pull). The executors
     act on next_step only, not on issue comments (docs/Handoff.md), so an instruction for one avatar goes here.
     {"do": "staged", "id": ..., "issue": N, "why": ...}: redraw in stages, keeping every photo that follows its
-    lines (guides.py finds the first stage that does not)"""
+    lines (guides.py finds the first stage that does not).
+    "keep": [photo names]: only these are copied into the new version, the rest is drawn again on the guides.
+    "stance": true: drawn on the template (the left side photo is measured against the template's side outline)"""
     return load(os.path.join(HERE, 'orders.json'), {}) or {}
 
 
-def draw_step(ws, n, photos, me):
+def draw_step(ws, n, photos, me, stance=False):
     """the DRAW state for version n, or None when its six stages are drawn and measured"""
     sys.path.insert(0, HERE)
     import guides
     gdir = os.path.join(vdir(ws, n), 'guides')
     try:
-        st = guides.make(photos, gdir, log_path=os.path.join(ws, 'stage_log.json'))    # one log for the avatar
+        st = guides.make(photos, gdir, log_path=os.path.join(ws, 'stage_log.json'), stance=stance)    # one log for the avatar
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
         import traceback
         agent = {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(os.path.basename(os.path.dirname(ws)).lower(), 'executor')
@@ -390,19 +392,28 @@ def decide(ws, avatar, agent, name, template, state):
                                           '（不要重畫正面照：它是這個人物的定義）',
                         steps=[f'mkdir -p {q(target + "/photos")} && cp {q(prev[-1] + "/photos")}/*.jpg {q(target + "/photos")}/', me])
         # a new avatar is drawn in stages (guides.py): the front photo first, every later photo from the ones before
-        state['staged'] = dict(order=(state.get('staged') or {}).get('order'), version=tn)
+        # a new avatar is drawn on the template from the first photo (2026-11-29): its outlines are binding
+        old = state.get('staged') or {}
+        state['staged'] = dict(order=old.get('order'), version=tn, stance=old.get('stance', True))
         os.makedirs(os.path.join(target, 'photos'), exist_ok=True)
-        return draw_step(ws, tn, os.path.join(target, 'photos'), me)
+        return draw_step(ws, tn, os.path.join(target, 'photos'), me, stance=state['staged']['stance'])
     # Claude's order for this avatar: redraw in stages. A new version with every photo copied; guides.py then names
     # the first stage whose photos do not follow their lines
     order = orders().get(f'{agent.lower()}/{avatar}')
     sg = state.get('staged') or {}
     if order and order.get('do') == 'staged' and (sg.get('order') != order['id'] or sg.get('version', 0) > cn):
         new = vdir(ws, cn + 1)
-        state['staged'] = dict(order=order['id'], version=cn + 1)
+        state['staged'] = dict(order=order['id'], version=cn + 1, stance=bool(order.get('stance')))
         if order.get('issue'):
             state['waiting'] = None
             state['report_to'] = dict(kind='issue', number=order['issue'])
+        keep = order.get('keep')
+        if keep:                                       # only the photos that define the figure; the rest is drawn again
+            copy = ' '.join(q(os.path.join(photos, k + '.jpg')) for k in keep)
+            return dict(state='DRAW', why='Claude 要這個 avatar 照新的輪廓圖重畫：' + order.get('why', '')
+                                          + f' 只把 {"、".join(keep)} 複製到 {os.path.basename(new)}（它們是這個人物的定義，不要重畫），'
+                                          '其餘的照片下一步起一段一段照輪廓圖畫',
+                        steps=[f'mkdir -p {q(new + "/photos")} && cp {copy} {q(new + "/photos")}/', me])
         return dict(state='DRAW', why='Claude 把這個 avatar 改成分段畫（先給輪廓再畫）：' + order.get('why', '')
                                       + f' 先把目前的照片複製到 {os.path.basename(new)}，下一步會告訴你哪幾張要照輪廓圖重畫',
                     steps=[f'mkdir -p {q(new + "/photos")} && cp {q(photos)}/*.jpg {q(new + "/photos")}/', me])
@@ -428,7 +439,7 @@ def decide(ws, avatar, agent, name, template, state):
         n_spec = sum(os.path.isfile(os.path.join(photos, n_ + '.jpg')) for n_ in ALL33)   # the 33 of the spec, by name
         if state.get('staged') or n_spec < 33:
             state.setdefault('staged', dict(order=None, version=cn))
-            d = draw_step(ws, cn, photos, me)
+            d = draw_step(ws, cn, photos, me, stance=bool((state.get('staged') or {}).get('stance')))
             if d:
                 return d
         return dict(state='RUN', why=f'{os.path.basename(cur)} 的照片還沒跑過', steps=[

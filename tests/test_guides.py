@@ -35,41 +35,84 @@ def test_perfect_photos_follow_every_line(synth_set):
     for key, _, _ in g.STAGES:
         bad = [r for r in g.check_stage(P, key) if r['level'] != 'PASS']
         assert not bad, bad
-    flips = [r['value'] for r in g.check_stage(P, 'level_b') if r['item'] == '翻轉的輪廓']
+    flips = [r['value'] for key in ('sides', 'diagonals') for r in g.check_stage(P, key) if r['item'] == '翻轉的輪廓']
     heads = [r['value'] for r in g.check_stage(P, 'heads') if r['item'] == '和全身照的頭同一個輪廓']
     assert len(flips) == 3 and max(flips) < 1.0 and len(heads) == 8 and max(heads) < 2.0   # the outlines are exact
     assert g.status(str(synth_set))['stage'] is None
 
 
-def test_the_front_photo_alone_gives_the_next_four_their_lines(synth_set, tmp_path):
-    photos = some(synth_set, tmp_path / 'photos', [g.FULL[0]])
+def test_the_very_first_photo_has_an_outline_too(synth_set, tmp_path):
+    """no photo yet: the template's T-pose where the spec wants the figure. A perfect front photo stands where it is"""
+    photos = str(tmp_path / 'photos'); os.makedirs(photos)
     st = g.make(photos, str(tmp_path / 'guides'))
-    assert st['stage'] == 2 and set(st['draw']) == {g.FULL[a] for a in (180, 45, 90, 135)} and not st['redo']
+    assert st['stage'] == 1 and st['draw'] == [g.FULL[0]] and st['files'] == {g.FULL[0]: g.FULL[0] + '_guide.png'}
+    im = cv2.imread(str(tmp_path / 'guides' / st['files'][g.FULL[0]]))
+    teal = np.abs(im.astype(int) - g.TEAL).sum(2) == 0
+    rows = np.flatnonzero(teal.any(1)); cols = np.flatnonzero(teal.any(0)); H = im.shape[0]
+    assert abs(np.ptp(rows) / H - g.FRONT_HEIGHT[0]) < 0.01 and abs((rows[0] + rows[-1]) / 2 - H / 2) < 0.01 * H
+    assert abs((cols[0] + cols[-1]) / 2 - H / 2) < 0.01 * H and np.ptp(cols) > 0.7 * np.ptp(rows)        # arms out
+    L = g.front_lines(g.Photos(str(synth_set)).mask(g.FULL[0]))
+    assert abs(L['top'] - rows[0]) < 0.02 * H and abs(L['floor'] - rows[-1]) < 0.02 * H                  # the perfect photo's figure
+    assert '第一張也有輪廓' in open(st['guides'], encoding='utf-8').read()
+
+
+def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
+    """front -> back (its flipped outline); front + back -> the sides (heights only; the left one first, the right one
+    on its flip); the four -> the diagonals (the left two first, with the fitted template's shape and the garments)"""
+    photos = some(synth_set, tmp_path / 'photos', [g.FULL[0]]); out = str(tmp_path / 'guides')
+    st = g.make(photos, out)
+    assert st['stage'] == 2 and st['draw'] == [g.FULL[180]] and not st['redo']
     P = g.Photos(photos); L = g.front_lines(P.mask(g.FULL[0]))
     # the back view: the front outline flipped, as a filled shape
-    back = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][g.FULL[180]]))
+    back = cv2.imread(os.path.join(out, st['files'][g.FULL[180]]))
     line = (np.abs(back.astype(int) - g.BLUE).sum(2) < 90).astype(np.uint8)       # the blue outline, filled in
     cnt, _ = cv2.findContours(line, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     shape = cv2.erode(cv2.drawContours(np.zeros_like(line), cnt, -1, 1, -1), np.ones((5, 5), np.uint8)) > 0   # the line is 4 px
     assert g.differ(shape, P.mask(g.FULL[0])[:, ::-1]) < 1.5
+    # two make four: the left side first. No arm lines, a box for the hand seen end-on, and the template's side
+    # outline below the shoulders: a front and a back photo do not say how deep the body is or how it stands, so
+    # the figure is drawn in the template's stance
+    some(synth_set, photos, [g.FULL[180]])
+    st = g.make(photos, out)
+    assert st['stage'] == 3 and st['draw'] == [g.FULL[90]]
+    d90 = cv2.imread(os.path.join(out, st['files'][g.FULL[90]]))
+    assert (np.abs(d90.astype(int) - g.ORANGE).sum(2) < 40).sum() > 200 and (np.abs(d90.astype(int) - g.BLUE).sum(2) < 40).sum() < 200
+    teal = np.abs(d90.astype(int) - g.TEAL).sum(2) == 0
+    rows = np.flatnonzero(teal.any(1)); cols = np.flatnonzero(teal.any(0))
+    assert rows[0] >= int(L['arm_top']) - 4 and abs(rows[-1] - L['floor']) < 0.03 * L['s']       # shoulders to the floor
+    assert 0.10 * L['s'] < np.ptp(cols) < 0.45 * L['s'] and '側面的身體外形' in open(st['guides'], encoding='utf-8').read()
+    some(synth_set, photos, [g.FULL[90]])
+    st = g.make(photos, out)                                                      # then the right side, on the left one's flip
+    assert st['stage'] == 3 and st['draw'] == [g.FULL[270]]
+    d270 = cv2.imread(os.path.join(out, st['files'][g.FULL[270]]))
+    assert (np.abs(d270.astype(int) - g.BLUE).sum(2) < 40).sum() > 2000 and '側面的身體外形' not in open(st['guides'], encoding='utf-8').read()
+    # four make eight: the left diagonals first
+    some(synth_set, photos, [g.FULL[270]])
+    st = g.make(photos, out)
+    assert st['stage'] == 4 and set(st['draw']) == {g.FULL[45], g.FULL[135]}
     # the 45 degree view: the hand tips at cos 45 of the front photo's, the arms' edges at the front photo's rows
-    d45 = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][g.FULL[45]]))
+    d45 = cv2.imread(os.path.join(out, st['files'][g.FULL[45]]))
     grey = np.abs(d45.astype(int) - g.GREY).sum(2) < 40
     col = int(round(L['cx'] + np.cos(np.radians(45)) * (L['tip_r'] - L['cx'])))
     assert grey[:, col].sum() > 0.4 * grey.shape[0] and grey[int(round(L['arm_top']))].sum() > 0.4 * grey.shape[1]
     assert not grey[:, int(L['tip_r'])].sum() > 0.4 * grey.shape[0]             # not the front photo's own tip
-    # the side view: no arm lines, a box for the hand seen end-on
-    d90 = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][g.FULL[90]]))
-    assert (np.abs(d90.astype(int) - g.ORANGE).sum(2) < 40).sum() > 200
+    # ... and the body's shape from the fitted template, with the garments of the front and the back photo
+    assert (np.abs(d45.astype(int) - g.TEAL).sum(2) == 0).sum() > 1500
+    assert (np.abs(d45.astype(int) - g.PINK).sum(2) == 0).sum() + (np.abs(d45.astype(int) - g.DARK).sum(2) == 0).sum() > 300
     text = open(st['guides'], encoding='utf-8').read()
-    assert '照著畫' in text and '不能留下任何線' in text
+    assert '照著畫' in text and '不能留下任何線' in text and '衣服的邊線' in text and '身體的形狀' in text
+    some(synth_set, photos, [g.FULL[45], g.FULL[135]])
+    st = g.make(photos, out)                                                      # the right diagonals: flips, and the garments
+    assert st['stage'] == 4 and set(st['draw']) == {g.FULL[225], g.FULL[315]}
+    text = open(st['guides'], encoding='utf-8').read()
+    assert text.count('衣服的邊線：照著畫') == 2 and '身體的形狀' not in text       # a flipped outline is exact already
 
 
 def test_a_level_photo_off_its_flipped_outline_is_named(synth_set, tmp_path):
     photos = some(synth_set, tmp_path / 'photos')
     moved(os.path.join(photos, g.FULL[225] + '.jpg'), dx=45)                       # 4 cm to the side
     st = g.make(photos, str(tmp_path / 'guides'))
-    assert st['stage'] == 3 and st['redo'] == [g.FULL[225]] and st['draw'] == [g.FULL[225]]
+    assert st['stage'] == 4 and st['redo'] == [g.FULL[225]] and st['draw'] == [g.FULL[225]]
     items = {r['item'] for r in st['results'] if r['level'] == 'FAIL'}
     assert items == {'翻轉的輪廓'}
     guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][g.FULL[225]]))
@@ -79,7 +122,7 @@ def test_a_level_photo_off_its_flipped_outline_is_named(synth_set, tmp_path):
 
 def test_a_diagonal_with_its_arms_at_another_height_is_named(synth_set, tmp_path):
     """ChatGPT avatar_001 R63-R83 (#130): the level diagonals' arms 1-1.4 cm higher than the front photo's"""
-    photos = some(synth_set, tmp_path / 'photos', [g.FULL[a] for a in (0, 180, 45, 90, 135)])
+    photos = some(synth_set, tmp_path / 'photos', [g.FULL[a] for a in (0, 180, 90, 270, 45, 135)])
     P = g.Photos(photos); L = g.front_lines(P.mask(g.FULL[0]))
     p = os.path.join(photos, g.FULL[45] + '.jpg'); im = cv2.imread(p)
     up = int(round(0.014 * L['s'])); a, b = int(L['arm_top']) - 3 * up, int(L['arm_bot']) + 3 * up
@@ -89,7 +132,7 @@ def test_a_diagonal_with_its_arms_at_another_height_is_named(synth_set, tmp_path
     cv2.imwrite(p, im, [cv2.IMWRITE_JPEG_QUALITY, 95])
     st = g.status(photos)
     bad = {r['item'] for r in st['results'] if r['level'] == 'FAIL'}
-    assert st['stage'] == 2 and st['redo'] == [g.FULL[45]] and bad == {'手臂上緣的高度', '手臂下緣的高度'}
+    assert st['stage'] == 4 and st['redo'] == [g.FULL[45]] and st['draw'] == [g.FULL[45]] and bad == {'手臂上緣的高度', '手臂下緣的高度'}
 
 
 def test_a_closeup_framed_elsewhere_or_of_another_head_is_named(synth_set, tmp_path):
@@ -97,7 +140,7 @@ def test_a_closeup_framed_elsewhere_or_of_another_head_is_named(synth_set, tmp_p
     moved(os.path.join(photos, 'head_090deg.jpg'), dy=-200)                       # ChatGPT R83: the head 5 cm too high
     shutil.copyfile(os.path.join(photos, 'head_000deg.jpg'), os.path.join(photos, 'head_135deg.jpg'))   # another outline
     st = g.make(photos, str(tmp_path / 'guides'))
-    assert st['stage'] == 4 and st['redo'] == ['head_090deg', 'head_135deg']
+    assert st['stage'] == 5 and st['redo'] == ['head_090deg', 'head_135deg']
     by = {}
     for r in st['results']:
         if r['level'] == 'FAIL':
@@ -118,14 +161,15 @@ def test_three_tries_then_the_photo_is_let_through(synth_set, tmp_path):
         shutil.copyfile(os.path.join(str(synth_set), g.FULL[225] + '.jpg'), p); moved(p, dx=dx)
         st = g.make(photos, out)
         if i < g.MAX_TRIES - 1:
-            assert st['stage'] == 3 and g.make(photos, out)['stage'] == 3          # asking again is not another try
+            assert st['stage'] == 4 and g.make(photos, out)['stage'] == 4          # asking again is not another try
     # let through: gate 1 is the judge from here. The next stage goes on from the photo as it is (its close-up is
     # measured against it)
-    assert st['stage'] == 4 and st['waived'] == [g.FULL[225]] and st['redo'] == ['head_225deg']
+    assert st['stage'] == 5 and st['waived'] == [g.FULL[225]] and st['redo'] == ['head_225deg']
 
 
 def test_a_new_avatar_is_drawn_stage_by_stage(synth_set, tmp_path):
-    ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'; ws.mkdir(parents=True); state = {}
+    ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'; ws.mkdir(parents=True)
+    state = dict(staged=dict(order=None, version=1, stance=False))     # these photos were not drawn on the template
     go = lambda: ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', None, state)
     r = go()
     assert r['state'] == 'DRAW' and '第 1 段' in r['why']
@@ -136,8 +180,9 @@ def test_a_new_avatar_is_drawn_stage_by_stage(synth_set, tmp_path):
         r = go(); seen.append(r['state'])
         if key != g.STAGES[-1][0]:
             nxt = g.STAGES[[k for k, _, _ in g.STAGES].index(key) + 1]
-            assert r['state'] == 'DRAW' and nxt[1] in r['why'] and all(n in r['steps'][0] for n in nxt[2]), r
-            assert all(os.path.exists(ws / 'v001' / 'guides' / f'{n}_guide.png') for n in nxt[2])
+            first = [n for n in nxt[2] if g.LEFT_OF.get(n, True)] if nxt[0] in ('sides', 'diagonals') else nxt[2]
+            assert r['state'] == 'DRAW' and nxt[1] in r['why'] and all(n in r['steps'][0] for n in first), r
+            assert all(os.path.exists(ws / 'v001' / 'guides' / f'{n}_guide.png') for n in first)
     assert seen[-1] == 'RUN' and 'v001/output' in r['steps'][0]                   # all six drawn: the four gates
 
 
@@ -158,7 +203,7 @@ def test_claudes_order_moves_an_avatar_to_stages(synth_set, tmp_path, monkeypatc
     assert go()['steps'][0] == r['steps'][0]                                      # not copied yet: asked again
     some(v1 / 'photos', str(ws / 'v002' / 'photos'))
     r = go()
-    assert r['state'] == 'DRAW' and '第 4 段' in r['why'] and 'head_090deg（頭在畫面裡的高度）' in r['why']
+    assert r['state'] == 'DRAW' and '第 5 段' in r['why'] and 'head_090deg（頭在畫面裡的高度）' in r['why']
     assert 'head_090deg' in r['steps'][0] and 'head_045deg' not in r['steps'][0]  # the photos that follow are kept
     shutil.copyfile(os.path.join(str(synth_set), 'head_090deg.jpg'), ws / 'v002' / 'photos' / 'head_090deg.jpg')
     r = go()
@@ -209,7 +254,7 @@ def test_the_33_are_counted_by_name(synth_set, tmp_path):
     photos = some(synth_set, str(ws / 'v001' / 'photos'), [n for n in g.ALL if n != 'top'])
     shutil.copyfile(os.path.join(photos, g.FULL[0] + '.jpg'), os.path.join(photos, 'extra.jpg'))   # 33 files, 32 of the spec
     r = ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', None, {})
-    assert r['state'] == 'DRAW' and '第 5 段' in r['why'] and 'top' in r['steps'][0]
+    assert r['state'] == 'DRAW' and '第 6 段' in r['why'] and 'top' in r['steps'][0]
 
 
 def test_a_photo_of_another_size_is_named_not_a_crash(synth_set, tmp_path):
@@ -219,17 +264,17 @@ def test_a_photo_of_another_size_is_named_not_a_crash(synth_set, tmp_path):
     cv2.imwrite(p, cv2.resize(im, (im.shape[1] // 2, im.shape[0] // 2)))
     st = g.make(photos, str(tmp_path / 'guides'))
     bad = [r for r in st['results'] if r['level'] == 'FAIL']
-    assert st['stage'] == 2 and st['redo'] == [g.FULL[45]] and [r['item'] for r in bad] == ['大小'] and '一樣大' in bad[0]['msg']
+    assert st['stage'] == 4 and st['redo'] == [g.FULL[45]] and [r['item'] for r in bad] == ['大小'] and '一樣大' in bad[0]['msg']
 
 
 def test_only_the_guides_of_the_stage_to_draw_are_in_the_folder(synth_set, tmp_path):
     photos = some(synth_set, tmp_path / 'photos', [g.FULL[0]]); out = str(tmp_path / 'guides')
     g.make(photos, out)
-    assert sum(f.endswith('_guide.png') for f in os.listdir(out)) == 4
-    some(synth_set, photos, [g.FULL[a] for a in (180, 45, 90, 135)])
+    assert sum(f.endswith('_guide.png') for f in os.listdir(out)) == 1
+    some(synth_set, photos, [g.FULL[a] for a in (180, 90, 270)])
     st = g.make(photos, out)
     left = sorted(f for f in os.listdir(out) if f.endswith('_guide.png'))
-    assert st['stage'] == 3 and left == sorted(st['files'].values()) and len(left) == 3     # stage 2's are gone
+    assert st['stage'] == 4 and left == sorted(st['files'].values()) and len(left) == 2     # stage 2's is gone
 
 
 def test_a_photo_saved_under_another_name_is_not_asked_for_again(synth_set, tmp_path):
@@ -277,20 +322,54 @@ def test_garment_lines_come_from_the_front_and_back_photo_on_a_fitted_body(synth
     assert [f for f in os.listdir(tmp_path) if f.startswith('shape_')]
 
 
-def test_stage_three_guides_carry_the_garment_lines(synth_set, tmp_path):
-    photos = some(synth_set, tmp_path / 'p', [g.FULL[a] for a in (0, 180, 45, 90, 135)])
-    st = g.make(photos, str(tmp_path / 'out'))
-    assert st['stage'] == 3 and len(st['files']) == 3
-    text = open(st['guides'], encoding='utf-8').read()
-    assert text.count('衣服的邊線：照著畫') == 3 and '身體的形狀' not in text       # a flipped outline is exact already
-    im = cv2.imread(str(tmp_path / 'out' / st['files'][g.FULL[315]]))
-    assert (np.abs(im.astype(int) - g.PINK).sum(2) == 0).sum() > 300 or (np.abs(im.astype(int) - g.DARK).sum(2) == 0).sum() > 300
-
-
 def test_without_a_side_photo_there_is_no_shape_and_the_old_guides_stand(synth_set, tmp_path):
     photos = some(synth_set, tmp_path / 'p', [g.FULL[a] for a in (0, 180)])
     P = g.Photos(photos); L = g.front_lines(P.mask(g.FULL[0]))
     shape, why = g.body_shape(P, L)
     assert shape is None and '側面照' in why
-    st = g.make(photos, str(tmp_path / 'out'))                               # stage 2: the lines only, as before
-    assert st['stage'] == 2 and '衣服的邊線' not in open(st['guides'], encoding='utf-8').read()
+    st = g.make(photos, str(tmp_path / 'out'))                               # the left side: no garments' lines yet
+    assert st['stage'] == 3 and '衣服的邊線' not in open(st['guides'], encoding='utf-8').read()
+
+
+def test_drawn_on_the_template_the_left_side_must_follow_its_outline(synth_set, tmp_path):
+    """everything is drawn by an AI: nobody stands any way before the photos say so. The template's stance is the
+    definition, and the left side photo is measured against it (the user, 2026-11-29). Photos drawn before that are
+    not (stance=False): their stance is their own"""
+    photos = some(synth_set, tmp_path / 'p', [g.FULL[a] for a in (0, 180, 90)])
+    assert g.status(photos)['stage'] == 3 and g.status(photos)['draw'] == [g.FULL[270]]          # as before
+    st = g.status(photos, stance=True)
+    bad = [r for r in st['results'] if r['level'] == 'FAIL']
+    assert st['stage'] == 3 and st['redo'] == [g.FULL[90]] and [r['item'] for r in bad] == ['模板的側面外形']
+    assert bad[0]['value'] > g.STANCE_FAIL and '青色線' in bad[0]['msg']
+    # a figure that stands as the template does follows it
+    import shape_guide as sg
+    P = g.Photos(photos); L = g.front_lines(P.mask(g.FULL[0]))
+    side = sg.side_from_front(P.mask(g.FULL[0]), L, 90)
+    im = np.full(P.image(g.FULL[0]).shape, 255, np.uint8); im[side] = (90, 90, 90)
+    cv2.imwrite(os.path.join(photos, g.FULL[90] + '.jpg'), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    res = [r for r in g.check_stage(g.Photos(photos), 'sides', stance=True) if r['item'] == '模板的側面外形']
+    assert len(res) == 1 and res[0]['level'] == 'PASS' and res[0]['value'] < 2.0
+
+
+def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_defining_photos(synth_set, tmp_path, monkeypatch):
+    import json
+    # a new avatar: the stance of the template is binding from the start
+    ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'; ws.mkdir(parents=True); state = {}
+    r = ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', None, state)
+    assert r['state'] == 'DRAW' and state['staged']['stance'] is True
+    assert os.path.exists(ws / 'v001' / 'guides' / (g.FULL[0] + '_guide.png'))                   # the first photo has an outline
+    # Claude's order for an avatar that has 33 photos: keep the front and the back photo, draw the rest again
+    ws = tmp_path / 'avatar' / 'gemini' / 'avatar_001'; v1 = ws / 'v001'
+    some(synth_set, str(v1 / 'photos')); (v1 / 'output').mkdir()
+    json.dump(dict(gates={'4 最終驗收': dict(FAIL=17, WARN=0, PASS=9)}, deliverable=False, code=dict(commit='abc1234')),
+              open(v1 / 'output' / 'gates.json', 'w'))
+    monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_001': dict(do='staged', id='t2', issue=84, why='理由。', stance=True,
+                                                                         keep=[g.FULL[0], g.FULL[180]])})
+    state = {}
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    step = r['steps'][0]
+    assert r['state'] == 'DRAW' and g.FULL[0] + '.jpg' in step and g.FULL[180] + '.jpg' in step and '*.jpg' not in step
+    assert g.FULL[90] not in step and state['staged'] == dict(order='t2', version=2, stance=True)
+    some(v1 / 'photos', str(ws / 'v002' / 'photos'), [g.FULL[0], g.FULL[180]])
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    assert r['state'] == 'DRAW' and '第 3 段' in r['why'] and g.FULL[90] in r['steps'][0]

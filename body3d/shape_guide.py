@@ -80,6 +80,64 @@ def template_faces(d):
     return F[d['body'][F].all(1)]
 
 
+def first_outline(size, share):
+    """the outline the very first photo (the front view) is drawn on, when there is no photo at all: the template in
+    its T-pose, as tall as the spec wants the figure (`share` of the frame's height), in the middle of the frame.
+    (mask (size, size), the rows of the head top and the floor, the rows of the arms' upper and lower edge)"""
+    d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
+    V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; body = np.unique(F)
+    top = size * (1 - share) / 2; floor = top + share * size; s = (floor - top) / np.ptp(V[body, 1])
+    col = size / 2 + s * (V[:, 0] - (V[body, 0].min() + V[body, 0].max()) / 2); row = floor - s * (V[:, 1] - V[body, 1].min())
+    m = np.zeros((size, size), np.uint8)
+    for t in np.round(np.stack([col, row], 1)[F]).astype(np.int32):
+        cv2.fillConvexPoly(m, t, 1)
+    arm = m[:, int(size / 2 + 0.40 * (floor - top))]             # a column through the forearm
+    rows = np.flatnonzero(arm)
+    return m > 0, (top, floor), ((int(rows[0]), int(rows[-1])) if len(rows) else None)
+
+
+def side_from_front(front, L, angle=90):
+    """the outline of a side view (90 or 270) when only the front photo is there: the template as it stands, each
+    height made as much deeper as the photo's figure is wider than the template's there. A front photo does not
+    say how deep a body is or how it stands (against the real side photos of perfect sets this outline is 32-46 %
+    off); the user's decision (2026-11-29): the figure may be drawn in the template's stance, but it gets an
+    outline. So this is what the side photo is drawn on, not what it is measured against"""
+    H, W = front.shape; s = L['s']; h = (L['floor'] - L['top']) / s
+    d = np.load(TEMPLATE); F = template_faces(d)
+    # the stance: the template's own (its rest pose: upright, legs straight under the hips). The posed copy was posed
+    # for one figure and leans. Its arms hang in the rest pose; a T-pose arm seen from the side is only a hand end
+    # at the shoulder, so the arms are left out (they are the vertices far from the axis in the T-posed copy)
+    p = d['rest'].astype(float); V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; body = np.unique(F)
+    t = d['posed'].astype(float); arm = np.abs(t[:, 0]) > 0.125 * np.ptp(t[body, 2]) + 0.0
+    arm &= t[:, 2] > t[body, 2].min() + 0.70 * np.ptp(t[body, 2])          # Blender: z is up
+    F = F[~arm[F].any(1)]
+    V = V - [V[body, 0].mean(), V[body, 1].min(), 0]; V *= h / np.ptp(V[body, 1])
+    trunk = V[body][np.abs(V[body, 0]) < 0.06 * h][:, 2]; V[:, 2] -= (trunk.min() + trunk.max()) / 2
+
+    def seen(a):
+        col, row = camera.project(V, spec_camera(a, 0.0, L)); r = np.zeros((H, W), np.uint8)
+        for t in np.round(np.stack([col, row], 1)[F]).astype(np.int32):
+            cv2.fillConvexPoly(r, t, 1)
+        return r > 0
+    t0, ts = seen(0), seen(angle)
+    half = int(0.13 * h * s); cx = int(L['cx']); ratio = np.full(H, np.nan)
+    for r in range(int(L['top']), int(L['floor'])):      # trunk and legs; the rows the arms fill are bridged
+        a, b = front[r, cx - half:cx + half], t0[r, cx - half:cx + half]
+        if b.sum() > 4 and a.sum() > 4 and not (a.all() and b.all()):
+            ratio[r] = a.sum() / b.sum()
+    ok = ~np.isnan(ratio)
+    if ok.sum() < 20:
+        raise ValueError('the front outline is not a standing figure')
+    rows = np.arange(H); ratio = np.interp(rows, rows[ok], ratio[ok])
+    ratio = np.clip(cv2.GaussianBlur(ratio.reshape(-1, 1).astype(np.float32), (1, 0), 0.01 * h * s).ravel(), 0.75, 1.35)
+    out = np.zeros((H, W), bool)
+    for r in range(H):
+        xs = np.flatnonzero(ts[r])
+        if len(xs):
+            out[r, int(round(cx + (xs[0] - cx) * ratio[r])):int(round(cx + (xs[-1] - cx) * ratio[r])) + 1] = True
+    return out
+
+
 def arms_onto(V, body, arms):
     """the template's arms moved up / down and forward / back onto `arms` (points (N, 3): x from the axis, y from the
     floor, z from the trunk's depth centre; check_turnaround.rebuilt_arms from the front and the top photo). The
