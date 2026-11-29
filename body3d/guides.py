@@ -560,6 +560,7 @@ def model_camera(name):
     return float(next(a for a in ANGLES if FULL[a] == name)), 0.0
 
 
+SHEET_FILE = 'model_views.png'   # in a guides folder: the model seen from six sides, to hand to the image AI with every guide
 FAINT = 0.38                     # how much of the model picture shows under a guide's lines
 
 
@@ -852,6 +853,20 @@ def make(photos, out, log_path=None, stance=False):
                     + [f'- {m}' for m in fails[n]] + ['']
         if shape is None and shape_why and st['key'] in ('diagonals', 'tilted'):
             lines += [f'（這一段沒有衣服的邊線：{shape_why}。照其餘的線畫。）', '']
+        # the model from every side, on one sheet beside the guides (the user, 2026-11-29: then the information is
+        # complete; a front view alone does not show how deep the chest is)
+        try:
+            import shape_guide
+            sheet = os.path.join(out, SHEET_FILE)
+            if not os.path.exists(sheet):
+                cv2.imwrite(sheet, shape_guide.model_sheet())
+            st['sheet'] = sheet
+            lines += [f'**模型的六個方向：`{SHEET_FILE}`。** 同一個模型從正面（中間）、她的左側（右邊那格）、她的右側（左邊那格）、'
+                      '上面、下面、背面看的樣子，像零件的三視圖那樣排：每一格放在「從那一邊看」的位置。'
+                      '這張**只是參考，不要照著它畫成一張圖**：每畫一張照片，連同它一起交給生圖 AI，讓它知道這個身體從別的方向看有多厚：'
+                      '胸往前多少、臀往後多少、腰有多細都照模型，不要畫得比模型豐滿或單薄（從正面看不出厚度，畫錯了要到側面才對不上）。', '']
+        except Exception:
+            pass
         lines += ['畫的時候把輪廓圖和正面照一起給生圖模型當參考；**交出去的照片上不能留下任何線、框或文字**（那是給你看的）。'
                   '同一個人物、同樣的衣服與光線；規格其餘的部分照 `docs/Workflow-and-Validation.md#生圖規格`。',
                   f'畫好的照片放進 `{os.path.abspath(photos)}`，檔名如上，再跑一次 next_step。', '']
