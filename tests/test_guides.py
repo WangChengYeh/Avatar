@@ -13,6 +13,7 @@ import next_step as ns
 
 def setup_module():
     ns.UPLOAD_GATE = False                         # the upload gate has its own test (test_next_step)
+    ns.FRONT_REVIEW = False                        # the person's look at the front photo has its own test (test_next_step)
     os.environ['NEXT_STEP_OFFLINE'] = '1'
     ns.code_changed_since = lambda commit: False
     ns.orders = lambda: {}                         # Claude's live orders (body3d/orders.json) are not part of these tests
@@ -451,7 +452,8 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
     # an order that keeps nothing: all 33 again, the front photo first, the old front photo kept for her look only
     monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_001': dict(do='staged', id='t3', issue=84, why='理由。', stance=True, keep=[])})
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
-    assert r['state'] == 'DRAW' and '整組重畫' in r['why'] and '*.jpg' not in r['steps'][0] and ns.LOOK in r['steps'][0]
+    assert r['state'] == 'DRAW' and '整組重畫' in r['why'] and '/*.jpg' not in r['steps'][0] and ns.LOOK in r['steps'][0]
+    assert ns.LOOK_HEADS in r['steps'][0] and 'head_*.jpg' in r['steps'][0]      # the old close-ups too, as the look; no photo is copied
     assert state['staged'] == dict(order='t3', version=3, stance=True)
     (ws / 'v003' / 'photos').mkdir(parents=True); shutil.copy(v1 / 'photos' / (g.FULL[0] + '.jpg'), ws / 'v003' / ns.LOOK)
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)

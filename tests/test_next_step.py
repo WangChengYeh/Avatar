@@ -16,6 +16,7 @@ def setup_module():
     ns.code_changed_since = lambda commit: False   # the outputs here were made by this code
     ns.orders = lambda: {}                         # Claude's live orders (body3d/orders.json) are not part of these tests
     ns.UPLOAD_GATE = False                         # nor is the upload gate, except in its own test
+    ns.FRONT_REVIEW = False                        # the person's look at the front photo has its own test (test_next_step)
 
 
 def version(ws, n, gates=None, fails=(), deliverable=False, photos=True):
@@ -595,3 +596,41 @@ def test_a_finished_version_is_uploaded_before_anything_else(tmp_path, capsys, m
     version(ws, 4, gates=G1, fails=['頭太小'])                                 # the next round: uploaded first again
     ns.main(['--workspace', str(ws)])
     assert json.load(open(sp))['last']['state'] == 'UPLOAD' and 'v004' in json.load(open(sp))['last']['why']
+
+
+def test_the_front_photo_waits_for_the_person(tmp_path, monkeypatch):
+    """the user, 2026-11-30: the front photo is reviewed by a person until it is pretty, and only then the rest is drawn.
+    The stage check measures it against the model; Gemini's v036 passed as another person. REVIEW: put it on the Drive,
+    one comment, stop; the owner's "ok" lets it go on, "重畫 …" moves the photos away and draws the front again with
+    the person's words; an agent's comment never counts; a new front photo is asked about again"""
+    ws = tmp_path / 'avatar' / 'gemini' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
+    (ph / '01_000deg_front.jpg').write_bytes(b'first'); (ws / 'v001' / ns.LOOK).write_bytes(b'look')
+    state = dict(report_to=dict(kind='issue', number=84))
+    go = lambda order=None: ns.front_review(str(ws), 1, str(ph), state, 'Gemini', 'avatar_001', order, 'next_step')
+    r = go()
+    assert r['state'] == 'REVIEW' and 'gh issue comment 84' in r['steps'][1] and 'front_review' in r['steps'][0] and ns.LOOK in r['steps'][0]
+    note = (ws / 'front_review.md').read_text(encoding='utf-8')
+    assert note.startswith('> 由 **Gemini**') and 'ok' in note and '重畫' in note
+    again = go()
+    assert again['state'] == 'REVIEW' and 'gh issue' not in ' '.join(again['steps'])     # asked once
+    said = []
+    monkeypatch.setattr(ns, 'gh', lambda *a: '\n'.join('\t'.join(x) for x in said))
+    monkeypatch.delenv('NEXT_STEP_OFFLINE')
+    said.append((ns.OWNER, '2099-01-01T00:00:00Z', '> 由 **Gemini** 回報 ok'))
+    said.append(('someone', '2099-01-01T00:00:01Z', 'ok'))
+    said.append((ns.OWNER, '2000-01-01T00:00:00Z', 'ok'))                # before the ask
+    assert go()['state'] == 'REVIEW'
+    said.append((ns.OWNER, '2099-01-02T00:00:00Z', '重畫 眉毛太粗，要微笑'))
+    r = go()
+    assert r['state'] == 'DRAW' and '眉毛太粗' in r['why'] and 'mv ' in r['steps'][0] and 'rejected_' in r['steps'][0]
+    assert '眉毛太粗' in state['front_note']
+    (ph / '01_000deg_front.jpg').write_bytes(b'second')                 # drawn again: a new ask, the old words are about the old photo
+    said.clear()
+    r = go()
+    assert r['state'] == 'REVIEW' and 'gh issue comment 84' in r['steps'][1]
+    said.append((ns.OWNER, '2099-01-03T00:00:00Z', 'OK，可以往下'))
+    assert go() is None and state['front_ok'] == ns.front_digest(str(ph)) and 'front_note' not in state
+    assert go() is None                                                   # passed: not asked again
+    (ph / '01_000deg_front.jpg').write_bytes(b'third')
+    assert go(dict(front_ok=ns.front_digest(str(ph)))) is None            # Claude wrote the person's ok into orders.json
+    monkeypatch.setenv('NEXT_STEP_OFFLINE', '1')

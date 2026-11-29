@@ -319,7 +319,7 @@ def go_backs(trace, vs):
                 '同一組或修過的照片再跑一次（第 1 關起）'
         else:                                          # nothing after it yet: what was decided
             to = {'RETOUCH': '照修圖單重畫（還沒畫回來）', 'ESCALATE': '交給 Claude', 'CODE': '程式的問題：開 PR 給 Claude',
-                  'WAITING': '等 Claude', 'RUN': '再跑一次', 'STOP': '停下來等人決定', 'UPLOAD': '先放到雲端硬碟', 'UPLOAD': '先放到雲端硬碟（還沒登記）'}.get(e.get('state'), '（還沒有下一步）')
+                  'WAITING': '等 Claude', 'RUN': '再跑一次', 'STOP': '停下來等人決定', 'REVIEW': '等人看正面照', 'UPLOAD': '先放到雲端硬碟（還沒登記）'}.get(e.get('state'), '（還沒有下一步）')
         if e['kind'] == 'draw' and e['redo']:
             why = [(x['photo'], f'{x["item"]}：{x.get("msg") or ""}'.rstrip('：')
                     + (f'（量到 {num(x.get("value"))} {x.get("unit") or ""}，門檻 {num(x.get("limit"))} {x.get("unit") or ""}）'
@@ -463,7 +463,7 @@ def card(i, e, nxt, used):
             body.append('<h4>沒過的項目</h4><ul>' + ''.join(f'<li>{html.escape(x)}</li>' for x in e['fail']) + '</ul>')
         title = '跑 run_all'
     else:
-        verdict, cls = {'ESCALATE': '發 issue 給 Claude', 'WAITING': '等', 'CODE': '程式的問題，開 PR', 'UPDATE': '更新程式', 'STOP': '停下來等人決定',
+        verdict, cls = {'ESCALATE': '發 issue 給 Claude', 'WAITING': '等', 'CODE': '程式的問題，開 PR', 'UPDATE': '更新程式', 'STOP': '停下來等人決定', 'REVIEW': '等人看正面照',
                         'RUN': '開始跑', 'DRAW': '準備照片', 'DONE': '交付'}.get(e['state'], e['state']), 'fail' if e['state'] == 'STOP' else 'note'
         body = []; title = e['state']
     go = f'<p class="go"><b>決定：</b>{html.escape(e.get("state") or "")}　{html.escape(e.get("why") or "")}</p>' if e.get('why') else ''

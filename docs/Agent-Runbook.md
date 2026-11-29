@@ -45,6 +45,8 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 | ESCALATE | 用它寫好的內文**自己發 issue**：`gh issue create`，或用 GitHub 連結器（標題 `issue_title.txt`、內文 `issue.md`，寫了這一版在雲端硬碟的路徑，結果包要先放上去）；用 `--waiting-issue N` 登記 | 不行，登記後回第 1 步 |
 | WAITING | 等 Claude 處理 issue／PR：照它印的指令跑 `next_step.py … --wait`，**程式自己等**（每分鐘檢查一次 GitHub，Claude 的修正一合併就回來給下一步；等不到會在沙盒逾時之前回來，還是 WAITING 就再跑一次同一個指令）。沒有任何東西會主動通知你，只有再跑一次才會再檢查。Claude 合併了修正（pull 之後程式變了）就不再等，即使 issue 還開著：照新的 SOP 繼續，這一輪跑完照 next_step.md 的「回報」回覆到 issue。「vNNN 還在跑」的 WAITING 是等自己的重建跑完（超過 30 分鐘沒動靜會判定被中斷，改叫你重跑） | 等 Claude 時不停：一直跑 `--wait` |
 | UPLOAD | 有一版跑完了、還沒登記放到雲端硬碟：照它列的把那一版的檔放到雲端硬碟（用 Google Drive 連結器），放好後跑它印的 `next_step.py … --uploaded vNNN` 登記。**放好了才登記**；登記之後才會給下一步（重畫、重跑、停下來都要先過這一關） | 不行 |
+| （每一個 DRAW） | **照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製（去陰影、把膚色拉成固定數值、把頭或別的部位貼到別張照片）來讓檢查通過。某一項怎麼畫都過不了：照 `next_step` 重畫，到了上限它會放行或叫你求救，那是程式或門檻的問題，不是你要想辦法繞過的 | 不行 |
+| REVIEW | **正面照等人看。** 正面照量過了（照模型），但漂不漂亮、像不像這個人，要人說了才算。照它印的把正面照和 `look_reference.jpg` 放到雲端硬碟那一版的 `front_review/`，在 issue 留**一次**言（內文已寫在 `front_review.md`），然後停：**不要畫後面的照片**。人在 issue 留言之後再跑 `next_step`：第一個字 ok → 往下畫；「重畫＋要改什麼」→ 它會叫你把這一版的照片移開、重畫正面照。**你自己不可以留 ok 或重畫開頭的留言** | **可以**（一定要停） |
 | STOP | **停下來等人決定。** 兩種情況：這個 avatar 跑完 5 輪（5 個跑完的版本）還沒有可以交付的結果；或同一個 DRAW 的答案連問 5 次、照片都沒有變。照它印的在 issue 留**一次**言（內文已寫在 `stop.md`）、把 `state_machine.html` 放到雲端硬碟，然後停：不要重畫、不要再跑 `run_all`、不要再發 issue 給 Claude。**人說 go 之後**才再跑 `next_step`：人在這個 issue 留言、第一個字寫 go（或「繼續」），或 `orders.json` 有新的 `go`。每一次 go 最多再跑 5 輪，到了再停。**你自己不可以留「go」開頭的留言**（你的留言第一行一律是「> 由 **你的名字** …」） | **可以**（一定要停） |
 | DONE | 做交付檢查（看 WARN 記在 Issue、Yoga2 匯入截圖），交付 | **可以** |
 
