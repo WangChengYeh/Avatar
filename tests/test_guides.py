@@ -255,7 +255,7 @@ def test_a_photo_let_through_stays_let_through_in_the_next_version(synth_set, tm
         ns.draw_step(str(ws), 1, p1, 'me')
     p2 = some(p1, str(ws / 'v002' / 'photos'))
     r = ns.draw_step(str(ws), 2, p2, 'me')
-    assert r is None or g.FULL[225] not in r['steps'][0], r                       # not asked for again
+    assert r is None or g.FULL[225] not in r['steps'][0].split('畫這')[-1], r       # not asked for again (it may be named as a reference)
     assert os.path.exists(ws / 'stage_log.json') and not os.path.exists(ws / 'v002' / 'guides' / 'stage_log.json')
 
 
@@ -571,3 +571,37 @@ def test_a_figure_picks_the_build_of_its_model_and_whoever_draws_is_told(tmp_pat
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_007'; ws.mkdir(parents=True)
     r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', None, {})
     assert r['state'] == 'DRAW' and said in r['steps'][0] and g.SHEET_FILE in r['steps'][0]
+
+
+def test_every_photo_is_handed_over_with_the_photos_it_is_drawn_from(synth_set, tmp_path):
+    """the user, 2026-11-29: do the later pictures stress that the earlier ones are the reference? Only the front
+    photo was named, once, at the end of guides.md (and before there was a front photo). Each photo now names the
+    photos it comes from; the step next_step prints lists their paths"""
+    P = g.Photos(str(synth_set)); F = g.FULL
+    assert g.references(F[0], P) == [] and g.references(F[180], P) == [F[0]]
+    assert g.references(F[90], P) == [F[0], F[180]] and g.references(F[270], P)[0] == F[90]         # the flip's source first
+    assert g.references(F[45], P) == [F[0], F[90], F[180]] and g.references(F[315], P)[0] == F[45]
+    assert g.references('head_045deg', P)[0] == F[45] and 'head_000deg' in g.references('head_045deg', P)
+    assert g.references('head_000deg', P) == [F[0]]
+    assert g.references('el30_135deg', P) == [F[135], F[0]] and set(g.references('top', P)) == {F[0], F[180], F[90], F[270]}
+    # only photos that are there: with the front photo alone the back photo has one reference
+    photos = some(synth_set, tmp_path / 'p', [F[0]])
+    assert g.references(F[90], g.Photos(photos)) == [F[0]]
+    st = g.make(photos, str(tmp_path / 'guides'))
+    said = open(st['guides'], encoding='utf-8').read()
+    assert st['references'] == {F[180]: [F[0]]} and f'**參考照片：`{F[0]}.jpg`' in said and '同一個人' in said and '會畫出另一個人' in said
+    # nothing to refer to before the front photo, and the step says so by naming none
+    empty = tmp_path / 'e'; empty.mkdir()
+    st = g.make(str(empty), str(tmp_path / 'g0'))
+    assert st['references'] == {F[0]: []} and '**參考照片：' not in open(st['guides'], encoding='utf-8').read()
+    ws = tmp_path / 'avatar' / 'gemini' / 'avatar_005'; (ws / 'v001' / 'photos').mkdir(parents=True)
+    r = ns.decide(str(ws), 'avatar_005', 'Gemini', 'avatar_005', None, {})
+    assert r['state'] == 'DRAW' and '參考照片' not in r['steps'][0] and F[0] + '.jpg' not in r['steps'][0].split('畫這')[0]
+    some(synth_set, str(ws / 'v001' / 'photos'), [F[0]])
+    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL'):
+        setattr(g, k, 999.0)
+    try:
+        r = ns.decide(str(ws), 'avatar_005', 'Gemini', 'avatar_005', None, {})
+    finally:
+        g.FRONT_SHAPE_FAIL, g.POSE_FAIL, g.FACE_FAIL, g.BAND_FAIL = 8.0, 10.0, 9.0, 12.0
+    assert '階段 1.2' in r['why'] and '參考照片' in r['steps'][0] and os.path.join('photos', F[0] + '.jpg') in r['steps'][0]
