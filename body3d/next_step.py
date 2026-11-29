@@ -235,14 +235,23 @@ def draw_step(ws, n, photos, me, stance=False, model=None):
         why += '。檔名不對（改檔名就好，不用重畫）：' + '、'.join(f'{f} → {k}.jpg' for k, f in sorted(st['misnamed'].items()))
     if st['waived']:
         why += f'。連續 {guides.MAX_TRIES} 次沒照著線、先放行的：{"、".join(st["waived"])}'
-    front = os.path.join(photos, guides.FULL[0] + '.jpg')
-    give = (f'把 {st["guides"]}、同一個資料夾裡的輪廓圖（{len(st["files"])} 張 *_guide.png）和正面照 {front} 交給生圖 AI，'
+    # the photos each one is drawn from go to the image AI with its guide (guides.references): without them it draws
+    # another person. The front photo alone used to be named, and before there was one
+    used = []
+    for photo in st['draw']:
+        for r in (st.get('references') or {}).get(photo, []):
+            if r not in used:
+                used.append(r)
+    refs = ('、'.join(os.path.join(photos, r + '.jpg') for r in used)) if used else ''
+    give = (f'把 {st["guides"]}、同一個資料夾裡的輪廓圖（{len(st["files"])} 張 *_guide.png）'
+            + (f'和已經畫好的參考照片（{refs}；每一張要給哪幾張寫在 guides.md）' if refs else '') + '交給生圖 AI'
+            + ('：參考照片裡的是同一個人，臉、髮型、膚色、衣服要一模一樣。' if refs else '。')
             if st['files'] else f'照 {st["guides"]} ')
     if st.get('model'):
         import model_build
         give += f'這個人物的模型身材：{model_build.words(st["model"])}；把這一句也告訴生圖 AI，身材照它。'
     if st.get('sheet'):
-        give += f'連同 {st["sheet"]}（同一個模型從六個方向看：只當參考，讓它知道身體有多厚，不要照著畫成一張圖）。'
+        give += f'連同 {st["sheet"]}（同一個模型從五個方向看：只當參考，讓它知道身體有多厚，不要照著畫成一張圖）。'
     look = os.path.join(vdir(ws, n), LOOK)
     if st['stage'] == 1 and os.path.isfile(look):      # an avatar that is drawn again from its front photo: the same person
         give += (f'這個人物已經有長相：把 {look} 也交給生圖 AI，臉、髮型、衣服照它；'

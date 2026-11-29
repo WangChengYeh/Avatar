@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.1.5'
+__version__ = '1.1.6'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -551,6 +551,37 @@ def draw_face(im, pts, parts, thick=None):
                      FACE_COLOUR.get(name, (90, 90, 90)), thick, cv2.LINE_AA, shift=4)
 
 
+def references(name, P):
+    """the photos already drawn that are handed to the image AI with the guide of `name`, nearest source first: the
+    figure in them is who she is (face, hair, skin, the cut and colour of her clothes). The user, 2026-11-29: do the
+    later pictures stress that the earlier ones are the reference? They named the front photo alone, in one line at
+    the end. One makes two, two make four: a photo is drawn from the ones it comes from, and those are named"""
+    F = FULL
+    if name == F[0]:
+        want = []
+    elif name == F[180]:
+        want = [F[0]]
+    elif name == F[90]:
+        want = [F[0], F[180]]
+    elif name == F[270]:
+        want = [F[90], F[0], F[180]]
+    elif name in (F[45], F[135]):
+        want = [F[0] if name == F[45] else F[180], F[90], F[180] if name == F[45] else F[0]]
+    elif name in (F[225], F[315]):
+        want = [F[135] if name == F[225] else F[45], F[180] if name == F[225] else F[0], F[270]]
+    elif name.startswith('head_'):
+        a = int(name[5:8]); want = [F[a]] + (['head_000deg'] if a else []) + [F[0]]
+    elif name == 'top':
+        want = [F[0], F[180], F[90], F[270]]
+    else:                                              # a tilted ring: the level photo of its angle, and the front photo
+        a = int(name.split('_')[1][:3]); want = [F[a], F[0]] if a in F else [F[0]]
+    out = []
+    for n in want:
+        if n not in out and n != name and P.has(n) and P.image(n) is not None:
+            out.append(n)
+    return out
+
+
 def model_camera(name):
     """(angle, tilt) of the spec camera of a photo, for the model picture under its guide"""
     if name == 'top':
@@ -800,7 +831,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None):
         if f.endswith('_guide.png'):
             os.remove(os.path.join(out, f))
     lines = [f'# 輪廓圖：{stage_name(st["stage"])}（階段 1 照片，分 1.1–1.{len(STAGES)} 畫）　{st["title"]}' if st['stage'] else '# 33 張都畫好了：跑 run_all', '']
-    files = {}
+    files = {}; refs = {}
     if st['stage']:
         L = front_lines(P.mask(FULL[0])) if P.has(FULL[0]) else None
         hull = level_hull(P) if st['key'] in ('top', 'tilted') else None
@@ -861,6 +892,11 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None):
             if im is not None:
                 f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), im); files[n] = f
                 lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', SAY[kind], ''] + [x for e in extra for x in (e, '')]
+                refs[n] = references(n, P)
+                if refs[n]:
+                    lines += ['**參考照片：' + '、'.join(f'`{r}.jpg`' for r in refs[n]) + '。** 畫這一張時把它們一起交給生圖 AI：'
+                              '**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和這幾張一模一樣（排在最前面的那一張最要緊）。'
+                              '身材和姿勢照模型圖，位置照線，長相照這幾張。', '']
             elif n in fails:
                 lines += [f'## `{n}.jpg`', '']
             if n in fails:
@@ -886,7 +922,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None):
                       '胸往前多少、臀往後多少、腰有多細都照模型，不要畫得比模型豐滿或單薄（從正面看不出厚度，畫錯了要到側面才對不上）。', '']
         except Exception:
             pass
-        lines += ['畫的時候把輪廓圖和正面照一起給生圖模型當參考；**交出去的照片上不能留下任何線、框或文字**（那是給你看的）。'
+        lines += ['每一張都要連同它的**參考照片**（上面每一張各自列了）一起交給生圖 AI：後面的照片是從前面的照片長出來的，'
+                  '不給它看前面的照片，它會畫出另一個人。**交出去的照片上不能留下任何線、框或文字**（那是給你看的）。'
                   '同一個人物、同樣的衣服與光線；規格其餘的部分照 `docs/Workflow-and-Validation.md#生圖規格`。',
                   f'畫好的照片放進 `{os.path.abspath(photos)}`，檔名如上，再跑一次 next_step。', '']
     if st['misnamed']:
@@ -895,7 +932,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None):
     if st['waived']:
         lines += ['連續 {} 次沒照著線、先放行的照片（最後由四道關卡判定）：{}'.format(MAX_TRIES, '、'.join(st['waived'])), '']
     open(os.path.join(out, 'guides.md'), 'w', encoding='utf-8').write('\n'.join(lines))
-    st['files'] = files; st['guides'] = os.path.join(out, 'guides.md')
+    st['files'] = files; st['guides'] = os.path.join(out, 'guides.md'); st['references'] = refs
     json.dump({k: v for k, v in st.items()}, open(os.path.join(out, 'stage.json'), 'w', encoding='utf-8'),
               ensure_ascii=False, indent=1)
     return st
