@@ -97,7 +97,7 @@ def test_no_photos_or_drive_links():
     allowed = {'02-synth2-silhouettes.jpg', '02-synth2-carve.jpg', '05-synth2-landmarks.jpg', '05-synth2-relief.jpg', '05-synth2-profile.jpg',
                '01-synth2-33.jpg', '01-synth2-flip.jpg', '03-synth2-rings.jpg', '04-synth2-heads.jpg', '04-synth2-headsize.jpg',
                '06-synth2-texture.jpg', '07-synth2-parts.jpg', '08-synth2-template.jpg', '11-synth2-guide-back.jpg', '11-synth2-guide-head.jpg',
-               '11-synth2-garment-lines.jpg'}
+               '11-synth2-garment-lines.jpg', '11-synth2-lines-all-round.jpg'}
     have = {p.name for p in (DOCS / 'assets' / 'papers').glob('*')} if (DOCS / 'assets' / 'papers').is_dir() else set()
     assert have <= allowed, f'docs/assets/papers/ 多了沒有登記的圖：{sorted(have - allowed)}（只放完美照片做的範例，加進這張清單）'
 

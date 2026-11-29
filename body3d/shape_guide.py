@@ -39,8 +39,13 @@ SIZE = 1024                      # the pictures the labels are compared in
 VOXEL = 0.006                    # m: the hull the template is fitted to
 FACING = 0.35                    # cos: a surface the source photo sees more obliquely than this is not carried over
 SOURCES = (0, 180)               # the photos that define what the figure wears
+FILL = (90, 270)                 # the side photos: what she wears where neither of those sees her (her flanks)
 MIN_SIDE = 3                     # fewer level outlines than this: no shape
 GARMENT = '衣物'
+HEM_MAX = 0.45                   # of the figure's height: trousers that end above it (shorts) get no hem line
+FILL_FACING = 0.6                # cos: a side photo labels only what it sees this squarely (the front and back reach 70 degrees round)
+RIM = 7                          # px at SIZE: this close to a photo's outline its colours are mixed with the background
+TRUNK = 0.45                     # of the figure's height: the side photos fill in what she wears above it only
 NECK = 0.855                     # of the figure's height: above it the template has no hair and is not drawn
 
 
@@ -229,14 +234,20 @@ def surface(V, F, cam, shape):
     return X, cosv
 
 
-def carry(V, F, labels, cams, target, shape=(SIZE, SIZE), seen_by=None):
+def carry(V, F, labels, cams, target, shape=(SIZE, SIZE), seen_by=None, fill=None, fill_heights=None, fill_skip=None):
     """the label pictures of the source photos {name: uint8 (h, w)} seen by `target`: (labels (h, w), 0 where no
     source sees the surface well; the figure's outline as the shape gives it). cams: {name: camera} of the sources;
-    seen_by: {name: surface(...)} of the sources when the caller keeps them"""
+    seen_by: {name: surface(...)} of the sources when the caller keeps them. fill: {name: label picture} of photos
+    that only label what no source did (the side photos on her flanks: the front and the back photo define what
+    she wears wherever they see her). fill_heights: (low, high) on the body, the fill photos label only there (the
+    trunk: down the legs the near leg hides the far one and a side photo says nothing new); fill_skip: (row0, row1) of
+    the fill photos that are not read (the raised arm seen end-on lies over the chest there)"""
     Xt, _ = surface(V, F, target, shape)
     figure = ~np.isnan(Xt[..., 0]); ys, xs = np.nonzero(figure); X = Xt[ys, xs]
-    out = np.zeros(shape, np.uint8); best = np.zeros(len(X), np.float32)
-    for n, lab in labels.items():
+    out = np.zeros(shape, np.uint8); best = np.zeros(len(X), np.float32); first = len(labels)
+    for i, (n, lab) in enumerate(list(labels.items()) + list((fill or {}).items())):
+        if i == first:                                 # the fill photos: only where no source labelled
+            best = np.where(out[ys, xs] > 0, 2.0, 0.0).astype(np.float32)
         c = cams[n]; Xs, cs = seen_by[n] if seen_by and n in seen_by else surface(V, F, c, shape)
         _, _, f = camera.axes(c['phi'], c['th']); k = shape[0] / c.get('size', shape[0])
         zs = np.where(np.isnan(Xs[..., 0]), -9.0, Xs @ f)
@@ -245,6 +256,12 @@ def carry(V, F, labels, cams, target, shape=(SIZE, SIZE), seen_by=None):
         ci, ri = np.clip(ci, 0, shape[1] - 1), np.clip(ri, 0, shape[0] - 1)
         face = cs[ri, ci]
         good = ok & (X @ f >= zs[ri, ci] - 0.012) & (face > FACING) & (lab[ri, ci] > 0) & (face > best)
+        if i >= first:                                 # a fill photo is read only where it looks at the surface squarely
+            good &= face > FILL_FACING
+        if i >= first and fill_heights is not None:
+            good &= (X[:, 1] > fill_heights[0]) & (X[:, 1] < fill_heights[1])
+        if i >= first and fill_skip is not None:
+            good &= (ri < fill_skip[0]) | (ri > fill_skip[1])
         out[ys[good], xs[good]] = lab[ri, ci][good]; best[good] = face[good]
     return out, figure
 
@@ -331,16 +348,40 @@ class Shape:
         shots = {a: (cv2.resize(photos[a], (SIZE, SIZE), interpolation=cv2.INTER_AREA), small(masks[a])) for a in photos}
         self.cen, self.fam = pc.palette(list(shots.values()))
         self.lab = {a: pc.parts(im, m, self.cen, self.fam) for a, (im, m) in shots.items()}
+        # the outermost pixels of a photo's figure are its colour mixed with the white behind it: trousers there read
+        # as skin, and carried round to her flank that was a strip of 'skin' down the hip. Not read
+        inner = {a: cv2.erode(m.astype(np.uint8), np.ones((RIM, RIM), np.uint8)) > 0 for a, (_, m) in shots.items()}
+        carried_from = {a: np.where(inner[a], self.lab[a], 0).astype(self.lab[a].dtype) for a in self.lab}
         self.garments, self.skin = front_garments(self.lab[0], L, SIZE)
-        self.sources = {a: self.lab[a] for a in SOURCES if a in self.lab}
-        self._src = {a: surface(self.V, self.F, self.cam(a), (SIZE, SIZE)) for a in self.sources}
+        self.sources = {a: carried_from[a] for a in SOURCES if a in self.lab}
+        self.fill = {a: carried_from[a] for a in FILL if a in self.lab}
+        self._src = {a: surface(self.V, self.F, self.cam(a), (SIZE, SIZE)) for a in list(self.sources) + list(self.fill)}
+        ys = self.V[np.unique(self.F), 1]; self.low, self.tall = float(ys.min()), float(np.ptp(ys))
+        self.hems = self._hems()
+
+    def _hems(self):
+        """{-1 | 1 (which leg, by the sign of x on the body): the height on the body where the trousers end}, read
+        off the front photo: the lowest of the trousers on each leg. A hem is a level line round the leg, so it is
+        drawn from this height all the way round; borders carried from photos break up where one leg hides the other"""
+        v = self.garments.get('下身的衣物')
+        if v is None or 0 not in self.sources:
+            return {}
+        X = self._src[0][0]; m = (self.sources[0] == v) & ~np.isnan(X[..., 0]); out = {}
+        for sign in (-1, 1):
+            h = X[..., 1][m & (np.sign(np.nan_to_num(X[..., 0])) == sign)]
+            if len(h) > 200 and np.percentile(h, 1) - self.low < HEM_MAX * self.tall:      # shorts end above: no hem line
+                out[sign] = float(np.percentile(h, 1))
+        return out
 
     def cam(self, angle, tilt=0.0):
         return dict(spec_camera(angle, tilt, self.L), size=self.full)
 
     def seen(self, angle, tilt=0.0):
         """(carried labels at SIZE, the shape's outline at SIZE)"""
-        return carry(self.V, self.F, self.sources, {a: self.cam(a) for a in self.sources}, self.cam(angle, tilt), seen_by=self._src)
+        k = SIZE / self.full; arm = (self.L['arm_bot'] - self.L['arm_top']) * k
+        return carry(self.V, self.F, self.sources, {a: self.cam(a) for a in self._src}, self.cam(angle, tilt), seen_by=self._src,
+                     fill=self.fill, fill_heights=(self.low + TRUNK * self.tall, self.low + NECK * self.tall),
+                     fill_skip=(self.L['arm_top'] * k - 0.5 * arm, self.L['arm_bot'] * k + 0.5 * arm))
 
     def label(self, image, mask):
         """the label picture of a photo, in this figure's colours"""
@@ -357,7 +398,7 @@ class Shape:
         Returns the share of the shape's figure the carried labels cover"""
         carried, figure = self.seen(angle, tilt)
         Xt, _ = surface(self.V, self.F, self.cam(angle, tilt), (SIZE, SIZE))
-        height = np.nan_to_num(Xt[..., 1], nan=0.0); tall = float(np.ptp(self.V[np.unique(self.F), 1]))
+        height = np.nan_to_num(Xt[..., 1], nan=0.0) - self.low; tall = self.tall
         covered = float((carried > 0).sum() / max(1, figure.sum())); carried = tidy(carried, self.garments)
         h, w = im.shape[:2]; thick = max(3, h // 400)
         up = lambda m: cv2.resize(m.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)
@@ -373,5 +414,9 @@ class Shape:
             b = borders(carried, v, {self.skin} | (set(self.garments.values()) - {v}))
             if word == '下身的衣物':                    # the waistband only: a stroke down a leg is where the two legs
                 b &= height > 0.57 * tall              # overlap or a fold, not an edge of the garment
+                for sign, hem in self.hems.items():    # the hems: the level line round each leg at the front photo's height
+                    leg = figure & (np.sign(np.nan_to_num(Xt[..., 0])) == sign) & (height < 0.45 * tall)
+                    under = (leg & (height < hem - self.low)).astype(np.uint8)
+                    b |= leg & (height >= hem - self.low) & (cv2.dilate(under, np.ones((3, 3), np.uint8)) > 0)
             im[cv2.dilate(up(b), np.ones((thick, thick), np.uint8)) > 0] = colours.get(word, (150, 60, 200))
         return covered

@@ -322,6 +322,40 @@ def test_garment_lines_come_from_the_front_and_back_photo_on_a_fitted_body(synth
     assert [f for f in os.listdir(tmp_path) if f.startswith('shape_')]
 
 
+def test_garment_lines_go_all_the_way_round(synth_set, tmp_path):
+    """the user, 2026-11-29, looking at the 45 deg guide: the lines stopped at the axis (only the half the front photo
+    sees) and the trousers had a short stroke of waistband. The side photos fill in her flanks, a hem is a level line
+    round each leg at the height the front photo gives, and the mixed-colour rim of a photo is not read"""
+    import shape_guide as sg
+    P = g.Photos(str(synth_set)); L = g.front_lines(P.mask(g.FULL[0]))
+    use = (0, 180, 90, 270)
+    S = sg.Shape({a: P.image(g.FULL[a]) for a in use}, {a: P.mask(g.FULL[a]) for a in use}, L, cache=str(tmp_path))
+    assert set(S.fill) == {90, 270} and set(S.sources) == {0, 180}
+    for a in (45, 225):
+        both, figure = S.seen(a)
+        alone, _ = sg.carry(S.V, S.F, S.sources, {b: S.cam(b) for b in S.sources}, S.cam(a))
+        k = both > 0; only = alone > 0
+        assert k.sum() > only.sum() and (both[only] == alone[only]).all()     # the side photos add, and change nothing
+        # every column of the trunk at the waist has a label: the waistband can be drawn across the whole figure
+        X, _ = sg.surface(S.V, S.F, S.cam(a), (sg.SIZE, sg.SIZE)); h = np.nan_to_num(X[..., 1], nan=-1) - S.low
+        band = figure & (h > 0.56 * S.tall) & (h < 0.66 * S.tall)
+        cols = np.flatnonzero(band.any(0)); got = np.flatnonzero((band & k).any(0))
+        assert len(got) > 0.9 * len(cols), (a, len(got), len(cols))
+        d = S.measure(P.image(g.FULL[a]), P.mask(g.FULL[a]), a)
+        assert d and max(d.values()) < 12.0, (a, d)
+    if '下身的衣物' in S.garments:
+        legs = S.hems                                   # long trousers: a hem on each leg, near the ankle, the same height
+        assert set(legs) == {-1, 1} and abs(legs[-1] - legs[1]) < 0.03 and all(v - S.low < 0.2 * S.tall for v in legs.values())
+        im = np.full(L['shape'] + (3,), 255, np.uint8)
+        S.draw(im, 45, colours={'下身的衣物': (1, 2, 3)})
+        rows = np.flatnonzero((im == (1, 2, 3)).all(2).any(1)); floor = L['floor']
+        assert (rows > floor - 0.2 * (floor - L['top'])).any() and (rows < floor - 0.3 * (floor - L['top'])).any()   # hems and waistband
+    # the rim of a source photo is not read
+    rim = P.mask(g.FULL[0]) & ~(cv2.erode(P.mask(g.FULL[0]).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+    small = cv2.resize(rim.astype(np.uint8), (sg.SIZE, sg.SIZE), interpolation=cv2.INTER_NEAREST) > 0
+    assert not (S.sources[0][small] > 0).any()
+
+
 def test_without_a_side_photo_there_is_no_shape_and_the_old_guides_stand(synth_set, tmp_path):
     photos = some(synth_set, tmp_path / 'p', [g.FULL[a] for a in (0, 180)])
     P = g.Photos(photos); L = g.front_lines(P.mask(g.FULL[0]))
