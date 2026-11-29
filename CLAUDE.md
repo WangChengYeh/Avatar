@@ -23,6 +23,11 @@
 - 合併 PR（人在 2026-11-29 改的：「以後這類 code merge 看數據決定要不要 merge，不用問我，但是每天要根據這些 PR，更新 Avatar 技術報告」）：
   - **會改變程式行為的**（`body3d/` 的檢查、門檻、步驟、next_step 規則、重建／烘焙、AI 工作單的內容）：**看數據，自己決定合不合併，不用問人。** 合併的條件都要寫在 PR 裡：完整測試通過；完美照片四關仍然全過，能和真實模型比的沒有變差；目標的 avatar 量得到變好。數據好壞參半或變差就不合併，並說明。合併後告訴人。
   - **只改文件或測試的**：相關測試通過後自己合併，事後告訴人。
+  - **跑哪些測試，看改到什麼**（人在 2026-11-29 定的：完整測試一次 45 分鐘，6 分鐘可以接受；實測短的一組 6 分 38 秒）：
+    - 動到**做出模型或把關數字**的程式（`body3d/steps/`、`run_all.py` 的步驟、`check_turnaround.py`、`fit_report.py`、`part_compare.py`、`feature_compare.py`、`verify_glb.py`、`bake` 等）：跑**完整測試**（`pytest tests`，約 45 分鐘）。
+    - 只動**決定下一步或畫輪廓圖**的程式（`run_all.CONTROL_FILES` 列的那幾個：`next_step.py`、`escalate.py`、`data_repo.py`、`guides.py`、`shape_guide.py`、`orders.json`；以及 `diagnose.py`、`ai_request.py`）：跑**相關的那幾組**（實測 6 分 38 秒、88 項）：`pytest tests/test_guides.py tests/test_next_step.py tests/test_head_overlap.py tests/test_escalate.py tests/test_deliver.py tests/test_papers.py`。
+    - 分不清楚、或兩種都動到：跑完整的。PR 裡寫明跑的是哪一種。
+    - **測試在跑的時候不要改同一份工作目錄裡的程式**（那一輪就不算數了）：要繼續做，另開一份工作副本（`git worktree`），或先把要做的做完再一次測。
   - **每天依當天合併的 PR 更新技術報告**（`docs/papers/`）：會改行為的 PR 合併當天，對應那一篇要有這顆雷；交接清單「持續任務」的表一併更新。
   - 刪除東西、動到 repo 以外的事，仍然先問人。
 - 標明是你做的（[docs/Project-Loop.md#誰做的](docs/Project-Loop.md#誰做的)）：PR／issue 標題開頭 `[Claude]`、加 label `agent:claude`，issue 留言第一行「> 由 **Claude** 回覆」，分支 `claude/…`。
