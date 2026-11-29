@@ -165,6 +165,27 @@ def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 20
     return im, mask, np.c_[fc, fr], near
 
 
+SHEET = (('from above', 0.0, 90.0, 0, 1), ('her right side', 270.0, 0.0, 1, 0), ('front', 0.0, 0.0, 1, 1),
+         ('her left side', 90.0, 0.0, 1, 2), ('from below', 0.0, -90.0, 2, 1), ('back', 180.0, 0.0, 2, 2))
+
+
+def model_sheet(cell=1024, share=0.846):
+    """the model seen from every side on one sheet (the user, 2026-11-29: the front model picture in the middle, the
+    right view to its right, the left to its left, the view from above over it, from below under it: then the
+    information is complete, and a chest larger than the model's is seen). A front view alone says nothing of how
+    deep the body is: a bust two cup sizes off moves the front outline 1 cm and the side outline 2.5 cm. Laid out
+    as a drawing of a part is: each view lies on the side it is looked at from, so both side views face the middle.
+    A reference to look at, not a picture to draw on"""
+    im = np.full((3 * cell, 3 * cell, 3), 255, np.uint8)
+    for name, angle, tilt, r, c in SHEET:
+        im[r * cell:(r + 1) * cell, c * cell:(c + 1) * cell] = model_picture(cell, share, angle, tilt)
+        cv2.putText(im, name, (c * cell + cell // 30, r * cell + cell // 14), cv2.FONT_HERSHEY_SIMPLEX, cell / 900, (120, 120, 120),
+                    max(2, cell // 400), cv2.LINE_AA)
+    for k in (1, 2):
+        cv2.line(im, (k * cell, 0), (k * cell, 3 * cell), (225, 225, 225), 2); cv2.line(im, (0, k * cell), (3 * cell, k * cell), (225, 225, 225), 2)
+    return im
+
+
 FACE = os.path.join(HERE, 'data', 'mh_face.npz')
 FACE_PARTS = ('eye_l', 'eye_r', 'brow_l', 'brow_r', 'nose', 'lips', 'oval')
 

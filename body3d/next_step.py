@@ -235,6 +235,8 @@ def draw_step(ws, n, photos, me, stance=False):
     front = os.path.join(photos, guides.FULL[0] + '.jpg')
     give = (f'把 {st["guides"]}、同一個資料夾裡的輪廓圖（{len(st["files"])} 張 *_guide.png）和正面照 {front} 交給生圖 AI，'
             if st['files'] else f'照 {st["guides"]} ')
+    if st.get('sheet'):
+        give += f'連同 {st["sheet"]}（同一個模型從六個方向看：只當參考，讓它知道身體有多厚，不要照著畫成一張圖）。'
     look = os.path.join(vdir(ws, n), LOOK)
     if st['stage'] == 1 and os.path.isfile(look):      # an avatar that is drawn again from its front photo: the same person
         give += (f'這個人物已經有長相：把 {look} 也交給生圖 AI，臉、髮型、衣服照它；'

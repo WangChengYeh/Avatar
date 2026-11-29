@@ -57,6 +57,18 @@ def test_the_very_first_photo_has_an_outline_too(synth_set, tmp_path):
     assert abs(L['top'] - rows[0]) < 0.02 * H and abs(L['floor'] - rows[-1]) < 0.02 * H                  # the perfect photo's figure
     said = open(st['guides'], encoding='utf-8').read()
     assert '模型圖' in said and '會量' in said and '頭髮畫在模型的頭外面' in said
+    # beside it, the model from six sides on one sheet: a reference for how deep the body is, not a picture to draw on
+    import shape_guide as sg
+    sheet = cv2.imread(st['sheet'])
+    assert os.path.basename(st['sheet']) == g.SHEET_FILE and sheet.shape[0] == sheet.shape[1] and g.SHEET_FILE in said and '只是參考' in said
+    c = sheet.shape[0] // 3; e = c // 10                                # a cell without its grid lines and its label
+    figure = lambda r, k: (sheet[r * c + e:(r + 1) * c - e, k * c + e:(k + 1) * c - e].max(2) < 215)
+    assert [len(x) for x in sg.SHEET] == [5] * 6 and {x[0] for x in sg.SHEET} == {'front', 'back', 'her left side', 'her right side', 'from above', 'from below'}
+    front, left, above = figure(1, 1), figure(1, 2), figure(0, 1)
+    wide = lambda m: np.ptp(np.flatnonzero(m.any(0))); tall = lambda m: np.ptp(np.flatnonzero(m.any(1)))
+    assert wide(front) > 2.5 * wide(left) and tall(left) > 0.9 * tall(front)        # arms out; a side view is narrow and as tall
+    assert tall(above) < 0.3 * tall(front) and wide(above) > 0.8 * wide(front)        # seen from above she is flat, arms out
+    assert not figure(0, 0).any() and not figure(2, 0).any()
 
 
 def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
