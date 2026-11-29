@@ -114,7 +114,7 @@ gh issue create --title "[SOP] ChatGPT／avatar_001：<一句話>" --body-file i
 
 ### Claude 處理 issue
 
-1. **重現**：用 Google Drive 連結器拿 issue 寫的雲端硬碟路徑裡的結果包（`stage1_photos(_FAIL).zip` 有 33 張照片），用同一版 SOP 從頭跑。
+1. **重現**：用 Google Drive 連結器拿 issue 寫的雲端硬碟路徑裡的 `<name>_vNNN_photos.zip`（33 張原圖），用同一版 SOP 從頭跑。
 2. **照診斷 SOP 找原因所在的階段**（[診斷 SOP](Diagnosis-Tree.md#診斷-sop)）：照片、檢查缺口、程式、還是 SOP 本身。必要時做對照實驗（同一組照片只差一個變數）。
 3. **改**：
    - 檢查缺口 → 在那個階段補檢查：這組照片會 FAIL、兩組完美照片仍 0 FAIL／0 WARN。
@@ -176,7 +176,7 @@ gh issue create --title "[SOP] ChatGPT／avatar_001：<一句話>" --body-file i
 照片與結果放兩個地方：
 
 - **執行者自己的機器**：工作區，每個執行者一個資料夾、每個 avatar 一個資料夾、每一輪一個版本（下圖）。
-- **雲端硬碟** `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`：每個版本做完，執行者用 Google Drive 連結器放上四個階段的結果包、無光照 GLB（檔名帶版本：`<name>_vNNN_rigged.glb`，可以直接下載）、`gates.json`、`next_step.md`（`next_step.md` 的「雲端硬碟」一段會列出來）。這是三個 agent 之間交換照片與結果的地方，所有人都用連結器讀寫。GitHub repo 是公開的：照片不放 GitHub、不附在 issue。
+- **雲端硬碟** `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`：每個版本做完，執行者用 Google Drive 連結器放上**兩個壓縮檔**（人在 2026-11-29 定的）：`<name>_vNNN_photos.zip` 只有 33 張原圖；`<name>_vNNN_results.zip`（有關卡沒過時是 `_results_FAIL`）是處理產生的全部東西（各階段的報告、重建、模型、驗收、`gates.json`、分段紀錄）。另外放無光照 GLB（檔名帶版本）、`gates.json`、`next_step.md`，以及 `review/` 裡驗收的幾個小檔（Claude 透過連結器只讀得到 10 MB 以下的檔案，結果包通常超過）（`next_step.md` 的「雲端硬碟」一段會列出來；四個階段各自的結果包留在本機 `output/deliver/`）。這是三個 agent 之間交換照片與結果的地方，所有人都用連結器讀寫。GitHub repo 是公開的：照片不放 GitHub、不附在 issue。
 
 
 ```

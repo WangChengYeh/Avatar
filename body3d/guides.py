@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.1.1'
+__version__ = '1.1.2'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -564,7 +564,7 @@ def misnamed(folder, names):
 
 
 def status(photos, log=None, stance=False):
-    """{'stage': 1..6 or None when all 33 are drawn and measured, 'key', 'title', 'draw': the photos to draw now,
+    """{'stage': 1..7 (階段 1.1-1.7) or None when all 33 are drawn and measured, 'key', 'title', 'draw': the photos to draw now,
     'results': this stage's measurements, 'waived': photos let through after MAX_TRIES}. log: {photo: [digests of
     the versions that failed]} from earlier calls, updated here"""
     P = Photos(photos); log = log if log is not None else {}
@@ -651,7 +651,7 @@ def make(photos, out, log_path=None, stance=False):
                     side = shape_guide.side_from_front(P.mask(FULL[0]), L, a_)
                     side[:int(L['arm_top'])] = False          # the head and hair are not the template's
                     _outline(im, side, TEAL)
-                    extra = [SAY['stance']]
+                    extra = [SAY['stance'] if stance else SAY['stance'].replace('照著畫（會量）', '照這個站姿畫')]
                 except Exception as error:
                     extra = [f'（這一張沒有側面的身體外形：{type(error).__name__}: {error}。照高度的線畫。）']
             if im is not None and shape is not None and st['key'] in ('diagonals', 'tilted'):

@@ -41,6 +41,7 @@ FACING = 0.35                    # cos: a surface the source photo sees more obl
 SOURCES = (0, 180)               # the photos that define what the figure wears
 MIN_SIDE = 3                     # fewer level outlines than this: no shape
 GARMENT = '衣物'
+NECK = 0.855                     # of the figure's height: above it the template has no hair and is not drawn
 
 
 def spec_camera(angle, tilt, L, kind='main'):
@@ -100,15 +101,16 @@ def side_from_front(front, L, angle=90):
     """the outline of a side view (90 or 270) when only the front photo is there: the template as it stands, each
     height made as much deeper as the photo's figure is wider than the template's there. A front photo does not
     say how deep a body is or how it stands (against the real side photos of perfect sets this outline is 32-46 %
-    off); the user's decision (2026-11-29): the figure may be drawn in the template's stance, but it gets an
-    outline. So this is what the side photo is drawn on, not what it is measured against"""
+    off); the user's decision (2026-11-29): the figure is drawn in the template's stance and gets an outline to
+    follow. An avatar drawn on the template is measured against it (guides.STANCE_FAIL); photos drawn before that
+    are not"""
     H, W = front.shape; s = L['s']; h = (L['floor'] - L['top']) / s
     d = np.load(TEMPLATE); F = template_faces(d)
     # the stance: the template's own (its rest pose: upright, legs straight under the hips). The posed copy was posed
     # for one figure and leans. Its arms hang in the rest pose; a T-pose arm seen from the side is only a hand end
     # at the shoulder, so the arms are left out (they are the vertices far from the axis in the T-posed copy)
     p = d['rest'].astype(float); V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; body = np.unique(F)
-    t = d['posed'].astype(float); arm = np.abs(t[:, 0]) > 0.125 * np.ptp(t[body, 2]) + 0.0
+    t = d['posed'].astype(float); arm = np.abs(t[:, 0]) > 0.125 * np.ptp(t[body, 2])
     arm &= t[:, 2] > t[body, 2].min() + 0.70 * np.ptp(t[body, 2])          # Blender: z is up
     F = F[~arm[F].any(1)]
     V = V - [V[body, 0].mean(), V[body, 1].min(), 0]; V *= h / np.ptp(V[body, 1])
@@ -167,7 +169,7 @@ def fit(masks, L, cache=None):
     """the template fitted to the level outlines {angle: mask}: (vertices (N, 3) in the pipeline's frame, faces).
     cache: a folder; the same outlines are fitted once"""
     import trimesh
-    if len(masks) < MIN_SIDE or not {0, 90, 270} & set(masks) or len({0, 90, 270} & set(masks)) < 2 and not ({0, 180} & set(masks) and {90, 270} & set(masks)):
+    if len(masks) < MIN_SIDE or not {0, 180} & set(masks) or not {90, 270} & set(masks):
         raise ValueError('a shape needs the front or back outline and a side outline')
     key = hashlib.sha1(b''.join(np.packbits(m).tobytes() + bytes([a // 45]) for a, m in sorted(masks.items()))
                        + json.dumps([L['s'], L['floor'], L['cx']]).encode()).hexdigest()[:16]
@@ -360,9 +362,11 @@ class Shape:
         h, w = im.shape[:2]; thick = max(3, h // 400)
         up = lambda m: cv2.resize(m.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)
         if body is not None:
-            cs, _ = cv2.findContours(up(figure), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+            # the head and hair are not the template's: left out by height on the body, not by a row of the picture
+            # (seen from above or below a raised arm is higher in the picture than the neck, and was cut off)
+            trunk = figure & (height < NECK * tall)
+            cs, _ = cv2.findContours(up(trunk), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
             keep = np.zeros((h, w), np.uint8); cv2.drawContours(keep, cs, -1, 1, thick)
-            keep[:int(self.L['arm_top'])] = 0             # the head and hair are not the template's
             im[keep > 0] = body
         colours = colours or {}
         for word, v in self.garments.items():

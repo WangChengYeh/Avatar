@@ -183,7 +183,7 @@ def test_a_new_avatar_is_drawn_stage_by_stage(synth_set, tmp_path):
             first = [n for n in nxt[2] if g.LEFT_OF.get(n, True)] if nxt[0] in ('sides', 'diagonals') else nxt[2]
             assert r['state'] == 'DRAW' and nxt[1] in r['why'] and all(n in r['steps'][0] for n in first), r
             assert all(os.path.exists(ws / 'v001' / 'guides' / f'{n}_guide.png') for n in first)
-    assert seen[-1] == 'RUN' and 'v001/output' in r['steps'][0]                   # all six drawn: the four gates
+    assert seen[-1] == 'RUN' and 'v001/output' in r['steps'][0]                   # all seven parts drawn: the four gates
 
 
 def test_claudes_order_moves_an_avatar_to_stages(synth_set, tmp_path, monkeypatch):

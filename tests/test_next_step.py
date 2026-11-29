@@ -359,3 +359,58 @@ def test_next_step_says_which_template_the_version_was_built_with(tmp_path):
     text = (ws / 'next_step.md').read_text(encoding='utf-8')
     assert '**模板**：MakeHuman' in text and '這一次自動安裝的' in text and 'extension install' not in text
     assert '--template' not in ns.run_cmd('p', 'o', 'n', None) and '--template hull' in ns.run_cmd('p', 'o', 'n', 'hull')
+
+
+def test_items_left_for_later_on_purpose_do_not_make_an_avatar_stuck():
+    """the retouch sheet lists the photos furthest upstream only (the user, 2026-11-29): the items of the photos after
+    them stay, round after round, until those are right. They are not 'the same FAIL, mended and still there'"""
+    side, tilt = '主環 90° 剪影', '俯角環 90° 剪影'
+    run = lambda fail, asked=None, reached=1: dict(fail=fail, asked=asked, reached=reached, code='c')
+    # five rounds, the tilted photo fails in all of them while a different upstream photo is mended each time
+    rounds = [run([f'主環 {a}° 剪影', tilt], [f'主環 {a}° 剪影']) for a in (0, 180, 90, 270, 45)]
+    assert len(rounds) >= ns.MAX_ROUNDS and ns.stuck(rounds) == set()
+    # the same upstream item in every round is stuck, and only that item is named
+    same = [run([side, tilt], [side]) for _ in range(ns.MAX_ROUNDS)]
+    assert ns.stuck(same) == {side}
+    # runs recorded before this rule (no 'asked'): every item counts, as before
+    old = [dict(fail=[side, tilt], reached=1, code='c') for _ in range(ns.MAX_ROUNDS)]
+    assert ns.stuck(old) == {side, tilt}
+    # which items are asked: those of the photo furthest upstream
+    leaf = lambda item, photo, order: dict(item=item, owner='照片', confidence='中', cause='c', action=f'重畫 {photo}', order=order)
+    diag = [leaf(tilt, 'el30_090deg', 1), leaf(side, '03_090deg_left', 2)]
+    assert ns.asked_items(diag, [side, tilt, '別的']) == [side]
+    assert ns.asked_items([dict(item='x', owner='程式', order=1)] + diag, [side, tilt]) is None      # a program item comes first
+
+
+def test_a_version_goes_to_the_drive_as_two_packages(tmp_path):
+    """the user, 2026-11-29: the 33 photos as they were drawn in one zip, everything the processing made in another.
+    The acceptance's small files go beside them: the connector Claude reads the Drive with stops at 10 MB"""
+    import zipfile
+    ws = avatar(tmp_path); v = version(ws, 3, G1, ['x']); d = v / 'output' / 'deliver'; d.mkdir()
+    def pack(name, members):
+        with zipfile.ZipFile(d / name, 'w') as z:
+            for k, data in members.items():
+                z.writestr(k, data)
+    pack('body_stage1_photos_FAIL.zip', {'photos/01_000deg_front.jpg': b'x', 'turnaround_report.png': b'report', 'manifest.json': b'{}'})
+    pack('body_stage4_acceptance_FAIL.zip', {'fit_report.json': b'{"level": "FAIL"}', 'parts_compare.jpg': b'jpg', 'manifest.json': b'{}'})
+    (ws / 'stage_log.json').write_text('{}')
+    where, files = ns.drive_files(str(ws))
+    assert where == 'avatar/chatgpt/avatar_001/v003'
+    assert files[:2] == ['body_v003_photos.zip', 'body_v003_results_FAIL.zip'] and 'gates.json' in files
+    assert not [f for f in files if '_stage' in f]                           # the stage packages stay where they are
+    assert sorted(f for f in files if f.startswith('review/')) == ['review/fit_report.json', 'review/parts_compare.jpg']
+    with zipfile.ZipFile(d / 'body_v003_photos.zip') as z:
+        assert sorted(z.namelist()) == sorted(f'{n}.jpg' for n in ALL33)     # the photos, nothing else
+    with zipfile.ZipFile(d / 'body_v003_results_FAIL.zip') as z:
+        names = z.namelist()
+        assert 'stage1_photos/turnaround_report.png' in names and 'stage4_acceptance/fit_report.json' in names
+        assert 'gates.json' in names and 'stage_log.json' in names and not [m for m in names if m.endswith('.jpg') and 'photos/' in m]
+    assert (d / 'review' / 'fit_report.json').read_bytes() == b'{"level": "FAIL"}'
+    # the gates pass later: the results package loses its _FAIL, the old one is gone
+    (d / 'body_stage1_photos_FAIL.zip').rename(d / 'body_stage1_photos.zip'); (d / 'body_stage4_acceptance_FAIL.zip').rename(d / 'body_stage4_acceptance.zip')
+    import os, time
+    now = time.time() + 5
+    for f in ('body_stage1_photos.zip', 'body_stage4_acceptance.zip'):
+        os.utime(d / f, (now, now))
+    files = ns.drive_files(str(ws))[1]
+    assert 'body_v003_results.zip' in files and not (d / 'body_v003_results_FAIL.zip').exists()
