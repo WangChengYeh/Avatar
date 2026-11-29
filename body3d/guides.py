@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.1.4'
+__version__ = '1.1.5'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -737,10 +737,25 @@ def misnamed(folder, names):
     return {n: have[n.lower()] for n in names if n.lower() in have and have[n.lower()] != n + '.jpg'}
 
 
-def status(photos, log=None, stance=False):
+def the_model(build=None, cache=None):
+    """the model this figure is drawn on (model_build): the one in the repository, or the one of its own build, made
+    once in `cache`. Returns its record ({'build', 'measured', ...}) or None when it cannot be had"""
+    try:
+        import model_build
+        import shape_guide
+        npz, record = model_build.ensure(build, cache)
+        if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE):
+            shape_guide.use_model(npz)
+        return record
+    except Exception:
+        return None
+
+
+def status(photos, log=None, stance=False, model=None, cache=None):
     """{'stage': 1..7 (階段 1.1-1.7) or None when all 33 are drawn and measured, 'key', 'title', 'draw': the photos to draw now,
     'results': this stage's measurements, 'waived': photos let through after MAX_TRIES}. log: {photo: [digests of
     the versions that failed]} from earlier calls, updated here"""
+    record = the_model(model, cache)                    # before anything is measured against it
     P = Photos(photos); log = log if log is not None else {}
     waived = []
     for i, (key, title, names) in enumerate(STAGES):
@@ -766,11 +781,11 @@ def status(photos, log=None, stance=False):
                 if left:
                     draw = left; redo = [n for n in redo if n in left]; missing = [n for n in missing if n in left]
             return dict(stage=i + 1, key=key, title=title, draw=draw, redo=redo, results=res, waived=waived, P=P,
-                        misnamed=misnamed(photos, missing))
-    return dict(stage=None, key=None, title='33 張都畫好了', draw=[], redo=[], results=[], waived=waived, P=P, misnamed={})
+                        misnamed=misnamed(photos, missing), model=record)
+    return dict(stage=None, key=None, title='33 張都畫好了', draw=[], redo=[], results=[], waived=waived, P=P, misnamed={}, model=record)
 
 
-def make(photos, out, log_path=None, stance=False):
+def make(photos, out, log_path=None, stance=False, model=None, cache=None):
     """write the guides of the stage to draw now into `out` (one PNG per photo, guides.md, stage.json); returns the
     status without the photo cache. log_path: where the failed tries of every photo are kept (default: in `out`).
     next_step keeps one for the whole avatar: a photo let through after MAX_TRIES stays let through in the next
@@ -778,7 +793,7 @@ def make(photos, out, log_path=None, stance=False):
     os.makedirs(out, exist_ok=True)
     log_path = log_path or os.path.join(out, 'stage_log.json')
     log = json.load(open(log_path, encoding='utf-8')) if os.path.exists(log_path) else {}
-    st = status(photos, log, stance)
+    st = status(photos, log, stance, model, cache)
     json.dump(log, open(log_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     P = st.pop('P')
     for f in os.listdir(out):                      # the guides of earlier stages were made from photos since redrawn
@@ -853,16 +868,20 @@ def make(photos, out, log_path=None, stance=False):
                     + [f'- {m}' for m in fails[n]] + ['']
         if shape is None and shape_why and st['key'] in ('diagonals', 'tilted'):
             lines += [f'（這一段沒有衣服的邊線：{shape_why}。照其餘的線畫。）', '']
+        if st.get('model'):
+            import model_build
+            lines += [f'**這個人物的模型身材：{model_build.words(st["model"])}。** 畫的時候身材照這個：不要畫得更豐滿或更瘦。'
+                      '（罩杯是用胸部的體積定的；模型是 MakeHuman 的標準女性身體調成這個身材。）', '']
         # the model from every side, on one sheet beside the guides (the user, 2026-11-29: then the information is
         # complete; a front view alone does not show how deep the chest is)
         try:
             import shape_guide
             sheet = os.path.join(out, SHEET_FILE)
             if not os.path.exists(sheet):
-                cv2.imwrite(sheet, shape_guide.model_sheet())
+                cv2.imwrite(sheet, shape_guide.model_sheet(ct.FRAME_PIXELS))        # 1:1 with the photos
             st['sheet'] = sheet
-            lines += [f'**模型的六個方向：`{SHEET_FILE}`。** 同一個模型從正面（中間）、她的左側（右邊那格）、她的右側（左邊那格）、'
-                      '上面、下面、背面看的樣子，像零件的三視圖那樣排：每一格放在「從那一邊看」的位置。'
+            lines += [f'**模型的五個方向：`{SHEET_FILE}`。** 同一個模型從正面（中間）、她的左側（右邊那格）、她的右側（左邊那格）、'
+                      '上面、下面看的樣子，像零件的三視圖那樣排：每一格放在「從那一邊看」的位置，每一格都和照片一樣大（1:1，中間那格就是正面的模型圖）。'
                       '這張**只是參考，不要照著它畫成一張圖**：每畫一張照片，連同它一起交給生圖 AI，讓它知道這個身體從別的方向看有多厚：'
                       '胸往前多少、臀往後多少、腰有多細都照模型，不要畫得比模型豐滿或單薄（從正面看不出厚度，畫錯了要到側面才對不上）。', '']
         except Exception:

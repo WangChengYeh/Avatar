@@ -1,6 +1,7 @@
 """guides.py（先給輪廓再畫，docs/papers/11-guides-first.md）: the outlines a stage is drawn on come from the photos
 already drawn, perfect photos follow every one of them, and a photo that does not is named"""
 import os
+import pytest
 import shutil
 
 import cv2
@@ -63,12 +64,14 @@ def test_the_very_first_photo_has_an_outline_too(synth_set, tmp_path):
     assert os.path.basename(st['sheet']) == g.SHEET_FILE and sheet.shape[0] == sheet.shape[1] and g.SHEET_FILE in said and '只是參考' in said
     c = sheet.shape[0] // 3; e = c // 10                                # a cell without its grid lines and its label
     figure = lambda r, k: (sheet[r * c + e:(r + 1) * c - e, k * c + e:(k + 1) * c - e].max(2) < 215)
-    assert [len(x) for x in sg.SHEET] == [5] * 6 and {x[0] for x in sg.SHEET} == {'front', 'back', 'her left side', 'her right side', 'from above', 'from below'}
+    assert {x[0] for x in sg.SHEET} == {'front', 'her left side', 'her right side', 'from above', 'from below'}       # no back view
+    assert sheet.shape[0] == 3 * im.shape[0]                                      # 1:1: a cell is a photo's frame
+    assert (sheet[c:2 * c, c:2 * c][e:-e, e:-e] == im[e:-e, e:-e]).mean() > 0.999   # the middle one is the front model picture
     front, left, above = figure(1, 1), figure(1, 2), figure(0, 1)
     wide = lambda m: np.ptp(np.flatnonzero(m.any(0))); tall = lambda m: np.ptp(np.flatnonzero(m.any(1)))
     assert wide(front) > 2.5 * wide(left) and tall(left) > 0.9 * tall(front)        # arms out; a side view is narrow and as tall
     assert tall(above) < 0.3 * tall(front) and wide(above) > 0.8 * wide(front)        # seen from above she is flat, arms out
-    assert not figure(0, 0).any() and not figure(2, 0).any()
+    assert not figure(0, 0).any() and not figure(2, 0).any() and not figure(2, 2).any()
 
 
 def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
@@ -541,3 +544,30 @@ def test_a_part_of_the_body_that_is_off_is_not_hidden_by_the_rest(tmp_path):
     res = {r['item']: r for r in g.check_front(g.Photos(str(d)), stance=True)}
     assert res['模板的正面外形']['level'] == 'PASS' and res['模板的正面外形（最差的部位）']['level'] == 'FAIL'
     assert '胸' in res['模板的正面外形（最差的部位）']['msg']
+
+
+def test_a_figure_picks_the_build_of_its_model_and_whoever_draws_is_told(tmp_path):
+    """the user, 2026-11-29: every figure first picks the build of its model (cup size, weight, height), then the
+    model picture is made; default F cup, 45 kg, 165 cm; whoever draws has to know these numbers too"""
+    import model_build as mb
+    assert mb.DEFAULT == dict(cup='F', kg=45.0, cm=165.0)
+    rec = mb.shipped(); m = rec['measured']
+    assert rec['build'] == dict(cup='F', kg=45.0, cm=165.0) and abs(m['kg'] - 45.0) < 0.5 and m['cup'] == 'F'
+    assert abs(m['breast_ml'] - mb.CUPS['F']) < 40 and list(mb.CUPS) == sorted(mb.CUPS) and sorted(mb.CUPS.values()) == list(mb.CUPS.values())
+    # the model in the repository is that body: weighed again from its file
+    again = mb.measure(os.path.join(os.path.dirname(mb.__file__), 'data', 'mh_template.npz'))
+    assert abs(again['kg'] - m['kg']) < 0.2 and abs(again['bust_cm'] - m['bust_cm']) < 0.5 and again['bust_cm'] - again['underbust_cm'] > 20
+    # the default build is the one in the repository, whatever the spelling; another one needs a folder to be made in
+    npz, same = mb.ensure(dict(cup='f', kg=45, cm=165))
+    assert npz.endswith(os.path.join('data', 'mh_template.npz')) and same == rec and mb.ensure()[1] == rec
+    with pytest.raises(RuntimeError):
+        mb.ensure(dict(cup='C', kg=52, cm=165))
+    # whoever draws is told: in guides.md of every stage and in the step next_step prints
+    said = mb.words(rec)
+    assert 'F 罩杯' in said and '45 公斤' in said and '165 公分' in said and '胸圍' in said and '腰圍' in said
+    photos = tmp_path / 'p'; photos.mkdir()
+    st = g.make(str(photos), str(tmp_path / 'guides'), stance=True)
+    assert st['model'] == rec and said in open(st['guides'], encoding='utf-8').read()
+    ws = tmp_path / 'avatar' / 'gemini' / 'avatar_007'; ws.mkdir(parents=True)
+    r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', None, {})
+    assert r['state'] == 'DRAW' and said in r['steps'][0] and g.SHEET_FILE in r['steps'][0]

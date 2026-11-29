@@ -191,20 +191,23 @@ def orders():
     lines (guides.py finds the first stage that does not).
     "keep": [photo names]: only these are copied into the new version, the rest is drawn again on the guides;
     "keep": []: none is copied, all 33 are drawn again from the front photo (the old one is kept as LOOK).
-    "stance": true: drawn on the template (the left side photo is measured against the template's side outline)"""
+    "stance": true: drawn on the template (the left side photo is measured against the template's side outline)
+    "model": {"cup": "F", "kg": 45, "cm": 165}: the build of the model this figure is drawn on (model_build.py); left
+    out, the default build, whose model is in the repository"""
     return load(os.path.join(HERE, 'orders.json'), {}) or {}
 
 
 LOOK = 'look_reference.jpg'          # in a version's folder: the old front photo, for the look of a figure drawn again
 
 
-def draw_step(ws, n, photos, me, stance=False):
+def draw_step(ws, n, photos, me, stance=False, model=None):
     """the DRAW state for version n, or None when its seven parts (階段 1.1-1.7) are drawn and measured"""
     sys.path.insert(0, HERE)
     import guides
     gdir = os.path.join(vdir(ws, n), 'guides')
     try:
-        st = guides.make(photos, gdir, log_path=os.path.join(ws, 'stage_log.json'), stance=stance)    # one log for the avatar
+        st = guides.make(photos, gdir, log_path=os.path.join(ws, 'stage_log.json'), stance=stance,    # one log for the avatar
+                         model=model, cache=os.path.join(ws, 'model'))
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
         import traceback
         agent = {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(os.path.basename(os.path.dirname(ws)).lower(), 'executor')
@@ -235,6 +238,9 @@ def draw_step(ws, n, photos, me, stance=False):
     front = os.path.join(photos, guides.FULL[0] + '.jpg')
     give = (f'把 {st["guides"]}、同一個資料夾裡的輪廓圖（{len(st["files"])} 張 *_guide.png）和正面照 {front} 交給生圖 AI，'
             if st['files'] else f'照 {st["guides"]} ')
+    if st.get('model'):
+        import model_build
+        give += f'這個人物的模型身材：{model_build.words(st["model"])}；把這一句也告訴生圖 AI，身材照它。'
     if st.get('sheet'):
         give += f'連同 {st["sheet"]}（同一個模型從六個方向看：只當參考，讓它知道身體有多厚，不要照著畫成一張圖）。'
     look = os.path.join(vdir(ws, n), LOOK)
@@ -490,7 +496,8 @@ def decide(ws, avatar, agent, name, template, state):
         old = state.get('staged') or {}
         state['staged'] = dict(order=old.get('order'), version=tn, stance=old.get('stance', True))
         os.makedirs(os.path.join(target, 'photos'), exist_ok=True)
-        return draw_step(ws, tn, os.path.join(target, 'photos'), me, stance=state['staged']['stance'])
+        return draw_step(ws, tn, os.path.join(target, 'photos'), me, stance=state['staged']['stance'],
+                      model=(orders().get(f'{agent.lower()}/{avatar}') or {}).get('model'))
     # Claude's order for this avatar: redraw in stages. A new version with every photo copied; guides.py then names
     # the first stage whose photos do not follow their lines
     order = orders().get(f'{agent.lower()}/{avatar}')
@@ -538,7 +545,8 @@ def decide(ws, avatar, agent, name, template, state):
         n_spec = sum(os.path.isfile(os.path.join(photos, n_ + '.jpg')) for n_ in ALL33)   # the 33 of the spec, by name
         if state.get('staged') or n_spec < 33:
             state.setdefault('staged', dict(order=None, version=cn))
-            d = draw_step(ws, cn, photos, me, stance=bool((state.get('staged') or {}).get('stance')))
+            d = draw_step(ws, cn, photos, me, stance=bool((state.get('staged') or {}).get('stance')),
+                      model=(orders().get(f'{agent.lower()}/{avatar}') or {}).get('model'))
             if d:
                 return d
         return dict(state='RUN', why=f'{os.path.basename(cur)} 的照片還沒跑過', steps=[
