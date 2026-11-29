@@ -334,11 +334,11 @@ def test_garment_lines_go_all_the_way_round(synth_set, tmp_path):
     assert set(S.fill) == {90, 270} and set(S.sources) == {0, 180}
     for a in (45, 225):
         both, figure = S.seen(a)
-        alone, _ = sg.carry(S.V, S.F, S.sources, {b: S.cam(b) for b in S.sources}, S.cam(a))
+        alone, _ = sg.carry(S.V, S.F, S.sources, {b: S.cam(b) for b in S.sources}, S.cam(a), shape=(S.size, S.size))
         k = both > 0; only = alone > 0
         assert k.sum() > only.sum() and (both[only] == alone[only]).all()     # the side photos add, and change nothing
         # every column of the trunk at the waist has a label: the waistband can be drawn across the whole figure
-        X, _ = sg.surface(S.V, S.F, S.cam(a), (sg.SIZE, sg.SIZE)); h = np.nan_to_num(X[..., 1], nan=-1) - S.low
+        X, _ = sg.surface(S.V, S.F, S.cam(a), (S.size, S.size)); h = np.nan_to_num(X[..., 1], nan=-1) - S.low
         band = figure & (h > 0.56 * S.tall) & (h < 0.66 * S.tall)
         cols = np.flatnonzero(band.any(0)); got = np.flatnonzero((band & k).any(0))
         assert len(got) > 0.9 * len(cols), (a, len(got), len(cols))
@@ -365,8 +365,7 @@ def test_garment_lines_go_all_the_way_round(synth_set, tmp_path):
     assert rows[0] < L['top'] + 0.02 * (L['floor'] - L['top'])                # the line starts at the top of the head
     # the rim of a source photo is not read
     rim = P.mask(g.FULL[0]) & ~(cv2.erode(P.mask(g.FULL[0]).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
-    small = cv2.resize(rim.astype(np.uint8), (sg.SIZE, sg.SIZE), interpolation=cv2.INTER_NEAREST) > 0
-    assert not (S.sources[0][small] > 0).any()
+    assert S.size == P.mask(g.FULL[0]).shape[0] and not (S.sources[0][rim] > 0).any()          # and at the photos' own size
 
 
 def test_without_a_side_photo_there_is_no_shape_and_the_old_guides_stand(synth_set, tmp_path):

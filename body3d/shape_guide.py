@@ -35,7 +35,7 @@ import camera                     # noqa: E402
 import part_compare as pc         # noqa: E402
 
 TEMPLATE = os.path.join(HERE, 'data', 'mh_template.npz')
-SIZE = 1024                      # the pictures the labels are compared in
+SIZE = 1024                      # the size the pixel constants below are given at; the work is done at the photos' own size
 VOXEL = 0.006                    # m: the hull the template is fitted to
 FACING = 0.35                    # cos: a surface the source photo sees more obliquely than this is not carried over
 SOURCES = (0, 180)               # the photos that define what the figure wears
@@ -69,12 +69,25 @@ def head_ring(front, side, L, angle, tilt=0.0, side_angle=90):
     cam = spec_camera(angle, tilt, L); out = np.zeros(front.shape, np.uint8)
     t = np.linspace(0, 2 * np.pi, 72, endpoint=False); c, sn = np.cos(t), np.sin(t)
     back = 1.0 if side_angle == 270 else -1.0          # a column of the left side photo is -z, of the right side +z
-    for r in range(int(L['top']), int(floor - NECK * tall * s) + 1):
+    rows = np.arange(int(L['top']), int(floor - NECK * tall * s) + 1); ext = np.full((len(rows), 4), np.nan)
+    for i, r in enumerate(rows):
         fx, sz = np.flatnonzero(front[r]), np.flatnonzero(side[r])
-        if len(fx) < 2 or len(sz) < 2:
+        if len(fx) >= 2 and len(sz) >= 2:
+            ext[i] = fx[0], fx[-1], sz[0], sz[-1]
+    # a row's ends are single pixels of hair: wisps make neighbouring rows differ by a few px and the stack of
+    # ellipses trembled. The ends are steadied over about 6 mm of height (a median, then a mean); the top of the
+    # head keeps its own rows, where the width really changes fast
+    n = 2 * int(round(0.003 * s)) + 1; ok = ~np.isnan(ext[:, 0])
+    if ok.sum() > 2 * n:
+        from scipy.ndimage import median_filter, uniform_filter1d
+        e = ext[ok]; sm = uniform_filter1d(median_filter(e, size=(n, 1), mode='nearest'), n, axis=0, mode='nearest')
+        keep = min(len(e), 3 * n); w = np.clip(np.arange(len(e)) / keep, 0, 1)[:, None]      # blend in below the crown
+        ext[ok] = (1 - w) * e + w * sm
+    for (f0, f1, s0, s1), r in zip(ext, rows):
+        if np.isnan(f0):
             continue
-        x0, x1 = (fx[0] - cx) / s, (fx[-1] - cx) / s
-        z0, z1 = sorted((back * (sz[0] - cx) / s, back * (sz[-1] - cx) / s))
+        x0, x1 = (f0 - cx) / s, (f1 - cx) / s
+        z0, z1 = sorted((back * (s0 - cx) / s, back * (s1 - cx) / s))
         X = np.c_[(x0 + x1) / 2 + (x1 - x0) / 2 * c, np.full(len(t), (floor - r) / s), (z0 + z1) / 2 + (z1 - z0) / 2 * sn]
         low = X.copy(); low[:, 1] -= 1.5 / s           # a row has a thickness: it reaches the next one
         col, row = camera.project(np.r_[X, low], cam)
@@ -296,7 +309,7 @@ def front_garments(lab, L, size):
     k = size / L['shape'][0]; top, floor, cx = L['top'] * k, L['floor'] * k, L['cx'] * k; h = floor - top
     def mode(r0, r1, c0, c1):
         v = lab[int(r0):int(r1), int(c0):int(c1)]; v = v[v > 0]
-        return int(np.bincount(v).argmax()) if len(v) > 50 else 0
+        return int(np.bincount(v).argmax()) if len(v) > 50 * k * k else 0
     arm0, arm1 = L['arm_top'] * k, L['arm_bot'] * k
     skin = mode(arm0, arm1, cx + 0.25 * h, cx + 0.40 * h) or mode(arm0, arm1, cx - 0.40 * h, cx - 0.25 * h)
     chest = mode(arm1 + 0.03 * h, arm1 + 0.10 * h, cx - 0.06 * h, cx + 0.06 * h)
@@ -322,40 +335,80 @@ def tidy(lab, garments):
     return out
 
 
-def borders(lab, label, others, min_run=60):
+def borders(lab, label, others, min_run=60, k=1.0):
     """pixels of `label` that touch one of the labels `others` (where a garment meets the skin or another garment;
     not where the labelled area ends, not a shadow inside it), runs shorter than min_run px left out"""
     m = lab == label
     other = np.isin(lab, list(others)).astype(np.uint8)
     n, cc, st, _ = cv2.connectedComponentsWithStats(other, connectivity=8)
     for i in range(1, n):                              # a sliver of 'skin' inside a garment is a fold or a shadow
-        if st[i, cv2.CC_STAT_AREA] < 300:
+        if st[i, cv2.CC_STAT_AREA] < 300 * k * k:
             other[cc == i] = 0
-    out = m & (cv2.dilate(other, np.ones((3, 3), np.uint8)) > 0)
+    n = 2 * int(round(k)) + 1                          # at the photos' size the two are a pixel or two apart: mixed colours between
+    out = m & (cv2.dilate(other, np.ones((n, n), np.uint8)) > 0)
     n, cc, st, _ = cv2.connectedComponentsWithStats(out.astype(np.uint8), connectivity=8)
     for i in range(1, n):
-        if st[i, cv2.CC_STAT_AREA] < min_run:
+        if st[i, cv2.CC_STAT_AREA] < min_run * k:
             out[cc == i] = False
     return out
 
 
-def garment_distance(carried, photo, garments, skin, px_per_mm):
+def garment_distance(carried, photo, garments, skin, px_per_mm, k=1.0):
     """{garment: how far (mm, mean) the photo's border of that garment lies from the carried one}. One way: every
     point of a carried line must have the photo's border near it; a border the photo has where nothing was carried
     (the side no source sees) is not counted"""
-    known = cv2.erode((carried > 0).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    e = 2 * int(round(4 * k)) + 1
+    known = cv2.erode((carried > 0).astype(np.uint8), np.ones((e, e), np.uint8)) > 0
     a_lab = tidy(np.where(known, carried, 0), garments); b_lab = tidy(photo, garments)
     out = {}
     for word, v in garments.items():
         others = {skin} | (set(garments.values()) - {v})
-        a, b = borders(a_lab, v, others), borders(b_lab, v, others, min_run=20)
-        if a.sum() < 40:
+        a, b = borders(a_lab, v, others, k=k), borders(b_lab, v, others, min_run=20, k=k)
+        if a.sum() < 40 * k:
             continue
-        if b.sum() < 40:
+        if b.sum() < 40 * k:
             out[word] = float('inf')                       # the photo has no such border at all
             continue
         out[word] = float(cv2.distanceTransform((~b).astype(np.uint8), cv2.DIST_L2, 5)[a].mean() / px_per_mm)
     return out
+
+
+def label_picture(image, mask, cen, fam, strip=256):
+    """part_compare.parts of a picture of any size, a strip of rows at a time (it holds every pixel against every
+    colour at once: a 2048 px photo in one piece is a gigabyte)"""
+    out = np.zeros(mask.shape, np.uint8); pad = 8
+    for r in range(0, mask.shape[0], strip):
+        a, b = max(0, r - pad), min(mask.shape[0], r + strip + pad)
+        if mask[a:b].any():
+            out[r:r + strip] = pc.parts(image[a:b], mask[a:b], cen, fam)[r - a:r - a + strip]
+    return out
+
+
+def even_edges(lab, labels, k=1.0):
+    """a label picture whose parts end in even edges: a pixel takes the label most of its neighbours have (within about
+    4 mm). Where a garment meets the skin the colour of single pixels flips with every fold, shadow and block of the
+    JPEG; the edge that is carried to another angle is the one a person would draw through them"""
+    n = 2 * int(round(4 * k)) + 1; best = np.zeros(lab.shape, np.float32); out = lab.copy()
+    for v in labels:
+        share = cv2.blur((lab == v).astype(np.float32), (n, n))
+        take = share > best; out[take] = v; best[take] = share[take]
+    out[lab == 0] = 0
+    return out
+
+
+def finer(V, F):
+    """the template's surface with every triangle split in four and rounded (Loop): its triangles are 2-3 cm, and
+    the outline of the body drawn from them was a row of straight pieces"""
+    import trimesh
+    used = np.unique(F); idx = np.full(len(V), -1); idx[used] = np.arange(len(used))
+    v, f = trimesh.remesh.subdivide_loop(V[used], idx[F], iterations=1)
+    return np.asarray(v), np.asarray(f)
+
+
+def _ink(im, alpha, colour):
+    """draw `colour` on the image through a soft mask (0-255)"""
+    a = (alpha.astype(np.float32) / 255)[..., None]
+    im[:] = (im * (1 - a) + np.array(colour, np.float32) * a + 0.5).astype(np.uint8)
 
 
 class Shape:
@@ -368,18 +421,23 @@ class Shape:
         self.V, self.F = fit(masks, L, cache)
         if arms is not None:                          # where the top photo puts the arms (floor-based heights)
             self.V = arms_onto(self.V, np.unique(self.F), arms)
+        self.V, self.F = finer(self.V, self.F)
+        # everything is done at the photos' own size. At 1024 px and doubled for the guide, every edge was a staircase
+        self.size = self.full; self.k = k = self.size / SIZE
         small = lambda m: cv2.resize(m.astype(np.uint8), (SIZE, SIZE), interpolation=cv2.INTER_NEAREST) > 0
-        shots = {a: (cv2.resize(photos[a], (SIZE, SIZE), interpolation=cv2.INTER_AREA), small(masks[a])) for a in photos}
-        self.cen, self.fam = pc.palette(list(shots.values()))
-        self.lab = {a: pc.parts(im, m, self.cen, self.fam) for a, (im, m) in shots.items()}
+        self.cen, self.fam = pc.palette([(cv2.resize(photos[a], (SIZE, SIZE), interpolation=cv2.INTER_AREA), small(masks[a])) for a in photos])
+        shots = {a: (photos[a], masks[a] > 0) for a in photos}
+        self.lab = {a: label_picture(im, m, self.cen, self.fam) for a, (im, m) in shots.items()}
         # the outermost pixels of a photo's figure are its colour mixed with the white behind it: trousers there read
         # as skin, and carried round to her flank that was a strip of 'skin' down the hip. Not read
-        inner = {a: cv2.erode(m.astype(np.uint8), np.ones((RIM, RIM), np.uint8)) > 0 for a, (_, m) in shots.items()}
-        carried_from = {a: np.where(inner[a], self.lab[a], 0).astype(self.lab[a].dtype) for a in self.lab}
-        self.garments, self.skin = front_garments(self.lab[0], L, SIZE)
+        rim = 2 * int(round(RIM * k / 2)) + 1
+        inner = {a: cv2.erode(m.astype(np.uint8), np.ones((rim, rim), np.uint8)) > 0 for a, (_, m) in shots.items()}
+        self.garments, self.skin = front_garments(self.lab[0], L, self.size)
+        even = {a: even_edges(self.lab[a], [self.skin] + list(self.garments.values()), k) for a in self.lab}
+        carried_from = {a: np.where(inner[a], even[a], 0).astype(np.uint8) for a in self.lab}
         self.sources = {a: carried_from[a] for a in SOURCES if a in self.lab}
         self.fill = {a: carried_from[a] for a in FILL if a in self.lab}
-        self._src = {a: surface(self.V, self.F, self.cam(a), (SIZE, SIZE)) for a in list(self.sources) + list(self.fill)}
+        self._src = {a: surface(self.V, self.F, self.cam(a), (self.size, self.size)) for a in list(self.sources) + list(self.fill)}
         ys = self.V[np.unique(self.F), 1]; self.low, self.tall = float(ys.min()), float(np.ptp(ys))
         self.hems = self._hems()
 
@@ -401,27 +459,27 @@ class Shape:
         return dict(spec_camera(angle, tilt, self.L), size=self.full)
 
     def seen(self, angle, tilt=0.0):
-        """(carried labels at SIZE, the shape's outline at SIZE)"""
-        k = SIZE / self.full; arm = (self.L['arm_bot'] - self.L['arm_top']) * k
-        return carry(self.V, self.F, self.sources, {a: self.cam(a) for a in self._src}, self.cam(angle, tilt), seen_by=self._src,
+        """(carried labels, the shape's outline), both at the photos' size"""
+        k = 1.0; arm = (self.L['arm_bot'] - self.L['arm_top']) * k
+        return carry(self.V, self.F, self.sources, {a: self.cam(a) for a in self._src}, self.cam(angle, tilt),
+                     shape=(self.size, self.size), seen_by=self._src,
                      fill=self.fill, fill_heights=(self.low + TRUNK * self.tall, self.low + NECK * self.tall),
                      fill_skip=(self.L['arm_top'] * k - 0.5 * arm, self.L['arm_bot'] * k + 0.5 * arm))
 
     def label(self, image, mask):
         """the label picture of a photo, in this figure's colours"""
-        return pc.parts(cv2.resize(image, (SIZE, SIZE), interpolation=cv2.INTER_AREA),
-                        cv2.resize(mask.astype(np.uint8), (SIZE, SIZE), interpolation=cv2.INTER_NEAREST) > 0, self.cen, self.fam)
+        return even_edges(label_picture(image, mask > 0, self.cen, self.fam), [self.skin] + list(self.garments.values()), self.k)
 
     def measure(self, image, mask, angle, tilt=0.0):
         """{garment: mm} of a photo against the garments carried to its angle"""
         carried, _ = self.seen(angle, tilt)
-        return garment_distance(carried, self.label(image, mask), self.garments, self.skin, self.L['s'] * SIZE / self.full / 1000)
+        return garment_distance(carried, self.label(image, mask), self.garments, self.skin, self.L['s'] / 1000, k=self.k)
 
     def draw(self, im, angle, tilt=0.0, colours=None, body=None):
         """the garments' borders (and, with body=colour, the shape's outline below the shoulders) on a guide image.
         Returns the share of the shape's figure the carried labels cover"""
         carried, figure = self.seen(angle, tilt)
-        Xt, _ = surface(self.V, self.F, self.cam(angle, tilt), (SIZE, SIZE))
+        Xt, _ = surface(self.V, self.F, self.cam(angle, tilt), (self.size, self.size))
         height = np.nan_to_num(Xt[..., 1], nan=0.0) - self.low; tall = self.tall
         covered = float((carried > 0).sum() / max(1, figure.sum())); carried = tidy(carried, self.garments)
         h, w = im.shape[:2]; thick = max(3, h // 400)
@@ -436,16 +494,17 @@ class Shape:
                     head = cv2.resize(head, (w, h), interpolation=cv2.INTER_NEAREST)
                 trunk = cv2.morphologyEx(trunk | head, cv2.MORPH_CLOSE, np.ones((2 * thick + 1, 2 * thick + 1), np.uint8))
             cs, _ = cv2.findContours(trunk, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-            keep = np.zeros((h, w), np.uint8); cv2.drawContours(keep, cs, -1, 1, thick)
-            im[keep > 0] = body
+            keep = np.zeros((h, w), np.uint8); cv2.drawContours(keep, cs, -1, 255, thick, cv2.LINE_AA)
+            _ink(im, keep, body)
         colours = colours or {}
         for word, v in self.garments.items():
-            b = borders(carried, v, {self.skin} | (set(self.garments.values()) - {v}))
+            b = borders(carried, v, {self.skin} | (set(self.garments.values()) - {v}), k=self.k)
             if word == '下身的衣物':                    # the waistband only: a stroke down a leg is where the two legs
                 b &= height > 0.57 * tall              # overlap or a fold, not an edge of the garment
                 for sign, hem in self.hems.items():    # the hems: the level line round each leg at the front photo's height
                     leg = figure & (np.sign(np.nan_to_num(Xt[..., 0])) == sign) & (height < 0.45 * tall)
                     under = (leg & (height < hem - self.low)).astype(np.uint8)
                     b |= leg & (height >= hem - self.low) & (cv2.dilate(under, np.ones((3, 3), np.uint8)) > 0)
-            im[cv2.dilate(up(b), np.ones((thick, thick), np.uint8)) > 0] = colours.get(word, (150, 60, 200))
+            line = cv2.dilate(up(b), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (thick, thick))) * 255
+            _ink(im, cv2.GaussianBlur(line, (0, 0), 0.7), colours.get(word, (150, 60, 200)))
         return covered
