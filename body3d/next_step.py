@@ -189,9 +189,13 @@ def orders():
     act on next_step only, not on issue comments (docs/Handoff.md), so an instruction for one avatar goes here.
     {"do": "staged", "id": ..., "issue": N, "why": ...}: redraw in stages, keeping every photo that follows its
     lines (guides.py finds the first stage that does not).
-    "keep": [photo names]: only these are copied into the new version, the rest is drawn again on the guides.
+    "keep": [photo names]: only these are copied into the new version, the rest is drawn again on the guides;
+    "keep": []: none is copied, all 33 are drawn again from the front photo (the old one is kept as LOOK).
     "stance": true: drawn on the template (the left side photo is measured against the template's side outline)"""
     return load(os.path.join(HERE, 'orders.json'), {}) or {}
+
+
+LOOK = 'look_reference.jpg'          # in a version's folder: the old front photo, for the look of a figure drawn again
 
 
 def draw_step(ws, n, photos, me, stance=False):
@@ -231,6 +235,10 @@ def draw_step(ws, n, photos, me, stance=False):
     front = os.path.join(photos, guides.FULL[0] + '.jpg')
     give = (f'把 {st["guides"]}、同一個資料夾裡的輪廓圖（{len(st["files"])} 張 *_guide.png）和正面照 {front} 交給生圖 AI，'
             if st['files'] else f'照 {st["guides"]} ')
+    look = os.path.join(vdir(ws, n), LOOK)
+    if st['stage'] == 1 and os.path.isfile(look):      # an avatar that is drawn again from its front photo: the same person
+        give += (f'這個人物已經有長相：把 {look} 也交給生圖 AI，臉、髮型、衣服、胖瘦照它；'
+                 '站姿、手腳的位置、大小照輪廓圖的青色線（舊照片的站姿不要照）。')
     return dict(state='DRAW', why=why, steps=[
         give + f'畫這 {len(st["draw"])} 張：{"、".join(st["draw"])}',
         f'把畫好的照片（檔名 <名稱>.jpg，照片上不能留下輪廓圖的線）放進 {photos}' + ('（覆蓋沒照著線的那幾張）' if redo else ''),
@@ -469,6 +477,8 @@ def decide(ws, avatar, agent, name, template, state):
         # an empty newest version of an avatar that has photos (the copy into it did not happen): copy them, never
         # start over. Starting over would ask for a new front photo, and the front photo is who this person is
         prev = [d for _, d in vs[:-1] if has_photos(os.path.join(d, 'photos'))] if cur and not out else []
+        if prev and os.path.isfile(os.path.join(target, LOOK)):
+            prev = []                                  # Claude's order: this version is drawn again from the front photo
         if prev:
             return dict(state='DRAW', why=f'{os.path.basename(target)} 還沒有照片：先把 {os.path.basename(prev[-1])} 的照片複製過來'
                                           '（不要重畫正面照：它是這個人物的定義）',
@@ -490,6 +500,11 @@ def decide(ws, avatar, agent, name, template, state):
             state['waiting'] = None
             state['report_to'] = dict(kind='issue', number=order['issue'])
         keep = order.get('keep')
+        if keep is not None and not keep:              # nothing is kept: all 33 are drawn again, the front photo first
+            look = os.path.join(new, LOOK)             # (the user, 2026-11-29: the front photo has to match its guide too)
+            return dict(state='DRAW', why='Claude 要這個 avatar 從正面照開始整組重畫：' + order.get('why', '')
+                                          + f' {os.path.basename(new)} 不複製任何照片；舊的正面照只留一份當長相的參考（不是輪廓，不要照它的站姿）',
+                        steps=[f'mkdir -p {q(new + "/photos")} && cp {q(os.path.join(photos, ALL33[0] + ".jpg"))} {q(look)}', me])
         if keep:                                       # only the photos that define the figure; the rest is drawn again
             copy = ' '.join(q(os.path.join(photos, k + '.jpg')) for k in keep)
             return dict(state='DRAW', why='Claude 要這個 avatar 照新的輪廓圖重畫：' + order.get('why', '')

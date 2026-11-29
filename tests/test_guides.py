@@ -419,6 +419,15 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
     some(v1 / 'photos', str(ws / 'v002' / 'photos'), [g.FULL[0], g.FULL[180]])
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
     assert r['state'] == 'DRAW' and '階段 1.3' in r['why'] and g.FULL[90] in r['steps'][0]
+    # an order that keeps nothing: all 33 again, the front photo first, the old front photo kept for her look only
+    monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_001': dict(do='staged', id='t3', issue=84, why='理由。', stance=True, keep=[])})
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    assert r['state'] == 'DRAW' and '整組重畫' in r['why'] and '*.jpg' not in r['steps'][0] and ns.LOOK in r['steps'][0]
+    assert state['staged'] == dict(order='t3', version=3, stance=True)
+    (ws / 'v003' / 'photos').mkdir(parents=True); shutil.copy(v1 / 'photos' / (g.FULL[0] + '.jpg'), ws / 'v003' / ns.LOOK)
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    assert r['state'] == 'DRAW' and '階段 1.1' in r['why'] and g.FULL[0] in r['steps'][0]
+    assert ns.LOOK in r['steps'][0] and '站姿' in r['steps'][0] and os.path.exists(ws / 'v003' / 'guides' / (g.FULL[0] + '_guide.png'))
 
 
 def test_the_front_photo_stands_as_the_template_in_its_guide(synth_set, tmp_path):
