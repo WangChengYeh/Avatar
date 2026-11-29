@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.1.8'
+__version__ = '1.1.9'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -591,6 +591,45 @@ def model_camera(name):
     return float(next(a for a in ANGLES if FULL[a] == name)), 0.0
 
 
+MAX_IMAGES = 3                   # images handed to the image AI for one photo: Gemini's tool takes three, no more
+LOOK_SHEET = 'look_sheet.jpg'    # in a version's folder: the look of a figure drawn again, as pieces (look_sheet)
+
+
+def look_sheet(look, out):
+    """the look of a figure that is drawn again, as a sheet of pieces cut from her old front photo: the head enlarged,
+    the top down to below its hem, the trousers. Gemini, 2026-11-30: handed the whole old photo (a T-pose on white, as
+    the model picture is) the image AI copies it pixel for pixel (0.49 / 255 apart) and the model's build is ignored;
+    cropped by hand to the face and chest, the hem was cut off and a short top came back long. So the program cuts it:
+    nothing here can be laid over the model, and every edge of her clothes is in it. No text on it (it would be drawn)"""
+    im = cv2.imread(look)
+    if im is None:
+        return None
+    H, W = im.shape[:2]
+    fig = im.min(2) < 236
+    rows = np.flatnonzero(fig.sum(1) > 0.004 * W)
+    if len(rows) < 50:
+        return None
+    top, floor = int(rows[0]), int(rows[-1]); h = floor - top
+    trunk = np.flatnonzero(fig[top + int(0.45 * h):top + int(0.55 * h)].any(0)); cx = int((trunk[0] + trunk[-1]) / 2)
+
+    def cut(r0, r1, half):
+        y0, y1 = max(0, top + int(r0 * h)), min(H, top + int(r1 * h)); x0, x1 = max(0, cx - int(half * h)), min(W, cx + int(half * h))
+        return im[y0:y1, x0:x1]
+
+    def fit(piece, w, hh):
+        k = min(w / piece.shape[1], hh / piece.shape[0]); p2 = cv2.resize(piece, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC)
+        box = np.full((hh, w, 3), 255, np.uint8); y, x = (hh - p2.shape[0]) // 2, (w - p2.shape[1]) // 2
+        box[y:y + p2.shape[0], x:x + p2.shape[1]] = p2
+        return box
+    S = 2048; half = S // 2; gap = np.full((S, 24, 3), 255, np.uint8)
+    head = fit(cut(-0.02, 0.16, 0.075), half, S)                         # the head and the neck, enlarged
+    upper = fit(cut(0.15, 0.50, 0.17), half - 24, half)                 # the top, to below its hem and the waistband
+    lower = fit(cut(0.36, 1.01, 0.17), half - 24, half)                  # the trousers, to the feet
+    sheet = np.hstack([head, gap, np.vstack([upper, lower])])
+    cv2.imwrite(out, sheet, [cv2.IMWRITE_JPEG_QUALITY, 93])
+    return out
+
+
 SHEET_FILE = 'model_views.png'   # in a guides folder: the model seen from six sides, to hand to the image AI with every guide
 FAINT = 0.38                     # how much of the model picture shows under a guide's lines
 
@@ -802,8 +841,8 @@ def status(photos, log=None, stance=False, model=None, cache=None):
             d = P.digest(n)
             if d not in tries:
                 tries.append(d)
-            if len(tries) >= MAX_TRIES:
-                waived.append(n)
+            if len(tries) >= MAX_TRIES and key != 'front':
+                waived.append(n)       # never the front photo: every photo is drawn from it, and the model has to be met
             else:
                 redo.append(n)
         if missing or redo:
@@ -821,7 +860,7 @@ def status(photos, log=None, stance=False, model=None, cache=None):
                 model=record, before=before)
 
 
-def make(photos, out, log_path=None, stance=False, model=None, cache=None):
+def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None):
     """write the guides of the stage to draw now into `out` (one PNG per photo, guides.md, stage.json); returns the
     status without the photo cache. log_path: where the failed tries of every photo are kept (default: in `out`).
     next_step keeps one for the whole avatar: a photo let through after MAX_TRIES stays let through in the next
@@ -836,7 +875,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None):
         if f.endswith('_guide.png'):
             os.remove(os.path.join(out, f))
     lines = [f'# 輪廓圖：{stage_name(st["stage"])}（階段 1 照片，分 1.1–1.{len(STAGES)} 畫）　{st["title"]}' if st['stage'] else '# 33 張都畫好了：跑 run_all', '']
-    files = {}; refs = {}
+    files = {}; refs = {}; hand = {}
+    look = look or {}          # {'sheet': the look sheet of a figure drawn again, 'heads': the folder of her old enlarged heads}
     if st['stage']:
         L = front_lines(P.mask(FULL[0])) if P.has(FULL[0]) else None
         hull = level_hull(P) if st['key'] in ('top', 'tilted') else None
@@ -898,10 +938,26 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None):
                 f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), im); files[n] = f
                 lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', SAY[kind], ''] + [x for e in extra for x in (e, '')]
                 refs[n] = references(n, P)
-                if refs[n]:
-                    lines += ['**參考照片：' + '、'.join(f'`{r}.jpg`' for r in refs[n]) + '。** 畫這一張時把它們一起交給生圖 AI：'
-                              '**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和這幾張一模一樣（排在最前面的那一張最要緊）。'
-                              '身材和姿勢照模型圖，位置照線，長相照這幾張。', '']
+                # what is handed to the image AI for this photo, MAX_IMAGES at most (Gemini's tool takes three): its
+                # guide, the model from five sides (the user, 2026-11-30: "模型圖很重要"), and one picture for the look:
+                # the nearest photo it comes from; for the front photo of a figure drawn again, her look sheet; for an
+                # enlarged head, her old enlarged head of the same angle. The user: what is not needed is left out
+                third = None
+                old_head = os.path.join(look['heads'], n + '.jpg') if look.get('heads') else None
+                if st['key'] == 'front' and look.get('sheet'):
+                    third = (look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情、眉毛、髮型髮色、膚色、'
+                                            '衣服的款式和顏色照它；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**')
+                elif st['key'] == 'heads' and old_head and os.path.isfile(old_head):
+                    third = (old_head, '這個人原本同一個角度的頭部放大圖：長相、髮型、膚質、光影、寫實的程度照它')
+                elif refs[n]:
+                    third = (os.path.join(os.path.abspath(photos), refs[n][0] + '.jpg'),
+                             '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣')
+                hand[n] = [(os.path.join(os.path.abspath(out), f), '底圖：身體照它的模型，位置照它的線'),
+                           (os.path.join(os.path.abspath(out), SHEET_FILE), '模型的五個方向：只當參考，讓它知道身體有多厚')] \
+                    + ([third] if third else [])
+                hand[n] = hand[n][:MAX_IMAGES]
+                lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
+                    + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
             elif n in fails:
                 lines += [f'## `{n}.jpg`', '']
             if n in fails:
@@ -923,11 +979,11 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None):
             st['sheet'] = sheet
             lines += [f'**模型的五個方向：`{SHEET_FILE}`。** 同一個模型從正面（中間）、她的左側（右邊那格）、她的右側（左邊那格）、'
                       '上面、下面看的樣子，像零件的三視圖那樣排：每一格放在「從那一邊看」的位置，每一格都和照片一樣大（1:1，中間那格就是正面的模型圖）。'
-                      '這張**只是參考，不要照著它畫成一張圖**：每畫一張照片，連同它一起交給生圖 AI，讓它知道這個身體從別的方向看有多厚：'
+                      '這張**只是參考，不要照著它畫成一張圖**：每畫一張照片都交給生圖 AI（上面每一張的清單裡都有它），讓它知道這個身體從別的方向看有多厚：'
                       '胸往前多少、臀往後多少、腰有多細都照模型，不要畫得比模型豐滿或單薄（從正面看不出厚度，畫錯了要到側面才對不上）。', '']
         except Exception:
             pass
-        lines += ['每一張都要連同它的**參考照片**（上面每一張各自列了）一起交給生圖 AI：後面的照片是從前面的照片長出來的，'
+        lines += ['每一張要交給生圖 AI 的圖，上面各自列了：照清單給，不多不少。後面的照片是從前面的照片長出來的，'
                   '不給它看前面的照片，它會畫出另一個人。**交出去的照片上不能留下任何線、框或文字**（那是給你看的）。'
                   '同一個人物、同樣的衣服與光線；規格其餘的部分照 `docs/Workflow-and-Validation.md#生圖規格`。',
                   f'畫好的照片放進 `{os.path.abspath(photos)}`，檔名如上，再跑一次 next_step。', '']
@@ -938,6 +994,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None):
         lines += ['連續 {} 次沒照著線、先放行的照片（最後由四道關卡判定）：{}'.format(MAX_TRIES, '、'.join(st['waived'])), '']
     open(os.path.join(out, 'guides.md'), 'w', encoding='utf-8').write('\n'.join(lines))
     st['files'] = files; st['guides'] = os.path.join(out, 'guides.md'); st['references'] = refs
+    st['hand'] = {n: [path for path, _ in v] for n, v in hand.items()}
     json.dump({k: v for k, v in st.items()}, open(os.path.join(out, 'stage.json'), 'w', encoding='utf-8'),
               ensure_ascii=False, indent=1)
     return st

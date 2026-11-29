@@ -58,6 +58,7 @@ TOTAL_ROUNDS = 5                       # this many finished runs of an avatar wi
 UPLOAD_GATE = True                     # a finished version goes to the Drive, and is registered, before anything else
 OWNER = 'WangChengYeh'                 # the person: only this GitHub account's "go" lets a stopped avatar go on
 GO_WORDS = ('go', '繼續')              # the first word of the person's comment on the avatar's issue
+FRONT_TRIES = 5                        # the front photo drawn this many times and still not on the model: STOP, a person decides
 FRONT_REVIEW = True                    # the front photo is looked at by the person before anything is drawn from it
 OK_WORDS = ('ok', '可以', '通過')       # the first word of the person's comment: the front photo is good, go on
 REDO_WORDS = ('重畫', 'redo', '不行')  # ... or: draw it again (the rest of the comment says what to change)
@@ -73,10 +74,10 @@ MUST = (
     '**只有四種答案可以停：DONE、STOP、REVIEW、WAITING**（WAITING 用它印的 `--wait` 等）。其他答案都要接著做，不可以停下來問人。',
     '**正面照要人看過才往下畫（REVIEW）。** 人說可以之前，後面的照片一張都不畫。',
     '**人說可以的正面照不可以再改。** 後面的照片照它畫；不可以反過來拿別張照片去改它。',
-    '**人的回答只有人可以寫**（ok、重畫、go、繼續）。你的留言第一行一律是「> 由 **你的名字** …」，不可以替人回答。',
+    '**人的回答只有人可以給**（ok、重畫、go、繼續）：人在 issue 留言，或直接在對話框對你說。人在對話框說的，用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記，也不可以替人在 issue 留言（你的留言第一行一律是「> 由 **你的名字** …」）。',
     '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。',
     '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
-    '**參考圖照指示給，整張給。** 輪廓圖、模型圖、`look_reference.jpg`、指定的參考照片，一樣都不能少；不要裁切、不要換成別張。',
+    '**交給生圖 AI 的圖照 `guides.md` 的清單給，不多不少。** 每一張照片最多 3 張：它的輪廓圖、模型的五個方向、一張長相的參考；不要自己裁切、不要換成別張、不要多給。',
     '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就發 issue，不要自己想辦法繞過。',
     '**每一版跑完先放上雲端硬碟並登記（UPLOAD）。** 照片、縮圖、雲端硬碟的連結都不可以放到 GitHub，只寫路徑。',
 )
@@ -253,6 +254,22 @@ def rounds_done(ws, state):
     return out
 
 
+def said(state, since, words):
+    """what the person told the executor in its own chat, registered with --said "<their words>" (the user, 2026-11-30:
+    "我直接在對話框說要可以"): (id, text) when it was registered after `since`, starts with one of `words` and was not used
+    yet. The program cannot see the chat: the executor may register only what the person typed, word for word (MUST)"""
+    x = state.get('said') or {}
+    if not x.get('text') or not since or x.get('at') in (state.get('said_used') or []):
+        return None
+    try:
+        if datetime.datetime.fromisoformat(x['at']) <= datetime.datetime.fromisoformat(since):
+            return None
+    except ValueError:
+        return None
+    word = re.split(r'[\s，,。.!！:：]', x['text'].strip(), 1)[0].lower()
+    return ('said:' + x['at'], x['text'].strip()[:400]) if word in words else None
+
+
 def go_given(state, order):
     """the id of a go the person gave since this avatar stopped, or None. A go lets it run TOTAL_ROUNDS more rounds, no
     more (the user, 2026-11-29: "每次 go 最多加 5 輪"), and it is given on GitHub, two ways: the avatar's entry in
@@ -263,6 +280,10 @@ def go_given(state, order):
     which is never a go, and none of them may write a comment that starts with "go" """
     if (order or {}).get('go') and str(order['go']) != str(state.get('go')):
         return str(order['go'])
+    told = said(state, state.get('stopped_at'), GO_WORDS)
+    if told:
+        state.setdefault('said_used', []).append(told[0][5:])
+        return told[0]
     rt = state.get('report_to') or state.get('waiting') or ({'kind': 'issue', 'number': order['issue']} if (order or {}).get('issue') else None)
     since = state.get('stopped_at')
     if not rt or rt.get('kind') != 'issue' or not since or os.environ.get('NEXT_STEP_OFFLINE'):
@@ -297,6 +318,11 @@ def review_answer(state, order, digest):
     if str((order or {}).get('front_ok') or '') == digest:
         return ('ok', 'order')
     fr = state.get('front_review') or {}
+    told = said(state, fr.get('asked_at'), OK_WORDS + REDO_WORDS)
+    if told:                                           # said in the executor's chat, registered with --said
+        state.setdefault('said_used', []).append(told[0][5:])
+        word = re.split(r'[\s，,。.!！:：]', told[1], 1)[0].lower()
+        return ('ok', told[0]) if word in OK_WORDS else ('redo', told[0], told[1])
     rt = state.get('report_to') or state.get('waiting') or ({'kind': 'issue', 'number': order['issue']} if (order or {}).get('issue') else None)
     if not rt or rt.get('kind') != 'issue' or not fr.get('asked_at') or os.environ.get('NEXT_STEP_OFFLINE'):
         return None
@@ -320,7 +346,7 @@ def review_answer(state, order, digest):
     return last                                        # the person's latest word
 
 
-def front_review(ws, n, photos, state, agent, avatar, order, me):
+def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
     """the REVIEW state, or None when the person has passed this front photo. The user, 2026-11-30: "正面照要人工
     review 到漂亮才開始往下做". The checks measure the front photo against the model (pose, build, where the features
     sit); none of them sees whether it is pretty or still the same person, and Gemini's v036 passed all of them as
@@ -350,10 +376,14 @@ def front_review(ws, n, photos, state, agent, avatar, order, me):
     open(note, 'w', encoding='utf-8').write(
         f'> 由 **{agent}** 回報（執行者，{avatar}）\n\n**正面照畫好了，請人看過再往下。** `{os.path.basename(v)}` 的正面照已經量過'
         f'（姿勢、身材、五官的位置都照模型），但漂不漂亮、像不像這個人，程式量不到。後面 32 張都照這一張畫，所以先停在這裡。\n\n'
+        + (('量到的（都在門檻內才會送到這裡）：\n\n| 項目 | 量到 | 門檻 |\n| --- | --- | --- |\n'
+            + ''.join(f'| {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} |\n' for x in measured) + '\n') if measured else '')
+        + 
         f'照片在雲端硬碟 `{where}`：`{ALL33[0]}.jpg`' + ('、`look_reference.jpg`（原本的長相）' if os.path.isfile(look) else '')
         + f'（這一張的編號 {digest}）\n\n請 {OWNER} 在這個 issue 留言：\n\n'
         f'- 第一個字寫 **ok**（或「可以」）：就照這一張往下畫；\n'
-        f'- 第一個字寫 **重畫**，後面寫要改什麼（例如「重畫 眉毛太粗，要微笑」）：正面照重畫，畫好再請你看。\n')
+        f'- 第一個字寫 **重畫**，後面寫要改什麼（例如「重畫 眉毛太粗，要微笑」）：正面照重畫，畫好再請你看。\n\n'
+        f'也可以直接在對話框對 {agent} 說同樣的話，它會用 `--said` 把你的原話登記進來。\n')
     rt = state.get('report_to') or state.get('waiting') or ({'kind': 'issue', 'number': order['issue']} if (order or {}).get('issue') else None)
     title = f'[{agent}] [REVIEW] {avatar}：正面照請人看'
     post = (f'gh issue comment {rt["number"]} --repo WangChengYeh/Avatar --body-file {q(note)}   # 或用 GitHub 連結器在 #{rt["number"]} 留言，內文是這個檔'
@@ -365,7 +395,7 @@ def front_review(ws, n, photos, state, agent, avatar, order, me):
                 steps=([f'用 Google Drive 連結器把 {files} 放到雲端硬碟 `{where}`（只放雲端硬碟，不要貼到 GitHub）', post] if first
                        else ['（已經留過言：不用再留）'])
                 + ['停下來等人。不要畫後面的照片，也不要自己替人回答（你的留言第一行一律是「> 由 **' + agent + '** …」）。'
-                   '人留言之後再跑這個指令：' + me])
+                   f'人在 issue 留言之後再跑這個指令：{me}；人直接在對話框對你說了（ok／可以／重畫 …），就用 {me} --said "<人的原話，一字不改>" 登記'])
 
 
 def stop(ws, state, agent, avatar, why, me):
@@ -390,7 +420,8 @@ def stop(ws, state, agent, avatar, why, me):
         state['stopped_at'] = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
     return dict(state='STOP', why=why, steps=(
         [post, f'把 {os.path.join(ws, "state_machine.html")} 放到雲端硬碟 {drive_dir(ws, cn)}/'] if first else ['（已經留過言：不用再留）'])
-        + [f'停下來。不要重畫、不要再跑 run_all。人說 go 之後（在 issue 留言，或 orders.json 有新的 go），再跑這個指令：它會再給最多 {TOTAL_ROUNDS} 輪。' + me])
+        + [f'停下來。不要重畫、不要再跑 run_all。人說 go 之後（在 issue 留言，或 orders.json 有新的 go），再跑這個指令：它會再給最多 {TOTAL_ROUNDS} 輪。{me}；'
+           f'人直接在對話框對你說 go 或「繼續」，就用 {me} --said "<人的原話，一字不改>" 登記'])
 
 
 def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=None, avatar=None):
@@ -398,9 +429,16 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     sys.path.insert(0, HERE)
     import guides
     gdir = os.path.join(vdir(ws, n), 'guides')
+    look = os.path.join(vdir(ws, n), LOOK)
+    old_heads = os.path.join(vdir(ws, n), LOOK_HEADS)
+    sheet = os.path.join(vdir(ws, n), guides.LOOK_SHEET)
     try:
+        if os.path.isfile(look) and not os.path.isfile(sheet):
+            guides.look_sheet(look, sheet)             # the look as pieces: the whole old photo gets copied (guides.look_sheet)
         st = guides.make(photos, gdir, log_path=os.path.join(ws, 'stage_log.json'), stance=stance,    # one log for the avatar
-                         model=model, cache=os.path.join(ws, 'model'))
+                         model=model, cache=os.path.join(ws, 'model'),
+                         look=dict(sheet=sheet if os.path.isfile(sheet) else None,
+                                   heads=old_heads if os.path.isdir(old_heads) else None))
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
         import traceback
         agent = {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(os.path.basename(os.path.dirname(ws)).lower(), 'executor')
@@ -416,12 +454,19 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
             f'{me} --waiting-issue N   # 登記等待；Claude 修好後 next_step 會叫你 pull、繼續'])
     if FRONT_REVIEW and state is not None and (not st['stage'] or st['stage'] > 1):
         # the front photo follows the model: now the person looks at it, before anything is drawn from it
+        measured = [x for b in st.get('before') or [] if b.get('stage') == 1 for x in b['results']]
         r = front_review(ws, n, photos, state, agent or '', avatar or os.path.basename(ws),
-                         orders().get(f'{(agent or "").lower()}/{avatar}'), me)
+                         orders().get(f'{(agent or "").lower()}/{avatar}'), me, measured)
         if r:
             return r
     if not st['stage']:
         return None
+    tries = len((load(os.path.join(ws, 'stage_log.json'), {}) or {}).get(ALL33[0], []))
+    if st['stage'] == 1 and st['redo'] and tries >= FRONT_TRIES and state is not None:
+        # the front photo is never let through (the model has to be met), so its tries need an end of their own
+        return stop(ws, state, agent or '', avatar or os.path.basename(ws),
+                    f'正面照畫了 {tries} 次都沒有照著模型（' + '；'.join(f'{x["item"]} {x["value"]:.1f} {x["unit"]}，門檻 {x["limit"]:g}'
+                                                            for x in st['results'] if x['level'] == 'FAIL') + '）。正面照不放行，所以停下來。', me)
     trace = None
     try:                                               # what was measured, for the page of the way this avatar went
         import state_page
@@ -440,44 +485,31 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         why += '。檔名不對（改檔名就好，不用重畫）：' + '、'.join(f'{f} → {k}.jpg' for k, f in sorted(st['misnamed'].items()))
     if st['waived']:
         why += f'。連續 {guides.MAX_TRIES} 次沒照著線、先放行的：{"、".join(st["waived"])}'
-    # the photos each one is drawn from go to the image AI with its guide (guides.references): without them it draws
-    # another person. The front photo alone used to be named, and before there was one
-    used = []
-    for photo in st['draw']:
-        for r in (st.get('references') or {}).get(photo, []):
-            if r not in used:
-                used.append(r)
-    refs = ('、'.join(os.path.join(photos, r + '.jpg') for r in used)) if used else ''
-    give = (f'把 {st["guides"]}、同一個資料夾裡的輪廓圖（{len(st["files"])} 張 *_guide.png）'
-            + (f'和已經畫好的參考照片（{refs}；每一張要給哪幾張寫在 guides.md）' if refs else '') + '交給生圖 AI'
-            + ('：參考照片裡的是同一個人，臉、髮型、膚色、衣服要一模一樣。' if refs else '。')
+    # what goes to the image AI is listed per photo in guides.md, three images at most (guides.MAX_IMAGES): Gemini's tool
+    # takes no more, and four were asked for. The user, 2026-11-30: what is not needed is left out; the model picture is
+    give = (f'照 {st["guides"]} 畫：每一張照片底下列了要交給生圖 AI 的圖（最多 {guides.MAX_IMAGES} 張：它的輪廓圖、'
+            f'模型的五個方向 {guides.SHEET_FILE}、一張長相的參考），**照清單給，不多不少，不要裁切、不要換成別張**。'
             if st['files'] else f'照 {st["guides"]} ')
+    if len(st.get('hand') or {}) == 1:                 # one photo: say the three here as well
+        give += '這一張要交的是：' + '、'.join(next(iter(st['hand'].values()))) + '。'
     if st.get('model'):
         import model_build
         give += f'這個人物的模型身材：{model_build.words(st["model"])}；把這一句也告訴生圖 AI，身材照它。'
-    if st.get('sheet'):
-        give += f'連同 {st["sheet"]}（同一個模型從五個方向看：只當參考，讓它知道身體有多厚，不要照著畫成一張圖）。'
     if st['stage'] > 1 and (state or {}).get('front_ok'):
-        # Gemini, v033-v036: the front photo was close to the look at 階段 1.1; then the head close-ups were drawn with
+        # Gemini, v033-v036: the front photo was close to the look at 階段 1.1; then the enlarged heads were drawn with
         # another haircut and pasted back into the front photo, and the person drifted away with every stage
         give += ('**正面照人已經看過、說可以了：不要再改它。** 後面的照片照它畫（放大圖的臉、髮型、髮色要和它一樣），'
                  '不可以反過來把放大圖或別張照片合成回正面照；正面照一變，就會再停下來請人看。')
-    look = os.path.join(vdir(ws, n), LOOK)
-    old_heads = os.path.join(vdir(ws, n), LOOK_HEADS)
-    if os.path.isdir(old_heads) and st['stage'] == 1:
-        give += f'{old_heads}/head_000deg.jpg 是同一個人放大的臉（舊的正面放大圖）：也交給生圖 AI，五官的樣子、膚質、光影照它。'
-    if os.path.isdir(old_heads) and st.get('key') == 'heads':
-        give += (f'**每一張放大圖，把 {old_heads}/ 裡同角度的那一張舊放大圖也交給生圖 AI：長相、髮型、膚質、光影、寫實的程度照它。** '
-                 '底圖（全身照放大 4 倍，模糊）只定頭的位置、大小和方向，不要照它的模糊去猜五官；也不要換髮型。'
+    if st.get('key') == 'heads':
+        give += ('底圖（全身照的頭放大 4 倍，模糊）只定頭的位置、大小和方向，不要照它的模糊去猜五官；也不要換髮型。'
                  '這 8 張只是把頭放大，不是另一種照片：對生圖 AI 不要說「特寫」「close-up」「portrait」（會帶來另一種畫風），'
                  '要說「把全身照的頭放大 4 倍，畫清楚，其他都不變」。')
     give += ('照片要是生圖 AI 直接畫出來的樣子：不要用自己的程式後製（去陰影、把膚色拉成固定的數值、把頭貼到別張照片）來讓檢查通過；'
              '某一項怎麼畫都過不了，照 next_step 求救，那是程式或門檻的問題。')
-    if st['stage'] == 1 and os.path.isfile(look):      # an avatar that is drawn again from its front photo: the same person
-        give += (f'這個人物已經有長相：把 {look} **整張**也交給生圖 AI（不要裁成局部：裁掉了就看不到衣服的下襬和整個髮型），臉、髮型、衣服照它；'
-                 '身材、站姿、手腳的位置、五官的位置照模型圖（舊照片的身材、站姿、臉的位置不要照）。'
-                 '**要是同一個人**：模型沒有眉毛、沒有頭髮、沒有表情，這些都不是模型定的：眉毛的粗細和形狀、表情、臉型的圓潤、'
-                 '髮色和髮型、衣服的款式都照這張舊照片。畫好之後人會親自看，不像或不漂亮就要重畫。')
+    if st['stage'] == 1 and os.path.isfile(sheet):     # an avatar that is drawn again from its front photo: the same person
+        give += ('**模型一定要符合**：身材、站姿、手腳的位置、頭的大小、五官的位置都照模型圖，畫完四項都會量，沒過就重畫（正面照不放行）。'
+                 '**長相照長相表**：模型沒有眉毛、沒有頭髮、沒有表情，這些不是模型定的：眉毛的粗細和形狀、表情、'
+                 '髮色和髮型、膚色、衣服的款式照長相表。不要把整張舊的正面照交給生圖 AI：它會照抄舊照片，不照模型。')
     if st['stage'] == 1 and (state or {}).get('front_note'):
         give += f'**人上一次看過之後說的（照這個改）：「{state["front_note"]}」**'
     if st['stage'] == 1:
@@ -770,6 +802,12 @@ def decide(ws, avatar, agent, name, template, state):
     if order and order.get('do') == 'staged' and (sg.get('order') != order['id'] or sg.get('version', 0) > cn):
         new = vdir(ws, cn + 1)
         state['staged'] = dict(order=order['id'], version=cn + 1, stance=bool(order.get('stance')))
+        if order.get('keep') is not None and not order.get('keep'):
+            # drawn again from the front photo: the tries of the photos drawn before are not this set's (Gemini's v038
+            # front photo was let through on its first try: three tries were left in the log from v033)
+            log_ = os.path.join(ws, 'stage_log.json')
+            if os.path.exists(log_):
+                os.replace(log_, os.path.join(ws, f'stage_log_before_v{cn + 1:03d}.json'))
         state['rounds_from'] = cn + 1                  # a new order from Claude: its rounds are counted from here
         if order.get('issue'):
             state['waiting'] = None
@@ -970,6 +1008,7 @@ def main(argv=None):
     ap.add_argument('--template', default=None, choices=['makehuman', 'hull', 'auto'],
                     help='不寫就是 run_all 的預設：MakeHuman 模板（沒有 MakeHuman 擴充時 run_all 會自動安裝，裝不了才退回外殼）')
     ap.add_argument('--waiting-issue', type=int); ap.add_argument('--waiting-pr', type=int)
+    ap.add_argument('--said', metavar='人的原話', help='人直接在對話框對你說的話（ok／可以／重畫 …／go／繼續），一字不改地登記；人沒說的不可以登記')
     ap.add_argument('--review-issue', type=int, help='正面照請人看的 issue 編號（沒有 issue 時新開的那一個）')
     ap.add_argument('--uploaded', metavar='vNNN', help='登記這一版已經放到雲端硬碟（放好了才登記）')
     ap.add_argument('--wait', type=float, nargs='?', const=0, default=None, metavar='分鐘',
@@ -986,6 +1025,9 @@ def main(argv=None):
         state['waiting'] = dict(kind='issue' if a.waiting_issue else 'pr', number=a.waiting_issue or a.waiting_pr,
                                 code=current_code())   # the wait is over once the code changes (wait_answered)
         state.pop('report_to', None)
+    if a.said:
+        state['said'] = dict(text=a.said, at=datetime.datetime.now().astimezone().isoformat(timespec='seconds'))
+        state.setdefault('said_log', []).append(state['said'])      # kept: what was registered as the person's words, and when
     if a.review_issue:
         state['report_to'] = dict(kind='issue', number=a.review_issue)
     if a.uploaded:

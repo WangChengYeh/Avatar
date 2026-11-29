@@ -458,7 +458,9 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
     (ws / 'v003' / 'photos').mkdir(parents=True); shutil.copy(v1 / 'photos' / (g.FULL[0] + '.jpg'), ws / 'v003' / ns.LOOK)
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
     assert r['state'] == 'DRAW' and '階段 1.1' in r['why'] and g.FULL[0] in r['steps'][0]
-    assert ns.LOOK in r['steps'][0] and '站姿' in r['steps'][0] and os.path.exists(ws / 'v003' / 'guides' / (g.FULL[0] + '_guide.png'))
+    # the look goes as a sheet of pieces the program cuts (the whole old photo gets copied by the image AI), never whole
+    assert g.LOOK_SHEET in r['steps'][0] and ns.LOOK not in r['steps'][0].replace('look_reference', ns.LOOK).split('這一張要交的是')[1].split('。')[0]
+    assert '站姿' in r['steps'][0] and os.path.exists(ws / 'v003' / g.LOOK_SHEET) and os.path.exists(ws / 'v003' / 'guides' / (g.FULL[0] + '_guide.png'))
 
 
 def test_the_front_photo_stands_as_the_template_in_its_guide(synth_set, tmp_path):
@@ -592,14 +594,15 @@ def test_every_photo_is_handed_over_with_the_photos_it_is_drawn_from(synth_set, 
     assert g.references(F[90], g.Photos(photos)) == [F[0]]
     st = g.make(photos, str(tmp_path / 'guides'))
     said = open(st['guides'], encoding='utf-8').read()
-    assert st['references'] == {F[180]: [F[0]]} and f'**參考照片：`{F[0]}.jpg`' in said and '同一個人' in said and '會畫出另一個人' in said
+    assert st['references'] == {F[180]: [F[0]]} and '同一個人' in said and '會畫出另一個人' in said
+    assert st['hand'][F[180]][2].endswith(F[0] + '.jpg') and st['hand'][F[180]][2] in said        # the list of three names it
     # nothing to refer to before the front photo, and the step says so by naming none
     empty = tmp_path / 'e'; empty.mkdir()
     st = g.make(str(empty), str(tmp_path / 'g0'))
-    assert st['references'] == {F[0]: []} and '**參考照片：' not in open(st['guides'], encoding='utf-8').read()
+    assert st['references'] == {F[0]: []} and len(st['hand'][F[0]]) == 2      # the guide and the model's five sides, no look yet
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_005'; (ws / 'v001' / 'photos').mkdir(parents=True)
     r = ns.decide(str(ws), 'avatar_005', 'Gemini', 'avatar_005', None, {})
-    assert r['state'] == 'DRAW' and '參考照片' not in r['steps'][0] and F[0] + '.jpg' not in r['steps'][0].split('畫這')[0]
+    assert r['state'] == 'DRAW' and F[0] + '.jpg' not in r['steps'][0].split('畫這')[0]
     some(synth_set, str(ws / 'v001' / 'photos'), [F[0]])
     for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL'):
         setattr(g, k, 999.0)
@@ -607,4 +610,26 @@ def test_every_photo_is_handed_over_with_the_photos_it_is_drawn_from(synth_set, 
         r = ns.decide(str(ws), 'avatar_005', 'Gemini', 'avatar_005', None, {})
     finally:
         g.FRONT_SHAPE_FAIL, g.POSE_FAIL, g.FACE_FAIL, g.BAND_FAIL = 8.0, 10.0, 9.0, 12.0
-    assert '階段 1.2' in r['why'] and '參考照片' in r['steps'][0] and os.path.join('photos', F[0] + '.jpg') in r['steps'][0]
+    assert '階段 1.2' in r['why'] and '這一張要交的是' in r['steps'][0] and os.path.join('photos', F[0] + '.jpg') in r['steps'][0]
+
+
+def test_three_images_for_a_photo_and_the_front_photo_is_never_let_through(synth_set, tmp_path):
+    """Gemini, 2026-11-30: its image tool takes three images, four were asked for; and handed the whole old front photo
+    it copies it. Every photo lists three at most: its guide, the model from five sides, one for the look (the look
+    sheet for the front photo of a figure drawn again). The front photo is not waived after MAX_TRIES"""
+    ph = tmp_path / 'photos'; ph.mkdir(); out = tmp_path / 'guides'
+    sheet = g.look_sheet(os.path.join(synth_set, g.FULL[0] + '.jpg'), str(tmp_path / g.LOOK_SHEET))
+    assert sheet and cv2.imread(sheet).shape[:2] == (2048, 2048)
+    st = g.make(str(ph), str(out), look=dict(sheet=sheet, heads=None))
+    hand = st['hand'][g.FULL[0]]
+    assert len(hand) == g.MAX_IMAGES and hand[0].endswith('_guide.png') and hand[1].endswith(g.SHEET_FILE) and hand[2] == sheet
+    text = (out / 'guides.md').read_text(encoding='utf-8')
+    assert '不多不少' in text and '長相表' in text
+    some(synth_set, str(ph), [g.FULL[0], g.FULL[180]])
+    st = g.make(str(ph), str(out))
+    assert all(len(v) <= g.MAX_IMAGES for v in st['hand'].values()) and st['hand'][g.FULL[90]][2].endswith(g.FULL[0] + '.jpg')
+    # a front photo that does not follow the model, tried MAX_TRIES times: still to be redrawn
+    moved(str(ph / (g.FULL[0] + '.jpg')), dy=-200)
+    log = {g.FULL[0]: ['a', 'b', 'c']}
+    st = g.status(str(ph), log, stance=True)
+    assert st['stage'] == 1 and g.FULL[0] in st['redo'] and not st['waived']
