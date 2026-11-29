@@ -34,6 +34,24 @@ FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
 
 
+def upstream_rank(photo):
+    """how far up a photo is in 'one makes two, two make four, four make eight' (guides.STAGES): the front photo 0,
+    the back 1, the left side 2, the right side 2.5, the left diagonals 3, the right ones 3.5, the close-ups 4, the
+    top view 5, the tilted rings 6; anything else 9. A photo is drawn from the ones above it, so those are mended
+    first"""
+    m = re.match(r'\d{2}_(\d{3})deg', photo)
+    if m:
+        a = int(m.group(1))
+        return {0: 0.0, 180: 1.0, 90: 2.0, 270: 2.5, 45: 3.0, 135: 3.0, 225: 3.5, 315: 3.5}.get(a, 9.0)
+    if photo.startswith('head_'):
+        return 4.0
+    if photo == 'top':
+        return 5.0
+    if re.match(r'(el30|low20)_', photo):
+        return 6.0
+    return 9.0
+
+
 def photos_of(leaf):
     """the photo files a leaf asks to redraw"""
     text = leaf['item'] + ' ' + leaf['action']
@@ -246,11 +264,23 @@ def make(photos, out, leaves):
              '共同規格：同一個人物、同一套衣服與髮型、T-pose；光線固定在人身上；正交投影；',
              '全身圖畫面寬 1.95 m、對準身體中心（離地半個身高）；頭部特寫是同角度全身圖頭部的 4 倍放大，',
              '對準頭部中心（頭頂下 12.8 cm）。', '']
-    lines += ['順序：信心高的先修（照片都在階段 1；程式的問題不在這張單上，等照片修好重跑後再看）。', '']
+    lines += ['順序：先修最上游的照片，同一層裡信心高的先修（程式的問題不在這張單上，等照片修好重跑後再看）。', '']
     by_photo = {}
     for d in todo:
         for p in photos_of(d) or ['（未指定照片）']:
             by_photo.setdefault(p, []).append(d)
+    # the photos furthest upstream only (the user, 2026-11-29): when the first photo is wrong, the ones after it are
+    # not looked at; it is mended until it is right, then the next two. A later photo is drawn from the earlier
+    # ones, so mending it before them is work that has to be done again
+    first = min(upstream_rank(p) for p in by_photo)
+    later = sorted((p for p in by_photo if upstream_rank(p) > first), key=lambda p: (upstream_rank(p), p))
+    by_photo = {p: ds for p, ds in by_photo.items() if upstream_rank(p) == first}
+    todo = [d for d in todo if any(p in by_photo for p in (photos_of(d) or ['（未指定照片）']))]
+    lines += ['**這一輪只修最上游的照片**：' + '、'.join(f'`{p}.jpg`' for p in by_photo) + '。'
+              '照片是一張生一張的（正面 → 背面 → 左右側面 → 四張斜角 → 特寫 → 俯視 → 俯角仰角）：前面的不對，後面的修了也要重來。', '']
+    if later:
+        lines += ['**先不要動的照片**（它們也沒過，但要等上面的修好、重跑之後再看；有些會跟著變好，有些要照新的重畫）：'
+                  + '、'.join(f'`{p}.jpg`' for p in later), '']
     if any('全視角外殼覆蓋' in d['item'] for d in todo):
         ov = coverage_overview(photos)
         if ov is not None:
