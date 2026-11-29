@@ -122,15 +122,71 @@ def template_faces(d):
     return F[d['body'][F].all(1)]
 
 
+FACE = os.path.join(HERE, 'data', 'mh_face.npz')
+FACE_PARTS = ('eye_l', 'eye_r', 'brow_l', 'brow_r', 'nose', 'lips', 'oval')
+
+
+def build_face(path=FACE, size=1024):
+    """find the features of the template's own face and keep where they lie on its surface (run once; needs mediapipe).
+    The template has a face: drawn shaded from the front, the face-landmark finder the pipeline already uses reads
+    its eyes, brows, nose, lips and the oval of the face with the chin. Each landmark is kept as a triangle of the
+    template and three weights, so it moves with the template wherever that is fitted or looked at from"""
+    import mediapipe as mp
+    d = np.load(TEMPLATE); F0 = template_faces(d); p = d['posed'].astype(float); V0 = np.c_[p[:, 0], p[:, 2], -p[:, 1]]
+    V, F = finer(*finer(V0, F0)); top = V[:, 1].max(); s = size / 0.34; cx = (V[:, 0].min() + V[:, 0].max()) / 2
+    tri = V[F]; n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    if (n[:, 2] * (tri.mean(1)[:, 2] - V[:, 2].mean())).mean() < 0:
+        n = -n
+    light = np.array([0.25, 0.35, 0.9]); shade = np.clip(n @ (light / np.linalg.norm(light)), 0, 1)
+    P = np.round(np.stack([size / 2 + s * (V[:, 0] - cx), 0.06 * size + s * (top - V[:, 1])], 1)[F] * 4).astype(np.int32)
+    im = np.full((size, size, 3), 255, np.uint8)
+    for i in np.argsort(tri.mean(1)[:, 2]):
+        if tri[i, :, 1].mean() > top - 0.30 and n[i, 2] > -0.2:
+            cv2.fillConvexPoly(im, P[i], tuple(int(v) for v in np.array([150, 175, 225.0]) * (0.35 + 0.65 * shade[i])), shift=2)
+    fm = mp.solutions.face_mesh
+    with fm.FaceMesh(static_image_mode=True, refine_landmarks=False, min_detection_confidence=0.2) as finder:
+        r = finder.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB))
+    if not r.multi_face_landmarks:
+        raise RuntimeError('no face found on the template')
+    xy = np.array([[(q.x * size - size / 2) / s + cx, top - (q.y * size - 0.06 * size) / s] for q in r.multi_face_landmarks[0].landmark])
+    # each landmark onto the front of the template as it is stored (not the finer copy): triangle + weights
+    T = V0[F0]; a, b, c = T[:, 0, :2], T[:, 1, :2], T[:, 2, :2]; v0, v1 = b - a, c - a
+    den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]; den = np.where(np.abs(den) < 1e-12, 1e-12, den)
+    idx, w = np.zeros(len(xy), np.int64), np.zeros((len(xy), 3))
+    for k, q in enumerate(xy):
+        v2 = q - a; l1 = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / den; l2 = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / den
+        inside = np.flatnonzero((l1 >= -1e-6) & (l2 >= -1e-6) & (l1 + l2 <= 1 + 1e-6) & (T[:, :, 1].mean(1) > top - 0.30))
+        if not len(inside):
+            raise RuntimeError(f'landmark {k} is off the template')
+        z = (1 - l1[inside] - l2[inside]) * T[inside, 0, 2] + l1[inside] * T[inside, 1, 2] + l2[inside] * T[inside, 2, 2]
+        j = inside[np.argmax(z)]; idx[k] = j; w[k] = 1 - l1[j] - l2[j], l1[j], l2[j]
+    sets = dict(eye_l=fm.FACEMESH_LEFT_EYE, eye_r=fm.FACEMESH_RIGHT_EYE, brow_l=fm.FACEMESH_LEFT_EYEBROW,
+                brow_r=fm.FACEMESH_RIGHT_EYEBROW, nose=fm.FACEMESH_NOSE, lips=fm.FACEMESH_LIPS, oval=fm.FACEMESH_FACE_OVAL)
+    np.savez_compressed(path, tri=F0[idx].astype(np.int32), w=w.astype(np.float32),
+                        **{k: np.array(sorted(v), np.int16) for k, v in sets.items()})
+    return path
+
+
+def face_points(V):
+    """the template's facial landmarks on a template whose vertices are V (as stored: before finer()): (468, 3), and
+    {part: (n, 2) pairs of landmarks to join}; None when the face file is not there"""
+    if not os.path.exists(FACE):
+        return None
+    d = np.load(FACE)
+    return (V[d['tri']] * d['w'][..., None]).sum(1), {k: d[k] for k in FACE_PARTS}
+
+
 def first_outline(size, share):
     """the outline the very first photo (the front view) is drawn on, when there is no photo at all: the template in
     its T-pose, as tall as the spec wants the figure (`share` of the frame's height), in the middle of the frame.
     (mask (size, size), the rows of the head top and the floor, the rows of the arms' upper and lower edge)"""
     d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
-    V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]
+    V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; face = face_points(V)
     V, F = finer(V, F); body = np.unique(F)             # its 2-3 cm triangles drew an outline of straight pieces
     top = size * (1 - share) / 2; floor = top + share * size; s = (floor - top) / np.ptp(V[body, 1])
-    col = size / 2 + s * (V[:, 0] - (V[body, 0].min() + V[body, 0].max()) / 2); row = floor - s * (V[:, 1] - V[body, 1].min())
+    x0, y0 = (V[body, 0].min() + V[body, 0].max()) / 2, V[body, 1].min()
+    col = size / 2 + s * (V[:, 0] - x0); row = floor - s * (V[:, 1] - y0)
+    first_outline.face = None if face is None else (np.c_[size / 2 + s * (face[0][:, 0] - x0), floor - s * (face[0][:, 1] - y0)], face[1])
     m = np.zeros((size, size), np.uint8)
     for t in np.round(np.stack([col, row], 1)[F]).astype(np.int32):
         cv2.fillConvexPoly(m, t, 1)

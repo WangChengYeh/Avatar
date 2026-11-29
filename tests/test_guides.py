@@ -386,7 +386,7 @@ def test_drawn_on_the_template_the_left_side_must_follow_its_outline(synth_set, 
     # this set's front photo was not drawn on the template: with the stance binding it is the first to be mended
     first = g.status(photos, stance=True)
     assert first['stage'] == 1 and '模板的正面外形' in [r['item'] for r in first['results'] if r['level'] == 'FAIL']
-    monkeypatch.setattr(g, 'FRONT_SHAPE_FAIL', 99.0); monkeypatch.setattr(g, 'POSE_FAIL', 99.0)    # here: the side photo
+    monkeypatch.setattr(g, 'FRONT_SHAPE_FAIL', 99.0); monkeypatch.setattr(g, 'POSE_FAIL', 99.0); monkeypatch.setattr(g, 'FACE_FAIL', 999.0)    # here: the side photo
     st = g.status(photos, stance=True)
     bad = [r for r in st['results'] if r['level'] == 'FAIL']
     assert st['stage'] == 3 and st['redo'] == [g.FULL[90]] and [r['item'] for r in bad] == ['模板的側面外形']
@@ -415,7 +415,7 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
               open(v1 / 'output' / 'gates.json', 'w'))
     monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_001': dict(do='staged', id='t2', issue=84, why='理由。', stance=True,
                                                                          keep=[g.FULL[0], g.FULL[180]])})
-    monkeypatch.setattr(g, 'FRONT_SHAPE_FAIL', 99.0); monkeypatch.setattr(g, 'POSE_FAIL', 99.0)    # a front photo that is on the template
+    monkeypatch.setattr(g, 'FRONT_SHAPE_FAIL', 99.0); monkeypatch.setattr(g, 'POSE_FAIL', 99.0); monkeypatch.setattr(g, 'FACE_FAIL', 999.0)    # a front photo that is on the template
     state = {}
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
     step = r['steps'][0]
@@ -462,3 +462,29 @@ def test_the_front_photo_stands_as_the_template_in_its_guide(synth_set, tmp_path
     cv2.imwrite(str(d / (g.FULL[0] + '.jpg')), np.where(t[..., None], 90, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
     ok = {r['item']: r for r in g.check_front(g.Photos(str(d)), stance=True)}
     assert ok['模板的正面外形']['level'] == 'PASS' and ok['模板的正面外形']['value'] < 2.0 and ok['模板的站姿（腿）']['level'] == 'PASS'
+
+
+def test_the_first_guide_shows_the_templates_face_and_the_front_photo_is_measured_against_it(synth_set):
+    """the user, 2026-11-29: can the eyes, nose, mouth and chin be drawn from the template too? The template has a
+    face; the landmark finder reads it, and each landmark is kept on the template's surface (data/mh_face.npz)"""
+    import shape_guide as sg
+    size = 2048; m, (top, floor), _ = sg.first_outline(size, g.FRONT_HEIGHT[0]); pts, parts = sg.first_outline.face
+    assert pts.shape == (468, 2) and set(parts) == set(sg.FACE_PARTS)
+    h = floor - top
+    assert (pts[:, 1] > top).all() and (pts[:, 1] < top + 0.16 * h).all() and (np.abs(pts[:, 0] - size / 2) < 0.06 * h).all()
+    assert m[np.round(pts[:, 1]).astype(int), np.round(pts[:, 0]).astype(int)].mean() > 0.97          # on the head
+    centre = lambda k: pts[np.unique(parts[k])].mean(0)
+    assert centre('brow_l')[1] < centre('eye_l')[1] < centre('nose')[1] < centre('lips')[1] < pts[np.unique(parts['oval'])][:, 1].max()
+    assert abs(centre('eye_l')[1] - centre('eye_r')[1]) < 0.004 * h and centre('eye_r')[0] < size / 2 < centre('eye_l')[0] or centre('eye_l')[0] < size / 2 < centre('eye_r')[0]
+    im, kind = g.guide_first(size)
+    for name, colour in g.FACE_COLOUR.items():
+        assert (np.abs(im.astype(int) - colour).sum(2) < 40).any(), name                              # drawn on the guide
+    # a face moved 3 cm down the photo is off the lines
+    s_ = h / 1.65; moved = pts + [0, 0.03 * s_]
+    worst = max(1000 * float(np.linalg.norm(moved[np.unique(i)].mean(0) - pts[np.unique(i)].mean(0))) / s_ for k, i in parts.items() if k in g.FACE_WORD)
+    assert worst > g.FACE_FAIL
+    # the finder reads a full-body front photo (its head enlarged); a picture without a face gives nothing
+    P = g.Photos(str(synth_set)); L = g.front_lines(P.mask(g.FULL[0]))
+    found = g.face_in_photo(P.image(g.FULL[0]), L['top'], L['floor'], L['cx'])
+    assert found is None or found.shape == (468, 2)
+    assert g.face_in_photo(np.full((512, 512, 3), 255, np.uint8), 40, 470, 256) is None

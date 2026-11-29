@@ -84,6 +84,7 @@ MAX_TRIES = 3                    # a photo that fails its stage this many times 
 ROW_FAIL = 12.0                  # mm: head top / floor of a level photo against the front photo
 ARM_ROW_FAIL = 10.0              # mm: upper / lower edge of the arms of a level photo against the front photo
 SPAN_FAIL = 8.0                  # %: hand tip to hand tip against the front photo's times |cos angle| (5 deg at 45 deg)
+FACE_FAIL = 9.0                  # mm: a feature of the face in the front photo against the template's in its guide (gate 4's limit for a feature's place)
 FRONT_SHAPE_FAIL = 8.0           # mm: the front photo's outline below the neck against the template's in its guide (an initial value)
 POSE_FAIL = 10.0                 # mm: the middle of each leg in the front photo against the template's in its guide (an initial value)
 STANCE_FAIL = 8.0                # mm: the left side photo's outline below the shoulders against the template's side outline
@@ -268,6 +269,25 @@ def leg_centres(m, top, floor, cx, s, steps=24):
     return np.array(out)
 
 
+FACE_WORD = {'eye_l': '左眼', 'eye_r': '右眼', 'brow_l': '左眉', 'brow_r': '右眉', 'nose': '鼻子', 'lips': '嘴'}
+
+
+def face_in_photo(image, top, floor, cx, zoom=3):
+    """the facial landmarks (468, 2), in the photo's pixels, of the face in a full-body front photo; None when no face
+    is found or the finder is not installed. The head is a tenth of the picture: it is cut out and enlarged first"""
+    try:
+        import mediapipe as mp
+    except Exception:
+        return None
+    h = floor - top; r0, r1 = int(max(0, top - 0.04 * h)), int(top + 0.22 * h); c0, c1 = int(max(0, cx - 0.13 * h)), int(cx + 0.13 * h)
+    crop = cv2.resize(image[r0:r1, c0:c1], None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC)
+    with mp.solutions.face_mesh.FaceMesh(static_image_mode=True, refine_landmarks=False, min_detection_confidence=0.3) as fm:
+        res = fm.process(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
+    if not res.multi_face_landmarks:
+        return None
+    return np.array([[c0 + q.x * crop.shape[1] / zoom, r0 + q.y * crop.shape[0] / zoom] for q in res.multi_face_landmarks[0].landmark])
+
+
 def check_front(P, stance=False):
     """the front photo against the spec; stance: also against the stance of the template its guide shows (an avatar
     drawn on the template)"""
@@ -301,20 +321,17 @@ def check_front(P, stance=False):
     if stance:
         try:
             import shape_guide
+            # the guide is the frame the photo is drawn in: the photo is compared with it where it lies, not after
+            # being laid on its own head top and floor (hair stands above the template's bare head)
             t, (t0, t1), _ = shape_guide.first_outline(H, FRONT_HEIGHT[0])
-            want = leg_centres(t, t0, t1, W / 2, (t1 - t0) / ((L['floor'] - L['top']) / s))
-            got = leg_centres(m, L['top'], L['floor'], L['cx'], s)
+            want = leg_centres(t, t0, t1, W / 2, s); got = leg_centres(m, t0, t1, W / 2, s)
             d = float(np.nanmean(np.abs(got - want)))
             wide = float(np.nanmean((got[:, 1] - got[:, 0]) - (want[:, 1] - want[:, 0])))
             # her build is the template's too (the user, 2026-11-29: the build follows the template; only a whole
-            # body and limbs drawn on it can match): the outline below the neck against the template's, laid on
-            # her own head top, floor and axis. The head and hair are hers
-            k = (L['floor'] - L['top']) / (t1 - t0)
-            M = np.float32([[k, 0, L['cx'] - k * W / 2], [0, k, L['top'] - k * t0]])
-            laid = cv2.warpAffine(t.astype(np.uint8), M, (W, H), flags=cv2.INTER_NEAREST) > 0
-            neck = int(L['floor'] - shape_guide.NECK * (L['floor'] - L['top']))
+            # body and limbs drawn on it can match): the outline below the neck. The head and hair are hers
+            neck = int(t1 - shape_guide.NECK * (t1 - t0))
             import part_compare
-            e = part_compare.edge_distance(laid[neck:], m[neck:])
+            e = part_compare.edge_distance(t[neck:], m[neck:])
             if e is not None:
                 e = 1000 * e / s
                 out.append(_r(name, '模板的正面外形', e, FRONT_SHAPE_FAIL, 'mm',
@@ -322,6 +339,14 @@ def check_front(P, stance=False):
             out.append(_r(name, '模板的站姿（腿）', d, POSE_FAIL, 'mm',
                           f'兩條腿的中線離青色線（模板的站姿）平均 {d:.0f} mm：兩腳{"比青色線併攏" if wide < 0 else "比青色線張開"} '
                           f'{abs(wide):.0f} mm。腿要落在青色線的位置上'))
+            # and the face: the eyes, brows, nose and lips where the guide draws the template's (the user: can the
+            # eyes, nose, mouth and chin be drawn from the template too?)
+            face = getattr(shape_guide.first_outline, 'face', None); found = face_in_photo(P.image(name), t0, t1, W / 2)
+            if face is not None and found is not None:
+                worst = max(((1000 * float(np.linalg.norm(found[np.unique(ids)].mean(0) - face[0][np.unique(ids)].mean(0))) / s, FACE_WORD[k])
+                             for k, ids in face[1].items() if k in FACE_WORD), key=lambda v: v[0])
+                out.append(_r(name, '模板的五官', worst[0], FACE_FAIL, 'mm',
+                              f'五官裡離輪廓圖最遠的是{worst[1]}，差 {worst[0]:.0f} mm：眼睛、眉毛、鼻子、嘴要畫在輪廓圖上各自的線的位置'))
         except Exception:                              # no template: the spec's lines alone
             pass
     return out
@@ -481,6 +506,19 @@ def _outline(im, mask, colour, fill=None, thick=None):
     cv2.drawContours(im, cnt, -1, colour, thick or max(3, im.shape[1] // 500), cv2.LINE_AA)
 
 
+FACE_COLOUR = {'eye_l': (170, 60, 0), 'eye_r': (170, 60, 0), 'brow_l': (40, 110, 0), 'brow_r': (40, 110, 0),
+               'nose': (0, 130, 190), 'lips': (40, 40, 200), 'oval': (150, 0, 150)}
+
+
+def draw_face(im, pts, parts, thick=None):
+    """the lines of a face (shape_guide.face_points) on a guide image: pts (468, 2) in its pixels"""
+    thick = thick or max(1, im.shape[1] // 1000)
+    for name, pairs in parts.items():
+        for a, b in pairs:
+            cv2.line(im, tuple(np.round(pts[a] * 16).astype(int)), tuple(np.round(pts[b] * 16).astype(int)),
+                     FACE_COLOUR.get(name, (90, 90, 90)), thick, cv2.LINE_AA, shift=4)
+
+
 def guide_first(size=None):
     """the guide of the very first photo: the template's T-pose where the spec wants the figure (image, 'first'),
     or (None, None) when the template cannot be read"""
@@ -495,6 +533,9 @@ def guide_first(size=None):
     if arms:
         _hline(im, arms[0], 'arm upper edge'); _hline(im, arms[1], 'arm lower edge')
     _outline(im, m, TEAL)
+    face = getattr(shape_guide.first_outline, 'face', None)
+    if face is not None:                               # the template's own face: where the eyes, brows, nose, lips and chin go
+        draw_face(im, *face)
     return im, 'first'
 
 
@@ -568,7 +609,10 @@ SAY = {
             '它比綠線準：人物的身體大致落在青色線上。頭和頭髮也在青色線裡：那一段不是模板的，是用正面照的寬度和側面照的厚度算出來的頭的外環'
             '（差約 5 mm；髮髻這類凸出來的地方比較不準），頭和頭髮的外形落在線上，頭頂對齊橫線。',
     'first': '**第一張也有輪廓：照這個姿勢、大小和位置畫。** 青色線是人體模板的 T 字姿勢，放在規格要的位置：人物高佔畫面 84.6%、'
-             '上下左右置中、雙臂水平。頭頂與腳底對齊橫線，手臂落在兩條手臂線之間，身體的中線在直的虛線上。'
+             '上下左右置中、雙臂水平。腳底對齊橫線，手臂落在兩條手臂線之間，身體的中線在直的虛線上。'
+             '**臉也照線畫，會量**：青色線裡有模板的臉，紫色是臉的外緣和下巴，藍色是眼睛，綠色是眉毛，黃色是鼻子，紅色是嘴；'
+             '這個人物的眼睛、眉毛、鼻子、嘴要畫在各自的線的位置（差超過 9 mm 就要重畫）。青色線的頭頂是沒有頭髮的頭頂：'
+             '頭髮畫在它外面，會比「head top」那條橫線高一點，這是對的；不要為了讓頭髮頂到橫線而把臉往下移。'
              '**身材和站姿都照青色線，會量**：脖子以下，身體、手臂、腿的粗細和位置都落在青色線上（外形離線平均超過 8 mm 就要重畫；'
              '兩條腿的中線離線超過 10 mm 也是）。只有頭不必一樣（青色線沒有頭髮）：這個人物的臉、髮型、衣服由這一張決定，'
              '之後的 32 張都照這一張。',
