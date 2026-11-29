@@ -29,7 +29,7 @@
 | `body3d/check_turnaround.py <photos>` | 只跑照片檢查（第 1 關） |
 | `body3d/run_all.py <photos> <新的輸出> --reuse <上一版的輸出>` | 同一組照片換了程式重跑：沿用上一版裡程式沒變的步驟（每一步的指紋記在 `work/checkpoint.json`），見 [SOP](SOP.md#改了程式之後從哪一步重跑) |
 | `body3d/guides.py <photos> [<out>]` | 分段畫（先給輪廓再畫）：照七段量已有的照片、寫出下一段的輪廓圖與 `guides.md`；`--check` 只量。平常由 next_step 的 DRAW 狀態呼叫 |
-| `body3d/shape_guide.py`、`body3d/data/mh_template.npz` | 輪廓圖裡衣服的邊線（guides 1.1.0）：把現成的人體模板貼合到水平照片的輪廓，正面照、背面照貼上去，轉到要畫的角度。由 `guides.py` 呼叫；模板檔是一份 T 字姿勢的 MakeHuman 網格 |
+| `body3d/shape_guide.py`、`body3d/data/mh_template.npz`、`body3d/data/mh_face.npz` | 模型圖與輪廓圖裡的線（guides 1.1.3）：`model_picture` 把人體模板從任一台規格相機畫成灰色人像（正面那張直接拿來生成正面照，其餘墊在輪廓圖底下）；把模板貼合到水平照片的輪廓，正面、背面、側面照貼上去，轉到要畫的角度得到衣服的邊線；`garment_levels` 讀正面照、背面照的衣服高度。由 `guides.py` 呼叫。模板檔是標準的 MakeHuman 網格，T 字姿勢、兩腿筆直（2026-11-29 重擺；原本那份是替 luna 擺的，手臂後斜、身體後仰）；`mh_face.npz` 是模板臉上 468 個特徵點在它表面的位置（`build_face` 跑一次） |
 | `body3d/orders.json` | Claude 對個別 avatar 的指令（`agent/avatar` → 做什麼）。執行者只照 next_step 做，不照 issue 留言做，所以要某個 avatar 做的事寫在這裡；next_step 每次 pull 之後讀 |
 | `body3d/escalate.py <output> --agent … --avatar …` | 整理發給 Claude 的 issue 內文 |
 | `body3d/data_repo.py publish／fetch／list` | GitHub 資料 repo `WangChengYeh/avatar_data` 的 Release（備用，預設不用：repo 是公開的；只在 `AVATAR_DATA_PUBLISH=1` 時上傳） |
@@ -69,6 +69,7 @@
 | --- | --- | --- | --- | --- |
 | ChatGPT／avatar_001（R 系列） | v033 … v062 | v061（`--template makehuman`，body3d 2.21.0）：第 1 關 0 FAIL，停在第 2 關（3 項 FAIL，R58 是 7 項）；v062 是 pull 後用同一組照片重跑。R54 是最後一版跑完四關的：最終剪影 15.4% FAIL | 頭部特寫彼此不一致（相鄰一致、135／315 鏡像 0.893）；斜角全身照和水平環對不上 | #79、#65 |
 | Gemini／avatar_001 | v002 … v015 | v015（body3d 2.24.1）：四關 0 FAIL、DONE，最終剪影 9.05%；頭部四組鏡像 0.956–0.977 | 側臉貼圖仍糊、肩膀有一塊手：四關沒有比成品貼圖與原圖的檢查（見交接清單）；v012 的第 3 關 FAIL（擺姿勢網格連續性）在 v014 沒有再出現，原因未查 | #84 |
+| Gemini／avatar_001（照模型圖整組重畫） | 等 Gemini 開新版本 | 2026-11-29：流程改成模型圖 → AI 正面照 → 背面輪廓圖 → ……（guides 1.1.3）。`orders.json` 叫它一張都不留、從正面照重畫；身材、站姿、五官的位置對著模型量 | 還沒有結果。v032（與 v031 同一批照片）對端正的模板：外形 7.3、腿 8.6 mm 通過，五官 26.1 mm 不合格（臉比模型低 2.6 cm） |
 | Gemini／avatar_001（照模板重畫） | v031 | v031（body3d 2.41.0、guides 1.1.1，2026-11-29）：留正面與背面，其餘 31 張照新的輪廓圖重畫。前三關 0 FAIL；第 4 關 8 FAIL／70 項（同一批檢查下舊照片 v030 是 19 FAIL）；最終剪影 7.66%；斜角的上衣邊界 2.4–5.1 mm（舊 8–21 mm） | 剩下 8 個 FAIL：側面方向 5 個（水平 90°、俯角仰角的 90°／270°，胸前手掌那一塊）、左前特寫 2 個（臉下半偏寬、左眉 9.9 mm）、背面褲頭 15.2 mm。Gemini 已逐張上傳 33 張原圖。量到：左側面離模板的線 3.5 mm（門檻 8）、右側面翻轉差 0.7%，照著畫了；側面的 FAIL 是手畫在胸前、畫出前臂（`runs/g031/torso_side.jpg`）。這 8 個 FAIL 原本開不出修圖單（只認剪影），2.41.1 補上：會開出「只修 `03_090deg_left`」。背面褲頭查了：量法誤判（髮髻裡幾個像素被當成褲子），2.41.2 改掉後 3.7 mm 通過，v031 第 4 關應為 7 FAIL |
 
 模板：預設是 MakeHuman（body3d 2.36.0；身體、手指、骨架來自模板，頭用外殼的）。Blender 沒有 MakeHuman 擴充（MPFB）時 `run_all` 會自動安裝（`blender --online-mode --command extension install -s -e mpfb`），裝不了才退回外殼流程。用了哪一個、Blender 有沒有擴充、安裝做了什麼，印在 `run_all` 開頭，並寫在每一版的 `gates.json` 與結果包 `manifest.json`（`template`、`mpfb`、`mpfb_install`）、`next_step.md` 與總覽網頁。兩組完美照片與 Gemini v015 的照片，兩種模板都是四道關卡 0 FAIL（2.34.0）。
