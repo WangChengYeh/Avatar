@@ -453,6 +453,20 @@ def test_the_way_back_is_an_edge_of_its_own():
     assert e[('g2', 's1')] == 1 and e[('s1', 's2')] == 1 and ('s2', 's2') not in e
     page = state_page.page('/x/avatar/gemini/avatar_001', trace)
     assert 'class="e back"' in page and '階段 1.1' in page and '沒照著線，重畫' in page and '<b>1</b><span>次退回前面' in page
+    # why it did not go on, and which photos: one row per time (the user, 2026-11-29)
+    backs = state_page.go_backs(trace, vs)
+    assert [(b['where'], b['to'], b['photos']) for b in backs] == [('階段 1.2', '留在階段 1.2：重畫', ['05_180deg_back']),
+                                                                 ('第 2 關（重建）', '階段 1.1', [])]
+    assert state_page.go_backs([run], state_page.visits([run]))[0]['to'] == '照修圖單重畫（還沒畫回來）'
+    assert '沒有往前的每一次' in page and '沒有診斷指出是哪一張照片' in page
+    run2 = state_page.run_event(1, dict(gates={'2 烘焙前': dict(FAIL=1)}), ['正面／斜面一致性'], 'RETOUCH', '', diagnosis=[dict(
+        item='正面／斜面一致性', cause='斜面特寫的臉和正面特寫不一樣', owner='照片', action='重畫：head_315deg', confidence='中',
+        evidence=dict(photos=['head_315deg']), stage_name='階段 1 照片', gate=2, order=1)], redo=['head_315deg'])
+    run2['at'] = run['at']
+    b = state_page.go_backs([run2], state_page.visits([run2]))[0]
+    assert b['photos'] == ['head_315deg'] and '斜面特寫的臉和正面特寫不一樣' in b['why'][0][1] and b['why'][0][0] == 'head_315deg'
+    page = state_page.page('/x/avatar/gemini/avatar_001', [run2])
+    assert '有問題的圖' in page and 'head_315deg' in page and '重畫：head_315deg' in page
 
 
 def test_state_page_is_a_control_file():

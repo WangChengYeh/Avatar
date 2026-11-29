@@ -47,7 +47,7 @@
 | 位置 | 檔案 | 重要在哪 |
 | --- | --- | --- |
 | `<avatar>/next_step.md` | 下一步 | **人只要看這個**：目前狀態、原因、要做的事；最後一段「雲端硬碟」列出這一版要放到雲端硬碟的檔與位置 |
-| `<avatar>/state_machine.html` | 走過的路 | **複核流程看這個**：狀態圖（階段 1.1 → … → 四道關卡，退回哪裡、各幾次）、每一站量到的數字與照片小圖。`next_step` 每跑一次更新（`body3d/state_page.py`）。有照片小圖，只放雲端硬碟 |
+| `<avatar>/state_machine.html` | 走過的路 | **複核流程看這個**：狀態圖（階段 1.1 → … → 四道關卡，退回哪裡、各幾次）、沒有往前的每一次為什麼與是哪幾張圖、每一站量到的數字與照片小圖。`next_step` 每跑一次更新（`body3d/state_page.py`）。有照片小圖，只放雲端硬碟 |
 | `<avatar>/trace.json`、`<avatar>/trace/` | 走過的路的原始記錄 | 每一次決定一筆；`trace/` 是量過的照片與輪廓圖的小圖（重畫蓋掉照片後還在） |
 | `<avatar>/avatar_state.json` | next_step 的紀錄 | 每一輪的 FAIL、等待中的 issue／PR、`--wait` 學到的等待時限 |
 | `<avatar>/wait_heartbeat.json` | `--wait` 的心跳 | 上一次等待有沒有被沙盒砍掉（沒有「done」＝被砍） |

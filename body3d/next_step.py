@@ -665,7 +665,9 @@ def record_way(ws, r, measured):
             out = os.path.join(cur, 'output')
             running = (load(os.path.join(out, 'progress.json'), {}) or {}).get('state') == 'running'
             if os.path.exists(os.path.join(out, 'gates.json')) and not running:
-                measured = dict(kind='run', version=cn, gates=load(os.path.join(out, 'gates.json'), {}), fail=fail_items(out))
+                ph = os.path.join(cur, 'photos')
+                measured = state_page.run_trace(ws, cn, out, ph if os.path.isdir(ph) else None,
+                                                load(os.path.join(out, 'gates.json'), {}), fail_items(out))
         measured = measured or dict(version=cn or None)
         return state_page.write(ws, state_page.record(ws, r, measured))
     except Exception as error:
