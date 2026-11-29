@@ -8,9 +8,9 @@
 
 關卡 2「全身／頭部一致性」的樹用量測分支（完美照片校準，見文件）：
     1. 0° 也偏？                     是 → 全部角度一起偏：相機或偵測（程式）
-    2. 左右偏移（45° 與 315° 反向）？  是 → 2a 頭部特寫環的對準點偏離旋轉軸，且大小對得上 → 程式（headreg）
+    2. 左右偏移（45° 與 315° 反向）？  是 → 2a 頭部放大圖環的對準點偏離旋轉軸，且大小對得上 → 程式（headreg）
                                           2b 對不上 → 臉部網格深度（程式）
-    3. 上下偏移（扣掉偵測偏差）？      是 → 3a 照片第 11c 項量到同方向的上下差 → 照片（重畫特寫）
+    3. 上下偏移（扣掉偵測偏差）？      是 → 3a 照片第 11c 項量到同方向的上下差 → 照片（重畫放大圖）
                                           3b 照片沒量到 → 程式
 """
 import json
@@ -56,7 +56,7 @@ def fix_order(leaves):
 
 # ---- gate 1: rule-based leaves (what each photo-check item measures says who fixes it)
 PHOTO_RULES = [
-    (r'^照片資料夾|^[A-E] (主環|俯視|俯角環|頭部特寫環|仰角環)|缺少|檔名', '缺照片，或檔名、格式不對', '照檔名規格補齊 33 張（2048 × 2048 小寫 .jpg，見 docs/Workflow-and-Validation.md#輸入照片）'),
+    (r'^照片資料夾|^[A-E] (主環|俯視|俯角環|頭部放大圖環|仰角環)|缺少|檔名', '缺照片，或檔名、格式不對', '照檔名規格補齊 33 張（2048 × 2048 小寫 .jpg，見 docs/Workflow-and-Validation.md#輸入照片）'),
     (r'斜角照是外殼形狀', '俯角／仰角照片是照水平環外殼填滿或渲染出來的，不是畫出來的人（手臂成扁平厚板，成品對不上照片）',
      'AI 重新生成這張（不能用渲染或投影）：同一個人、同一姿勢、真實的俯角 30°／仰角 20° 視角，人物在輪廓上限綠線以內、比綠線瘦'),
     (r'斜角照手臂', '這張斜角照的手臂和水平環的手臂不一樣（抬的高度、前後角度或長短）',
@@ -72,19 +72,19 @@ PHOTO_RULES = [
     (r'輪廓清晰度', '人物邊緣模糊（對焦、動態模糊或放大重取樣），去背邊界不準', '重新生成或用原解析度輸出這幾張，不要放大'),
     (r'灰白雜點', '照片上有 AI 留下的灰白色塊，重建時會被當成身體', '重畫或修掉這個色塊（報告寫了位置）'),
     (r'與主環一致性', '俯視圖和水平環對不上（髮髻、腳的位置或身形不同）', '重畫俯視圖：髮髻、腳的位置與身形和水平環相同'),
-    (r'腳間距|頭部疑似重複', '姿勢或照片內容不對（雙腳距離不同、頭部特寫重複）', '照報告這一項的「→」重畫這張'),
-    (r'頭部特寫鏡像', '相對的兩張頭部特寫（相差 180°）畫的不是同一顆頭（大小、後腦勺、髮髻、鼻子或下巴的位置不同），貼圖會貼歪',
+    (r'腳間距|頭部疑似重複', '姿勢或照片內容不對（雙腳距離不同、頭部放大圖重複）', '照報告這一項的「→」重畫這張'),
+    (r'頭部放大圖鏡像', '相對的兩張頭部放大圖（相差 180°）畫的不是同一顆頭（大小、後腦勺、髮髻、鼻子或下巴的位置不同），貼圖會貼歪',
      '兩張一起重畫：先畫好一張，另一張以它的左右鏡像為準（頭的大小、髮髻的位置與大小、鼻尖與下巴的高度相同）'),
-    (r'臉部位置', '特寫的臉和同角度全身圖的位置不同', '重畫這張特寫：同角度全身圖頭部的 4 倍放大，五官位置一致（自動平移只修得了一部分，見文件）'),
+    (r'臉部位置', '放大圖的臉和同角度全身圖的位置不同', '重畫這張放大圖：同角度全身圖頭部的 4 倍放大，五官位置一致（自動平移只修得了一部分，見文件）'),
     (r'頭部朝向|朝向', '臉的轉向和檔名角度不同', '重畫：頭朝正前方、只有相機繞著轉'),
     (r'^\s*\d+°$|角度', '雙手展開寬度推算的角度不對', '重畫這個角度：相機角度要和檔名相同'),
-    (r'耳朵', '特寫的耳朵和全身圖不同', '重畫這張特寫：耳朵高度與前後位置和全身圖一致'),
+    (r'耳朵', '放大圖的耳朵和全身圖不同', '重畫這張放大圖：耳朵高度與前後位置和全身圖一致'),
     (r'亮度|明暗|光線|曝光', '光線跟著相機轉或亮度不同', '重畫：光線固定在人身上，各角度同一曝光'),
-    (r'距離|放大倍率|寬度', '相機距離／構圖和規格不同', '重畫這張：所有全身圖同一距離，特寫固定 4 倍'),
-    (r'對準|置中|頭頂位置', '相機沒有對準規格的點', '重畫這張：身體中心（或特寫的頭部中心）在畫面正中央'),
+    (r'距離|放大倍率|寬度', '相機距離／構圖和規格不同', '重畫這張：所有全身圖同一距離，放大圖固定 4 倍'),
+    (r'對準|置中|頭頂位置', '相機沒有對準規格的點', '重畫這張：身體中心（或放大圖的頭部中心）在畫面正中央'),
     (r'俯仰角|透視', '俯仰角或透視不對', '重畫這張：正交投影、俯角 30°／仰角 20°'),
     (r'翻轉', '左右翻轉複製', '重畫這張：不要用另一側翻轉'),
-    (r'臉部|五官|髮高', '臉的比例和正面不同', '重畫這張特寫：同一個髮型、臉的大小與五官比例'),
+    (r'臉部|五官|髮高', '臉的比例和正面不同', '重畫這張放大圖：同一個髮型、臉的大小與五官比例'),
 ]
 
 
@@ -199,9 +199,9 @@ def photo_face_offsets(photos):
 
 
 def head_pair_leaves(fail_lines):
-    """'頭部特寫相鄰一致 head_045deg / head_090deg' FAILs: two neighbouring close-ups disagree on the cheek / jaw. The
+    """'頭部放大圖相鄰一致 head_045deg / head_090deg' FAILs: two neighbouring close-ups disagree on the cheek / jaw. The
     close-up in two disagreeing pairs is the one to redraw (both of a pair when no close-up is in two)."""
-    pairs = [re.findall(r'head_(\d{3})deg', l)[:2] for l in fail_lines if '頭部特寫相鄰一致' in l]
+    pairs = [re.findall(r'head_(\d{3})deg', l)[:2] for l in fail_lines if '頭部放大圖相鄰一致' in l]
     pairs = [p for p in pairs if len(p) == 2]
     if not pairs:
         return []
@@ -212,9 +212,9 @@ def head_pair_leaves(fail_lines):
     if len(pairs) >= ct.HEAD_PAIR_RING:               # most of the ring disagrees: all eight, whoever is in two pairs
         redo = [f'{a:03d}' for a in range(0, 360, 45)]
     names = [f'head_{a}deg' for a in redo]
-    return [leaf('頭部特寫相鄰一致', ['關卡 2 烘焙前檢查', '相鄰兩張頭部特寫在同一塊皮膚上不一致',
+    return [leaf('頭部放大圖相鄰一致', ['關卡 2 烘焙前檢查', '相鄰兩張頭部放大圖在同一塊皮膚上不一致',
                  f'不一致的組：{"、".join(f"{a}°/{b}°" for a, b in pairs)}'],
-                 '相鄰角度的頭部特寫把臉頰、下巴畫得不一樣（位置、形狀或明暗），烘焙後側面糊成一塊', '照片',
+                 '相鄰角度的頭部放大圖把臉頰、下巴畫得不一樣（位置、形狀或明暗），烘焙後側面糊成一塊', '照片',
                  '重畫：' + '、'.join(names) + '。' + ct.head_pair_advice(len(names)),
                  '高', {'pairs': ['/'.join(p) for p in pairs]})]
 
@@ -226,9 +226,9 @@ def front_oblique_leaves(fail_lines):
     if not names:
         return []
     mm = [float(v) for l in fail_lines if '正面／斜面一致性' in l for v in re.findall(r'→ ([\d.]+) mm', l)[:1]]
-    return [leaf('正面／斜面一致性', ['關卡 2 烘焙前檢查', '正面特寫的五官搬到斜面特寫上對不到',
+    return [leaf('正面／斜面一致性', ['關卡 2 烘焙前檢查', '正面放大圖的五官搬到斜面放大圖上對不到',
                  '臉的起伏已經照特徵點補過，剩下的差是照片之間的差'],
-                 '斜面特寫把臉畫得和正面特寫不一樣（大小、長度或五官高度），湊不成同一張臉', '照片',
+                 '斜面放大圖把臉畫得和正面放大圖不一樣（大小、長度或五官高度），湊不成同一張臉', '照片',
                  '重畫：' + '、'.join(names) + '。' + ct.front_oblique_advice(), '中',
                  {'photos': names, 'median_mm': mm})]
 
@@ -237,7 +237,7 @@ def diagnose_prebake(photos, work, fail_lines=None):
     """fail_lines: the pre-bake check's [FAIL] lines; None = the head / body consistency tree only (older callers)"""
     photos, work = Path(photos), Path(work)
     pair = head_pair_leaves(fail_lines or []) + front_oblique_leaves(fail_lines or [])
-    if fail_lines is not None and all('頭部特寫相鄰一致' in l or '正面／斜面一致性' in l for l in fail_lines):
+    if fail_lines is not None and all('頭部放大圖相鄰一致' in l or '正面／斜面一致性' in l for l in fail_lines):
         return pair                                   # nothing else failed: no face-residual tree
     res, cams = face_residuals(photos, work)
     out = list(pair)
@@ -249,7 +249,7 @@ def diagnose_prebake(photos, work, fail_lines=None):
     ev = dict(residual_px={a: [round(v, 1) for v in res[a]] for a in res}, baseline_px=[BASE_DX, BASE_DY])
     if abs(r0[0]) > TOL_PX or abs(r0[1]) > TOL_PX:
         out.append(leaf('全身／頭部一致性 0°', ['關卡 2', '1. 0° 也偏 → 是'], '全部角度一起偏：相機或五官偵測',
-                        '程式', 'AI 改程式：檢查相機（全身與特寫環的對準點、比例）與特徵點步驟', '中', ev))
+                        '程式', 'AI 改程式：檢查相機（全身與放大圖環的對準點、比例）與特徵點步驟', '中', ev))
     # 2. horizontal: depth errors show up opposite at 45° and 315° (orthographic, level: dx = -sin(phi) * depth error)
     anti = (res[45][0] - res[315][0]) / 2
     if abs(anti) > TOL_PX:
@@ -259,9 +259,9 @@ def diagnose_prebake(photos, work, fail_lines=None):
                   predicted_dx_px=round(predicted, 1))
         if abs(1000 * qz) > AIM_Z_MM and abs(anti - predicted) < 0.35 * abs(anti):
             out.append(leaf('全身／頭部一致性 45° / 315° 左右', ['關卡 2', '2. 左右偏移、45° 與 315° 反向 → 是',
-                            f'2a. 頭部特寫環對準點 z = {1000 * qz:+.1f} mm（完美照片 ±1 mm），預測 {predicted:+.1f} px、實測 {anti:+.1f} px → 對得上'],
-                            '頭部特寫相機環的對準點被擬合到旋轉軸前後（headreg 用剪影擬合，頭髮／髮髻造成）', '程式',
-                            'AI 改程式：照片檢查通過時，把頭部特寫環的對準點固定在旋轉軸上（和全身環一樣；headreg 1.40 已修，再出現表示退步）', '高', e2))
+                            f'2a. 頭部放大圖環對準點 z = {1000 * qz:+.1f} mm（完美照片 ±1 mm），預測 {predicted:+.1f} px、實測 {anti:+.1f} px → 對得上'],
+                            '頭部放大圖相機環的對準點被擬合到旋轉軸前後（headreg 用剪影擬合，頭髮／髮髻造成）', '程式',
+                            'AI 改程式：照片檢查通過時，把頭部放大圖環的對準點固定在旋轉軸上（和全身環一樣；headreg 1.40 已修，再出現表示退步）', '高', e2))
         else:
             out.append(leaf('全身／頭部一致性 45° / 315° 左右', ['關卡 2', '2. 左右偏移、45° 與 315° 反向 → 是',
                             f'2b. 對準點 z = {1000 * qz:+.1f} mm 解釋不了（預測 {predicted:+.1f} px、實測 {anti:+.1f} px）'],
@@ -278,11 +278,11 @@ def diagnose_prebake(photos, work, fail_lines=None):
         if a in p11 and np.sign(p11[a][1]) == np.sign(dy_mm) and abs(p11[a][1]) >= 0.4 * abs(dy_mm):
             out.append(leaf(f'全身／頭部一致性 {a}° 上下', ['關卡 2', '3. 上下偏移（扣掉偵測偏差、以 0° 為準）→ 是',
                             f'3a. 照片第 11c 項上下差 {p11[a][1]:+.1f} mm，同方向 → 照片'],
-                            f'{a}° 特寫的臉和全身圖的臉上下位置不同', '照片',
+                            f'{a}° 放大圖的臉和全身圖的臉上下位置不同', '照片',
                             f'重畫 head_{a:03d}deg：同角度全身圖頭部的 4 倍放大，眼鼻嘴高度一致', '高', e3))
         else:
             out.append(leaf(f'全身／頭部一致性 {a}° 上下', ['關卡 2', '3. 上下偏移 → 是', '3b. 照片沒量到同方向的差 → 程式'],
-                            '特寫相機的上下對準或比例不對', '程式', 'AI 改程式：檢查頭部特寫環的上下對準（headreg）', '中', e3))
+                            '放大圖相機的上下對準或比例不對', '程式', 'AI 改程式：檢查頭部放大圖環的上下對準（headreg）', '中', e3))
     if len(out) == len(pair):
         out.append(leaf('全身／頭部一致性', ['關卡 2', '1–3 都沒有超過門檻'], '五官位置在門檻附近或亮度造成', '程式',
                         '看亮度差（P90）與疊圖', '低', ev))

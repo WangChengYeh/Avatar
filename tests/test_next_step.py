@@ -312,14 +312,14 @@ def test_fail_items_end_at_either_colon(tmp_path):
     item was the same in two runs and nothing was ever stuck"""
     out = tmp_path
     (out / 'run_all.log').write_text(
-        '  [FAIL] 頭部特寫相鄰一致 head_090deg / head_135deg：同一塊皮膚的亮度差中位數 13.0 / 255（2519 點）\n'
+        '  [FAIL] 頭部放大圖相鄰一致 head_090deg / head_135deg：同一塊皮膚的亮度差中位數 13.0 / 255（2519 點）\n'
         '  [FAIL] 全身／頭部一致性 045° 嘴部：中位偏移 25.9 px（全身照）\n'
         '  [FAIL] 90° 全視角外殼覆蓋: 外殼蓋住照片人物的 93.9%\n', encoding='utf-8')
-    assert ns.fail_items(str(out)) == sorted(['頭部特寫相鄰一致 head_090deg / head_135deg', '全身／頭部一致性 045° 嘴部',
+    assert ns.fail_items(str(out)) == sorted(['頭部放大圖相鄰一致 head_090deg / head_135deg', '全身／頭部一致性 045° 嘴部',
                                               '90° 全視角外殼覆蓋'])
-    (out / 'run_all.log').write_text('  [FAIL] 頭部特寫相鄰一致 head_090deg / head_135deg：同一塊皮膚的亮度差中位數 14.0 / 255（2377 點）\n',
+    (out / 'run_all.log').write_text('  [FAIL] 頭部放大圖相鄰一致 head_090deg / head_135deg：同一塊皮膚的亮度差中位數 14.0 / 255（2377 點）\n',
                                      encoding='utf-8')
-    assert ns.fail_items(str(out)) == ['頭部特寫相鄰一致 head_090deg / head_135deg']       # the same item, another value
+    assert ns.fail_items(str(out)) == ['頭部放大圖相鄰一致 head_090deg / head_135deg']       # the same item, another value
 
 
 def test_control_files_do_not_change_the_result_fingerprint(tmp_path):
@@ -464,11 +464,11 @@ def test_the_way_back_is_an_edge_of_its_own():
     assert state_page.go_backs([run], state_page.visits([run]))[0]['to'] == '照修圖單重畫（還沒畫回來）'
     assert '沒有往前的每一次' in page and '沒有診斷指出是哪一張照片' in page
     run2 = state_page.run_event(1, dict(gates={'2 烘焙前': dict(FAIL=1)}), ['正面／斜面一致性'], 'RETOUCH', '', diagnosis=[dict(
-        item='正面／斜面一致性', cause='斜面特寫的臉和正面特寫不一樣', owner='照片', action='重畫：head_315deg', confidence='中',
+        item='正面／斜面一致性', cause='斜面放大圖的臉和正面放大圖不一樣', owner='照片', action='重畫：head_315deg', confidence='中',
         evidence=dict(photos=['head_315deg']), stage_name='階段 1 照片', gate=2, order=1)], redo=['head_315deg'])
     run2['at'] = run['at']
     b = state_page.go_backs([run2], state_page.visits([run2]))[0]
-    assert b['photos'] == ['head_315deg'] and '斜面特寫的臉和正面特寫不一樣' in b['why'][0][1] and b['why'][0][0] == 'head_315deg'
+    assert b['photos'] == ['head_315deg'] and '斜面放大圖的臉和正面放大圖不一樣' in b['why'][0][1] and b['why'][0][0] == 'head_315deg'
     page = state_page.page('/x/avatar/gemini/avatar_001', [run2])
     assert '有問題的圖' in page and 'head_315deg' in page and '重畫：head_315deg' in page
 

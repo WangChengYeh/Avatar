@@ -55,7 +55,7 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 | UPDATE | GitHub 上的 main 有新的 SOP／程式：`git pull`，再跑一次 next_step。重建或檢查的程式有變、而且變的地方這一版有跑到，才需要重跑（next_step 會回 RUN：用目前的照片開新的版本，指令帶 `--reuse 上一版的輸出`，程式沒變的步驟沿用，從第一個有變的步驟開始）；只改文件或 next_step 本身就照原來的狀態繼續 | 不行 |
 | DRAW | **分段畫（先給輪廓再畫）**：33 張分七次畫（階段 1.1–1.7，見[編號](Workflow-and-Validation.md#整個流程只有一套編號)），每一次照 `vNNN/guides/guides.md` 和同資料夾的輪廓圖（`*_guide.png`）畫指定的那幾張（階段 1.1 的那張是**模型圖**：灰色的人體模型，直接當底圖生成正面照；之後的每一張是淡灰色的模型圖加上有顏色的線。交出去的照片上不能留下模型和線；`guides.md` 裡每一張都列了「參考照片」，一定要一起交給生圖 AI，否則它會畫出另一個人），放進 `vNNN/photos`，再跑 next_step。它會量這一段有沒有照著線：沒照著的點名重畫（同一個版本裡覆蓋），照著了就給下一段的輪廓圖；七段都畫完才是 RUN。新的 avatar 從階段 1.1（拿模型圖生成正面全身照 1 張）開始；已經在做的 avatar 被 Claude 改成分段畫時，它會先叫你把照片複製到下一個版本，只重畫沒照著線的 | 不行，做完回第 1 步 |
 | RUN | 跑它給的 `run_all.py`（可能先 `git pull`） | 不行 |
-| RETOUCH | 把 AI 修圖單交給生圖（你自己的生圖工具），重畫指定的照片；開下一個版本 `v(N+1)/photos`，複製整組再覆蓋重畫的，跑 `run_all.py` | 不行 **修圖單只列最上游沒過的照片**（正面 → 背面 → 左右側面 → 斜角 → 特寫 → 俯視 → 俯角仰角）；單子上「先不要動的照片」這一輪不要修，等上游的修好、重跑之後再看 |
+| RETOUCH | 把 AI 修圖單交給生圖（你自己的生圖工具），重畫指定的照片；開下一個版本 `v(N+1)/photos`，複製整組再覆蓋重畫的，跑 `run_all.py` | 不行 **修圖單只列最上游沒過的照片**（正面 → 背面 → 左右側面 → 斜角 → 放大圖 → 俯視 → 俯角仰角）；單子上「先不要動的照片」這一輪不要修，等上游的修好、重跑之後再看 |
 | CODE | 照 AI 改 code 單改程式、開 PR 給 Claude，用 `--waiting-pr N` 登記 | 不行，登記後回第 1 步 |
 | ESCALATE | 用它寫好的內文**自己發 issue**：`gh issue create`，或用 GitHub 連結器（標題 `issue_title.txt`、內文 `issue.md`，寫了這一版在雲端硬碟的路徑，結果包要先放上去）；用 `--waiting-issue N` 登記 | 不行，登記後回第 1 步 |
 | WAITING | 等 Claude 處理 issue／PR：照它印的指令跑 `next_step.py … --wait`，**程式自己等**（每分鐘檢查一次 GitHub，Claude 的修正一合併就回來給下一步；等不到會在沙盒逾時之前回來，還是 WAITING 就再跑一次同一個指令）。沒有任何東西會主動通知你，只有再跑一次才會再檢查。Claude 合併了修正（pull 之後程式變了）就不再等，即使 issue 還開著：照新的 SOP 繼續，這一輪跑完照 next_step.md 的「回報」回覆到 issue。「vNNN 還在跑」的 WAITING 是等自己的重建跑完（超過 30 分鐘沒動靜會判定被中斷，改叫你重跑） | 等 Claude 時不停：一直跑 `--wait` |

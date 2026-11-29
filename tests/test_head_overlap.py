@@ -244,7 +244,7 @@ def test_head_pairs_name_the_close_up_that_disagrees(tmp_path, capsys):
     out = capsys.readouterr().out
     failed = lines(out, 'FAIL')
     assert len(failed) == 2 and all('head_090deg' in line for line in failed), out
-    assert '要重畫的頭部特寫：head_090deg。' in out, out
+    assert '要重畫的頭部放大圖：head_090deg。' in out, out
     import diagnose
     leaf, = diagnose.head_pair_leaves(failed)
     assert leaf['owner'] == '照片' and leaf['action'].startswith('重畫：head_090deg。'), leaf
@@ -252,7 +252,7 @@ def test_head_pairs_name_the_close_up_that_disagrees(tmp_path, capsys):
 
 def test_whole_ring_disagreeing_asks_for_one_redraw_of_all():
     import diagnose
-    fails = [f'[FAIL] 頭部特寫相鄰一致 head_{a:03d}deg / head_{(a + 45) % 360:03d}deg：x' for a in range(0, 360, 45)]
+    fails = [f'[FAIL] 頭部放大圖相鄰一致 head_{a:03d}deg / head_{(a + 45) % 360:03d}deg：x' for a in range(0, 360, 45)]
     leaf, = diagnose.head_pair_leaves(fails)
     assert leaf['action'].count('head_') >= 8 and '整組 8 張一次重畫' in leaf['action'], leaf
     assert '整組' not in checker.head_pair_advice(1)
@@ -292,7 +292,7 @@ def test_six_disagreeing_pairs_are_the_whole_ring():
     """R55 (#79): 6 of the 8 neighbouring pairs failed, but only the 4 close-ups in two pairs were named; three rounds
     of patching later 3-7 pairs still failed. Five pairs or more: all eight at once"""
     import diagnose
-    fails = [f'頭部特寫相鄰一致 head_{a:03d}deg / head_{b:03d}deg：同一塊皮膚的亮度差中位數 11.0 / 255'
+    fails = [f'頭部放大圖相鄰一致 head_{a:03d}deg / head_{b:03d}deg：同一塊皮膚的亮度差中位數 11.0 / 255'
              for a, b in ((0, 45), (45, 90), (90, 135), (180, 225), (225, 270), (270, 315))]
     leaf, = diagnose.head_pair_leaves(fails)
     assert leaf['action'].count('head_') >= 8 and '整組 8 張一次重畫' in leaf['action'], leaf
@@ -307,11 +307,11 @@ def test_a_three_quarter_close_up_that_disagrees_with_the_rest_is_the_one_to_red
     fails = ['[FAIL] 正面／斜面一致性 head_045deg：中位錯位 7.8 → 11.1 mm （32.9 → 46.8 px），P90 16.3 → 17.1 mm（兩階段共同可見 349/468 點）']
     leaf, = diagnose.front_oblique_leaves(fails)
     assert leaf['owner'] == '照片' and leaf['action'].startswith('重畫：head_045deg。')
-    assert '與正面特寫一致' in leaf['action'] and leaf['evidence'] == {'photos': ['head_045deg'], 'median_mm': [11.1]}
+    assert '與正面放大圖一致' in leaf['action'] and leaf['evidence'] == {'photos': ['head_045deg'], 'median_mm': [11.1]}
     both = fails + [fails[0].replace('045', '315').replace('11.1', '10.4')]
     leaf, = diagnose.front_oblique_leaves(both)
     assert leaf['action'].startswith('重畫：head_045deg、head_315deg。') and leaf['evidence']['median_mm'] == [11.1, 10.4]
-    assert diagnose.front_oblique_leaves(['[FAIL] 頭部特寫相鄰一致 head_045deg / head_090deg：x']) == []
+    assert diagnose.front_oblique_leaves(['[FAIL] 頭部放大圖相鄰一致 head_045deg / head_090deg：x']) == []
     # nothing else failed: the tree stops here and needs no photos or work folder
     assert diagnose.diagnose_prebake('nowhere', 'nowhere', both) == [leaf]
 

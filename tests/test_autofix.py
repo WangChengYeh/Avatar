@@ -17,9 +17,9 @@ def broken(synth_set, tmp_path):
 
 
 def test_classify(monkeypatch):
-    assert autofix.classify('head 45° 臉部位置: 特寫的臉 8.9 mm')[0] is None        # not proven downstream: regenerate
+    assert autofix.classify('head 45° 臉部位置: 放大圖的臉 8.9 mm')[0] is None        # not proven downstream: regenerate
     monkeypatch.setattr(autofix, 'PROVEN', {'facepos'})
-    assert autofix.classify('head 45° 臉部位置: 特寫的臉 8.9 mm') == ('facepos', 45)
+    assert autofix.classify('head 45° 臉部位置: 放大圖的臉 8.9 mm') == ('facepos', 45)
     assert autofix.classify('head 315° 臉部位置: 7.8 mm') == ('facepos', 315)
     assert autofix.classify('head 45° 頭部朝向: 臉的轉向約 28°')[0] is None
     assert autofix.classify(' 45°: 推算約 41.8°')[0] is None
@@ -37,7 +37,7 @@ def test_shifted_closeup_is_fixed_back(broken, tmp_path, monkeypatch):
     im = cv2.imread(str(f)); h, w = im.shape[:2]
     cv2.imwrite(str(f), cv2.warpAffine(im, np.float32([[1, 0, 0], [0, 1, 40]]), (w, h), borderValue=(255, 255, 255)),
                 [cv2.IMWRITE_JPEG_QUALITY, 95])
-    p = autofix.plan(str(broken), ['head 45° 臉部位置: 特寫的臉放回全身圖'])
+    p = autofix.plan(str(broken), ['head 45° 臉部位置: 放大圖的臉放回全身圖'])
     assert p['ok'], p['reasons']
     it = p['items'][0]
     assert it['photo'] == 'head_045deg.jpg' and it['dy_px'] < -25 and it['after_mm'] <= 3.0
@@ -98,7 +98,7 @@ def test_ai_code_request_waits_for_photos_and_takes_the_earliest_stage(tmp_path)
     import ai_request
     import diagnose
     import diagnose as dz
-    prog = dz.leaf('全身／頭部一致性 45° / 315° 左右', ['關卡 2', '2a'], '特寫環對準點偏離旋轉軸', '程式', 'AI 改程式：headreg', '高',
+    prog = dz.leaf('全身／頭部一致性 45° / 315° 左右', ['關卡 2', '2a'], '放大圖環對準點偏離旋轉軸', '程式', 'AI 改程式：headreg', '高',
                    dict(head_ring_aim_z_mm=21.4))
     photo = dz.leaf('head 45° 臉部位置', ['關卡 1'], '臉的位置不同', '照片', 'AI 修圖', '高', {})
     assert ai_request.make_code(str(tmp_path / 'a'), dz.fix_order([prog, photo])) is None     # photos come first

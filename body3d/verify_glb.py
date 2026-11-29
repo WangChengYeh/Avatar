@@ -312,7 +312,7 @@ def verify(path, expect_unlit=False, height=1.65, validator=True, render_dir=Non
         lvl = 'PASS' if worst <= STRIPE_WARN else 'WARN' if worst <= STRIPE_FAIL else 'FAIL'
         rep(lvl, '頭部貼圖條紋', '皮膚上又細又長的暗線（像素）：' + '、'.join(f'{k} {v}' for k, v in lines_px.items()) +
             f'（應 ≤ {STRIPE_WARN}，> {STRIPE_FAIL} 判 FAIL）' + (f'；渲染圖 {render_dir}' if render_dir else '') +
-            ('' if lvl == 'PASS' else ' → 頭部貼圖有黑條 / 接縫：看渲染圖位置，檢查對應的頭部特寫照片與烘焙'))
+            ('' if lvl == 'PASS' else ' → 頭部貼圖有黑條 / 接縫：看渲染圖位置，檢查對應的頭部放大圖照片與烘焙'))
     if validator:
         run_validator(path, rep)
     return rep

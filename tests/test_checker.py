@@ -170,7 +170,7 @@ def test_clean_set_has_no_warnings(synth_set, tmp_path):
 
 
 def test_flat_hair_in_three_quarter_closeup_fails(broken):
-    """第 11 項：45° 頭部特寫的頭髮壓扁 15%（臉相對變大）→ 髮高比 FAIL（兩層臉的原因）"""
+    """第 11 項：45° 頭部放大圖的頭髮壓扁 15%（臉相對變大）→ 髮高比 FAIL（兩層臉的原因）"""
     f = broken / 'head_045deg.jpg'
     im = cv2.imread(str(f)); h, w = im.shape[:2]
     m = im.min(2) < 235; top = int(np.nonzero(m.any(1))[0].min()); y0 = int(0.36 * h)
@@ -185,7 +185,7 @@ def test_flat_hair_in_three_quarter_closeup_fails(broken):
 
 
 def test_closeup_without_face_fails(broken):
-    """第 11 項：3/4 頭部特寫看不到臉（換成後腦勺）→ FAIL"""
+    """第 11 項：3/4 頭部放大圖看不到臉（換成後腦勺）→ FAIL"""
     im = cv2.imread(str(broken / 'head_135deg.jpg')).astype(np.int16)
     im = np.clip(im + 2, 0, 255).astype(np.uint8)        # not pixel-identical (the input pre-check stops on exact copies)
     cv2.imwrite(str(broken / 'head_045deg.jpg'), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
@@ -379,7 +379,7 @@ def test_head_closeup_lighting_and_ears(broken):
     """10g / 10h: the clean set passes; a close-up drawn 10 % brighter warns on its lighting, and a close-up whose ear
     band is drawn 12 mm further back than in the full-body view fails the ear position"""
     rc, out = check(broken)
-    e = [l for l in out.splitlines() if '特寫亮度:' in l or '耳朵位置:' in l]
+    e = [l for l in out.splitlines() if '放大圖亮度:' in l or '耳朵位置:' in l]
     assert len(e) == 14 and all('[PASS]' in l for l in e), e
     f = broken / 'head_135deg.jpg'
     im = cv2.imread(str(f)).astype(np.float32)
@@ -395,7 +395,7 @@ def test_head_closeup_lighting_and_ears(broken):
     im[band] = np.roll(im[band], int(0.012 * s), axis=1)
     cv2.imwrite(str(f), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
     rc, out = check(broken)
-    assert any('head 135° 特寫亮度' in l and '特寫比全身圖亮' in l for l in lines(out, 'WARN')), out
+    assert any('head 135° 放大圖亮度' in l and '放大圖比全身圖亮' in l for l in lines(out, 'WARN')), out
     assert any('head 90° 耳朵位置' in l for l in lines(out, 'FAIL')), [l for l in out.splitlines() if '耳朵' in l]
 
 
@@ -403,7 +403,7 @@ def test_framing_head_top_and_outline_sharpness(broken):
     """section 2 / 8b: the clean set passes; all level views drawn 8 % bigger warn on the framing fill, close-ups
     moved up warn on the head-top position, and a blurred photo warns on outline sharpness"""
     rc, out = check(broken)
-    e = [l for l in out.splitlines() if '構圖佔比:' in l or '特寫頭頂位置:' in l or '輪廓清晰度:' in l]
+    e = [l for l in out.splitlines() if '構圖佔比:' in l or '放大圖頭頂位置:' in l or '輪廓清晰度:' in l]
     assert len(e) == 3 and all('[PASS]' in l for l in e), e
     for g in broken.glob('0[1-8]_*.jpg'):
         _zoom(g, 1.08)
@@ -414,7 +414,7 @@ def test_framing_head_top_and_outline_sharpness(broken):
     rc, out = check(broken)
     warns = lines(out, 'WARN') + lines(out, 'FAIL')
     assert any('構圖佔比' in l and '太緊' in l for l in warns), [l for l in out.splitlines() if '構圖佔比' in l]
-    assert any('特寫頭頂位置' in l for l in warns), [l for l in out.splitlines() if '特寫頭頂' in l]
+    assert any('放大圖頭頂位置' in l for l in warns), [l for l in out.splitlines() if '放大圖頭頂' in l]
     assert any('輪廓清晰度' in l and 'el30_090deg' in l for l in warns), [l for l in out.splitlines() if '輪廓' in l]
 
 
@@ -429,8 +429,8 @@ def test_head_yaw_check(monkeypatch):
     monkeypatch.setattr(checker, 'face_yaw', lambda im: yaw[im])
     res = {lab: lvl for lvl, lab, _ in checker.head_yaw_check(views, extra)}
     assert res['head 45° 頭部朝向'] == 'FAIL' and res['全身 45° 頭部朝向'] == 'PASS'
-    assert res['head 45° 特寫對全身朝向'] == 'FAIL'
-    assert res['head 315° 頭部朝向'] == 'PASS' and res['head 315° 特寫對全身朝向'] == 'PASS'
+    assert res['head 45° 放大圖對全身朝向'] == 'FAIL'
+    assert res['head 315° 頭部朝向'] == 'PASS' and res['head 315° 放大圖對全身朝向'] == 'PASS'
     assert res['head 0° 頭部朝向'] == 'PASS'
 
 
@@ -454,7 +454,7 @@ def test_all_view_hull_coverage(broken):
     rc, out = check(broken)
     assert len([l for l in lines(out, 'PASS') if '全視角外殼覆蓋' in l]) == 8
     assert len([l for l in lines(out, 'PASS') if '外殼切割' in l]) == 16
-    assert len([l for l in lines(out, 'PASS') if '頭部特寫鏡像' in l]) == 4              # 11e on the clean set
+    assert len([l for l in lines(out, 'PASS') if '頭部放大圖鏡像' in l]) == 4              # 11e on the clean set
     for name, dx in (('el30_090deg.jpg', -60), ('el30_270deg.jpg', 60)):     # toward the face in both views
         f = broken / name
         im = cv2.imread(str(f)); h, w = im.shape[:2]
