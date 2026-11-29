@@ -18,4 +18,6 @@ python body3d/next_step.py --workspace ~/avatar/chatgpt/<avatar_NNN>
 - 角色與升級規則：[docs/Project-Loop.md](docs/Project-Loop.md)。SOP 由 Claude 維護；你不改 SOP、門檻或檢查來讓自己過關。
 - 程式改動開 PR 給 Claude review（`.github/pull_request_template.md`），不直接推 main。
 - 標明是你做的（docs/Project-Loop.md#誰做的）：issue／PR 標題開頭 `[ChatGPT]`、加 label `agent:chatgpt`，內文與留言第一行「> 由 **ChatGPT** 發／回報」，分支 `chatgpt/…`，commit 結尾 `Agent: ChatGPT`。
+- **不要後製照片來過關**：照片要是生圖 AI 直接畫的樣子，不可以用自己的程式去陰影、改膚色、把頭貼到別張。過不了就照 next_step 重畫或求救。
+- **REVIEW（正面照等人看）和 STOP（跑滿 5 輪）是停下來等人**：照它印的把檔放上雲端硬碟、在 issue 留一次言，然後停。人的回答（ok、重畫、go）只有人可以寫，你不可以替人留這種留言。
 - 處理不掉的：next_step 會走到 ESCALATE、寫好 issue 內文（寫雲端硬碟的路徑），用 `gh` 或 GitHub 連結器自己發 GitHub issue 給 Claude。

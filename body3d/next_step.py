@@ -58,6 +58,9 @@ TOTAL_ROUNDS = 5                       # this many finished runs of an avatar wi
 UPLOAD_GATE = True                     # a finished version goes to the Drive, and is registered, before anything else
 OWNER = 'WangChengYeh'                 # the person: only this GitHub account's "go" lets a stopped avatar go on
 GO_WORDS = ('go', '繼續')              # the first word of the person's comment on the avatar's issue
+FRONT_REVIEW = True                    # the front photo is looked at by the person before anything is drawn from it
+OK_WORDS = ('ok', '可以', '通過')       # the first word of the person's comment: the front photo is good, go on
+REDO_WORDS = ('重畫', 'redo', '不行')  # ... or: draw it again (the rest of the comment says what to change)
 SAME_ASKS = 5                          # the same DRAW answer this many times in a row, nothing changed: STOP
 
 
@@ -212,6 +215,7 @@ def orders():
     return load(os.path.join(HERE, 'orders.json'), {}) or {}
 
 
+LOOK_HEADS = 'look_heads'             # ... and its eight old head close-ups: the face at full size, for the look and the rendering
 LOOK = 'look_reference.jpg'          # in a version's folder: the old front photo, for the look of a figure drawn again
 
 
@@ -260,6 +264,92 @@ def go_given(state, order):
     return None
 
 
+def front_digest(photos):
+    import hashlib
+    f = os.path.join(photos, ALL33[0] + '.jpg')
+    return hashlib.sha1(open(f, 'rb').read()).hexdigest()[:12] if os.path.isfile(f) else None
+
+
+def review_answer(state, order, digest):
+    """what the person said about the front photo that is waiting: ('ok', id), ('redo', id, their words) or None.
+    Given on GitHub like a go (go_given): the owner's comment on the avatar's issue after the ask, first word one of
+    OK_WORDS or REDO_WORDS; or the avatar's entry in body3d/orders.json gets `front_ok: "<digest>"` (Claude writes it
+    when the person says so). An agent's comment (first line "> 由 **<agent>** …") never counts, and no agent may
+    write one that starts with these words: whether the photo is pretty and like the person is the person's call"""
+    if str((order or {}).get('front_ok') or '') == digest:
+        return ('ok', 'order')
+    fr = state.get('front_review') or {}
+    rt = state.get('report_to') or state.get('waiting') or ({'kind': 'issue', 'number': order['issue']} if (order or {}).get('issue') else None)
+    if not rt or rt.get('kind') != 'issue' or not fr.get('asked_at') or os.environ.get('NEXT_STEP_OFFLINE'):
+        return None
+    raw = gh('issue', 'view', str(rt['number']), '--repo', 'WangChengYeh/Avatar', '--json', 'comments', '--jq',
+             r'.comments[] | [.author.login, .createdAt, (.body | gsub("[\\n\\r\\t]+"; " "))] | @tsv')
+    t0 = datetime.datetime.fromisoformat(fr['asked_at']); last = None
+    for line in (raw or '').splitlines():
+        who, at, body = (line.split('\t') + ['', ''])[:3]
+        try:
+            t = datetime.datetime.fromisoformat(at.replace('Z', '+00:00'))
+        except ValueError:
+            continue
+        body = body.strip()
+        word = re.split(r'[\s，,。.!！:：]', body, 1)[0].lower()
+        if who != OWNER or t <= t0 or body.startswith('>'):
+            continue
+        if word in OK_WORDS:
+            last = ('ok', at)
+        elif word in REDO_WORDS:
+            last = ('redo', at, body[:400])
+    return last                                        # the person's latest word
+
+
+def front_review(ws, n, photos, state, agent, avatar, order, me):
+    """the REVIEW state, or None when the person has passed this front photo. The user, 2026-11-30: "正面照要人工
+    review 到漂亮才開始往下做". The checks measure the front photo against the model (pose, build, where the features
+    sit); none of them sees whether it is pretty or still the same person, and Gemini's v036 passed all of them as
+    somebody else. Every later photo is drawn from this one, so it waits here"""
+    q = shlex.quote
+    digest = front_digest(photos)
+    if not digest or state.get('front_ok') == digest:
+        return None
+    fr = state.get('front_review') or {}
+    first = fr.get('digest') != digest
+    if first:
+        fr = dict(digest=digest, version=n, asked_at=datetime.datetime.now().astimezone().isoformat(timespec='seconds'))
+        state['front_review'] = fr
+    said = review_answer(state, order, digest)
+    if said and said[0] == 'ok':
+        state['front_ok'] = digest; state['front_ok_by'] = said[1]; state.pop('front_note', None)
+        return None
+    v = vdir(ws, n)
+    if said and said[0] == 'redo':
+        state['front_note'] = said[2]
+        away = os.path.join(v, 'rejected_' + digest)
+        return dict(state='DRAW', why=f'人看過正面照，要重畫：「{said[2]}」。後面的照片都是照它畫的，所以這一版的照片整組移開，從正面照重新開始',
+                    steps=[f'mkdir -p {q(away)} && mv {q(photos)}/*.jpg {q(away)}/   # 不是刪掉：移到旁邊留著', me])
+    front = os.path.join(photos, ALL33[0] + '.jpg'); look = os.path.join(v, LOOK)
+    note = os.path.join(ws, 'front_review.md')
+    where = f'{drive_dir(ws, n)}/front_review/'
+    open(note, 'w', encoding='utf-8').write(
+        f'> 由 **{agent}** 回報（執行者，{avatar}）\n\n**正面照畫好了，請人看過再往下。** `{os.path.basename(v)}` 的正面照已經量過'
+        f'（姿勢、身材、五官的位置都照模型），但漂不漂亮、像不像這個人，程式量不到。後面 32 張都照這一張畫，所以先停在這裡。\n\n'
+        f'照片在雲端硬碟 `{where}`：`{ALL33[0]}.jpg`' + ('、`look_reference.jpg`（原本的長相）' if os.path.isfile(look) else '')
+        + f'（這一張的編號 {digest}）\n\n請 {OWNER} 在這個 issue 留言：\n\n'
+        f'- 第一個字寫 **ok**（或「可以」）：就照這一張往下畫；\n'
+        f'- 第一個字寫 **重畫**，後面寫要改什麼（例如「重畫 眉毛太粗，要微笑」）：正面照重畫，畫好再請你看。\n')
+    rt = state.get('report_to') or state.get('waiting') or ({'kind': 'issue', 'number': order['issue']} if (order or {}).get('issue') else None)
+    title = f'[{agent}] [REVIEW] {avatar}：正面照請人看'
+    post = (f'gh issue comment {rt["number"]} --repo WangChengYeh/Avatar --body-file {q(note)}   # 或用 GitHub 連結器在 #{rt["number"]} 留言，內文是這個檔'
+            if rt and rt.get('kind') == 'issue' else
+            f'gh issue create --repo WangChengYeh/Avatar --title {q(title)} --body-file {q(note)} --label {q(agent_label(agent))}'
+            f'   # 或用 GitHub 連結器開 issue；記下編號 N，再跑 {me} --review-issue N')
+    files = front + (f'、{look}' if os.path.isfile(look) else '')
+    return dict(state='REVIEW', why='正面照量過了，等人看：漂不漂亮、像不像這個人，要人說了才算。人說 ok 之前不畫後面的照片',
+                steps=([f'用 Google Drive 連結器把 {files} 放到雲端硬碟 `{where}`（只放雲端硬碟，不要貼到 GitHub）', post] if first
+                       else ['（已經留過言：不用再留）'])
+                + ['停下來等人。不要畫後面的照片，也不要自己替人回答（你的留言第一行一律是「> 由 **' + agent + '** …」）。'
+                   '人留言之後再跑這個指令：' + me])
+
+
 def stop(ws, state, agent, avatar, why, me):
     """the STOP state: one comment for the people, then nothing until a new order"""
     q = shlex.quote
@@ -285,7 +375,7 @@ def stop(ws, state, agent, avatar, why, me):
         + [f'停下來。不要重畫、不要再跑 run_all。人說 go 之後（在 issue 留言，或 orders.json 有新的 go），再跑這個指令：它會再給最多 {TOTAL_ROUNDS} 輪。' + me])
 
 
-def draw_step(ws, n, photos, me, stance=False, model=None):
+def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=None, avatar=None):
     """the DRAW state for version n, or None when its seven parts (階段 1.1-1.7) are drawn and measured"""
     sys.path.insert(0, HERE)
     import guides
@@ -306,6 +396,12 @@ def draw_step(ws, n, photos, me, stance=False, model=None):
             f'gh issue create --repo WangChengYeh/Avatar --title {q(title)} --body-file {q(issue)} --label {q(agent_label(agent))} --label sop-escalation   # 記下 issue 編號 N',
             f'（沒有 gh 時用 GitHub 連結器在 WangChengYeh/Avatar 開 issue：標題是 {os.path.join(ws, "issue_title.txt")} 的內容，內文是 {issue}；記下編號 N）',
             f'{me} --waiting-issue N   # 登記等待；Claude 修好後 next_step 會叫你 pull、繼續'])
+    if FRONT_REVIEW and state is not None and (not st['stage'] or st['stage'] > 1):
+        # the front photo follows the model: now the person looks at it, before anything is drawn from it
+        r = front_review(ws, n, photos, state, agent or '', avatar or os.path.basename(ws),
+                         orders().get(f'{(agent or "").lower()}/{avatar}'), me)
+        if r:
+            return r
     if not st['stage']:
         return None
     trace = None
@@ -343,10 +439,29 @@ def draw_step(ws, n, photos, me, stance=False, model=None):
         give += f'這個人物的模型身材：{model_build.words(st["model"])}；把這一句也告訴生圖 AI，身材照它。'
     if st.get('sheet'):
         give += f'連同 {st["sheet"]}（同一個模型從五個方向看：只當參考，讓它知道身體有多厚，不要照著畫成一張圖）。'
+    if st['stage'] > 1 and (state or {}).get('front_ok'):
+        # Gemini, v033-v036: the front photo was close to the look at 階段 1.1; then the head close-ups were drawn with
+        # another haircut and pasted back into the front photo, and the person drifted away with every stage
+        give += ('**正面照人已經看過、說可以了：不要再改它。** 後面的照片照它畫（特寫的臉、髮型、髮色要和它一樣），'
+                 '不可以反過來把特寫或別張照片合成回正面照；正面照一變，就會再停下來請人看。')
     look = os.path.join(vdir(ws, n), LOOK)
+    old_heads = os.path.join(vdir(ws, n), LOOK_HEADS)
+    if os.path.isdir(old_heads) and st['stage'] == 1:
+        give += f'{old_heads}/head_000deg.jpg 是同一個人放大的臉（舊的正面特寫）：也交給生圖 AI，五官的樣子、膚質、光影照它。'
+    if os.path.isdir(old_heads) and st.get('key') == 'heads':
+        give += (f'**每一張特寫，把 {old_heads}/ 裡同角度的那一張舊特寫也交給生圖 AI：長相、髮型、膚質、光影、寫實的程度照它。** '
+                 '底圖（全身照放大 4 倍，模糊）只定頭的位置、大小和方向，不要照它的模糊去猜五官；也不要換髮型。')
+    give += ('照片要是生圖 AI 直接畫出來的樣子：不要用自己的程式後製（去陰影、把膚色拉成固定的數值、把頭貼到別張照片）來讓檢查通過；'
+             '某一項怎麼畫都過不了，照 next_step 求救，那是程式或門檻的問題。')
     if st['stage'] == 1 and os.path.isfile(look):      # an avatar that is drawn again from its front photo: the same person
-        give += (f'這個人物已經有長相：把 {look} 也交給生圖 AI，臉、髮型、衣服照它；'
-                 '身材、站姿、手腳的位置、五官的位置照模型圖（舊照片的身材、站姿、臉的位置不要照）。')
+        give += (f'這個人物已經有長相：把 {look} **整張**也交給生圖 AI（不要裁成局部：裁掉了就看不到衣服的下襬和整個髮型），臉、髮型、衣服照它；'
+                 '身材、站姿、手腳的位置、五官的位置照模型圖（舊照片的身材、站姿、臉的位置不要照）。'
+                 '**要是同一個人**：模型沒有眉毛、沒有頭髮、沒有表情，這些都不是模型定的：眉毛的粗細和形狀、表情、臉型的圓潤、'
+                 '髮色和髮型、衣服的款式都照這張舊照片。畫好之後人會親自看，不像或不漂亮就要重畫。')
+    if st['stage'] == 1 and (state or {}).get('front_note'):
+        give += f'**人上一次看過之後說的（照這個改）：「{state["front_note"]}」**'
+    if st['stage'] == 1:
+        give += '（正面照量過之後會停下來等人看，人說 ok 才畫後面的。）'
     return dict(state='DRAW', why=why, trace=trace, steps=[
         give + f'畫這 {len(st["draw"])} 張：{"、".join(st["draw"])}',
         f'把畫好的照片（檔名 <名稱>.jpg，照片上不能留下輪廓圖的線）放進 {photos}' + ('（覆蓋沒照著線的那幾張）' if redo else ''),
@@ -627,7 +742,7 @@ def decide(ws, avatar, agent, name, template, state):
         state['staged'] = dict(order=old.get('order'), version=tn, stance=old.get('stance', True))
         os.makedirs(os.path.join(target, 'photos'), exist_ok=True)
         return draw_step(ws, tn, os.path.join(target, 'photos'), me, stance=state['staged']['stance'],
-                      model=(orders().get(f'{agent.lower()}/{avatar}') or {}).get('model'))
+                      model=(orders().get(f'{agent.lower()}/{avatar}') or {}).get('model'), state=state, agent=agent, avatar=avatar)
     # Claude's order for this avatar: redraw in stages. A new version with every photo copied; guides.py then names
     # the first stage whose photos do not follow their lines
     order = orders().get(f'{agent.lower()}/{avatar}')
@@ -642,9 +757,22 @@ def decide(ws, avatar, agent, name, template, state):
         keep = order.get('keep')
         if keep is not None and not keep:              # nothing is kept: all 33 are drawn again, the front photo first
             look = os.path.join(new, LOOK)             # (the user, 2026-11-29: the front photo has to match its guide too)
+            # drawn again once already: the look is the first one (kept in the version that redraw began in), not the
+            # redraw. Gemini's v036 front photo passed every check and was another person (the user, 2026-11-30)
+            kept = [os.path.join(d, LOOK) for _, d in reversed(vs) if os.path.isfile(os.path.join(d, LOOK))]
+            src = kept[0] if kept else os.path.join(photos, ALL33[0] + '.jpg')
+            # the old close-ups too (Gemini, 2026-11-30: the close-ups were drawn from the small face of the new
+            # full-body photo, four generations of image-to-image, and the look and the rendering drifted): from the
+            # photos the first look came from
+            first = [n_ for n_, d in vs if os.path.isfile(os.path.join(d, LOOK))]
+            heads = [os.path.join(d, LOOK_HEADS) for _, d in reversed(vs) if os.path.isdir(os.path.join(d, LOOK_HEADS))]
+            if not heads:
+                older = [os.path.join(d, 'photos') for n_, d in vs if (not first or n_ < first[0]) and has_photos(os.path.join(d, 'photos'))]
+                heads = [older[-1] if older else photos]
             return dict(state='DRAW', why='Claude 要這個 avatar 從正面照開始整組重畫：' + order.get('why', '')
-                                          + f' {os.path.basename(new)} 不複製任何照片；舊的正面照只留一份當長相的參考（不是輪廓，不要照它的站姿）',
-                        steps=[f'mkdir -p {q(new + "/photos")} && cp {q(os.path.join(photos, ALL33[0] + ".jpg"))} {q(look)}', me])
+                                          + f' {os.path.basename(new)} 不複製任何照片；舊的正面照和 8 張舊的頭部特寫只留一份當長相的參考（不是輪廓，不要照它的站姿）',
+                        steps=[f'mkdir -p {q(new + "/photos")} {q(os.path.join(new, LOOK_HEADS))} && cp {q(src)} {q(look)} && '
+                               f'cp {q(heads[0])}/head_*.jpg {q(os.path.join(new, LOOK_HEADS))}/', me])
         if keep:                                       # only the photos that define the figure; the rest is drawn again
             copy = ' '.join(q(os.path.join(photos, k + '.jpg')) for k in keep)
             return dict(state='DRAW', why='Claude 要這個 avatar 照新的輪廓圖重畫：' + order.get('why', '')
@@ -691,7 +819,7 @@ def decide(ws, avatar, agent, name, template, state):
         if state.get('staged') or n_spec < 33:
             state.setdefault('staged', dict(order=None, version=cn))
             d = draw_step(ws, cn, photos, me, stance=bool((state.get('staged') or {}).get('stance')),
-                      model=(orders().get(f'{agent.lower()}/{avatar}') or {}).get('model'))
+                      model=(orders().get(f'{agent.lower()}/{avatar}') or {}).get('model'), state=state, agent=agent, avatar=avatar)
             if d:
                 return d
         return dict(state='RUN', why=f'{os.path.basename(cur)} 的照片還沒跑過', steps=[
@@ -822,6 +950,7 @@ def main(argv=None):
     ap.add_argument('--template', default=None, choices=['makehuman', 'hull', 'auto'],
                     help='不寫就是 run_all 的預設：MakeHuman 模板（沒有 MakeHuman 擴充時 run_all 會自動安裝，裝不了才退回外殼）')
     ap.add_argument('--waiting-issue', type=int); ap.add_argument('--waiting-pr', type=int)
+    ap.add_argument('--review-issue', type=int, help='正面照請人看的 issue 編號（沒有 issue 時新開的那一個）')
     ap.add_argument('--uploaded', metavar='vNNN', help='登記這一版已經放到雲端硬碟（放好了才登記）')
     ap.add_argument('--wait', type=float, nargs='?', const=0, default=None, metavar='分鐘',
                     help='WAITING（等 Claude）時不馬上結束：每分鐘檢查一次，最多等這麼久就回來；不給數字就自己學沙盒的時限')
@@ -837,6 +966,8 @@ def main(argv=None):
         state['waiting'] = dict(kind='issue' if a.waiting_issue else 'pr', number=a.waiting_issue or a.waiting_pr,
                                 code=current_code())   # the wait is over once the code changes (wait_answered)
         state.pop('report_to', None)
+    if a.review_issue:
+        state['report_to'] = dict(kind='issue', number=a.review_issue)
     if a.uploaded:
         m = re.fullmatch(r'v?0*(\d+)', a.uploaded.strip())
         if not m or not os.path.exists(os.path.join(vdir(ws, int(m.group(1))), 'output', 'gates.json')):
@@ -862,7 +993,7 @@ def main(argv=None):
     if rt and r['state'] == 'DONE':
         state.pop('report_to', None)
     json.dump(state, open(sp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    may_stop = r['state'] in ('DONE', 'WAITING', 'STOP') and not on_claude
+    may_stop = r['state'] in ('DONE', 'WAITING', 'STOP', 'REVIEW') and not on_claude
     text = [f'# 下一步：{r["state"]}', '', f'原因：{r["why"]}', ''] + [f'{i}. `{s}`' if s.startswith(('python', 'gh ', 'mkdir', 'cd ', '/', "'"))
                                                                    else f'{i}. {s}' for i, s in enumerate(r['steps'], 1)]
     if rt:
