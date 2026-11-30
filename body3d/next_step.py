@@ -58,6 +58,8 @@ TOTAL_ROUNDS = 5                       # this many finished runs of an avatar wi
 UPLOAD_GATE = True                     # a finished version goes to the Drive, and is registered, before anything else
 OWNER = 'WangChengYeh'                 # the person: only this GitHub account's "go" lets a stopped avatar go on
 GO_WORDS = ('go', '繼續')              # the first word of the person's comment on the avatar's issue
+PROGRESS_EVERY = 30                    # minutes: this long without a message, the next answer asks for one (the user,
+                                       # 2026-11-30: "跑個半小時，就要 message 一下進度")
 MESSAGE_WAIT = 10                      # minutes between two looks at the Drive for a message (the user: 10, both sides; each look costs)
 FRONT_TRIES = 5                        # the front photo drawn this many times and still not on the model: STOP, a person decides
 FRONT_REVIEW = True                    # the front photo is looked at by the person before anything is drawn from it
@@ -713,6 +715,32 @@ def progress_steps(ws, n, agent, state, key, title, lines, files, next_is):
         + [message_step(ws, agent, note, title='進度_' + title.replace(' ', ''))]
 
 
+def half_hour(ws, state, r, agent, on_claude, now=None):
+    """the steps of a progress message when PROGRESS_EVERY minutes have passed without one, else []. Whatever the
+    answer is (drawing a part again and again, waiting on Claude, a long run): the people look at message/ and see
+    nothing for hours otherwise. state['told_at'] is when a message was last asked for"""
+    now = now or datetime.datetime.now().astimezone()
+    posts = any('/message/' in x for x in r['steps'])
+    last = state.get('told_at')
+    if posts or not last:
+        state['told_at'] = now.isoformat(timespec='seconds')
+        return []
+    try:
+        minutes = (now - datetime.datetime.fromisoformat(last)).total_seconds() / 60
+    except ValueError:
+        minutes = PROGRESS_EVERY
+    if minutes < PROGRESS_EVERY or r['state'] in ('DONE', 'STOP'):
+        return []
+    state['told_at'] = now.isoformat(timespec='seconds')
+    vs = versions(ws); cn = vs[-1][0] if vs else 0
+    note = os.path.join(ws, 'progress.md')
+    who = 'Claude' if on_claude else agent.lower()
+    open(note, 'w', encoding='utf-8').write(
+        f'球在：{who}（{r["state"]}）\n\n> 由 **{agent}** 回報進度（執行者，{os.path.basename(ws)}）\n\n'
+        f'**距離上一則訊息 {int(minutes)} 分鐘。現在：v{cn:03d}，`next_step` 的答案是 {r["state"]}。**\n\n{r["why"]}\n')
+    return [message_step(ws, agent, note, title='進度_半小時')]
+
+
 def agent_label(agent):
     """the GitHub label that says which agent did it (docs/Project-Loop.md#誰做的)"""
     return 'agent:' + agent.lower()
@@ -1010,7 +1038,9 @@ def decide(ws, avatar, agent, name, template, state):
                               [os.path.join(photos, '*.jpg'), os.path.join(ws, 'state_machine.html'), os.path.join(ws, 'next_step.md')],
                               '跑 run_all，跑完回報結果')
         return dict(state='RUN', why=f'{os.path.basename(cur)} 的照片還沒跑過', steps=[
-            run_cmd(photos, os.path.join(cur, 'output'), name, template)] + told + [me])
+            run_cmd(photos, os.path.join(cur, 'output'), name, template)
+            + f'   # 約 45 分鐘。跑的時候每 {PROGRESS_EVERY} 分鐘看一次 {os.path.join(cur, "output", "progress.json")}，'
+              '放一則「進度」訊息（跑到哪一步、過了幾分鐘）'] + told + [me])
     gates = load(os.path.join(out, 'gates.json'), {})
     progress = load(os.path.join(out, 'progress.json'), {})
     diagnosis = load(os.path.join(out, 'diagnosis.json'), []) or []
@@ -1180,6 +1210,9 @@ def main(argv=None):
     else:
         r = decide(ws, a.avatar, a.agent, a.name, a.template, state)
     on_claude = bool(r.pop('claude', False))
+    late = half_hour(ws, state, r, a.agent, on_claude)
+    if late:
+        r['steps'] = r['steps'][:-1] + late + r['steps'][-1:]      # before the step that asks again
     q_me = f'{shlex.quote(sys.executable)} {shlex.quote(os.path.join(REPO, "body3d", "next_step.py"))} --workspace {shlex.quote(ws)}'
     page = record_way(ws, r, r.pop('trace', None), stopper=lambda why: stop(ws, state, a.agent, a.avatar, why, q_me))
     state['last'] = dict(r, at=datetime.datetime.now().astimezone().isoformat(timespec='seconds'))
