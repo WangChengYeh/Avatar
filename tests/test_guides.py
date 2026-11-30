@@ -595,7 +595,7 @@ def test_every_photo_is_handed_over_with_the_photos_it_is_drawn_from(synth_set, 
     st = g.make(photos, str(tmp_path / 'guides'))
     said = open(st['guides'], encoding='utf-8').read()
     assert st['references'] == {F[180]: [F[0]]} and '同一個人' in said and '會畫出另一個人' in said
-    assert st['hand'][F[180]][2].endswith(F[0] + '.jpg') and st['hand'][F[180]][2] in said        # the list of three names it
+    assert st['hand'][F[180]][1].endswith(F[0] + '.jpg') and st['hand'][F[180]][1] in said        # the list names it
     # nothing to refer to before the front photo, and the step says so by naming none
     empty = tmp_path / 'e'; empty.mkdir()
     st = g.make(str(empty), str(tmp_path / 'g0'))
@@ -627,7 +627,9 @@ def test_three_images_for_a_photo_and_the_front_photo_is_never_let_through(synth
     assert '不多不少' in text and '長相表' in text
     some(synth_set, str(ph), [g.FULL[0], g.FULL[180]])
     st = g.make(str(ph), str(out))
-    assert all(len(v) <= g.MAX_IMAGES for v in st['hand'].values()) and st['hand'][g.FULL[90]][2].endswith(g.FULL[0] + '.jpg')
+    left = st['hand'][g.FULL[90]]                  # after the front photo: the guide and the photos it comes from, no model sheet
+    assert all(len(v) <= g.MAX_IMAGES for v in st['hand'].values()) and [os.path.basename(x) for x in left[1:]] == [g.FULL[0] + '.jpg', g.FULL[180] + '.jpg']
+    assert not any(x.endswith(g.SHEET_FILE) for x in left)
     # a front photo that does not follow the model, tried MAX_TRIES times: still to be redrawn
     moved(str(ph / (g.FULL[0] + '.jpg')), dy=-200)
     log = {g.FULL[0]: ['a', 'b', 'c']}
