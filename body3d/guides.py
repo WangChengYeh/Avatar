@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.3.3'
+__version__ = '1.3.4'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -1111,8 +1111,19 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         src = [r for r in src if not r[:2].isdigit() or r == FULL[0]]     # the same-angle photo is the guide itself
                         if old_head and os.path.isfile(old_head):
                             more = [(old_head, '這個人原本同一個角度的頭部放大圖：長相、髮型、膚質、光影、寫實的程度照它')]
-                    more += [(os.path.join(os.path.abspath(photos), r + '.jpg'),
-                              '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣') for r in src]
+                    for r in src:
+                        ref = os.path.join(os.path.abspath(photos), r + '.jpg')
+                        if canvas and im is not None and canvas > im.shape[0] and os.path.isfile(ref):
+                            # a tool that draws on a wider canvas: the photo it is shown lies on that canvas too. Handed
+                            # as it is kept (cut to the frame, the figure filling more of it), the tool follows the
+                            # photo's framing, not the guide's: ChatGPT avatar_001 v098 drew every photo after the
+                            # front one too large (the back's head at the top edge), 24 photos let through unmet
+                            pic = cv2.imread(ref)
+                            if pic is not None and pic.shape[0] < canvas:
+                                ref = os.path.join(os.path.abspath(out), f'ref_{r}.jpg')
+                                cv2.imwrite(ref, on_canvas(pic, canvas), [cv2.IMWRITE_JPEG_QUALITY, 95])
+                        more.append((ref, '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣'
+                                          + ('（放在和底圖一樣大的畫布上：人物的大小和位置也和底圖一致）' if os.path.basename(ref).startswith('ref_') else '')))
                 hand[n] = [(os.path.join(os.path.abspath(out), f), '底圖：只有規格的線（頭頂、腳底、中線），人物站在線上' if kind == 'frame'
                             else '底圖：身體照它的模型，位置照它的線')] + more
                 hand[n] = hand[n][:MAX_IMAGES]

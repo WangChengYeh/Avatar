@@ -898,3 +898,46 @@ def test_a_diagonal_photo_stands_where_the_model_does_seen_from_its_angle(tmp_pa
     assert item(45)['level'] == 'PASS' and abs(item(45)['value']) < 4
     assert item(135)['level'] == 'FAIL' and 30 < item(135)['value'] < 45
     assert not [x for x in g.check_level(P, 45, L, False) if x['item'] == '左右的位置（對模型）']      # only for a figure drawn on a model
+
+
+def _model_photo(folder, name, angle, dy=0):
+    """a 1024 px 'photo' of the model itself seen from `angle`, in flat colours"""
+    import shape_guide
+    os.makedirs(folder, exist_ok=True)
+    mask = shape_guide.model_picture(1024, g.FRONT_HEIGHT[0], float(angle), parts=True)[1]
+    im = np.full((1024, 1024, 3), 255, np.uint8); im[mask] = (90, 110, 150)
+    if dy:
+        im = cv2.warpAffine(im, np.float32([[1, 0, 0], [0, 1, dy]]), (1024, 1024), borderValue=(255, 255, 255))
+    cv2.imwrite(os.path.join(folder, name + '.jpg'), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
+
+
+def test_on_a_wider_canvas_the_photos_handed_over_lie_on_that_canvas_too(tmp_path):
+    """ChatGPT avatar_001 v098: its guides lie in the middle of a 1254 canvas, and the photo handed over with a guide
+    was the one cut to 1024, the figure filling more of it. The image tool followed the photo's framing: every photo
+    after the front one came out too large (the back's head at the top edge). The photo is handed over on the canvas"""
+    ph = str(tmp_path / 'photos'); _model_photo(ph, g.FULL[0], 0)
+    st = g.make(ph, str(tmp_path / 'guides'), canvas=1254)
+    assert st['stage'] == 2
+    guide, ref = st['hand'][g.FULL[180]][:2]
+    assert os.path.basename(ref) == f'ref_{g.FULL[0]}.jpg' and '放在和底圖一樣大的畫布上' in open(st['guides'], encoding='utf-8').read()
+    a, b, photo = cv2.imread(guide), cv2.imread(ref), cv2.imread(os.path.join(ph, g.FULL[0] + '.jpg'))
+    assert a.shape[:2] == b.shape[:2] == (1254, 1254) and (b[:115] > 250).all() and (b[:, 1139:] > 250).all()
+    assert np.abs(b[115:1139, 115:1139].astype(int) - photo.astype(int)).mean() < 2          # the same picture, in the middle
+    st = g.make(ph, str(tmp_path / 'plain'))                                                 # no canvas: the photo as it is
+    assert st['hand'][g.FULL[180]][1] == os.path.join(os.path.abspath(ph), g.FULL[0] + '.jpg')
+
+
+def test_a_whole_part_let_through_unmet_is_told_to_claude(tmp_path):
+    """ChatGPT avatar_001 v098: the back, both sides, the four diagonals, the top view and the 16 tilted photos each
+    failed their part three times and were let through; the run that followed had 104 items at gate 1. One photo
+    the tool cannot get right is left to gate 1; a part of which no photo was met goes to Claude, once"""
+    import json
+    ws = tmp_path / 'avatar' / 'gemini' / 'avatar_007'; ph = str(ws / 'v001' / 'photos')
+    _model_photo(ph, g.FULL[0], 0); _model_photo(ph, g.FULL[180], 180, dy=-60)           # the back drawn 60 px too high
+    json.dump({g.FULL[180]: ['an earlier try', 'another']}, open(ws / 'stage_log.json', 'w'))
+    state = dict(staged=dict(order=None, version=1, stance=False, follow=False), front_ok=ns.front_digest(ph))
+    r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', None, state)
+    assert r['state'] == 'ESCALATE' and '整段' in r['why'] and 'back' in r['why'] and '--waiting-message' in r['steps'][-1]
+    assert (ws / 'issue.md').read_text(encoding='utf-8').startswith('球在：Claude')
+    r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', None, dict(state, waiting=None))
+    assert r['state'] == 'DRAW' and '階段 1.3' in r['why']                                # told once; then it goes on
