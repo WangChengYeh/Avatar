@@ -238,7 +238,9 @@ def orders():
     "keep": []: none is copied, all 33 are drawn again from the front photo (the old one is kept as LOOK).
     "stance": true: drawn on the template (the left side photo is measured against the template's side outline)
     "model": {"cup": "F", "kg": 45, "cm": 165}: the build of the model this figure is drawn on (model_build.py); left
-    out, the default build, whose model is in the repository"""
+    out, the default build, whose model is in the repository
+    "through": "<any word>": once per word, a run that stopped at a gate is run again with --force to the end, into
+    <version>/output_through, and its four gates are sent to Claude (the whole picture); then the work goes on"""
     return load(os.path.join(HERE, 'orders.json'), {}) or {}
 
 
@@ -1186,6 +1188,33 @@ def decide(ws, avatar, agent, name, template, state):
         return dict(state='DONE', why=f'{os.path.basename(cur)}：四道關卡全部 0 FAIL，四包都是好的', steps=[
             '照 docs/SOP.md#可以交付了嗎 做交付檢查：逐項看需複核（WARN）記在 Issue；在 Yoga2 匯入 GLB 截圖（站姿、抬手）',
             f'交付：{os.path.join(out, "deliver")} 四包 + {os.path.join(out, "client")}'])
+    # once, to the end (the user, 2026-12-01: "放寬之後，整個可以跑完，我們可以有全局，知道整個問題是卡在哪裡，這裡的問題可能不是
+    # 在這裡解，要系統解"): a run that stopped at a gate is run again with --force into its own folder, all four gates,
+    # the GLB and the fit report, and Claude is sent what they say. Which of the photo items show in the result, and
+    # which defects of the result no photo item names, cannot be seen from gate 1 alone. Then the work goes on as before
+    through = (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('through')
+    stopped_early = any(v['FAIL'] for v in gates.get('gates', {}).values()) and not any(k.startswith('4') for k in gates.get('gates', {}))
+    if through and state.get('through') != through and stopped_early:
+        whole = os.path.join(cur, 'output_through'); qq = shlex.quote
+        if not os.path.exists(os.path.join(whole, 'gates.json')):
+            return dict(state='RUN', why=f'Claude 要看全局：{os.path.basename(cur)} 停在關卡，用同一組照片加 --force 跑到最後'
+                                          '（四道關卡、GLB、成品和原圖的比對都做出來；照片不用改，結果另外放，不影響原本的結果）',
+                        steps=[run_cmd(photos, whole, name, template, reuse=out) + ' --force', me])
+        state['through'] = through
+        note = os.path.join(ws, 'through.md')
+        gt = (load(os.path.join(whole, 'gates.json'), {}) or {}).get('gates', {})
+        open(note, 'w', encoding='utf-8').write(
+            f'球在：{agent}（照 next_step 的下一步做）\n\n> 由 **{agent}** 回報（執行者，{avatar}）\n\n'
+            f'**{os.path.basename(cur)}：加 --force 跑到最後了（全局）**\n\n'
+            '| 關卡 | FAIL | WARN | PASS |\n| --- | --- | --- | --- |\n'
+            + ''.join(f'| {k} | {v.get("FAIL")} | {v.get("WARN")} | {v.get("PASS")} |\n' for k, v in gt.items())
+            + f'\n結果在雲端硬碟 `{drive_dir(ws, cn)}/output_through/`。這一份是診斷用的，不是交付。\n')
+        files = [os.path.join(whole, f) for f in ('gates.json', 'fit_report.json', 'diagnosis.json') + REVIEW[1:]
+                 if os.path.exists(os.path.join(whole, f))]
+        return dict(state='UPLOAD', why='全局的結果跑出來了：放上雲端硬碟，發一則訊息給 Claude，再照原本的下一步繼續', steps=[
+            f'把 {whole} 整個資料夾（不含 work/）放到雲端硬碟 `{drive_dir(ws, cn)}/output_through/`',
+            message_step(ws, agent, note, files + [f'{whole}/run_all.log 裡 [FAIL] 開頭的行（存成 fails_through.txt）'], title='全局_跑到最後'),
+            me])
     g_ = gates.get('gates', {})
     if not any(v['FAIL'] for v in g_.values()) and progress.get('state') != 'stopped':
         # nothing failed but not deliverable: the four gates did not all run (e.g. --only / --from): run it all

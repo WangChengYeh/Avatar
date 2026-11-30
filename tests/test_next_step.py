@@ -768,6 +768,29 @@ def test_a_retouch_sheet_for_a_tool_with_a_wider_canvas_holds_its_pictures_on_th
     assert ns.sheet_on_canvas(str(req), None) is None
 
 
+def test_once_a_stopped_run_is_run_to_the_end_for_the_whole_picture(tmp_path, monkeypatch):
+    """the user, 2026-12-01: "放寬之後，整個可以跑完，我們可以有全局，知道整個問題是卡在哪裡". A run that stopped at gate 1
+    says nothing of the three gates after it. An order's "through": the same photos again with --force, into their own
+    folder; its four gates go to Claude; then the work goes on as it would have"""
+    ws = avatar(tmp_path); v = version(ws, 1, G1, ['主環 45° 剪影'])
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(through='2026-12-01')})
+    state = {}
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    assert r['state'] == 'RUN' and '--force' in r['steps'][0] and 'output_through' in r['steps'][0] and '全局' in r['why']
+    whole = v / 'output_through'; whole.mkdir()
+    four = dict(G1, **{'2 烘焙前檢查': dict(FAIL=3, WARN=1, PASS=20), '3 GLB 驗證': dict(FAIL=0, WARN=2, PASS=30), '4 最終驗收': dict(FAIL=2, WARN=0, PASS=7)})
+    json.dump(dict(gates=four, deliverable=False), open(whole / 'gates.json', 'w'))
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    note = (ws / 'through.md').read_text(encoding='utf-8')
+    assert r['state'] == 'UPLOAD' and '全局_跑到最後' in r['steps'][1] and state['through'] == '2026-12-01'
+    assert '| 4 最終驗收 | 2 | 0 | 7 |' in note and note.startswith('球在：')
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)      # said once: the work goes on
+    assert r['state'] not in ('RUN', 'UPLOAD') or 'output_through' not in ' '.join(r['steps'])
+    monkeypatch.setattr(ns, 'orders', lambda: {})                                     # no such order: nothing of it
+    r = ns.decide(str(avatar(tmp_path / 'b')), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+    assert 'output_through' not in ' '.join(r['steps'])
+
+
 def test_a_released_front_photo_is_never_on_the_retouch_sheet(tmp_path):
     """Gemini v041, 2026-11-30: the run failed gate 1, the retouch sheet mends the photo furthest upstream, and that
     was the released front photo: rule 4 says it may not be changed, so nothing could be done. A released photo is
