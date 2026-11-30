@@ -738,6 +738,36 @@ def test_half_an_hour_without_a_message_asks_for_one(tmp_path):
     assert ns.half_hour(str(ws), state, posting, 'Gemini', True, t0 + datetime.timedelta(minutes=200)) == []  # it posts one itself
 
 
+def test_a_retouch_sheet_for_a_tool_with_a_wider_canvas_holds_its_pictures_on_that_canvas(tmp_path, monkeypatch):
+    """ChatGPT avatar_001 v101: its tool draws 1254 x 1254, the guides of a stage lie on that canvas, the retouch sheet
+    held the 1024 photos only. The 315 deg photo redrawn from it came out 15.6 % too tall and touched the edge"""
+    import os
+    import cv2
+    import numpy as np
+    import ai_request
+    leaf = dict(order=1, item='主環 45° 剪影', owner='照片', confidence='高', cause='c', action='重畫 02_045deg_front_left',
+                evidence={}, stage=1, path=['照片'])
+    ws = avatar(tmp_path)
+    v = version(ws, 1, G1, [leaf['item']]); out = v / 'output'
+    im = np.full((1024, 1024, 3), 255, np.uint8); im[100:900, 400:600] = 90
+    cv2.imwrite(str(v / 'photos' / '02_045deg_front_left.jpg'), im)
+    json.dump([leaf], open(out / 'diagnosis.json', 'w'), ensure_ascii=False)
+    ai_request.make(str(v / 'photos'), str(out), [leaf])
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(canvas=1254)})
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+    req = out / 'ai_fix_request'
+    wide = cv2.imread(str(req / 'canvas_1254' / 'photos' / '02_045deg_front_left.jpg'))
+    assert r['state'] == 'RETOUCH' and 'canvas_1254' in r['steps'][0]
+    assert wide.shape[:2] == (1254, 1254) and (wide[:115] > 240).all() and (wide[:, :115] > 240).all()
+    rows = np.flatnonzero((wide.min(2) < 160).any(1)); assert abs(rows[0] - 215) <= 2 and abs(rows[-1] - 1014) <= 2   # not scaled
+    sheet = (req / 'AI修圖單.md').read_text(encoding='utf-8')
+    assert sheet.count('## 交給生圖工具的圖（畫布）') == 1 and '外圍四邊各 115 px 是留白' in sheet
+    ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})          # asked again: said once
+    assert (req / 'AI修圖單.md').read_text(encoding='utf-8').count('## 交給生圖工具的圖（畫布）') == 1
+    monkeypatch.setattr(ns, 'orders', lambda: {})                                    # no canvas in the order: the sheet as it was
+    assert ns.sheet_on_canvas(str(req), None) is None
+
+
 def test_a_released_front_photo_is_never_on_the_retouch_sheet(tmp_path):
     """Gemini v041, 2026-11-30: the run failed gate 1, the retouch sheet mends the photo furthest upstream, and that
     was the released front photo: rule 4 says it may not be changed, so nothing could be done. A released photo is

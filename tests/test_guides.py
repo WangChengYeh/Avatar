@@ -40,7 +40,7 @@ def test_perfect_photos_follow_every_line(synth_set):
         assert not bad, bad
     flips = [r['value'] for key in ('sides', 'diagonals') for r in g.check_stage(P, key) if r['item'] == '翻轉的輪廓']
     heads = [r['value'] for r in g.check_stage(P, 'heads') if r['item'] == '和全身照的頭同一個輪廓']
-    assert len(flips) == 3 and max(flips) < 1.0 and len(heads) == 8 and max(heads) < 2.0   # the outlines are exact
+    assert len(flips) == 1 and max(flips) < 1.0 and len(heads) == 8 and max(heads) < 2.0   # the outlines are exact
     assert g.status(str(synth_set))['stage'] is None
 
 
@@ -109,10 +109,14 @@ def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
     assert st['stage'] == 3 and st['draw'] == [g.FULL[270]]
     d270 = cv2.imread(os.path.join(out, st['files'][g.FULL[270]]))
     assert (np.abs(d270.astype(int) - g.BLUE).sum(2) < 40).sum() > 2000 and '身體照模型' not in open(st['guides'], encoding='utf-8').read()
-    # four make eight: the left diagonals first
+    # four make eight: the four diagonals together, the right ones like the left ones (the user, 2026-12-01: "改！";
+    # the image tool does not follow a diagonal's flipped outline)
     some(synth_set, photos, [g.FULL[270]])
     st = g.make(photos, out)
-    assert st['stage'] == 4 and set(st['draw']) == {g.FULL[45], g.FULL[135]}
+    assert st['stage'] == 4 and set(st['draw']) == {g.FULL[a] for a in (45, 135, 225, 315)}
+    d315 = cv2.imread(os.path.join(out, st['files'][g.FULL[315]]))
+    assert (np.abs(d315.astype(int) - g.BLUE).sum(2) < 40).sum() < 200            # no flipped outline on it
+    assert (d315.min(2) < 235).sum() > 0.03 * d315[..., 0].size                    # a picture of her
     # the 45 degree view (guides 1.4.1): the front, the back and the two side photos laid on the model and seen from
     # there. A picture of her, not lines to stay between: no dashed lines, no outline of the body's shape, no borders
     # of her garments drawn over it (they are in the picture)
@@ -127,27 +131,27 @@ def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
     text = open(st['guides'], encoding='utf-8').read()
     assert '4 張水平全身照貼出來的' in text and '照它畫' in text and '灰色不可以留在照片上' in text
     some(synth_set, photos, [g.FULL[45], g.FULL[135]])
-    st = g.make(photos, out)                                                      # the right diagonals: flips, and the garments
+    st = g.make(photos, out)                                                      # the two that are left: the same kind of guide
     assert st['stage'] == 4 and set(st['draw']) == {g.FULL[225], g.FULL[315]}
     text = open(st['guides'], encoding='utf-8').read()
-    assert text.count('衣服的邊線：照著畫') == 2 and '身體的形狀' not in text       # a flipped outline is exact already
+    assert '張水平全身照貼出來的' in text and '照它畫' in text and '左右翻轉的輪廓' not in text
 
 
 def test_a_level_photo_off_its_flipped_outline_is_named(synth_set, tmp_path):
     photos = some(synth_set, tmp_path / 'photos')
-    moved(os.path.join(photos, g.FULL[225] + '.jpg'), dx=45)                       # 4 cm to the side
+    moved(os.path.join(photos, g.FULL[270] + '.jpg'), dx=45)                       # 4 cm to the side
     st = g.make(photos, str(tmp_path / 'guides'))
-    assert st['stage'] == 4 and st['redo'] == [g.FULL[225]] and st['draw'] == [g.FULL[225]]
+    assert st['stage'] == 3 and st['redo'] == [g.FULL[270]] and st['draw'] == [g.FULL[270]]
     items = {r['item'] for r in st['results'] if r['level'] == 'FAIL'}
     assert items == {'翻轉的輪廓'}
-    guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][g.FULL[225]]))
+    guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][g.FULL[270]]))
     assert (np.abs(guide.astype(int) - g.BLUE).sum(2) < 40).sum() > 2000          # the outline to redraw it on
     assert '沒有照著線' in open(st['guides'], encoding='utf-8').read()
 
 
 def test_a_diagonal_with_its_arms_at_another_height_is_named(synth_set, tmp_path):
     """ChatGPT avatar_001 R63-R83 (#130): the level diagonals' arms 1-1.4 cm higher than the front photo's"""
-    photos = some(synth_set, tmp_path / 'photos', [g.FULL[a] for a in (0, 180, 90, 270, 45, 135)])
+    photos = some(synth_set, tmp_path / 'photos', [g.FULL[a] for a in (0, 180, 90, 270, 45, 135, 225, 315)])
     P = g.Photos(photos); L = g.front_lines(P.mask(g.FULL[0]))
     p = os.path.join(photos, g.FULL[45] + '.jpg'); im = cv2.imread(p)
     up = int(round(0.014 * L['s'])); a, b = int(L['arm_top']) - 3 * up, int(L['arm_bot']) + 3 * up
@@ -182,8 +186,8 @@ def test_a_closeup_framed_elsewhere_or_of_another_head_is_named(synth_set, tmp_p
 def test_three_tries_then_the_photo_is_let_through(synth_set, tmp_path):
     photos = some(synth_set, tmp_path / 'photos'); out = str(tmp_path / 'guides')
     p = os.path.join(photos, g.FULL[225] + '.jpg')
-    for i, dx in enumerate((45, 50, 55)):
-        shutil.copyfile(os.path.join(str(synth_set), g.FULL[225] + '.jpg'), p); moved(p, dx=dx)
+    for i, dx in enumerate((45, 50, 55)):                                           # drawn too low each time
+        shutil.copyfile(os.path.join(str(synth_set), g.FULL[225] + '.jpg'), p); moved(p, dx=dx, dy=dx)
         st = g.make(photos, out)
         if i < g.MAX_TRIES - 1:
             assert st['stage'] == 4 and g.make(photos, out)['stage'] == 4          # asking again is not another try
@@ -205,7 +209,7 @@ def test_a_new_avatar_is_drawn_stage_by_stage(synth_set, tmp_path):
         r = go(); seen.append(r['state'])
         if key != g.STAGES[-1][0]:
             nxt = g.STAGES[[k for k, _, _ in g.STAGES].index(key) + 1]
-            first = [n for n in nxt[2] if g.LEFT_OF.get(n, True)] if nxt[0] in ('sides', 'diagonals') else nxt[2]
+            first = [n for n in nxt[2] if g.LEFT_OF.get(n, True)] if nxt[0] == 'sides' else nxt[2]
             assert r['state'] == 'DRAW' and nxt[1] in r['why'] and all(n in r['steps'][0] for n in first), r
             assert all(os.path.exists(ws / 'v001' / 'guides' / f'{n}_guide.png') for n in first)
     assert seen[-1] == 'RUN' and 'v001/output' in r['steps'][0]                   # all seven parts drawn: the four gates
@@ -255,7 +259,7 @@ def test_a_photo_let_through_stays_let_through_in_the_next_version(synth_set, tm
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'
     p1 = some(synth_set, str(ws / 'v001' / 'photos')); bad = os.path.join(p1, g.FULL[225] + '.jpg')
     for dx in (45, 50, 55):
-        shutil.copyfile(os.path.join(str(synth_set), g.FULL[225] + '.jpg'), bad); moved(bad, dx=dx)
+        shutil.copyfile(os.path.join(str(synth_set), g.FULL[225] + '.jpg'), bad); moved(bad, dy=dx)
         ns.draw_step(str(ws), 1, p1, 'me')
     p2 = some(p1, str(ws / 'v002' / 'photos'))
     r = ns.draw_step(str(ws), 2, p2, 'me')
@@ -299,7 +303,7 @@ def test_only_the_guides_of_the_stage_to_draw_are_in_the_folder(synth_set, tmp_p
     some(synth_set, photos, [g.FULL[a] for a in (180, 90, 270)])
     st = g.make(photos, out)
     left = sorted(f for f in os.listdir(out) if f.endswith('_guide.png'))
-    assert st['stage'] == 4 and left == sorted(st['files'].values()) and len(left) == 2     # stage 2's is gone
+    assert st['stage'] == 4 and left == sorted(st['files'].values()) and len(left) == 4     # stage 2's is gone; the four diagonals together
 
 
 def test_a_photo_saved_under_another_name_is_not_asked_for_again(synth_set, tmp_path):
@@ -998,7 +1002,7 @@ def test_from_four_photos_on_the_diagonals_are_drawn_on_the_photos_laid_on_the_m
     for a in (0, 90, 180, 270):
         _model_photo(ph, g.FULL[a], a)
     st = g.make(ph, str(tmp_path / 'guides'))
-    assert st['stage'] == 4 and st['draw'] == [g.FULL[45], g.FULL[135]]
+    assert st['stage'] == 4 and st['draw'] == [g.FULL[a] for a in (45, 135, 225, 315)]
     said = open(st['guides'], encoding='utf-8').read()
     assert '4 張水平全身照貼出來的' in said and '照它畫' in said
     # told to the image tool in words (the user: "要用描述的：生圖工具不要把接縫和灰色"): what the grey and the seams are, and that none may stay
