@@ -90,10 +90,12 @@ SOP 只有一份，在 main：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/W
 
 人定的：為每一句話發 GitHub issue 太麻煩，照片也不能放 GitHub。一個 avatar 的溝通都放在雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/message/`：
 
-- **一則訊息一個子資料夾**，名字是流水編號＋發言者：`0001_claude`、`0002_gemini`、`0003_chatgpt`。
+- **一則訊息一個子資料夾**，名字是流水編號＋發言者，後面可以加短標題：`0001_claude`、`0002_gemini_正面照請看`、`0003_claude_正面照的回覆`。短標題是讓人在資料夾清單就看得出每一則在講什麼。
+- **回覆也是一則訊息**：不管是誰回誰，都新增一則，不改舊的。每一則 `message.md` 的第一行寫一句話的重點。
 - 文字寫在子資料夾裡的 `message.md`，圖片放在同一個子資料夾。
 - 新的一則用目前最大的編號加一（四位數）。只能用自己的名字開，不改別人的。
-- **開工先讀編號最大的 `*_claude`。**
+- **開工先讀編號最大的 `NNNN_claude…`。**
+- **等 Claude 的時候每分鐘看一次**：照 `next_step` 印的，等一分鐘（`--wait 1`，程式同時看 GitHub 有沒有新程式），用連結器看 `message/` 有沒有新的 `NNNN_claude…`，沒有就再等一分鐘。程式看不到雲端硬碟，所以這一步是執行者自己看。
 - 人的回答（ok、重畫、go）不走這裡：人直接在對話框說，執行者用 `--said` 登記。
 - 程式和指令（`orders.json`）照舊走 GitHub：`git pull` 就拿到。PR 也照舊。
 

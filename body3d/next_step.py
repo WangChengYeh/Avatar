@@ -385,7 +385,7 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
         f'它會用 `--said` 把你的原話登記進來。\n')
     files = [front] + ([sheet_] if os.path.isfile(sheet_) else [])
     return dict(state='REVIEW', why='正面照量過了，等人看：漂不漂亮、像不像這個人，要人說了才算。人說 ok 之前不畫後面的照片',
-                steps=([message_step(ws, agent, note, files),
+                steps=([message_step(ws, agent, note, files, '正面照請看'),
                         f'在對話框告訴人：正面照畫好了，請看 {front}（原本的長相：{sheet_ if os.path.isfile(sheet_) else look}），可以就說 ok，要改就說「重畫＋要改什麼」'] if first
                        else ['（已經放過訊息：不用再放）'])
                 + ['停下來等人。不要畫後面的照片，也不要自己替人回答。'
@@ -401,7 +401,7 @@ def stop(ws, state, agent, avatar, why, me):
         f'> 由 **{agent}** 回報（執行者，{avatar}）\n\n**停下來了，等人決定。** {why}\n\n'
         f'走過的路（每一站量到的數字、為什麼沒有往前、是哪幾張圖）：雲端硬碟 `{drive_dir(ws, cn)}/state_machine.html`\n\n'
         f'要繼續的話，請直接在對話框對 {agent} 說 **go**（或「繼續」）：會再跑最多 {TOTAL_ROUNDS} 輪，到了再停。\n')
-    post = message_step(ws, agent, note, [os.path.join(ws, 'state_machine.html')])
+    post = message_step(ws, agent, note, [os.path.join(ws, 'state_machine.html')], '停下來等人決定')
     first = state.get('stopped') != why
     state['stopped'] = why
     if first:
@@ -436,7 +436,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
             '不是照片沒照著線，是程式停了。資料夾裡的照片：' + '、'.join(sorted(os.listdir(photos))) + '\n\n```\n' + traceback.format_exc() + '```\n')
         open(os.path.join(ws, 'issue_title.txt'), 'w', encoding='utf-8').write(title)
         return dict(state='ESCALATE', why='分段畫的檢查程式出錯：這是程式的問題，不要重畫，發 issue 給 Claude', steps=[
-            message_step(ws, agent, issue),
+            message_step(ws, agent, issue, title='求救_檢查程式出錯'),
             f'{me} --waiting-message   # 登記等待；Claude 修好後 next_step 會叫你 pull、繼續'])
     if FRONT_REVIEW and state is not None and (not st['stage'] or st['stage'] > 1):
         # the front photo follows the model: now the person looks at it, before anything is drawn from it
@@ -621,11 +621,12 @@ def message_dir(ws):
     return os.path.dirname(drive_dir(ws, 1)) + '/message'
 
 
-def message_step(ws, agent, note, files=()):
+def message_step(ws, agent, note, files=(), title='訊息'):
     """the step that posts a message: the program cannot reach the Drive, the executor's connector can"""
     more = ('，把 ' + '、'.join(files) + ' 也放進同一個子資料夾') if files else ''
-    return (f'用 Google Drive 連結器在雲端硬碟 `{message_dir(ws)}/` 新增一則訊息：開子資料夾 `NNNN_{agent.lower()}`'
-            f'（NNNN 是那裡最大的編號加一，四位數，從 0001 起），把 {note} 存成裡面的 `message.md`{more}。'
+    return (f'用 Google Drive 連結器在雲端硬碟 `{message_dir(ws)}/` 新增一則訊息：開子資料夾 `NNNN_{agent.lower()}_{title}`'
+            f'（NNNN 是那裡最大的編號加一，四位數，從 0001 起；後面的短標題讓人在資料夾清單就看得出這一則在講什麼），'
+            f'把 {note} 存成裡面的 `message.md`{more}。'
             '不用發 GitHub issue；照片只放雲端硬碟')
 
 
@@ -870,8 +871,15 @@ def decide(ws, avatar, agent, name, template, state):
             state['waiting'] = None
             return dict(state='RUN', why=f'{kind} #{num} 已解決（{st}）：拿新的 SOP／程式從頭重跑', steps=[
                 f'cd {shlex.quote(REPO)} && git pull origin main'] + next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
-        return dict(state='WAITING', why=(f'等 Claude 讀雲端硬碟 {message_dir(ws)}/ 的訊息並更新程式' if kind == 'message' else
-                                           f'等 Claude 處理 {kind} #{num}（目前 {st or "查不到狀態：檢查 gh 是否登入"}）'), claude=True, steps=[
+        if kind == 'message':
+            # the user, 2026-11-30: then the SOP can look at the Drive every minute. The program cannot reach the Drive
+            # (the executor's connector can), so one minute of waiting on GitHub, then the executor looks, and again
+            return dict(state='WAITING', why=f'等 Claude 讀雲端硬碟 `{message_dir(ws)}/` 的訊息並回覆', claude=True, steps=[
+                f'{me} --wait 1   # 等一分鐘（程式同時看 GitHub 上 Claude 有沒有改程式；有改就會直接給下一步）',
+                f'用 Google Drive 連結器看 `{message_dir(ws)}/` 有沒有比你最後一則更新的 `NNNN_claude…`：有就讀它的 `message.md`，'
+                '照它說的做（它說程式改了，就照 next_step 新印的做）',
+                '沒有新的訊息、程式也沒有變：回到第 1 步。每一分鐘看一次，不要停下來問人'])
+        return dict(state='WAITING', why=f'等 Claude 處理 {kind} #{num}（目前 {st or "查不到狀態：檢查 gh 是否登入"}）', claude=True, steps=[
             f'{me} --wait   # 程式自己等：每分鐘檢查一次 GitHub，Claude 的修正一合併就回來告訴你下一步；'
             '等不到也會在沙盒逾時之前回來，再跑一次同一個指令繼續等'])
     if not out or not (os.path.exists(os.path.join(out, 'gates.json')) or os.path.exists(os.path.join(out, 'progress.json'))):
@@ -966,7 +974,7 @@ def decide(ws, avatar, agent, name, template, state):
     # GitHub connector (R33-R47: no gh, the step could not run, the issue waited for a person)
     open(os.path.join(ws, 'issue_title.txt'), 'w', encoding='utf-8').write(title)
     return dict(state='ESCALATE', why=reason, steps=[
-        message_step(ws, agent, issue),
+        message_step(ws, agent, issue, title='求救'),
         f'確認這一版的結果包已在雲端硬碟 {drive_dir(ws, cn)}',
         f'{me} --waiting-message   # 登記等待；Claude 改好程式後 next_step 會叫你 pull、重跑'])
 
@@ -1062,8 +1070,9 @@ def main(argv=None):
     text = [f'# 下一步：{r["state"]}', '', f'原因：{r["why"]}', ''] + [f'{i}. `{s}`' if s.startswith(('python', 'gh ', 'mkdir', 'cd ', '/', "'"))
                                                                    else f'{i}. {s}' for i, s in enumerate(r['steps'], 1)]
     text += ['', f'**訊息**：雲端硬碟 `{message_dir(ws)}/`（一則一個子資料夾，流水編號＋發言者，例如 `0001_claude`、`0002_{a.agent.lower()}`；'
-                 '文字是裡面的 `message.md`，圖片放在旁邊）。**開工先讀編號最大的 `*_claude`**；要回報結果或 Claude 要的數字，'
-                 f'就新增一則 `NNNN_{a.agent.lower()}`。不用 GitHub issue。']
+                 '文字是裡面的 `message.md`，圖片放在旁邊；編號和名字後面可以加短標題，例如 `0003_claude_正面照的回覆`）。'
+                 '**開工先讀編號最大的 `NNNN_claude…`**；要回報結果、回覆 Claude，或 Claude 要的數字，'
+                 f'就新增一則 `NNNN_{a.agent.lower()}_<短標題>`：**回覆也是一則訊息**。每一則的第一行寫一句話的重點。不用 GitHub issue。']
     vs_ = versions(ws)
     made = (load(os.path.join(vs_[-1][1], 'output', 'gates.json'), {}) or {}) if vs_ else {}
     if made.get('template'):                            # which template this version was built with, and why
