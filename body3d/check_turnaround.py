@@ -320,6 +320,8 @@ from pathlib import Path
 __version__ = '1.52.2'
 import numpy as np
 import cv2
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ease
 
 PASS, WARN, FAIL, INFO = 'PASS', 'WARN', 'FAIL', 'INFO'
 results = []
@@ -434,8 +436,8 @@ def best_iou_shift(a, b, max_shift=20):
 # level ring up to 2°, +30° / −20° rings up to 4° (the shoulders' depth adds to the span). With the photo check passed
 # the reconstruction uses the file-name angle exactly (camera.MAX_DPHI = 0), so an angle drawn 5° off puts the
 # fingertips about 7 cm off: pass band = perfect photos + 1°.
-ANGLE_PASS, ANGLE_FAIL = 3, 5
-ANGLE_RING_PASS, ANGLE_RING_FAIL = 5, 7
+ANGLE_PASS, ANGLE_FAIL = ease.le(3), ease.le(5)
+ANGLE_RING_PASS, ANGLE_RING_FAIL = ease.le(5), ease.le(7)
 
 
 def hand_span(m):
@@ -514,26 +516,26 @@ def quick_hull(good, vs=0.01, height=None):
 # 1.46: tightened from 0.96 / 0.93. Per view, the coverage at an angle is the best photo-check predictor of the final
 # silhouette (gate 4): Gemini v009 90° / 270° 93.7-93.9 % (WARN) -> the 6 worst final views, all at 90° / 270°
 # (12.1-15.4 %, mean 9.9 %); ChatGPT R54 every angle 93.2-95.2 % (WARN) -> final 15.4 % FAIL. Both passed gate 1.
-HULL_COVER_PASS, HULL_COVER_FAIL = 0.97, 0.95
+HULL_COVER_PASS, HULL_COVER_FAIL = ease.ge(0.97), ease.ge(0.95)
 # per tilted view: share of the level-ring hull it cuts away. The all-view hull tolerates two misses, so one or two
 # bad views hardly lower the coverage; their own cut shows them (perfect photos <= 6.6 %, R17 culprits 23-26 %,
 # a +30° side view drawn 60 px forward 25 %)
 # 1.46: FAIL tightened from 0.06: R54 el30_315 / el30_270 / el30_090 cut 5.2-5.9 % (WARN), final 16-21 % each
-HULL_CUT_PASS, HULL_CUT_FAIL = 0.03, 0.045
+HULL_CUT_PASS, HULL_CUT_FAIL = ease.le(0.03), ease.le(0.045)
 # 1.43: the cut counts the body only (the arms past ARM_X are rebuilt from the front and top views and a tilted view
 # does not carve them). Perfect photos: body cut <= 2.1 % per view (luna-v1 0.7-2.1, synth 0.4-1.2); R41 1.4-6.3 %.
 # The arms on their own: the level-ring hull is fat around them (it cannot see their thickness), so even a perfect
 # tilted view cuts 8-36 % of it; R33-R41 drew the arms at another height or angle in a few diagonal views (52-71 %)
 # and 8 rounds of "redraw the views that cut most" never named the arms.
 # 1.46: FAIL tightened from 0.50: R54's worst final views cut 44-48 % of the arms (WARN; arm cut vs final 0.72)
-ARM_CUT_PASS, ARM_CUT_FAIL = 0.40, 0.45
+ARM_CUT_PASS, ARM_CUT_FAIL = ease.le(0.40), ease.le(0.45)
 # 1.51: measured against the arms the rebuild makes (arms33: height from the front photo, depth from the top photo),
 # the same arms the retouch sheet draws in orange, when there is a top photo. The level-ring hull's arms are bent
 # by the level ring's own diagonal photos, so the two disagreed: ChatGPT R77 (#117) el30_315deg cut 45 % of the hull's
 # arms (FAIL), moved its arms onto the orange picture and got 48 %. Against the rebuilt arms it misses 15 %, and
 # el30_135deg, a WARN at 43 %, misses 49 %. Share of the rebuilt arms the photo does not show: perfect photos
 # 0-22 % (the model's ellipse is rounder than an arm seen from above), Gemini v015 0-9 %, R77 0-49 %.
-ARM_MISS_PASS, ARM_MISS_FAIL = 0.30, 0.40
+ARM_MISS_PASS, ARM_MISS_FAIL = ease.le(0.30), ease.le(0.40)
 # ... and a floor: a real body seen from +30° / -20° is always thinner than the level-ring hull somewhere (arms are
 # round, not the slabs the level ring carves; the torso corners), so every tilted view cuts a little (perfect photos
 # synth 2.2-6.4 %, luna-v1 2.6-6.6 %). A view that cuts almost nothing has the hull's own outline: it was drawn by
@@ -552,14 +554,14 @@ LOST_PERFECT = {'頭': 0.4, '手臂的高度': 0.8, '軀幹': 0.4, '腿': 1.0, '
 LOST_NAMED = 1.0                 # a band this many points over its perfect value is named as the place to fix
 FOOT_ZONE = 0.12                 # m above the floor: toes, heel and the base of the ankle
 FOOT_MARGIN = 0.015              # m: a foot drawn this far outside the reference feet still counts as inside
-FOOT_OUT_WARN = 0.04             # share of the reference feet's area (perfect: luna <= 2.6 %, synth <= 1.6 %)
+FOOT_OUT_WARN = ease.le(0.04)             # share of the reference feet's area (perfect: luna <= 2.6 %, synth <= 1.6 %)
 # 1.51: the other half. A foot drawn outside the reference is one way to lose the feet; a foot drawn shorter or
 # narrower than the others' is the other, and the "outside" number does not see it (ChatGPT R77, #117: el30_090deg
 # 1.5 % outside, a PASS, yet it removes 5.0 % of the feet). So each photo is also given its share of the feet the
 # level ring agrees on and the all-view hull loses: a lost piece is shared between the photos that do not show it.
 # Perfect photos: at most 1.2 % per photo (8.8-11 % lost in all, the rounding of the toes); R77 51 % lost, ten
 # photos at 2.0-5.5 %; R72 64 %; Gemini v015 45 %.
-FOOT_CUT_WARN = 0.02             # share of the level ring's feet this photo removes
+FOOT_CUT_WARN = ease.le(0.02)             # share of the level ring's feet this photo removes
 FOOT_BAND = 0.10                 # m above the floor (1.65 m figure): the feet
 
 
@@ -859,10 +861,10 @@ RING_EL = {'main': 0.0, 'el30': 30.0, 'low20': -20.0}
 # section 10, blue = share of the photo outside the main-ring shape. Calibrated on perfect (orthographic, rendered)
 # photos: 0–0.6 % blue, so > 1 % is a real inconsistency. Level-ring side views (90° / 270°) are tested against a
 # hull built without them, which cannot reproduce a profile: perfect photos give 1.8–2.9 % there.
-BLUE_PASS, BLUE_WARN = 0.01, 0.02
-BLUE_SIDE_PASS, BLUE_SIDE_WARN = 0.035, 0.045   # perfect photos: 270° up to 3.0 %
-BLUE_TILTED_WARN = 0.025
-PERSP_PASS, PERSP_WARN = 0.02, 0.04      # near-hand shift of the fingertip midpoint (section 10b); perfect photos: 0–0.2 %
+BLUE_PASS, BLUE_WARN = ease.le(0.01), ease.le(0.02)
+BLUE_SIDE_PASS, BLUE_SIDE_WARN = ease.le(0.035), ease.le(0.045)   # perfect photos: 270° up to 3.0 %
+BLUE_TILTED_WARN = ease.le(0.025)
+PERSP_PASS, PERSP_WARN = ease.le(0.02), ease.le(0.04)      # near-hand shift of the fingertip midpoint (section 10b); perfect photos: 0–0.2 %
 
 
 def near_hand_shift(m):
@@ -878,7 +880,7 @@ def near_hand_shift(m):
 # section 10c: |ring ratio / level ratio - 1|. A head with a bun changes width with the elevation: perfect photos of
 # the Yoga2 model (luna-v1) reach 4 % on the hand ratio and 10 % on the head ratio, AI photos stay within 4 %, so
 # the check cannot separate good from bad and only asks for review.
-RATIO_HAND_WARN, RATIO_HEAD_WARN = 0.06, 0.12
+RATIO_HAND_WARN, RATIO_HEAD_WARN = ease.le(0.06), ease.le(0.12)
 PROMPT_ORTHO = ('orthographic projection, 200mm telephoto lens, camera very far away, no perspective distortion, '
                 'head and feet drawn at the same scale, technical character turnaround sheet')
 
@@ -930,9 +932,9 @@ def ring_ratio_check(good, extra):
 # HEAD_ZOOM times as wide as the 0°-ring view of the same angle. Perfect photos: width 0.0–0.1 %, zoom −0.7–−0.4 %.
 BODY_FRAME, HEAD_ZOOM = 1.95, 4.0              # metres across a full-body image; close-up zoom (same in steps/camera.py)
 HEAD_FRAME = BODY_FRAME / HEAD_ZOOM            # 0.4875 m across a close-up
-WIDTH_PASS, WIDTH_FAIL = 0.01, 0.02            # |ring width / level width - 1|
-WIDTH_TILTED_FAIL = 0.02                       # perfect photos <= 0.1 % (was 2.5 %, tuned to AI photos)
-ZOOM_PASS, ZOOM_FAIL = 0.02, 0.03            # perfect photos -0.2 to -0.6 %
+WIDTH_PASS, WIDTH_FAIL = ease.le(0.01), ease.le(0.02)            # |ring width / level width - 1|
+WIDTH_TILTED_FAIL = ease.le(0.02)                       # perfect photos <= 0.1 % (was 2.5 %, tuned to AI photos)
+ZOOM_PASS, ZOOM_FAIL = ease.le(0.02), ease.le(0.03)            # perfect photos -0.2 to -0.6 %
 SHADE_REVIEW = 0.06                            # section 6c: image-side lighting heuristic
 
 
@@ -998,7 +1000,7 @@ def distance_check(good, extra):
 # 7-9.5 % of it stays outside the other, and the side of the face is baked in the wrong place (smeared cheek, jaw
 # pushed out). Every other head item passed on Gemini's set. The best shift is searched first: framing has its
 # own items.
-PROFILE_MIRROR_PASS, PROFILE_MIRROR_FAIL = 0.95, 0.92
+PROFILE_MIRROR_PASS, PROFILE_MIRROR_FAIL = ease.ge(0.95), ease.ge(0.92)
 PROFILE_SPAN = 0.22              # m below the head top: the head and the chin, not the shoulders
 
 
@@ -1027,14 +1029,14 @@ def head_profile_mirror(m90, m270):
     return best, float(b.sum()) / max(1, int(a.sum())) - 1
 
 # section 2, absolute framing: level-ring figure height over the image height, and the head top of the close-ups
-FILL_PASS, FILL_FAIL = 0.02, 0.08
+FILL_PASS, FILL_FAIL = ease.le(0.02), ease.le(0.08)
 HEAD_TOP, HEAD_TOP_PASS = 0.5 - 0.128 / (1.95 / 4.0), 0.03
 
 
 # section 1c, outline sharpness: pixels between 10 % and 90 % of the figure / background contrast per pixel of
 # outline. Independent of the texture (the texture's own sharpness differs 3x between views even on perfect photos).
 # Perfect photos 1.6–3.2 px; a Gaussian blur of sigma 3 px adds about 1.7 px; v1240 2.5–6.3 px.
-EDGE_PASS, EDGE_FAIL = 4.5, 8.0
+EDGE_PASS, EDGE_FAIL = ease.le(4.5), ease.le(8.0)
 
 
 def outline_width(im):
@@ -1069,13 +1071,13 @@ def outline_width(im):
 #     point at the camera, the hull is too deep there). Perfect photos: within 0.75°.
 #   aim height: the foot row of a tilted view, corrected by the hull, is the row of the aim point; it must be the same
 #     in every view of the ring. Perfect photos: within 5.4 mm.
-CENTRE_PASS, CENTRE_FAIL = 0.005, 0.010        # metres off the median axis column
-CENTRE_TILTED_FAIL = 0.012
-TILT_PASS, TILT_FAIL = 2.0, 4.0                # degrees off the nominal +30° / −20°; perfect photos <= 0.75°
-AIMROW_PASS, AIMROW_FAIL = 0.010, 0.025        # metres off the median aim row of the ring
+CENTRE_PASS, CENTRE_FAIL = ease.le(0.005), ease.le(0.010)        # metres off the median axis column
+CENTRE_TILTED_FAIL = ease.le(0.012)
+TILT_PASS, TILT_FAIL = ease.le(2.0), ease.le(4.0)                # degrees off the nominal +30° / −20°; perfect photos <= 0.75°
+AIMROW_PASS, AIMROW_FAIL = ease.le(0.010), ease.le(0.025)        # metres off the median aim row of the ring
 # vertical offset of the body centre from the image centre, per view; perfect photos: up to 11.3 mm (the hull and
 # the head-top / foot bounds), so the pass band is that plus a small margin
-ABS_AIM_PASS, ABS_AIM_FAIL = 0.015, 0.030
+ABS_AIM_PASS, ABS_AIM_FAIL = ease.le(0.015), ease.le(0.030)
 
 
 def edge_mid(m, rows=None):
@@ -1198,11 +1200,11 @@ def aim_check(good, extra):
 # silhouettes, facing both cameras, blurred luma) and the signed median and P90 of the difference are compared.
 # Perfect photos (flat render of the texture): |median| ≤ 0.5, P90 ≤ 11.1 / 255; v1220 (light fixed to the camera):
 # median up to 19.5, P90 up to 49.
-SURF_MED_PASS = 3.0
+SURF_MED_PASS = ease.le(3.0)
 # FAIL when both the overall and the low-contrast median exceed this, same sign (perfect photos <= 0.7):
 # light that follows the camera bakes as colour seams
-SURF_MED_FAIL = 6.0
-SURF_P90_PASS = 18.0
+SURF_MED_FAIL = ease.le(6.0)
+SURF_P90_PASS = ease.le(18.0)
 SURF_MIN_SAMPLES = 200
 SURF_EDGE_CONTRAST = 25
 
@@ -1294,7 +1296,7 @@ def surface_luma_check(good, extra):
 # The signed median of the difference (blurred Lab L, inside both eroded silhouettes) measures the lighting; P90 is
 # mostly hair-shape differences and is reported only. Perfect photos: |median| ≤ 0.7, P90 ≤ 6 / 255;
 # v1240 head 135°: +18.
-HEAD_LUMA_PASS = 3.0
+HEAD_LUMA_PASS = ease.le(3.0)
 
 
 def head_luma_check(good, heads, span=0.18):
@@ -1342,7 +1344,7 @@ def head_luma_check(good, heads, span=0.18):
 # must line up. The best shift is searched for the whole head and for the ear band (6–14 cm below the head top);
 # the ear's shift relative to the head's is where the close-up draws the ear compared with the full-body view.
 # 0° / 180° are skipped (no ear in profile). Perfect photos: 0 mm, gradient correlation 0.99; v1220 / v1240: 1–6 mm.
-EAR_PASS, EAR_FAIL = 0.003, 0.005             # metres; perfect photos 0 mm
+EAR_PASS, EAR_FAIL = ease.le(0.003), ease.le(0.005)             # metres; perfect photos 0 mm
 EAR_VIEWS = (45, 90, 135, 225, 270, 315)
 
 
@@ -1417,7 +1419,7 @@ FACE_VIEWS = (0, 45, 315)
 # 1.071–1.074; luna-v1 prop 0.964–0.983, hair 1.002–1.014. The bias is centred between them and the pass band
 # covers both (±3.5 %) plus a margin.
 FACE_BIAS = {'prop': 0.999, 'hair': 1.038}
-FACE_PASS, FACE_FAIL = 0.045, 0.07              # |ratio / bias - 1|
+FACE_PASS, FACE_FAIL = ease.le(0.045), ease.le(0.07)              # |ratio / bias - 1|
 
 
 def detect_face_landmarks(im):
@@ -1456,8 +1458,8 @@ def face_measures(im, m):
 # turned 45° from the camera, in the close-up and in the full-body view alike. Perfect photos (old test model and
 # luna-v1): 40–47°, close-up and full-body head of the same angle within 1°. v1240: close-ups 35–36° against 47° in
 # the full-body views (close-ups under-rotated); polished set: 26–32° in both (head turned toward the camera).
-YAW_PASS, YAW_FAIL = 8.0, 12.0                  # |face yaw| against the file angle
-YAW_PAIR_PASS, YAW_PAIR_FAIL = 4.0, 8.0         # close-up against the full-body head at the same angle
+YAW_PASS, YAW_FAIL = ease.le(8.0), ease.le(12.0)                  # |face yaw| against the file angle
+YAW_PAIR_PASS, YAW_PAIR_FAIL = ease.le(4.0), ease.le(8.0)         # close-up against the full-body head at the same angle
 YAW_VIEWS = {0: '01_000deg_front', 45: '02_045deg_front_left', 315: '08_315deg_front_right'}
 
 
@@ -1485,7 +1487,7 @@ def face_yaw(im):
 # A shift common to all close-ups (framing) is taken by the camera fit, so 45° / 315° are measured against 0°.
 # Perfect photos (old test model, luna-v1): 0.2–0.6 mm. R13 8–9 mm (the pre-bake check then fails 11 items:
 # eyes / nose / mouth of the close-up land 2 cm off the full-body face), polished 7–18 mm, v1240 14–24 mm.
-FACEPOS_PASS, FACEPOS_FAIL = 3.0, 6.0          # mm, close-up face against the full-body face, relative to 0°
+FACEPOS_PASS, FACEPOS_FAIL = ease.le(3.0), ease.le(6.0)          # mm, close-up face against the full-body face, relative to 0°
 FACEPOS_IDX = [33, 133, 362, 263, 1, 4, 61, 291, 13, 14, 152, 10]    # eye corners, nose, mouth, chin, forehead
 
 
@@ -2004,8 +2006,8 @@ EXPOSURE_MAX_DIFF = 0.07
 PHOTO_CHEEK_MAX_DIFF = 12.0
 # lightness P90 through the reconstructed head (#28, perfect photos): cheeks 13–16, full-body head vs close-up 20–30
 # (mostly hair edges and mesh error, not light); lighting itself is measured on the photos (10f / 10g)
-PROJECTED_LUMA_PASS = 20.0
-BODY_HEAD_LUMA_PASS = 35.0
+PROJECTED_LUMA_PASS = ease.le(20.0)
+BODY_HEAD_LUMA_PASS = ease.le(35.0)
 
 
 def projected_samples(points, normals, cam, image, mask):
@@ -2084,7 +2086,7 @@ FEATURE_POINTS = (
 # landmark offsets between views, fraction of the 2048 px frame; calibrated on perfect photos reconstructed with the
 # spec angles (#28): up to 23.6 px (1.15 %), so pass ≤ 1.35 % (27.6 px), FAIL > 2 % (41 px)
 ALIGNMENT_REVIEW_FRACTION = 0.0135
-ALIGNMENT_FAIL_FRACTION = 0.02
+ALIGNMENT_FAIL_FRACTION = ease.le(0.02)
 ALIGNMENT_FAIL_MIN_POINTS = 3
 
 # Tuple endpoints use the mean image position of the specified landmarks.
@@ -2115,8 +2117,8 @@ FEATURE_ANCHORS = tuple(dict.fromkeys(
     [anchor for _, first, second in FACE_DIMENSIONS for anchor in (first, second)]))
 DIMENSION_REVIEW_FRACTION = 0.04
 DIMENSION_REVIEW_MIN_PX = 2.0
-DIMENSION_FAIL_FRACTION = 0.08
-DIMENSION_FAIL_MIN_PX = 5.0
+DIMENSION_FAIL_FRACTION = ease.le(0.08)
+DIMENSION_FAIL_MIN_PX = ease.le(5.0)
 # Gate stable dimensions with reliable paired landmarks. Openings/face outlines stay advisory.
 CRITICAL_DIMENSIONS = {
     '眼距（眼角中點）', '內眼角距', '外眼角距', '右眼寬', '左眼寬',
@@ -2396,7 +2398,7 @@ FACE_DEPTH_REGIONS = (
 # can pull it off the axis, and then every 3/4 close-up lands sideways on the head mesh: at 45° / 315° the face is
 # shifted by aim_z x sin45 in opposite directions (R14: aim 21.4 mm in front of the axis -> 15.9 px predicted,
 # 15.5 px measured; perfect photos within 1 mm). Orthographic: cu = U - s (qx cos phi - qz sin phi).
-HEAD_AIM_PASS, HEAD_AIM_FAIL = 0.003, 0.005      # metres off the rotation axis
+HEAD_AIM_PASS, HEAD_AIM_FAIL = ease.le(0.003), ease.le(0.005)      # metres off the rotation axis
 
 
 def head_ring_aim(cameras):
@@ -2432,7 +2434,7 @@ def report_head_ring_aim(cameras):
 # mesh on the floor (pre-bake, stage 2): the reconstructed body stands on y = 0 (the photos' feet). The MakeHuman fit
 # moves the feet rigidly with the leg field; R17's thin hull pulled the legs 5 cm down and the feet went 5.2 cm
 # under the floor (the GLB check only warns). Hull meshes 0.0 cm; MakeHuman on perfect / polished photos +0.9-1.0 cm.
-FLOOR_PASS, FLOOR_FAIL = 0.015, 0.03             # |lowest point| in metres
+FLOOR_PASS, FLOOR_FAIL = ease.le(0.015), ease.le(0.03)             # |lowest point| in metres
 
 
 def report_mesh_floor(work):
@@ -2636,7 +2638,7 @@ def report_face_reconstruction(work, cameras, landmarks, photo_height):
 # Calibrated (trimmed head, headsil33): perfect photos 1–4 / 255, synth_c 3–5;
 # Gemini v003 10–17, R52 7–18, R54 8–13 (all smeared at the side). Back pairs (135/180, 180/225) see little skin:
 # counted only with enough samples.
-HEAD_PAIR_PASS, HEAD_PAIR_FAIL, HEAD_PAIR_MIN = 6.0, 8.0, 300
+HEAD_PAIR_PASS, HEAD_PAIR_FAIL, HEAD_PAIR_MIN = ease.le(6.0), ease.le(8.0), 300
 
 
 HEAD_PAIR_RING = 5               # this many of the 8 neighbouring pairs disagree: the ring, not one or two close-ups

@@ -768,6 +768,54 @@ def test_a_retouch_sheet_for_a_tool_with_a_wider_canvas_holds_its_pictures_on_th
     assert ns.sheet_on_canvas(str(req), None) is None
 
 
+def test_one_coefficient_makes_every_check_easier_or_harder(monkeypatch):
+    """the user, 2026-12-01: "整個flow要有一個check rule 容易 or 困難的係數，1就是原來的，2就是規格放寬2倍，0.5 就是更窄一倍" """
+    import ease
+    import guides
+    assert ease.value() == 1 and ease.le(12) == 12 and ease.ge(0.95) == 0.95
+    row = lambda v: guides._r('p', 'x', v, 12.0, 'mm', '')
+    assert row(20)['level'] == 'FAIL' and row(20)['limit'] == 12
+    monkeypatch.setenv('AVATAR_EASE', '2')
+    assert ease.le(12) == 24 and abs(ease.ge(0.95) - 0.90) < 1e-9          # twice as far off; twice as much may be missing
+    assert row(20)['level'] == 'PASS' and row(20)['limit'] == 24 and row(25)['level'] == 'FAIL'
+    monkeypatch.setenv('AVATAR_EASE', '0.5')
+    assert row(7)['level'] == 'FAIL' and row(5)['level'] == 'PASS' and abs(ease.ge(0.95) - 0.975) < 1e-9
+    monkeypatch.setenv('AVATAR_EASE', '40')
+    assert ease.ge(0.95) == 0.0                                             # never below nothing
+
+
+def test_the_rungs_are_taken_one_after_the_other(tmp_path, monkeypatch):
+    """... "我們可以從4倍check 過了，換2倍check，再1倍check，甚至不夠要更嚴0.8". An order's "ease": [4, 2, 1]: the run is
+    started with the rung's coefficient; a result measured with another is measured again; a rung that is passed
+    gives way to the next; only the last one passed is DONE"""
+    ws = avatar(tmp_path)
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(ease=[4, 2, 1])})
+    four = {'1 照片檢查': dict(FAIL=0, WARN=3, PASS=9), '2 烘焙前檢查': dict(FAIL=0, WARN=0, PASS=9),
+            '3 GLB 驗證': dict(FAIL=0, WARN=0, PASS=9), '4 最終驗收': dict(FAIL=0, WARN=0, PASS=9)}
+    def ran(n, ease_, deliverable=True, gates=four):
+        v = version(ws, n, gates, deliverable=deliverable)
+        g = json.load(open(v / 'output' / 'gates.json')); g['ease'] = ease_; json.dump(g, open(v / 'output' / 'gates.json', 'w'))
+        return v
+    state = {}
+    ran(1, 1, deliverable=False, gates=G1)                                 # measured as written: not this rung's result
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    assert r['state'] == 'RUN' and '--ease 4' in ' '.join(r['steps']) and '檢查係數' in r['why']
+    ran(2, 4)                                                              # the first rung passed
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    said = ' '.join(r['steps'])
+    assert r['state'] == 'RUN' and '--ease 2' in said and '係數4全過' in said and state['ease_i'] == 1
+    assert '還不是交付' in (ws / 'ease.md').read_text(encoding='utf-8')
+    ran(3, 2)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    assert r['state'] == 'RUN' and '--ease' not in ' '.join(r['steps']) and state['ease_i'] == 2      # 1 is not written
+    ran(4, 1)
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)['state'] == 'DONE'
+    # no "ease" in the order: as before
+    monkeypatch.setattr(ns, 'orders', lambda: {})
+    ws2 = avatar(tmp_path / 'b'); version(ws2, 1, four, deliverable=True)
+    assert ns.decide(str(ws2), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})['state'] == 'DONE'
+
+
 def test_once_a_stopped_run_is_run_to_the_end_for_the_whole_picture(tmp_path, monkeypatch):
     """the user, 2026-12-01: "放寬之後，整個可以跑完，我們可以有全局，知道整個問題是卡在哪裡". A run that stopped at gate 1
     says nothing of the three gates after it. An order's "through": the same photos again with --force, into their own

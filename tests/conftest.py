@@ -6,6 +6,14 @@ PKG = os.path.join(os.path.dirname(HERE), 'body3d')
 sys.path.insert(0, PKG)
 
 
+@pytest.fixture(autouse=True)
+def _checks_as_written(monkeypatch):
+    """every test starts with the checks as they are written: the coefficient of the flow (body3d/ease.py) is read
+    from the environment, and next_step.decide sets it from an avatar's order"""
+    monkeypatch.delenv('AVATAR_EASE', raising=False)
+    yield
+
+
 def find_blender():
     for c in [os.environ.get('BLENDER'), shutil.which('blender'), '/opt/homebrew/bin/blender',
               '/Applications/Blender.app/Contents/MacOS/Blender']:

@@ -17,6 +17,8 @@ fit_report.py — 把重建的網格投影回每張照片，比對剪影（判�
 import argparse, json, os, sys
 import cv2
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ease
 
 __version__ = '1.1.0'
 
@@ -60,7 +62,7 @@ def fit(work, mesh='body33s.ply', region='legs'):
 # final acceptance (run_all step 18, --accept): the finished mesh projected with the final cameras onto every
 # full-body photo, region body. Calibrated on perfect synthetic photos (cameras known): mean 5.6–6.6 %, worst view
 # 9.3 %; v1220 (photos failing the check): mean 15.5 %, worst 29.8 %.
-ACCEPT_PASS, ACCEPT_FAIL, VIEW_WARN = 0.08, 0.10, 0.12
+ACCEPT_PASS, ACCEPT_FAIL, VIEW_WARN = ease.le(0.08), ease.le(0.10), ease.le(0.12)
 
 
 def acceptance(rows):

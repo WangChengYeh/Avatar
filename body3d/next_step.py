@@ -677,12 +677,16 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         + told + [me])
 
 
+EASE = 1.0                            # this avatar's coefficient now (set by decide)
+
+
 def run_cmd(photos, out, name, template, reuse=None):
     t = f' --template {template}' if template not in (None, 'auto') else ''
     q = shlex.quote
     # the same photos under changed code: the steps of the last version whose code did not change are reused
     r = f' --reuse {q(reuse)}' if reuse and os.path.exists(os.path.join(reuse, 'work', 'checkpoint.json')) else ''
-    return f'{q(sys.executable)} {q(os.path.join(REPO, "body3d", "run_all.py"))} {q(photos)} {q(out)} --name {q(name)}{t}{r}'
+    e = f' --ease {EASE:g}' if EASE != 1 else ''      # the coefficient of every check (ease.py); 1 is not written
+    return f'{q(sys.executable)} {q(os.path.join(REPO, "body3d", "run_all.py"))} {q(photos)} {q(out)} --name {q(name)}{t}{r}{e}'
 
 
 def next_version_steps(ws, n, photos, name, template, why='', reuse=None):
@@ -952,7 +956,20 @@ def drive_files(ws, n=None):
     return drive_dir(ws, n), files + glb + ['gates.json', 'next_step.md'] + review
 
 
+def ease_now(order, state):
+    """(the coefficient of the checks for this avatar now, its rungs): an order's "ease" is one number or the rungs to
+    take one after the other, each when the one before is passed ([4, 2, 1]; ease.py). No order, no "ease": 1"""
+    rungs = (order or {}).get('ease')
+    rungs = [float(x) for x in (rungs if isinstance(rungs, (list, tuple)) else [rungs] if rungs else [1.0])]
+    if state.get('ease_for') != rungs:                 # another ladder: from its first rung
+        state['ease_for'] = rungs; state['ease_i'] = 0
+    return rungs[min(state.get('ease_i', 0), len(rungs) - 1)], rungs
+
+
 def decide(ws, avatar, agent, name, template, state):
+    global EASE
+    EASE, rungs = ease_now(orders().get(f'{(agent or "").lower()}/{avatar}'), state)
+    os.environ['AVATAR_EASE'] = str(EASE)              # the stage checks of this call (guides.py) and the runs it starts
     vs = versions(ws)
     cn, cur = vs[-1] if vs else (0, None)
     photos = os.path.join(cur, 'photos') if cur and has_photos(os.path.join(cur, 'photos')) else None
@@ -1184,6 +1201,25 @@ def decide(ws, avatar, agent, name, template, state):
                if changed else f'{os.path.basename(cur)} 沒有記錄是哪一版程式跑的')
         return dict(state='RUN', why=why + '：用目前的程式、同一組照片重跑（程式沒有變的步驟會沿用上一版的，從第一個有變的步驟開始）',
                     steps=next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
+    if abs(float(gates.get('ease') or 1) - EASE) > 1e-9:
+        return dict(state='RUN', why=f'{os.path.basename(cur)} 是用檢查係數 {float(gates.get("ease") or 1):g} 量的，現在是 {EASE:g}'
+                                      '（1 是原來的門檻，2 放寬兩倍）：同一組照片用現在的係數重量、重跑',
+                    steps=next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
+    if gates.get('deliverable') and state.get('ease_i', 0) < len(rungs) - 1:
+        # this rung is passed: the next, harder one, with the same photos (the user, 2026-12-01: "從4倍check 過了，換2倍
+        # check，再1倍check"). What it makes at this rung stays in its version, to be looked at
+        state['ease_i'] = state.get('ease_i', 0) + 1
+        nxt = rungs[state['ease_i']]
+        note = os.path.join(ws, 'ease.md')
+        open(note, 'w', encoding='utf-8').write(
+            f'球在：{agent}（照 next_step 的下一步做）\n\n> 由 **{agent}** 回報（執行者，{avatar}）\n\n'
+            f'**{os.path.basename(cur)}：檢查係數 {EASE:g} 的四道關卡全部 0 FAIL。** 接著用係數 {nxt:g} 再量同一組照片'
+            f'（階梯：{"、".join(f"{x:g}" for x in rungs)}；1 是原來的門檻）。\n\n'
+            f'這一版的成品在雲端硬碟 `{drive_dir(ws, cn)}/`：它是放寬 {EASE:g} 倍通過的，還不是交付。\n')
+        os.environ['AVATAR_EASE'] = str(nxt); EASE = nxt
+        return dict(state='RUN', why=f'{os.path.basename(cur)} 通過了檢查係數 {rungs[state["ease_i"] - 1]:g}：換下一級 {nxt:g}，同一組照片再量',
+                    steps=[message_step(ws, agent, note, [os.path.join(out, 'gates.json')], title=f'係數{rungs[state["ease_i"] - 1]:g}全過')]
+                    + next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
     if gates.get('deliverable'):
         return dict(state='DONE', why=f'{os.path.basename(cur)}：四道關卡全部 0 FAIL，四包都是好的', steps=[
             '照 docs/SOP.md#可以交付了嗎 做交付檢查：逐項看需複核（WARN）記在 Issue；在 Yoga2 匯入 GLB 截圖（站姿、抬手）',

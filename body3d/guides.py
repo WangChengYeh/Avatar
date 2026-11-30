@@ -39,6 +39,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
+import ease                            # noqa: E402
 
 __version__ = '1.6.1'
 
@@ -266,6 +267,7 @@ def head_rows(mm):
 # measuring: did the photo follow its lines
 
 def _r(photo, item, value, limit, unit, msg):
+    limit = round(ease.le(limit), 2)                # the flow's one coefficient (ease.py): 1 is the limit as written
     return dict(photo=photo, item=item, value=round(float(value), 2), limit=limit, unit=unit,
                 level='FAIL' if abs(value) > limit else 'PASS', msg=msg)
 
