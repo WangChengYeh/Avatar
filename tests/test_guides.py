@@ -1000,6 +1000,28 @@ def test_a_diagonal_photo_drawn_to_the_side_does_not_shorten_the_arms_of_the_sha
     assert abs(span(shape) - span(right)) < 0.01 and len(shape.photos) == 8        # the same arms; all eight still give colour
 
 
+def test_the_arms_of_the_top_view_lie_where_the_models_do(tmp_path):
+    """the user, 2026-12-01: "都ok". ChatGPT avatar_001 v100: a top view with the arms 3 cm behind the model's passed
+    (only its width and the green line were measured), and every guide made from it stood to the side"""
+    import shape_guide
+    ph = str(tmp_path / 'photos'); _model_photo(ph, g.FULL[0], 0)
+    fig = shape_guide.model_picture(1024, g.FRONT_HEIGHT[0], 0.0, 90.0, parts=True)[1]
+    def top(shift):
+        im = np.full((1024, 1024, 3), 255, np.uint8); m = fig.copy()
+        if shift:                                          # the arms (past 0.25 m from the axis) drawn further back
+            cols = np.flatnonzero(m.any(0)); cx = int((cols[0] + cols[-1]) / 2); s_ = (cols[-1] - cols[0]) / 1.56
+            far = np.abs(np.arange(1024) - cx) > 0.25 * s_
+            arms = np.where(far[None, :], m, False); m = np.where(far[None, :], False, m) | np.roll(arms, -shift, 0)
+        im[m] = (150, 110, 90); cv2.imwrite(os.path.join(ph, 'top.jpg'), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        P = g.Photos(ph); L = g.front_lines(P.mask(g.FULL[0]))
+        return {r['item']: r for r in g.check_top(P, L, None, stance=True)}, {r['item'] for r in g.check_top(P, L, None)}
+    met, plain = top(0)
+    assert met['手臂的前後（對模型）']['level'] == 'PASS' and abs(met['手臂的前後（對模型）']['value']) < 5
+    assert '手臂的前後（對模型）' not in plain                 # a figure not drawn on the model: nothing to hold it against
+    off, _ = top(16)                                        # 16 px, 3 cm
+    assert off['手臂的前後（對模型）']['level'] == 'FAIL' and '靠後' in off['手臂的前後（對模型）']['msg']
+
+
 def test_a_kept_top_view_does_not_place_the_arms_of_the_diagonals(tmp_path):
     """ChatGPT avatar_001 v103: an order kept the top view, whose arms lay 3 cm behind the model's. The guides of the
     diagonals took the arms' depth from it, stood 21 px to the side, and the photos drawn on them to the pixel were
