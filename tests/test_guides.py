@@ -1000,6 +1000,22 @@ def test_a_diagonal_photo_drawn_to_the_side_does_not_shorten_the_arms_of_the_sha
     assert abs(span(shape) - span(right)) < 0.01 and len(shape.photos) == 8        # the same arms; all eight still give colour
 
 
+def test_a_kept_top_view_does_not_place_the_arms_of_the_diagonals(tmp_path):
+    """ChatGPT avatar_001 v103: an order kept the top view, whose arms lay 3 cm behind the model's. The guides of the
+    diagonals took the arms' depth from it, stood 21 px to the side, and the photos drawn on them to the pixel were
+    sent back three times. The diagonals are drawn before the top view: their arms are the level outlines'"""
+    ph = str(tmp_path / 'photos')
+    for a in (0, 90, 180, 270):
+        _model_photo(ph, g.FULL[a], a)
+    P = g.Photos(ph); L = g.front_lines(P.mask(g.FULL[0]))
+    plain, why = g.body_shape(P, L, str(tmp_path / 'c1')); assert plain is not None, why
+    top = cv2.imread(os.path.join(ph, g.FULL[0] + '.jpg')); h = top.shape[0]            # a 'top view' with the arms well off the axis
+    cv2.imwrite(os.path.join(ph, 'top.jpg'), cv2.warpAffine(top, np.float32([[1, 0, 0], [0, 0.25, 0.30 * h]]), top.shape[1::-1], borderValue=(255, 255, 255)))
+    P = g.Photos(ph)
+    moved_, _ = g.body_shape(P, L, str(tmp_path / 'c2')); kept, _ = g.body_shape(P, L, str(tmp_path / 'c3'), top=False)
+    assert np.abs(kept.V - plain.V).max() < 1e-6 and np.abs(moved_.V - plain.V).max() > 0.01
+
+
 def test_the_level_photos_are_laid_on_the_model_for_the_photos_after_them(tmp_path):
     """the user, 2026-12-01: "當我有 8 張圖的時候，是不是圖應該直接貼上模型，再輸出其他圖的輪廓？" and "一定要做". The
     guide of the top view and of a tilted photo is the level photos laid on the model, seen from that photo's

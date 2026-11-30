@@ -40,7 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.5.1'
+__version__ = '1.5.2'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -944,7 +944,7 @@ SAY = {
 # ---------------------------------------------------------------------------------------------------------------
 # which stage, and its guides
 
-def body_shape(P, L, cache=None, need=(0, 180)):
+def body_shape(P, L, cache=None, need=(0, 180), top=True):
     """the template fitted to the level photos that are there, with the front and the back photo on it
     (shape_guide.Shape), or None with the reason: (shape, why). It needs the front and the back photo (they define
     what the figure wears) and a side photo (the thickness: front and back have the same outline)"""
@@ -953,7 +953,11 @@ def body_shape(P, L, cache=None, need=(0, 180)):
         return None, '要有正面照、背面照和一張側面照才算得出來'
     try:
         import shape_guide
-        arms = ct.rebuilt_arms(P.mask(FULL[0]), P.mask('top')) if P.has('top') and P.image('top') is not None else None
+        # top=False: the arms stay where the level outlines put them. The diagonals are drawn before the top view;
+        # when an order keeps an old top view, its arms may not decide where the diagonals' arms are (ChatGPT
+        # avatar_001 v103: the kept top view had the arms 3 cm behind the model's, the 225 and 315 deg guides stood
+        # 21 px to the side, and the photos, drawn on them to the pixel, were sent back three times)
+        arms = ct.rebuilt_arms(P.mask(FULL[0]), P.mask('top')) if top and P.has('top') and P.image('top') is not None else None
         pts = None if not arms else arms[0] + [0.0, (L['floor'] - L['top']) / L['s'] / 2, 0.0]      # heights from the floor
         return shape_guide.Shape({a: P.image(FULL[a]) for a in have}, {a: P.mask(FULL[a]) for a in have}, L, cache, arms=pts), ''
     except Exception as error:                     # no scipy / trimesh, outlines that carve nothing: the old guides stand
@@ -1064,7 +1068,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
         # front, the back and both side photos are there by then) and the tilted rings
         shape, shape_why = (None, '')
         if L and st['key'] in ('diagonals', 'top', 'tilted') and st['draw']:
-            shape, shape_why = body_shape(P, L, os.path.join(out, 'shape_cache'))
+            shape, shape_why = body_shape(P, L, os.path.join(out, 'shape_cache'), top=st['key'] != 'diagonals')
         fails = {}
         for r in st['results']:
             if r['level'] == 'FAIL' and r['photo'] in st['redo']:
