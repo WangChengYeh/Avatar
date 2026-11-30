@@ -1,11 +1,13 @@
-"""the one conversion a photo may get after it is drawn, and only when the image tool cannot give the size itself: its
-size. The flow is 1024 x 1024 (check_turnaround.FRAME_SPEC). Gemini's tool gives exactly that. ChatGPT's gives 1254 x
-1254 and nothing else, and the user ruled (2026-11-30): "ChatGPT 不行就 scaling". An executor may not post-process a
-photo (next_step.MUST), so the program does this one thing, the same way every time: the whole frame is reduced to
-1024 x 1024 (area averaging), nothing else. The photos as they were drawn are kept beside the result.
+"""the one thing done to a photo after it is drawn, and only when the image tool cannot give the size itself: the
+margin is cut off. The flow is 1024 x 1024 (check_turnaround.FRAME_SPEC). Gemini's tool gives exactly that. ChatGPT's
+gives 1254 x 1254 and nothing else, and the user ruled (2026-11-30): no rescaling for it either: "應該是把多的 230
+pixel 直接卡掉". So its guides are drawn on a 1254 canvas with the 1024 frame in the middle and a white margin of 115 px
+around it (guides.make, canvas=), the photo is drawn on that, and this program cuts the margin off: the middle 1024 x
+1024, pixel for pixel, nothing resampled. An executor may not touch a photo (next_step.MUST); the program does this,
+the same way every time. The photos as they were drawn are kept beside the result.
 
     python body3d/photo_size.py --photos <vNNN/photos>                      # in place; the originals go to <vNNN>/photos_as_drawn
-    python body3d/photo_size.py --photos <vNNN/photos> --to <vMMM/photos>   # copies of the right size, the source untouched
+    python body3d/photo_size.py --photos <vNNN/photos> --to <vMMM/photos>   # the cut copies, the source untouched
 """
 import argparse
 import os
@@ -29,8 +31,8 @@ def sizes(photos):
 
 
 def wrong(photos):
-    """({file: (w, h)} that the program reduces: square, larger than SIZE and not a size that is read as it is,
-    {file: (w, h)} that it cannot: not square, or smaller than SIZE: those are drawn again)"""
+    """({file: (w, h)} whose margin the program cuts off: square, larger than SIZE and not a size that is read as it
+    is, {file: (w, h)} that it cannot: not square, or smaller than SIZE: those are drawn again)"""
     fix, cannot = {}, {}
     for f, (w, h) in sizes(photos).items():
         if w == h and w in TAKEN:
@@ -57,19 +59,20 @@ def convert(photos, to=None):
             os.makedirs(kept, exist_ok=True)
             if not os.path.exists(os.path.join(kept, f)):
                 shutil.copy2(src, os.path.join(kept, f))
-        cv2.imwrite(os.path.join(dst, f), cv2.resize(im, (SIZE, SIZE), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 95])
+        a = (im.shape[0] - SIZE) // 2                  # the middle SIZE x SIZE: no pixel is resampled
+        cv2.imwrite(os.path.join(dst, f), im[a:a + SIZE, a:a + SIZE], [cv2.IMWRITE_JPEG_QUALITY, 97])
         done.append(f)
     return done, cannot
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='照片的大小改成 1024 × 1024（只改大小，原圖留著）；只給生圖工具出不了 1024 的情況用')
+    ap = argparse.ArgumentParser(description='把照片外圍的留白裁掉，留中間的 1024 × 1024（不縮放，原圖留著）；只給生圖工具出不了 1024 的情況用')
     ap.add_argument('--photos', required=True); ap.add_argument('--to')
     a = ap.parse_args(argv)
     done, cannot = convert(a.photos, a.to)
-    print(f'縮成 {SIZE} × {SIZE}：{len(done)} 張' + (f'（原圖留在 {os.path.join(os.path.dirname(os.path.abspath(a.photos)), "photos_as_drawn")}）' if done and not a.to else ''))
+    print(f'裁成中間的 {SIZE} × {SIZE}：{len(done)} 張' + (f'（原圖留在 {os.path.join(os.path.dirname(os.path.abspath(a.photos)), "photos_as_drawn")}）' if done and not a.to else ''))
     for f, (w, h) in cannot.items():
-        print(f'不能改（{w} × {h}，不是正方形或小於 {SIZE}）：{f}：要重畫')
+        print(f'不能裁（{w} × {h}，不是正方形或小於 {SIZE}）：{f}：要重畫')
     return 1 if cannot else 0
 
 

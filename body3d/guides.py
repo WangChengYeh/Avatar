@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.1.12'
+__version__ = '1.1.13'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -637,6 +637,18 @@ SHEET_FILE = 'model_views.png'   # in a guides folder: the model seen from six s
 FAINT = 0.38                     # how much of the model picture shows under a guide's lines
 
 
+def on_canvas(im, canvas):
+    """a guide on the canvas of an image tool that cannot give the frame of the flow: the guide in the middle, a white
+    margin around it. ChatGPT's tool gives 1254 x 1254 and nothing else; the user, 2026-11-30: its photos are not
+    rescaled, the 230 px too many are cut off (photo_size.py). So what is drawn has to leave them empty"""
+    if not canvas or canvas <= im.shape[0]:
+        return im
+    a = (canvas - im.shape[0]) // 2
+    out = np.full((canvas, canvas) + im.shape[2:], 255, im.dtype)
+    out[a:a + im.shape[0], a:a + im.shape[1]] = im
+    return out
+
+
 def faint(picture, share=FAINT):
     """the model picture washed out towards white, to lie under the lines of a guide"""
     return (255 - share * (255 - picture.astype(np.float32))).astype(np.uint8)
@@ -757,6 +769,9 @@ SAY = {
                '要和有線的地方連得起來。',
     'body': '**身體的形狀（接近，差約 1 cm）：** 青色線是把人體模板貼合到已經畫好的水平照片後，從這個角度看到的身體外形（肩膀以下）。'
             '它比綠線準：人物的身體大致落在青色線上。頭和頭髮沒有青色線：照淡灰色的模型和前面的照片畫。',
+    'canvas': '**這張底圖是 {c} × {c}，照片的範圍是中間的 {f} × {f}：外圍四邊各 {m} px 是留白。** 你的生圖工具只出 {c} × {c}，'
+              '所以底圖已經放在 {c} 的畫布正中間。畫的時候人物的位置和大小**完全照底圖**，外圍那一圈保持白色、不要把人物畫大去填滿畫面；'
+              '畫好後程式會把外圍裁掉（不縮放），留下中間的 {f} × {f}。人物畫到外圍的部分會被裁掉。',
     'first': '**模型圖：直接拿它生成正面照。** 這張是人體模型（灰色、沒有頭髮、沒有衣服）的 T 字姿勢，已經放在規格要的位置。'
              '把它當底圖（image-to-image）交給生圖 AI，畫成這個人物的正面照：**模型的姿勢、身材、手和腳的位置、'
              '臉上眼睛眉毛鼻子嘴巴下巴的位置都不要動**，只把它變成真人：加上膚色、五官的樣子、髮型、衣服。'
@@ -865,7 +880,7 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
                 model=record, before=before)
 
 
-def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=()):
+def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=(), canvas=None):
     """write the guides of the stage to draw now into `out` (one PNG per photo, guides.md, stage.json); returns the
     status without the photo cache. log_path: where the failed tries of every photo are kept (default: in `out`).
     next_step keeps one for the whole avatar: a photo let through after MAX_TRIES stays let through in the next
@@ -940,7 +955,9 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     cover = add_garments(im, shape, a_, th_, body=body)
                     extra = extra + [SAY['garment'].format(cover=round(100 * cover))] + ([SAY['body']] if body else [])
             if im is not None:
-                f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), im); files[n] = f
+                f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas)); files[n] = f
+                if canvas and canvas > im.shape[0]:
+                    extra = extra + [SAY['canvas'].format(c=canvas, f=im.shape[0], m=(canvas - im.shape[0]) // 2)]
                 lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', SAY[kind], ''] + [x for e in extra for x in (e, '')]
                 refs[n] = references(n, P)
                 # what is handed to the image AI for this photo, MAX_IMAGES at most (Gemini's tool takes three): its
