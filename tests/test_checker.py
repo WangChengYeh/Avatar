@@ -255,6 +255,25 @@ def _shift(path, dx=0, dy=0, sy=1.0):
     cv2.imwrite(str(path), cv2.warpAffine(im, M, (w, h), borderValue=(255, 255, 255)), [cv2.IMWRITE_JPEG_QUALITY, 95])
 
 
+def _zoom(path, k):
+    """draw one photo's figure k times larger about the image centre: the camera's distance is wrong, its aim is not"""
+    im = cv2.imread(str(path)); h, w = im.shape[:2]
+    M = np.float32([[k, 0, (1 - k) * w / 2], [0, k, (1 - k) * h / 2]])
+    cv2.imwrite(str(path), cv2.warpAffine(im, M, (w, h), borderValue=(255, 255, 255)), [cv2.IMWRITE_JPEG_QUALITY, 95])
+
+
+def test_a_photo_drawn_a_little_large_is_not_told_its_aim_is_wrong(broken):
+    """10e: a tilted photo drawn 2 % larger about the image centre is aimed where the others are. Its size is the
+    distance item's to tell (10d); the aim height may not count the same error again (it did: 20 mm for each 1 %,
+    because the row was measured from the top of the image in the photo's own scale)"""
+    _zoom(broken / 'el30_045deg.jpg', 1.02)
+    rc, out = check(broken)
+    e = [l for l in out.splitlines() if 'el30 45° 對準高度:' in l]
+    assert e and '[FAIL]' not in e[0], e
+    mm = abs(int(re.search(r'([+-]\d+) mm', e[0]).group(1)))
+    assert mm <= 12, e                                   # the aim point did not move
+
+
 def test_aim_point_and_tilt(broken):
     """10e: the clean set passes; a low20 view shifted sideways, or an el30 pair framed off the image centre, fails centring, an el30 view moved up fails the aim
     height, and a low20 view drawn without the −20° foreshortening (4 % taller) fails the tilt"""
