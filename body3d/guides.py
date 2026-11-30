@@ -824,7 +824,7 @@ def the_model(build=None, cache=None):
         return None
 
 
-def status(photos, log=None, stance=False, model=None, cache=None):
+def status(photos, log=None, stance=False, model=None, cache=None, released=()):
     """{'stage': 1..7 (階段 1.1-1.7) or None when all 33 are drawn and measured, 'key', 'title', 'draw': the photos to draw now,
     'results': this stage's measurements, 'waived': photos let through after MAX_TRIES}. log: {photo: [digests of
     the versions that failed]} from earlier calls, updated here"""
@@ -834,7 +834,9 @@ def status(photos, log=None, stance=False, model=None, cache=None):
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
         res = check_stage(P, key, stance)
-        bad = sorted({r['photo'] for r in res if r['level'] == 'FAIL'})
+        # a released photo is not sent back: it was measured and looked at as it was drawn. Gemini, v040: its released
+        # front photo, enlarged from 1024 to 2048 by photo_size.py, measured 8.2 mm where it had measured 7.7 (limit 8)
+        bad = sorted({r['photo'] for r in res if r['level'] == 'FAIL' and r['photo'] not in released})
         redo = []
         for n in bad:
             tries = log.setdefault(n, [])
@@ -860,7 +862,7 @@ def status(photos, log=None, stance=False, model=None, cache=None):
                 model=record, before=before)
 
 
-def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None):
+def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=()):
     """write the guides of the stage to draw now into `out` (one PNG per photo, guides.md, stage.json); returns the
     status without the photo cache. log_path: where the failed tries of every photo are kept (default: in `out`).
     next_step keeps one for the whole avatar: a photo let through after MAX_TRIES stays let through in the next
@@ -868,7 +870,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     os.makedirs(out, exist_ok=True)
     log_path = log_path or os.path.join(out, 'stage_log.json')
     log = json.load(open(log_path, encoding='utf-8')) if os.path.exists(log_path) else {}
-    st = status(photos, log, stance, model, cache)
+    st = status(photos, log, stance, model, cache, released)
     json.dump(log, open(log_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     P = st.pop('P')
     for f in os.listdir(out):                      # the guides of earlier stages were made from photos since redrawn
