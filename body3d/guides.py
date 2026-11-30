@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.3.2'
+__version__ = '1.3.3'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -91,6 +91,7 @@ BAND_FAIL = 12.0                 # mm: the part of the body (calf, thigh, hip, w
 WIDTH_FAIL = 5.0                 # %: the front photo's width at chest, waist, hip, thigh, calf against the model's (gate 1 fails two photos 5 % apart there)
 FRONT_SHAPE_FAIL = 8.0           # mm: the front photo's outline below the neck against the template's in its guide (an initial value)
 POSE_FAIL = 10.0                 # mm: the middle of each leg in the front photo against the template's in its guide (an initial value)
+DIAG_CENTRE_FAIL = 15.0          # mm: the middle of a diagonal photo (hand tip to hand tip) against the model's seen from that angle
 STANCE_FAIL = 8.0                # mm: the left side photo's outline below the shoulders against the template's side outline
                                  # (photos not drawn on it: 13-40 mm; no photo was drawn on it yet, so the limit is a first guess)
 FLIP_FAIL = 3.0                  # %: outline against the opposite photo flipped (not shared / union)
@@ -399,6 +400,9 @@ def check_front(P, stance=False):
     return out
 
 
+_MODEL_MID = {}                  # (model, where it stands, angle, size) -> the middle of the model's view off its axis, px
+
+
 def check_level(P, angle, L, stance=False):
     """a level photo against the front photo's lines and, when the opposite photo is there, its flipped outline.
     stance: the left side photo also against the template's side outline (an avatar drawn on the template)"""
@@ -445,6 +449,26 @@ def check_level(P, angle, L, stance=False):
                     out.append(_r(name, '模板的側面外形（最差的部位）', w[0], BAND_FAIL, 'mm',
                                   f'從側面看，「{w[1]}」這一段的外形離模型圖 {w[0]:.0f} mm：胸往前多少、臀往後多少都要和模型一樣'))
         except Exception:                              # no template, no scipy: the lines alone
+            pass
+    if stance and angle in (45, 135, 225, 315):
+        # one diagonal photo at a time (the user, 2026-11-30: "1 要加"). Gate 1 measures the middle of a pair, which
+        # is right for the camera's aim: arms that lie a little before or behind the axis put a perfect T-pose off
+        # the middle of a diagonal view, to opposite sides in opposite views (the synthetic set: -21 and +19 mm;
+        # the model: +16 and -16 mm). But two pairs that say two different things pass it too: Gemini avatar_001
+        # v059 had 45 deg at +48 mm and 135 deg at +10 mm, and the hull carved from them lost a hand. The model says
+        # where the arms are, so each diagonal photo is held against the model seen from its angle
+        try:
+            import shape_guide
+            key_ = (shape_guide.TEMPLATE, str(shape_guide.PLACE), angle, m.shape[0])
+            if key_ not in _MODEL_MID:
+                mm_ = shape_guide.model_picture(m.shape[0], FRONT_HEIGHT[0], float(angle), parts=True)[1]
+                mc = np.flatnonzero(mm_.any(0)); axis = (shape_guide.PLACE['cx'] if shape_guide.PLACE else 0.5) * m.shape[1]
+                _MODEL_MID[key_] = (mc[0] + mc[-1]) / 2 - axis
+            d = 1000 * (((cols[0] + cols[-1]) / 2 - L['cx']) - _MODEL_MID[key_]) / s
+            out.append(_r(name, '左右的位置（對模型）', d, DIAG_CENTRE_FAIL, 'mm',
+                          f'指尖到指尖的中間比模型從這個角度看的偏{"右" if d > 0 else "左"} {abs(d):.0f} mm：手臂在身體前後的位置照模型圖，'
+                          '兩隻手伸得一樣長；身體中心在畫面正中央'))
+        except Exception:
             pass
     if flipped:
         d = differ(m, P.mask(opp)[:, ::-1])
