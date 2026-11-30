@@ -140,6 +140,8 @@ def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 20
     V, F = finer(*finer(V0, F)); body = np.unique(F)
     if L is None:
         top = size * (1 - share) / 2; L = dict(top=top, floor=top + share * size, cx=size / 2, shape=(size, size))
+        if PLACE:                                      # the model that follows a front photo stands where the photo's figure does
+            L = dict(top=PLACE['top'] * size, floor=PLACE['floor'] * size, cx=PLACE['cx'] * size, shape=(size, size))
     L = dict(L, s=float(L['floor'] - L['top']))        # the figure is 1 unit tall
     move = np.array([(V[body, 0].min() + V[body, 0].max()) / 2, V[body, 1].min(), 0]); scale = np.ptp(V[body, 1])
     V = (V - move) / scale
@@ -190,11 +192,15 @@ def model_sheet(cell=1024, share=0.846):
 FACE = os.path.join(HERE, 'data', 'mh_face.npz')
 
 
-def use_model(template, face=None):
-    """draw on another model than the one in the repository (a figure with its own build: model_build.ensure). Its
-    facial landmarks are found once and kept beside it"""
-    global TEMPLATE, FACE
-    TEMPLATE = template; FACE = face or os.path.join(os.path.dirname(template), 'mh_face.npz')
+PLACE = None                     # where the model stands in the frame when it follows a front photo: {'top', 'floor', 'cx'} as shares of the frame
+
+
+def use_model(template, face=None, place=None):
+    """draw on another model than the one in the repository (a figure with its own build: model_build.ensure, or the
+    model that follows its front photo: model_build.fit, which also says where it stands in the frame). Its facial
+    landmarks are found once and kept beside it"""
+    global TEMPLATE, FACE, PLACE
+    TEMPLATE = template; FACE = face or os.path.join(os.path.dirname(template), 'mh_face.npz'); PLACE = place
     if not os.path.exists(FACE):
         try:
             build_face(FACE)
@@ -263,10 +269,13 @@ def first_outline(size, share):
     d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
     V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; face = face_points(V)
     V, F = finer(V, F); body = np.unique(F)             # its 2-3 cm triangles drew an outline of straight pieces
-    top = size * (1 - share) / 2; floor = top + share * size; s = (floor - top) / np.ptp(V[body, 1])
+    top = size * (1 - share) / 2; floor = top + share * size; mid = size / 2
+    if PLACE:
+        top, floor, mid = PLACE['top'] * size, PLACE['floor'] * size, PLACE['cx'] * size
+    s = (floor - top) / np.ptp(V[body, 1])
     x0, y0 = (V[body, 0].min() + V[body, 0].max()) / 2, V[body, 1].min()
-    col = size / 2 + s * (V[:, 0] - x0); row = floor - s * (V[:, 1] - y0)
-    first_outline.face = None if face is None else (np.c_[size / 2 + s * (face[0][:, 0] - x0), floor - s * (face[0][:, 1] - y0)], face[1])
+    col = mid + s * (V[:, 0] - x0); row = floor - s * (V[:, 1] - y0)
+    first_outline.face = None if face is None else (np.c_[mid + s * (face[0][:, 0] - x0), floor - s * (face[0][:, 1] - y0)], face[1])
     m = np.zeros((size, size), np.uint8)
     for t in np.round(np.stack([col, row], 1)[F]).astype(np.int32):
         cv2.fillConvexPoly(m, t, 1)

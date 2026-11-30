@@ -30,6 +30,7 @@ DEFAULT = dict(cup='F', kg=45.0, cm=165.0)
 DENSITY = 1.01                                   # kg per litre
 FIXED = dict(gender=0.0, age=0.5, muscle=0.5, proportions=0.6, height=0.5, firmness=0.5)
 MACRO_LINE = "macro.update(gender=0.0, age=0.5, muscle=0.5, weight=0.45, proportions=0.6, height=0.5, cupsize=0.5, firmness=0.5)"
+BAKE_LINE = "TargetService.bake_targets(h)\n"
 FAR = 1000.0                                     # m: a target this far away gives a limb its direction and nothing else
 
 
@@ -40,6 +41,12 @@ def in_blender():
     path = os.path.join(HERE, 'steps', 'mh_prep.py'); src = open(path, encoding='utf-8').read()
     assert MACRO_LINE in src, 'steps/mh_prep.py no longer sets its sliders on the line model_build.py replaces'
     src = src.replace(MACRO_LINE, 'macro.update(**%r)' % (dict(FIXED, **sliders),))
+    extra = os.path.join(work, 'targets.json')         # the targets a model fitted to a front photo carries (fit)
+    if os.path.exists(extra):
+        assert BAKE_LINE in src, 'steps/mh_prep.py no longer bakes its targets on the line model_build.py extends'
+        load = ''.join('TargetService.load_target(h, TargetService.target_full_path(%r), weight=%r, name=%r)\n'
+                       % (os.path.basename(n), float(w), os.path.basename(n)) for n, w in sorted(json.load(open(extra)).items()))
+        src = src.replace(BAKE_LINE, load + BAKE_LINE, 1)
     sys.path.insert(0, os.path.join(HERE, 'steps'))
     exec(compile(src, path, 'exec'), {'__name__': '__main__', '__file__': path})
 
@@ -49,9 +56,15 @@ def blender():
     return os.environ.get('BLENDER') or shutil.which('blender') or '/opt/homebrew/bin/blender'
 
 
-def make(sliders, work, cm=165.0):
-    """the template with these sliders, T-posed (arms straight out, legs straight down): the path of its .npz"""
+def make(sliders, work, cm=165.0, targets=None):
+    """the template with these sliders, T-posed (arms straight out, legs straight down): the path of its .npz.
+    targets: {'eyes/l-eye-trans-up': weight, ...}, the template library's own adjustments, laid over the sliders"""
     os.makedirs(work, exist_ok=True); h = cm / 100
+    extra = os.path.join(work, 'targets.json')
+    if targets:
+        json.dump(targets, open(extra, 'w'))
+    elif os.path.exists(extra):
+        os.remove(extra)
     T = {'height': h}
     for side, sx in (('Left', 1), ('Right', -1)):
         T[side] = {'wrist': [sx * FAR, 0.82 * h, 0.0], 'knee': [sx * 0.09 * h, -FAR, 0.0], 'ankle': [sx * 0.09 * h, -FAR, 0.0]}
@@ -167,6 +180,205 @@ def ensure(build=None, cache=None, say=print):
         np.savez_compressed(npz, **{k: a[k].astype(ref[k].dtype) for k in ref.files})
         json.dump(dict(build=build, sliders=dict(FIXED, **sliders), measured=m), open(rec, 'w'), ensure_ascii=False, indent=1)
     return npz, json.load(open(rec, encoding='utf-8'))
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# the model follows the front photo (the user, 2026-11-30: "有一張漂亮的正面圖, 要調模型配合, 配合之後就正面跟模型都不能改")
+
+# one signed slider each: +1 is the first target at full weight, -1 the second; True: the left and the right one together
+FACE_SLIDERS = {
+    'eye-y': ('eyes/{s}-eye-trans-up', 'eyes/{s}-eye-trans-down', True), 'eye-x': ('eyes/{s}-eye-trans-out', 'eyes/{s}-eye-trans-in', True),
+    'eye-scale': ('eyes/{s}-eye-scale-incr', 'eyes/{s}-eye-scale-decr', True),
+    'brow-y': ('eyebrows/eyebrows-trans-up', 'eyebrows/eyebrows-trans-down', False),
+    'nose-y': ('nose/nose-trans-up', 'nose/nose-trans-down', False), 'nose-v': ('nose/nose-scale-vert-incr', 'nose/nose-scale-vert-decr', False),
+    'mouth-y': ('mouth/mouth-trans-up', 'mouth/mouth-trans-down', False), 'mouth-h': ('mouth/mouth-scale-horiz-incr', 'mouth/mouth-scale-horiz-decr', False),
+    'chin-h': ('chin/chin-height-incr', 'chin/chin-height-decr', False),
+    'head-v': ('head/head-scale-vert-incr', 'head/head-scale-vert-decr', False), 'head-h': ('head/head-scale-horiz-incr', 'head/head-scale-horiz-decr', False),
+    'head-y': ('head/head-trans-up', 'head/head-trans-down', False)}
+BODY_SLIDERS = {
+    'bust': ('torso/measure-bust-circ-incr', 'torso/measure-bust-circ-decr', False), 'underbust': ('torso/measure-underbust-circ-incr', 'torso/measure-underbust-circ-decr', False),
+    'waist': ('torso/measure-waist-circ-incr', 'torso/measure-waist-circ-decr', False), 'hips': ('torso/measure-hips-circ-incr', 'torso/measure-hips-circ-decr', False),
+    'hip-w': ('hip/hip-scale-horiz-incr', 'hip/hip-scale-horiz-decr', False), 'waist-hip': ('torso/measure-waisttohip-dist-incr', 'torso/measure-waisttohip-dist-decr', False),
+    'thigh-w': ('legs/{s}-upperleg-scale-horiz-incr', 'legs/{s}-upperleg-scale-horiz-decr', True), 'thigh-fat': ('legs/{s}-upperleg-fat-incr', 'legs/{s}-upperleg-fat-decr', True),
+    'calf-w': ('legs/{s}-lowerleg-scale-horiz-incr', 'legs/{s}-lowerleg-scale-horiz-decr', True), 'calf-fat': ('legs/{s}-lowerleg-fat-incr', 'legs/{s}-lowerleg-fat-decr', True)}
+RIDGE = dict(face=0.6, body=0.6)       # px of pull towards 0 for a slider at 1: a model at its sliders' ends is no face any more
+
+
+def targets_dir():
+    """where the template library keeps its targets on this machine (MPFB, a Blender extension)"""
+    import glob
+    for pat in (os.environ.get('MPFB_TARGETS') or '', '~/Library/Application Support/Blender/*/extensions/*/mpfb/data/targets',
+                '~/.config/blender/*/extensions/*/mpfb/data/targets', '~/AppData/Roaming/Blender Foundation/Blender/*/extensions/*/mpfb/data/targets',
+                '~/Library/Application Support/Blender/*/scripts/addons/mpfb/data/targets', '~/.config/blender/*/scripts/addons/mpfb/data/targets'):
+        got = sorted(glob.glob(os.path.expanduser(pat))) if pat else []
+        if got:
+            return got[-1]
+    raise RuntimeError('the template library\'s targets were not found: set MPFB_TARGETS to .../mpfb/data/targets')
+
+
+def target_delta(name, n, root=None):
+    """a target as it moves the rest mesh: (n, 3) in the rest mesh's axes (z up), in decimetres as the file has them"""
+    import gzip
+    out = np.zeros((n, 3))
+    with gzip.open(os.path.join(root or targets_dir(), name + '.target.gz'), 'rt') as f:
+        for line in f:
+            q = line.split()
+            if len(q) == 4 and not line.startswith('#'):
+                out[int(q[0])] = (float(q[1]), -float(q[3]), float(q[2]))
+    return out
+
+
+def as_targets(weights, sliders):
+    """{slider: -1..1} -> {target: 0..1} as make() takes them"""
+    out = {}
+    for k, w in weights.items():
+        up, down, both = sliders[k]
+        if abs(w) > 0.02:
+            for sd in (('l', 'r') if both else ('',)):
+                out[(up if w > 0 else down).format(s=sd)] = round(min(1.0, abs(float(w))), 3)
+    return out
+
+
+class _Frame:
+    """the model in the frame of a front photo, and what moving a slider does to it there. Sliders are laid over the
+    posed mesh as the target files move the rest mesh (turned by each vertex's own pose): exact for the head and the
+    legs, close for the rest; the model is built with them afterwards and measured as built"""
+
+    def __init__(self, npz, size):
+        import shape_guide
+        d = np.load(npz); self.d = d; self.size = size
+        self.F = shape_guide.template_faces(d); self.body = np.unique(self.F)
+        self.posed = d['posed'].astype(float); self.R = d['Mv'].astype(float)[:, :3, :3]
+        self.unit = 0.1 * np.ptp(self.posed[self.body, 2]) / max(1e-9, np.ptp(d['rest'].astype(float)[self.body, 2]))
+        self.root = targets_dir(); self._delta = {}
+        self.tri = [self.F[:, :3], self.F[:, [0, 2, 3]]] if self.F.shape[1] == 4 else [self.F]
+
+    def delta(self, slider, sliders):
+        if slider not in self._delta:
+            up, down, both = sliders[slider]; n = len(self.posed)
+            one = lambda name: sum(target_delta(name.format(s=sd), n, self.root) for sd in (('l', 'r') if both else ('',)))
+            turn = lambda v: self.unit * np.einsum('nij,nj->ni', self.R, v)
+            self._delta[slider] = (turn(one(up)), turn(one(down)))
+        return self._delta[slider]
+
+    def mesh(self, weights, sliders):
+        P = self.posed.copy()
+        for k, w in weights.items():
+            up, down = self.delta(k, sliders)
+            P += w * up if w > 0 else -w * down
+        return np.c_[P[:, 0], P[:, 2], -P[:, 1]]            # x her left, y up, z front
+
+    def project(self, V, place):
+        """columns and rows of the vertices for a model standing where `place` has it (fractions of the frame)"""
+        V0 = self.mesh({}, {}); s = (place['floor'] - place['top']) * self.size / np.ptp(V0[self.body, 1])
+        x0 = (V0[self.body, 0].min() + V0[self.body, 0].max()) / 2; y0 = V0[self.body, 1].min()
+        return np.c_[place['cx'] * self.size + s * (V[:, 0] - x0), place['floor'] * self.size - s * (V[:, 1] - y0)], s
+
+    def mask(self, V, place):
+        import cv2
+        xy, _ = self.project(V, place); m = np.zeros((self.size, self.size), np.uint8)
+        for F in self.tri:
+            for t in np.round(xy[F]).astype(np.int32):
+                cv2.fillConvexPoly(m, t, 1)
+        return m > 0
+
+
+def _edges(m, rows, cx, half):
+    """the body's outline where a front photo and the model can be compared: at each row the outer left and right
+    edge within `half` of the axis (the arms are outside), and under the crotch the two inner edges; NaN where a row
+    has none (the outline runs out of the window: the shoulders)"""
+    out = np.full((len(rows), 4), np.nan); c0, c1 = int(cx - half), int(cx + half)
+    for i, r in enumerate(rows):
+        xs = np.flatnonzero(m[int(r), c0:c1])
+        if len(xs) < 4 or xs[0] == 0 or xs[-1] == c1 - c0 - 1:
+            continue
+        out[i, 0], out[i, 1] = c0 + xs[0], c0 + xs[-1]
+        gap = np.flatnonzero(np.diff(xs) > 3)
+        if len(gap):
+            j = gap[np.argmax(np.diff(xs)[gap])]; out[i, 2], out[i, 3] = c0 + xs[j], c0 + xs[j + 1]
+    return out
+
+
+def _solve(A, b, ridge):
+    from scipy.optimize import lsq_linear
+    ok = np.isfinite(b) & np.isfinite(A).all(1)
+    A2 = np.vstack([A[ok], ridge * np.eye(A.shape[1])]); b2 = np.concatenate([b[ok], np.zeros(A.shape[1])])
+    return lsq_linear(A2, b2, bounds=(-1, 1)).x
+
+
+def fit(photo, build=None, cache=None, say=print):
+    """the model that follows a front photo: (the template .npz, its record). The build (cup, weight, height) gives
+    the model to start from; where it stands in the frame, the widths of its body and the places of its face's
+    features are then moved onto the photo, and the model is built once with what was found. Kept in `cache` under
+    the photo's digest: the same photo gives the same model, and the model of a released photo is not made again"""
+    import hashlib
+    import cv2
+    import guides
+    import shape_guide
+    import check_turnaround as ct
+    digest = hashlib.sha1(open(photo, 'rb').read()).hexdigest()[:12]
+    base, have = ensure(build, cache, say=say)
+    d = os.path.join(cache, 'fitted_' + digest); npz, rec = os.path.join(d, 'mh_template.npz'), os.path.join(d, 'model.json')
+    if os.path.exists(npz) and os.path.exists(rec):
+        return npz, json.load(open(rec, encoding='utf-8'))
+    im = cv2.imread(photo); size = im.shape[0]; m = ct.segment(im)[0] > 0
+    L = guides.front_lines(m)
+    if L is None:
+        raise RuntimeError('the front photo is no T-pose figure on white: nothing to fit the model to')
+    fr = _Frame(base, size); share = guides.FRONT_HEIGHT[0]
+    place = dict(top=(1 - share) / 2, floor=(1 + share) / 2, cx=0.5)
+    # 1. where it stands: the floor, the crotch and the arms of the model onto the photo's (not the head top: hair)
+    M = guides.front_lines(fr.mask(fr.mesh({}, {}), place))
+    if M is None:
+        raise RuntimeError('the model has no T-pose outline')
+    rows = [(M['floor'], L['floor']), ((M['arm_top'] + M['arm_bot']) / 2, (L['arm_top'] + L['arm_bot']) / 2)]
+    if M.get('crotch') and L.get('crotch'):
+        rows.append((M['crotch'], L['crotch']))
+    a, b = np.polyfit([r[0] for r in rows], [r[1] for r in rows], 1)
+    torso = np.flatnonzero(m[int(L['arm_bot'] + 0.05 * L['s']):int(L['arm_bot'] + 0.25 * L['s'])].any(0))
+    place = dict(top=(a * place['top'] * size + b) / size, floor=(a * place['floor'] * size + b) / size,
+                 cx=((torso[0] + torso[-1]) / 2 if len(torso) else size / 2) / size)
+    # 2. the body: its outline from under the arms to the ankles
+    top_r, floor_r = place['top'] * size, place['floor'] * size; h = floor_r - top_r
+    rws = np.linspace(floor_r - 0.86 * h * 0.94, floor_r - 0.05 * h, 60); half = 0.16 * h; cx = place['cx'] * size
+    want = _edges(m, rws, cx, half); w_body = {k: 0.0 for k in BODY_SLIDERS}; names = list(BODY_SLIDERS)
+    feat = lambda w: _edges(fr.mask(fr.mesh(w, BODY_SLIDERS), place), rws, cx, half).ravel()
+    for _ in range(2):
+        f0 = feat(w_body)
+        A = np.stack([(feat(dict(w_body, **{k: min(1.0, w_body[k] + 0.5)})) - feat(dict(w_body, **{k: max(-1.0, w_body[k] - 0.5)})))
+                      / (min(1.0, w_body[k] + 0.5) - max(-1.0, w_body[k] - 0.5)) for k in names], 1)
+        x = _solve(A, want.ravel() - f0 + np.nan_to_num(A) @ np.array([w_body[k] for k in names]), RIDGE['body'])
+        w_body = dict(zip(names, np.clip(x, -1, 1)))
+    # 3. the face: its features where the photo has them
+    found = guides.face_in_photo(im, L['top'], L['floor'], cx)
+    w_face = {k: 0.0 for k in FACE_SLIDERS}
+    if found is not None and os.path.exists(shape_guide.FACE if os.path.dirname(base) == os.path.dirname(shape_guide.TEMPLATE)
+                                             else os.path.join(os.path.dirname(base), 'mh_face.npz')):
+        fd = np.load(os.path.join(os.path.dirname(base), 'mh_face.npz'))
+        ids = [np.unique(fd[k]) for k in ('eye_l', 'eye_r', 'brow_l', 'brow_r', 'nose', 'lips')]; more = [152, 234, 454]
+        def marks(w):
+            V = fr.mesh(dict(w_body, **w), dict(BODY_SLIDERS, **FACE_SLIDERS))
+            pts = (V[fd['tri']] * fd['w'][..., None]).sum(1); xy, _ = fr.project(pts, place)
+            return np.concatenate([xy[i].mean(0) for i in ids] + [0.5 * xy[i] for i in more])
+        tgt = np.concatenate([found[i].mean(0) for i in ids] + [0.5 * found[i] for i in more]); f0 = marks({})
+        fnames = list(FACE_SLIDERS)
+        A = np.stack([(marks({k: 1.0}) - marks({k: -1.0})) / 2 for k in fnames], 1)
+        w_face = dict(zip(fnames, _solve(A, tgt - f0, RIDGE['face'])))
+    targets = dict(as_targets(w_body, BODY_SLIDERS), **as_targets(w_face, FACE_SLIDERS))
+    sliders = {k: v for k, v in have['sliders'].items() if k not in FIXED}
+    os.makedirs(d, exist_ok=True); say(f'making the model that follows front photo {digest} (Blender, a minute)')
+    made = np.load(make(sliders, os.path.join(d, 'try'), have['build']['cm'], targets)); ref = np.load(os.path.join(HERE, 'data', 'mh_template.npz'))
+    np.savez_compressed(npz, **{k: made[k].astype(ref[k].dtype) for k in ref.files})
+    # the head grew or shrank: the scale stays (the floor and the px per m of the model it started from), the top moves
+    tall = np.ptp(made['posed'].astype(float)[fr.body, 2]) / np.ptp(fr.posed[fr.body, 2])
+    place['top'] = place['floor'] - (place['floor'] - place['top']) * tall
+    import shutil
+    shutil.copyfile(os.path.join(os.path.dirname(base), 'mh_face.npz'), os.path.join(d, 'mh_face.npz'))   # the same mesh: the same landmarks
+    record = dict(build=have['build'], sliders=have['sliders'], measured=have.get('measured'), fitted_to=digest, targets=targets,
+                  place={k: round(float(v), 5) for k, v in place.items()},
+                  weights=dict(body={k: round(float(v), 3) for k, v in w_body.items()}, face={k: round(float(v), 3) for k, v in w_face.items()}))
+    json.dump(record, open(rec, 'w'), ensure_ascii=False, indent=1)
+    return npz, record
 
 
 def words(record):
