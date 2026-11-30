@@ -767,7 +767,7 @@ def test_a_tilted_photo_off_the_green_line_is_sent_back(synth_set, tmp_path):
     d = some(synth_set, str(tmp_path / 'p'))
     assert g.status(d)['stage'] is None                                   # perfect photos: nothing to draw again
     moved(os.path.join(d, 'el30_090deg.jpg'), dy=60)                      # the camera aimed 60 px higher
-    moved(os.path.join(d, 'low20_225deg.jpg'), dx=40)                     # the figure off the middle
+    moved(os.path.join(d, 'low20_225deg.jpg'), dx=80)                     # the figure off the middle: off the hull's and off the arms'
     f = os.path.join(d, 'el30_315deg.jpg'); im = cv2.imread(f); h, w = im.shape[:2]
     M = cv2.getRotationMatrix2D((w / 2, h / 2), 0, 1.12)                  # the camera nearer: the figure 12 % larger
     cv2.imwrite(f, cv2.warpAffine(im, M, (w, h), borderValue=(255, 255, 255)), [cv2.IMWRITE_JPEG_QUALITY, 95])
