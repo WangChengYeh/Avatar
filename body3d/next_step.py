@@ -77,7 +77,7 @@ MUST = (
     '**人的回答只有人可以給**（ok、重畫、go、繼續）：人在 issue 留言，或直接在對話框對你說。人在對話框說的，用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記，也不可以替人在 issue 留言（你的留言第一行一律是「> 由 **你的名字** …」）。',
     '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。',
     '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
-    '**交給生圖 AI 的圖照 `guides.md` 的清單給，不多不少。** 每一張照片最多 3 張：它的輪廓圖、模型的五個方向、一張長相的參考；不要自己裁切、不要換成別張、不要多給。',
+    '**交給生圖 AI 的圖照 `guides.md` 的清單給，不多不少。** 每一張照片最多 3 張：它的輪廓圖，加上清單列的長相參考（正面照另有模型的五個方向）；不要自己裁切、不要換成別張、不要多給。',
     '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就發 issue，不要自己想辦法繞過。',
     '**每一版跑完先放上雲端硬碟並登記（UPLOAD）。** 照片、縮圖、雲端硬碟的連結都不可以放到 GitHub，只寫路徑。',
 )
@@ -487,8 +487,8 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         why += f'。連續 {guides.MAX_TRIES} 次沒照著線、先放行的：{"、".join(st["waived"])}'
     # what goes to the image AI is listed per photo in guides.md, three images at most (guides.MAX_IMAGES): Gemini's tool
     # takes no more, and four were asked for. The user, 2026-11-30: what is not needed is left out; the model picture is
-    give = (f'照 {st["guides"]} 畫：每一張照片底下列了要交給生圖 AI 的圖（最多 {guides.MAX_IMAGES} 張：它的輪廓圖、'
-            f'模型的五個方向 {guides.SHEET_FILE}、一張長相的參考），**照清單給，不多不少，不要裁切、不要換成別張**。'
+    give = (f'照 {st["guides"]} 畫：每一張照片底下列了要交給生圖 AI 的圖（最多 {guides.MAX_IMAGES} 張：它的輪廓圖，'
+            f'加上長相的參考；模型的五個方向 {guides.SHEET_FILE} 只在畫正面照時給），**照清單給，不多不少，不要裁切、不要換成別張**。'
             if st['files'] else f'照 {st["guides"]} ')
     if len(st.get('hand') or {}) == 1:                 # one photo: say the three here as well
         give += '這一張要交的是：' + '、'.join(next(iter(st['hand'].values()))) + '。'

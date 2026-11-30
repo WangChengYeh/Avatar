@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.1.9'
+__version__ = '1.1.10'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -942,19 +942,25 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # guide, the model from five sides (the user, 2026-11-30: "模型圖很重要"), and one picture for the look:
                 # the nearest photo it comes from; for the front photo of a figure drawn again, her look sheet; for an
                 # enlarged head, her old enlarged head of the same angle. The user: what is not needed is left out
-                third = None
+                # The user, later the same day: the model from five sides goes with the front photo only ("畫正面照的
+                # 時候要模型圖，之後的就不用"): every later guide has the model under its lines already, and the place is
+                # better used for a second photo she is drawn from
                 old_head = os.path.join(look['heads'], n + '.jpg') if look.get('heads') else None
-                if st['key'] == 'front' and look.get('sheet'):
-                    third = (look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情、眉毛、髮型髮色、膚色、'
-                                            '衣服的款式和顏色照它；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**')
-                elif st['key'] == 'heads' and old_head and os.path.isfile(old_head):
-                    third = (old_head, '這個人原本同一個角度的頭部放大圖：長相、髮型、膚質、光影、寫實的程度照它')
-                elif refs[n]:
-                    third = (os.path.join(os.path.abspath(photos), refs[n][0] + '.jpg'),
-                             '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣')
-                hand[n] = [(os.path.join(os.path.abspath(out), f), '底圖：身體照它的模型，位置照它的線'),
-                           (os.path.join(os.path.abspath(out), SHEET_FILE), '模型的五個方向：只當參考，讓它知道身體有多厚')] \
-                    + ([third] if third else [])
+                more = []
+                if st['key'] == 'front':
+                    more = [(os.path.join(os.path.abspath(out), SHEET_FILE), '模型的五個方向：只當參考，讓它知道身體有多厚')]
+                    if look.get('sheet'):
+                        more += [(look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情、眉毛、髮型髮色、膚色、'
+                                                 '衣服的款式和顏色照它；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**')]
+                else:
+                    src = list(refs[n])
+                    if st['key'] == 'heads':
+                        src = [r for r in src if not r[:2].isdigit() or r == FULL[0]]     # the same-angle photo is the guide itself
+                        if old_head and os.path.isfile(old_head):
+                            more = [(old_head, '這個人原本同一個角度的頭部放大圖：長相、髮型、膚質、光影、寫實的程度照它')]
+                    more += [(os.path.join(os.path.abspath(photos), r + '.jpg'),
+                              '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣') for r in src]
+                hand[n] = [(os.path.join(os.path.abspath(out), f), '底圖：身體照它的模型，位置照它的線')] + more
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
@@ -970,8 +976,10 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
             lines += [f'**這個人物的模型身材：{model_build.words(st["model"])}。** 畫的時候身材照這個：不要畫得更豐滿或更瘦。'
                       '（罩杯是用胸部的體積定的；模型是 MakeHuman 的標準女性身體調成這個身材。）', '']
         # the model from every side, on one sheet beside the guides (the user, 2026-11-29: then the information is
-        # complete; a front view alone does not show how deep the chest is)
+        # complete; a front view alone does not show how deep the chest is); 2026-11-30: with the front photo only
         try:
+            if st['key'] != 'front':
+                raise LookupError
             import shape_guide
             sheet = os.path.join(out, SHEET_FILE)
             if not os.path.exists(sheet):
@@ -979,7 +987,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
             st['sheet'] = sheet
             lines += [f'**模型的五個方向：`{SHEET_FILE}`。** 同一個模型從正面（中間）、她的左側（右邊那格）、她的右側（左邊那格）、'
                       '上面、下面看的樣子，像零件的三視圖那樣排：每一格放在「從那一邊看」的位置，每一格都和照片一樣大（1:1，中間那格就是正面的模型圖）。'
-                      '這張**只是參考，不要照著它畫成一張圖**：每畫一張照片都交給生圖 AI（上面每一張的清單裡都有它），讓它知道這個身體從別的方向看有多厚：'
+                      '這張**只是參考，不要照著它畫成一張圖**：畫正面照時交給生圖 AI（清單裡有它），讓它知道這個身體從別的方向看有多厚：'
                       '胸往前多少、臀往後多少、腰有多細都照模型，不要畫得比模型豐滿或單薄（從正面看不出厚度，畫錯了要到側面才對不上）。', '']
         except Exception:
             pass
