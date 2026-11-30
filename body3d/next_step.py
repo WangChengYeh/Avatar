@@ -1041,9 +1041,20 @@ def decide(ws, avatar, agent, name, template, state):
         if order.get('keep') is not None:              # none kept, or only the photos that define her: the rest is drawn anew
             # drawn again from the front photo: the tries of the photos drawn before are not this set's (Gemini's v038
             # front photo was let through on its first try: three tries were left in the log from v033)
+            # ... but the photos that are kept are the same photos: what was tried on them stays. Set aside with the
+            # rest, each new order sent the kept back and side photos round three more tries on an item they miss by
+            # a little (ChatGPT avatar_001 v102: the kept right side, 8.5 % against 3 %, drawn three times again), and
+            # the photos that define her were changed by an order that said to keep them
             log_ = os.path.join(ws, 'stage_log.json')
             if os.path.exists(log_):
-                os.replace(log_, os.path.join(ws, f'stage_log_before_v{cn + 1:03d}.json'))
+                old_ = load(log_, {}) or {}
+                shutil.copyfile(log_, os.path.join(ws, f'stage_log_before_v{cn + 1:03d}.json'))
+                json.dump({k: v for k, v in old_.items() if k in (order.get('keep') or [])}, open(log_, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+            # ... and a part Claude was told of (all of it let through unmet) that is kept whole is not told again
+            import guides as guides_
+            for key_, _, names_ in guides_.STAGES:
+                if all(n_ in (order.get('keep') or []) for n_ in names_) and any(t.endswith(':' + key_) for t in state.get('waived_told', [])):
+                    state.setdefault('waived_told', []).append(f'{order["id"]}:{key_}')
         state['rounds_from'] = cn + 1                  # a new order from Claude: its rounds are counted from here
         if order.get('issue'):
             state['waiting'] = None

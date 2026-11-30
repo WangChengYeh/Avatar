@@ -448,8 +448,12 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
     for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL', 'DIAG_CENTRE_FAIL'):
         monkeypatch.setattr(g, k, 999.0)    # a front photo that is on the template
     state = {}
+    # what was tried on the photos: the kept ones keep theirs (they are the same photos), the others start again
+    json.dump({g.FULL[180]: ['a', 'b', 'c'], g.FULL[225]: ['d', 'e', 'f']}, open(ws / 'stage_log.json', 'w'))
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
     step = r['steps'][0]
+    assert json.load(open(ws / 'stage_log.json')) == {g.FULL[180]: ['a', 'b', 'c']}
+    assert g.FULL[225] in json.load(open(ws / 'stage_log_before_v002.json'))
     assert r['state'] == 'DRAW' and g.FULL[0] + '.jpg' in step and g.FULL[180] + '.jpg' in step and '*.jpg' not in step
     assert g.FULL[90] not in step and state['staged'] == dict(order='t2', version=2, stance=True, follow=False)
     some(v1 / 'photos', str(ws / 'v002' / 'photos'), [g.FULL[0], g.FULL[180]])
