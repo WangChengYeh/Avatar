@@ -393,7 +393,7 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
                    f'人在對話框對你說了（ok／可以／重畫 …），用 {me} --said "<人的原話，一字不改>" 登記，它會給下一步'])
 
 
-def stop(ws, state, agent, avatar, why, me):
+def stop(ws, state, agent, avatar, why, me, kind='rounds'):
     """the STOP state: one comment for the people, then nothing until a new order"""
     q = shlex.quote
     vs = versions(ws); cn = vs[-1][0] if vs else 0
@@ -404,7 +404,7 @@ def stop(ws, state, agent, avatar, why, me):
         f'要繼續的話，請直接在對話框對 {agent} 說 **go**（或「繼續」）：會再跑最多 {TOTAL_ROUNDS} 輪，到了再停。\n')
     post = message_step(ws, agent, note, [os.path.join(ws, 'state_machine.html')], '停下來等人決定')
     first = state.get('stopped') != why
-    state['stopped'] = why
+    state['stopped'] = why; state['stopped_kind'] = kind
     if first:
         state['stopped_at'] = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
     return dict(state='STOP', why=why, steps=(
@@ -449,7 +449,10 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     if not st['stage']:
         return None
     tries = len((load(os.path.join(ws, 'stage_log.json'), {}) or {}).get(ALL33[0], []))
-    if st['stage'] == 1 and st['redo'] and tries >= FRONT_TRIES and state is not None and state.get('stopped'):
+    if state is not None and state.get('stopped_kind') == 'front' and not (st['stage'] == 1 and st['redo']):
+        for k in ('stopped', 'stopped_at', 'stopped_kind'):     # the front photo follows the model now: that stop is over
+            state.pop(k, None)
+    if st['stage'] == 1 and st['redo'] and tries >= FRONT_TRIES and state is not None and state.get('stopped_kind') == 'front':
         # the person said go after this stop (ChatGPT, v095: the go was registered and the answer stayed STOP: go_given
         # was asked only at the round limit): FRONT_TRIES more tries, the old ones set aside in the log
         go = go_given(state, orders().get(f'{(agent or "").lower()}/{avatar}'))
@@ -457,13 +460,13 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
             log_ = os.path.join(ws, 'stage_log.json'); kept = load(log_, {}) or {}
             kept.setdefault('_before_go', []).append({ALL33[0]: kept.pop(ALL33[0], [])[:-1]})
             json.dump(kept, open(log_, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-            state['go'] = go; state.pop('stopped', None); state.pop('stopped_at', None)
+            state['go'] = go; state.pop('stopped', None); state.pop('stopped_at', None); state.pop('stopped_kind', None)
             tries = 0                                  # the photo that is there counts again when it is measured next
     if st['stage'] == 1 and st['redo'] and tries >= FRONT_TRIES and state is not None:
         # the front photo is never let through (the model has to be met), so its tries need an end of their own
         return stop(ws, state, agent or '', avatar or os.path.basename(ws),
                     f'正面照畫了 {tries} 次都沒有照著模型（' + '；'.join(f'{x["item"]} {x["value"]:.1f} {x["unit"]}，門檻 {x["limit"]:g}'
-                                                            for x in st['results'] if x['level'] == 'FAIL') + '）。正面照不放行，所以停下來。', me)
+                                                            for x in st['results'] if x['level'] == 'FAIL') + '）。正面照不放行，所以停下來。', me, kind='front')
     trace = None
     try:                                               # what was measured, for the page of the way this avatar went
         import state_page
@@ -867,7 +870,8 @@ def decide(ws, avatar, agent, name, template, state):
     if out and cn in done and len(done) >= limit:
         return stop(ws, state, agent, avatar, f'從 v{state["rounds_from"]:03d} 起已經跑完 {len(done)} 輪（{"、".join(f"v{n:03d}" for n in done)}），'
                                               f'還沒有可以交付的結果；上限是 {limit} 輪。再重畫或再改程式之前，要人看過、決定怎麼走。', me)
-    state.pop('stopped', None)
+    if state.get('stopped_kind') != 'front':
+        state.pop('stopped', None)                     # the front photo's stop is ended in draw_step, by a go or a photo that fits
     # waiting on Claude: an issue or a PR
     w = state.get('waiting')
     if w:
