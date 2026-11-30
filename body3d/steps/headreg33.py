@@ -7,7 +7,10 @@ from scipy import ndimage as ndi
 cams = json.load(open('cams33.json'))
 v = trimesh.load('body33s.ply').vertices
 head = v[v[:, 1] > 1.36]                       # head + upper neck
-H = W = 2048
+import glob as _glob
+H, W = cv2.imread(sorted(_glob.glob('mask_*.png'))[0], 0).shape      # the frame of this set (1024 or 2048), from its masks
+KS = W / 2048.0                  # lengths in pixels below were set on 2048 px photos: they go with the frame
+DS = max(1, int(round(4 * KS)))  # the registration works on a 512 px mask at either size
 
 
 def proj(P, c):
@@ -18,13 +21,13 @@ def proj(P, c):
 
 def iou(c, m, ytop_cut):
     cc, rr = proj(head, c)
-    img = np.zeros((H // 4, W // 4), np.uint8)
-    ci, ri = (cc / 4).astype(int), (rr / 4).astype(int)
-    ok = (ci >= 0) & (ci < W // 4) & (ri >= 0) & (ri < H // 4)
+    img = np.zeros((H // DS, W // DS), np.uint8)
+    ci, ri = (cc / DS).astype(int), (rr / DS).astype(int)
+    ok = (ci >= 0) & (ci < W // DS) & (ri >= 0) & (ri < H // DS)
     img[ri[ok], ci[ok]] = 1
     img = ndi.binary_fill_holes(cv2.morphologyEx(img, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)))
-    ms = cv2.resize(m.astype(np.uint8), (W // 4, H // 4), interpolation=cv2.INTER_AREA) > 0
-    lim = int(ytop_cut / 4)
+    ms = cv2.resize(m.astype(np.uint8), (W // DS, H // DS), interpolation=cv2.INTER_AREA) > 0
+    lim = int(ytop_cut / DS)
     img[lim:] = False; ms = ms.copy(); ms[lim:] = False
     return (img & ms).sum() / max(1, (img | ms).sum())
 
@@ -44,7 +47,7 @@ for a in range(0, 360, 45):
     top_i = ys.min()
     # mesh head width at 1.52 m and image width at the same fractional height of the head top..1.42
     best = None
-    for s in np.linspace(3000, 9000, 61):
+    for s in np.linspace(3000 * KS, 9000 * KS, 61):
         c2 = dict(c, s=s)
         cc, rr = proj(head, c2)
         c2['cv'] = top_i - rr.min()                    # align head tops
@@ -61,7 +64,7 @@ for a in range(0, 360, 45):
         improved = True
         while improved:
             improved = False
-            for key, dv in (('cu', step), ('cv', step), ('s', c['s'] * 0.004 * step), ('phi', step / 4)):
+            for key, dv in (('cu', step * KS), ('cv', step * KS), ('s', c['s'] * 0.004 * step), ('phi', step / 4)):
                 for sg in (1, -1):
                     c2 = dict(c); c2[key] += sg * dv
                     if not camera.within_limits(n, c2):
@@ -100,7 +103,7 @@ if LOCK and len(names) >= 3:
             improved = True
             while improved:
                 improved = False
-                for key, dv in (('U', step), ('V', step)):   # scale: HEAD_ZOOM x full-body scale; aim on the axis (spec)
+                for key, dv in (('U', step * KS), ('V', step * KS)):   # scale: HEAD_ZOOM x full-body scale; aim on the axis (spec)
                     for sg in (1, -1):
                         r2 = dict(ring); r2[key] += sg * dv
                         s2 = total(r2)

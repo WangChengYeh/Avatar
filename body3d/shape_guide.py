@@ -169,7 +169,7 @@ SHEET = (('from above', 0.0, 90.0, 0, 1), ('her right side', 270.0, 0.0, 1, 0), 
          ('her left side', 90.0, 0.0, 1, 2), ('from below', 0.0, -90.0, 2, 1))
 
 
-def model_sheet(cell=2048, share=0.846):
+def model_sheet(cell=1024, share=0.846):
     """the model seen from every side on one sheet (the user, 2026-11-29: the front model picture in the middle, the
     right view to its right, the left to its left, the view from above over it, from below under it: then the
     information is complete, and a chest larger than the model's is seen). A front view alone says nothing of how

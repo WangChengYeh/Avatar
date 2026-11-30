@@ -56,8 +56,8 @@ def test_the_very_first_photo_has_an_outline_too(synth_set, tmp_path):
     rows = np.flatnonzero(teal.any(1)); cols = np.flatnonzero(teal.any(0)); H = im.shape[0]
     assert abs(np.ptp(rows) / H - g.FRONT_HEIGHT[0]) < 0.01 and abs((rows[0] + rows[-1]) / 2 - H / 2) < 0.01 * H
     assert abs((cols[0] + cols[-1]) / 2 - H / 2) < 0.01 * H and np.ptp(cols) > 0.7 * np.ptp(rows)        # arms out
-    L = g.front_lines(g.Photos(str(synth_set)).mask(g.FULL[0]))
-    assert abs(L['top'] - rows[0]) < 0.02 * H and abs(L['floor'] - rows[-1]) < 0.02 * H                  # the perfect photo's figure
+    L = g.front_lines(g.Photos(str(synth_set)).mask(g.FULL[0])); k = H / L['shape'][0]    # the photo is 2048, the picture 1024
+    assert abs(L['top'] * k - rows[0]) < 0.02 * H and abs(L['floor'] * k - rows[-1]) < 0.02 * H          # the perfect photo's figure
     said = open(st['guides'], encoding='utf-8').read()
     assert '模型圖' in said and '會量' in said and '頭髮畫在模型的頭外面' in said
     # beside it, the model from six sides on one sheet: a reference for how deep the body is, not a picture to draw on
@@ -619,7 +619,7 @@ def test_three_images_for_a_photo_and_the_front_photo_is_never_let_through(synth
     sheet for the front photo of a figure drawn again). The front photo is not waived after MAX_TRIES"""
     ph = tmp_path / 'photos'; ph.mkdir(); out = tmp_path / 'guides'
     sheet = g.look_sheet(os.path.join(synth_set, g.FULL[0] + '.jpg'), str(tmp_path / g.LOOK_SHEET))
-    assert sheet and cv2.imread(sheet).shape[:2] == (2048, 2048)
+    assert sheet and cv2.imread(sheet).shape[:2] == (1024, 1024)             # the size the SOP asks for
     st = g.make(str(ph), str(out), look=dict(sheet=sheet, heads=None))
     hand = st['hand'][g.FULL[0]]
     assert len(hand) == g.MAX_IMAGES and hand[0].endswith('_guide.png') and hand[1].endswith(g.SHEET_FILE) and hand[2] == sheet
@@ -662,17 +662,22 @@ def test_a_go_after_the_front_photo_stopped_gives_more_tries(synth_set, tmp_path
     assert len(json.load(open(ws / 'stage_log.json'))[g.FULL[0]]) == 1     # the photo that is there is the first of the new five
 
 
-def test_a_front_photo_that_is_not_2048_is_drawn_again(synth_set, tmp_path):
-    """the user, 2026-11-30: the spec is 2048 x 2048, it was only never checked before gate 1 (ChatGPT drew 33 photos
-    at 1254, Gemini at 1024), and an enlarged photo does not count: it is drawn at that size. Checked on the first photo"""
-    ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
-    small = cv2.resize(cv2.imread(os.path.join(synth_set, g.FULL[0] + '.jpg')), (1254, 1254), interpolation=cv2.INTER_AREA)
-    cv2.imwrite(str(ph / (g.FULL[0] + '.jpg')), small)
-    state = dict(staged=dict(order=None, version=1, stance=False), front_ok=ns.front_digest(str(ph)))     # even a released one
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
-    assert r['state'] == 'DRAW' and '階段 1.1' in r['why'] and '大小' in r['why']
-    text = (ws / 'v001' / 'guides' / 'guides.md').read_text(encoding='utf-8')
-    assert '1254 × 1254' in text and '2048 × 2048' in text and '不可以畫小的再放大' in text
+def test_a_front_photo_is_1024_or_2048_as_it_was_drawn(synth_set, tmp_path):
+    """the user, 2026-11-30: the scripts take 1024 or 2048 and a photo is never rescaled (Gemini's tool gives 1024 and
+    nothing else). Another size is sent back on the first photo, not after 33 (ChatGPT drew them all at 1254)"""
+    full = cv2.imread(os.path.join(synth_set, g.FULL[0] + '.jpg'))
+    for side, ok in ((900, False), (1024, True)):       # 1254 is reduced by the program (photo_size); 900 cannot be
+        ws = tmp_path / str(side) / 'avatar' / 'chatgpt' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
+        cv2.imwrite(str(ph / (g.FULL[0] + '.jpg')), cv2.resize(full, (side, side), interpolation=cv2.INTER_AREA))
+        state = dict(staged=dict(order=None, version=1, stance=False), front_ok=ns.front_digest(str(ph)))
+        r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
+        assert r['state'] == 'DRAW'
+        if ok:
+            assert '階段 1.2' in r['why']                 # 1024 is a size of the spec: on to the back photo
+        else:
+            assert '階段 1.1' in r['why'] and '大小' in r['why']
+            text = (ws / 'v001' / 'guides' / 'guides.md').read_text(encoding='utf-8')
+            assert '900 × 900' in text and '規格是 1024 × 1024' in text and '不可以放大或縮小' in text
 
 
 def test_every_part_that_is_done_is_told_and_its_files_go_to_the_drive(synth_set, tmp_path):
@@ -706,3 +711,39 @@ def test_a_released_front_photo_is_not_sent_back_when_its_numbers_move(synth_set
     state.update(front_ok=ns.front_digest(str(ph)), stopped='正面照畫了 5 次', stopped_kind='front', stopped_at='2026-11-30T00:00:00+00:00')
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
     assert r['state'] == 'DRAW' and '階段 1.2' in r['why'] and 'stopped' not in state
+
+
+def test_what_the_flow_makes_is_1024(tmp_path):
+    """the user, 2026-11-30: the whole flow is 1024 x 1024 by default and the SOP asks for nothing else. The model
+    picture the front photo is made from, and each view of the model sheet, are that size"""
+    import check_turnaround as ct
+    assert ct.FRAME_SPEC == 1024 and ct.FRAME_SPEC in ct.FRAME_SIZES
+    st = g.make(str(tmp_path / 'none'), str(tmp_path / 'guides')) if (tmp_path / 'none').mkdir() is None else None
+    first = cv2.imread(str(tmp_path / 'guides' / (g.FULL[0] + '_guide.png')))
+    assert first.shape[:2] == (1024, 1024)
+    assert cv2.imread(str(tmp_path / 'guides' / g.SHEET_FILE)).shape[:2] == (3072, 3072)
+    assert '1024 × 1024' in ' '.join(ns.MUST) and '2048' not in ' '.join(ns.MUST)
+
+
+def test_a_tool_that_cannot_give_1024_has_its_photos_reduced_by_the_program(synth_set, tmp_path):
+    """the user, 2026-11-30: "ChatGPT 不行就 scaling". Its image tool gives 1254 x 1254 and nothing else: the program
+    reduces the whole frame to 1024 (photo_size.py), the photos as drawn are kept, and a released front photo stays
+    released. 1024 and 2048 are read as they are; smaller than 1024 is drawn again"""
+    import photo_size
+    full = cv2.imread(os.path.join(synth_set, g.FULL[0] + '.jpg'))
+    ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
+    cv2.imwrite(str(ph / (g.FULL[0] + '.jpg')), cv2.resize(full, (1254, 1254), interpolation=cv2.INTER_AREA))
+    state = dict(staged=dict(order=None, version=1, stance=False))
+    state['front_ok'] = ns.front_digest(str(ph)); state['front_ok_small'] = ns.front_small(str(ph))     # released at 1254
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
+    assert r['state'] == 'DRAW' and 'photo_size.py' in r['steps'][0] and '1254 × 1254' in r['why'] and '--to' not in r['steps'][0]
+    assert photo_size.main(['--photos', str(ph)]) == 0
+    assert cv2.imread(str(ph / (g.FULL[0] + '.jpg'))).shape[:2] == (1024, 1024)
+    assert cv2.imread(str(ws / 'v001' / 'photos_as_drawn' / (g.FULL[0] + '.jpg'))).shape[:2] == (1254, 1254)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
+    assert r['state'] == 'DRAW' and '階段 1.2' in r['why'] and state['front_ok'] == ns.front_digest(str(ph))    # still released
+    for side, fix in ((1024, {}), (2048, {})):
+        d = tmp_path / str(side); d.mkdir(); cv2.imwrite(str(d / 'a.jpg'), cv2.resize(full, (side, side)))
+        assert photo_size.wrong(str(d)) == ({}, {})
+    d = tmp_path / '800'; d.mkdir(); cv2.imwrite(str(d / 'a.jpg'), cv2.resize(full, (800, 800)))
+    assert photo_size.wrong(str(d)) == ({}, {'a.jpg': (800, 800)})

@@ -102,12 +102,14 @@ def load_view(n):
         lab_ = cv2.cvtColor(im, cv2.COLOR_BGR2LAB).astype(np.float32)
         chroma = np.hypot(lab_[..., 1] - 128, lab_[..., 2] - 128)
         smudge = ((chroma < 9) & (lab_[..., 0] > 165)).astype(np.uint8)
-        smudge = cv2.morphologyEx(smudge, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+        k5 = 2 * int(round(2 * W_ / 2048.0)) + 1          # 5 px on a 2048 px photo (the photos are 1024 or 2048)
+        smudge = cv2.morphologyEx(smudge, cv2.MORPH_OPEN, np.ones((k5, k5), np.uint8))
         print('top view smudge pixels removed:', int((smudge & m).sum()))
         m = m & (1 - smudge)
     if cams[n]['kind'] == 'head':
         m = facemask.solid(m, im, cams[n]['s'])        # earrings and wisps give no colour and count as outside
-    m2 = cv2.erode(m, np.ones((5, 5), np.uint8))
+    k5 = 2 * int(round(2 * W_ / 2048.0)) + 1
+    m2 = cv2.erode(m, np.ones((k5, k5), np.uint8))
     _, lb = cv2.distanceTransformWithLabels(1 - m2, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
     zy, zx = np.nonzero(m2 == 1); lut = np.zeros(lb.max() + 1, np.int64); lut[lb[zy, zx]] = zy * W_ + zx
     bled = im.reshape(-1, 3)[lut[lb]].reshape(im.shape).astype(np.float32)
@@ -186,7 +188,7 @@ for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])
     img, ed, m = load_view(n)
     H_, W_ = m.shape
     # z-buffer in image space (cell ~ 4 px on the body views; head close-ups are ~3.5x bigger), built chunk by chunk
-    cell = 4                                         # fine grid: a coarse one marks mouth corners / under the lips as hidden
+    cell = max(1, int(round(4 * W_ / 2048.0)))       # 4 px on a 2048 px photo; fine grid: a coarse one marks mouth corners / under the lips as hidden
     gw, gh = W_ // cell + 1, H_ // cell + 1
     zb = np.full(gw * gh, -1e9)
     shadow = np.zeros(gw * gh, bool)                 # where this photo's own arm may lie (end-on views)

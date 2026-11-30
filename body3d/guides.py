@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.1.10'
+__version__ = '1.1.12'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -484,12 +484,12 @@ def check_stage(P, key, stance=False):
         return []
     if P.has(FULL[0]):
         H0, W0 = P.image(FULL[0]).shape[:2]
-        if key == 'front' and (H0, W0) != (ct.FRAME_PIXELS, ct.FRAME_PIXELS):
-            # the spec was 2048 x 2048 all along and nothing checked it before gate 1 (the user, 2026-11-30: "規格是
-            # 2048x2048, 只是沒check"): ChatGPT drew 33 photos at 1254, Gemini at 1024. Drawn at that size, not enlarged
+        if key == 'front' and (H0 != W0 or H0 not in ct.FRAME_SIZES):
+            # the size was never checked before gate 1: ChatGPT drew 33 photos at 1254, Gemini at 1024. The user,
+            # 2026-11-30: the scripts take 1024 or 2048, as the photo was drawn; a photo is never rescaled
             return [dict(photo=FULL[0], item='大小', value=0, limit=0, unit='', level='FAIL',
-                         msg=f'正面照是 {W0} × {H0}：規格是 {ct.FRAME_PIXELS} × {ct.FRAME_PIXELS}，要生圖時就畫成這個大小'
-                             '（不可以畫小的再放大；生圖工具做不到就照 next_step 求救）')]
+                         msg=f'正面照是 {W0} × {H0}：規格是 {ct.FRAME_SPEC} × {ct.FRAME_SPEC}，生圖工具直接輸出的大小'
+                             f'（不可以放大或縮小；{max(ct.FRAME_SIZES)} × {max(ct.FRAME_SIZES)} 也收；工具給不出來就照 next_step 求救）')]
         odd = [n for n in STAGES_BY_KEY[key] if P.has(n) and P.image(n).shape[:2] != (H0, W0)]
         if odd:                       # the lines and outlines are in the front photo's pixels: nothing else to measure
             return [dict(photo=n, item='大小', value=0, limit=0, unit='', level='FAIL',
@@ -624,10 +624,10 @@ def look_sheet(look, out):
         box = np.full((hh, w, 3), 255, np.uint8); y, x = (hh - p2.shape[0]) // 2, (w - p2.shape[1]) // 2
         box[y:y + p2.shape[0], x:x + p2.shape[1]] = p2
         return box
-    S = 2048; half = S // 2; gap = np.full((S, 24, 3), 255, np.uint8)
+    S = ct.FRAME_SPEC; half = S // 2; gap = np.full((S, 12, 3), 255, np.uint8)
     head = fit(cut(-0.02, 0.16, 0.075), half, S)                         # the head and the neck, enlarged
-    upper = fit(cut(0.15, 0.50, 0.17), half - 24, half)                 # the top, to below its hem and the waistband
-    lower = fit(cut(0.36, 1.01, 0.17), half - 24, half)                  # the trousers, to the feet
+    upper = fit(cut(0.15, 0.50, 0.17), half - 12, half)                 # the top, to below its hem and the waistband
+    lower = fit(cut(0.36, 1.01, 0.17), half - 12, half)                  # the trousers, to the feet
     sheet = np.hstack([head, gap, np.vstack([upper, lower])])
     cv2.imwrite(out, sheet, [cv2.IMWRITE_JPEG_QUALITY, 93])
     return out
@@ -683,7 +683,7 @@ def guide_first(size=None):
     The user, 2026-11-29: give the picture of the model itself, no extra outline; the flow is model picture ->
     front photo -> back outline -> back photo -> ... Lines drawn over it (heights, an outline, the face) said the
     same thing twice and the image AI had to turn a drawing into a person; the picture is already the figure"""
-    size = size or ct.FRAME_PIXELS
+    size = size or ct.FRAME_SPEC                 # the model picture the front photo is made from: the size the SOP asks for
     try:
         import shape_guide
         return shape_guide.first_picture(size, FRONT_HEIGHT[0]), 'first'
@@ -988,7 +988,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
             import shape_guide
             sheet = os.path.join(out, SHEET_FILE)
             if not os.path.exists(sheet):
-                cv2.imwrite(sheet, shape_guide.model_sheet(ct.FRAME_PIXELS))        # 1:1 with the photos
+                cv2.imwrite(sheet, shape_guide.model_sheet(ct.FRAME_SPEC))          # each view the size the SOP asks for
             st['sheet'] = sheet
             lines += [f'**模型的五個方向：`{SHEET_FILE}`。** 同一個模型從正面（中間）、她的左側（右邊那格）、她的右側（左邊那格）、'
                       '上面、下面看的樣子，像零件的三視圖那樣排：每一格放在「從那一邊看」的位置，每一格都和照片一樣大（1:1，中間那格就是正面的模型圖）。'

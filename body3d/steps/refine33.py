@@ -2,7 +2,9 @@
 leave-one-out hull, repeat. Then carve the final hull at 4 mm."""
 import numpy as np, cv2, json, sys
 from scipy import ndimage as ndi
-H = W = 2048
+import glob as _glob
+H, W = cv2.imread(sorted(_glob.glob('mask_*.png'))[0], 0).shape      # the frame of this set (1024 or 2048), from its masks
+KS = W / 2048.0                  # lengths in pixels below were set on 2048 px photos: they go with the frame
 cams = json.load(open('cams33.json'))
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -18,7 +20,7 @@ def grid(vs):
     return np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1), X.shape, (xs, ys, zs)
 
 
-def votes_for(P, names, dil=3):
+def votes_for(P, names, dil=max(1, int(round(3 * KS)))):
     vt = np.zeros(len(P), np.uint8)
     for n in names:
         m = cv2.dilate(MS[n].astype(np.uint8), np.ones((2 * dil + 1,) * 2, np.uint8))
@@ -29,7 +31,8 @@ def votes_for(P, names, dil=3):
     return vt
 
 
-def iou(Psurf, c, ms, ds=4):
+def iou(Psurf, c, ms, ds=None):
+    ds = DS if ds is None else ds
     cc, rr = project(Psurf, c)
     img = np.zeros(ms.shape, np.uint8)
     ci, ri = (cc / ds).astype(int), (rr / ds).astype(int)
@@ -40,7 +43,7 @@ def iou(Psurf, c, ms, ds=4):
 
 
 P6, shp, g6 = grid(0.008)
-DS = 4
+DS = max(1, int(round(4 * KS)))         # a 512 px mask at either size
 MSS = {n: cv2.resize(MS[n].astype(np.uint8), (W // DS, H // DS), interpolation=cv2.INTER_AREA) > 0 for n in body}
 
 # Compare free fits to the locked body-centre camera or to their diagnostic ring fits.
@@ -109,8 +112,8 @@ for it in range(3):
             continue
         Ps = loo_surface(n, allv)
         c = dict(cams[n]); sc = iou(Ps, c, MSS[n])
-        steps = [('phi', 2), ('th', 2), ('cu', 6), ('cv', 6), ('s', c['s'] * 0.015)] if it == 0 else \
-                [('phi', 1), ('th', 1), ('cu', 3), ('cv', 3), ('s', c['s'] * 0.007)]
+        steps = [('phi', 2), ('th', 2), ('cu', 6 * KS), ('cv', 6 * KS), ('s', c['s'] * 0.015)] if it == 0 else \
+                [('phi', 1), ('th', 1), ('cu', 3 * KS), ('cv', 3 * KS), ('s', c['s'] * 0.007)]
         if cams[n]['kind'] == 'main':                  # level ring: keep it level and the scale from the height
             steps = [st for st in steps if st[0] in ('phi', 'cu')]
         if c.get('D'):                                 # perspective view: also refine the camera distance

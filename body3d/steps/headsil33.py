@@ -101,7 +101,7 @@ def trim(V, F, cams, sdf, tag='headsil33', iters=ITERS, grow=False):
                 din = own_outline(X, headF, c, sdf[n].shape)
                 e = cv2.remap(din, (col / 2).astype(np.float32).reshape(1, -1), (row / 2).astype(np.float32).reshape(1, -1),
                               cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).ravel()
-                edge = hit & (e <= EDGE)
+                edge = hit & (e <= EDGE * sdf[n].shape[0] / 2048.0)     # EDGE was set on 2048 px photos
                 gi = np.flatnonzero(rim)[edge]
                 gacc[gi] -= ip[edge] * sd[edge, None]
                 gcnt[gi] += 1
