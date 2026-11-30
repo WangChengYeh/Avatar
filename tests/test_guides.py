@@ -409,7 +409,7 @@ def test_drawn_on_the_template_the_left_side_must_follow_its_outline(synth_set, 
     # this set's front photo was not drawn on the template: with the stance binding it is the first to be mended
     first = g.status(photos, stance=True)
     assert first['stage'] == 1 and '模板的正面外形' in [r['item'] for r in first['results'] if r['level'] == 'FAIL']
-    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL'):
+    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL', 'DIAG_CENTRE_FAIL'):
         monkeypatch.setattr(g, k, 999.0)    # here: the side photo
     st = g.status(photos, stance=True)
     bad = [r for r in st['results'] if r['level'] == 'FAIL']
@@ -439,7 +439,7 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
               open(v1 / 'output' / 'gates.json', 'w'))
     monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_001': dict(do='staged', id='t2', issue=84, why='理由。', stance=True,
                                                                          keep=[g.FULL[0], g.FULL[180]])})
-    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL'):
+    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL', 'DIAG_CENTRE_FAIL'):
         monkeypatch.setattr(g, k, 999.0)    # a front photo that is on the template
     state = {}
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
@@ -604,12 +604,12 @@ def test_every_photo_is_handed_over_with_the_photos_it_is_drawn_from(synth_set, 
     r = ns.decide(str(ws), 'avatar_005', 'Gemini', 'avatar_005', None, {})
     assert r['state'] == 'DRAW' and F[0] + '.jpg' not in r['steps'][0].split('畫這')[0]
     some(synth_set, str(ws / 'v001' / 'photos'), [F[0]])
-    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL'):
+    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL', 'DIAG_CENTRE_FAIL'):
         setattr(g, k, 999.0)
     try:
         r = ns.decide(str(ws), 'avatar_005', 'Gemini', 'avatar_005', None, {})
     finally:
-        g.FRONT_SHAPE_FAIL, g.POSE_FAIL, g.FACE_FAIL, g.BAND_FAIL, g.WIDTH_FAIL = 8.0, 10.0, 9.0, 12.0, 5.0
+        g.FRONT_SHAPE_FAIL, g.POSE_FAIL, g.FACE_FAIL, g.BAND_FAIL, g.WIDTH_FAIL, g.DIAG_CENTRE_FAIL = 8.0, 10.0, 9.0, 12.0, 5.0, 15.0
     assert '階段 1.2' in r['why'] and '這一張要交的是' in r['steps'][0] and os.path.join('photos', F[0] + '.jpg') in r['steps'][0]
 
 
@@ -819,7 +819,7 @@ def test_the_front_photo_comes_first_and_the_model_follows_it(synth_set, tmp_pat
         r = go()
         assert r['state'] == 'DRAW' and calls == [d1, d2] and '還是差' in r['why'] and state['front_loop']['model'] == d2 and not front.exists()
         # the 3rd matches (the stand-in fits nothing: the limits are lifted): Claude looks, releases; photo and model are locked
-        for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL'):
+        for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL', 'DIAG_CENTRE_FAIL'):
             monkeypatch.setattr(g, k, 999.0)
         cv2.imwrite(str(front), im, [cv2.IMWRITE_JPEG_QUALITY, 85]); d3 = ns.front_digest(str(ph))
         r = go()
@@ -878,3 +878,23 @@ def test_the_front_photo_is_as_wide_as_the_model_part_by_part(synth_set, tmp_pat
     wide[r0:r1] = cv2.warpAffine(t.astype(np.uint8), M, (1024, 1024))[r0:r1] > 0
     w = width(photo(wide, 'wide'))
     assert w['level'] == 'FAIL' and 5 < w['value'] < 9 and ('大腿' in w['msg'] or '臀' in w['msg'])
+
+
+def test_a_diagonal_photo_stands_where_the_model_does_seen_from_its_angle(tmp_path):
+    """the user, 2026-11-30: one diagonal photo at a time, not only the pair. A perfect T-pose is off the middle of a
+    diagonal view by where its arms lie before or behind the axis (the model: +16 mm at 45 and 135 deg, -16 mm at 225
+    and 315), so the photo is held against the model seen from its angle, not against the middle of the frame.
+    Gemini avatar_001 v059: 45 deg at +48 mm, 135 deg at +10 mm; the pairs passed gate 1 and the hull lost a hand"""
+    import shape_guide
+    d = tmp_path / 'p'; d.mkdir()
+    def put(name, angle, dx=0):
+        im, mask = shape_guide.model_picture(1024, g.FRONT_HEIGHT[0], float(angle), parts=True)[:2]
+        out = np.full((1024, 1024, 3), 255, np.uint8); out[mask] = (90, 110, 150)
+        M = np.float32([[1, 0, dx], [0, 1, 0]])
+        cv2.imwrite(str(d / (name + '.jpg')), cv2.warpAffine(out, M, (1024, 1024), borderValue=(255, 255, 255)), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    put(g.FULL[0], 0); put(g.FULL[45], 45); put(g.FULL[135], 135, dx=20)                 # 135 deg drawn 20 px (37 mm) to one side
+    P = g.Photos(str(d)); L = g.front_lines(P.mask(g.FULL[0]))
+    item = lambda a: next(x for x in g.check_level(P, a, L, True) if x['item'] == '左右的位置（對模型）')
+    assert item(45)['level'] == 'PASS' and abs(item(45)['value']) < 4
+    assert item(135)['level'] == 'FAIL' and 30 < item(135)['value'] < 45
+    assert not [x for x in g.check_level(P, 45, L, False) if x['item'] == '左右的位置（對模型）']      # only for a figure drawn on a model
