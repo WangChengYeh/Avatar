@@ -279,7 +279,7 @@ def _post(radius, n=96, levels=41):
     return V, np.tile(N, (levels, 1)), np.array(T)
 
 
-def _post_photos(level_radius, tilted_radius, size=1024, s=800.0):
+def _post_photos(level_radius, tilted_radius, size=2048, s=1050.0):     # a real frame: 1.95 m across (silfit's lengths in px go with it)
     """cameras and outlines of a post seen by a level ring and a ring 30° up; the two rings may disagree on its width"""
     import silfit
     cams, sdf = {}, {}
@@ -320,6 +320,9 @@ def test_outline_fit_follows_the_level_photos_when_the_tilted_ones_are_wider():
     move = _outward(V, N, T, cams, sdf)
     assert -5.0 < move < -2.5, move                            # toward the level photos' 0.10 (6 : 1 -> -3.6 mm)
     assert abs(_outward(*_post(0.1014), cams, sdf)) < 0.8      # and it settles near (6 x 0.10 + 0.11) / 7
+    # the same at 1024 px, the size of the flow: one pixel is 1.9 mm there, and it settles within that
+    cams, sdf = _post_photos(0.10, 0.11, size=1024, s=525.0)
+    assert -5.5 < _outward(*_post(0.105), cams, sdf) < -2.5 and abs(_outward(*_post(0.1014), cams, sdf)) < 2.0
 
 
 def test_tilted_views_only_fill_in_what_no_level_photo_sees():
