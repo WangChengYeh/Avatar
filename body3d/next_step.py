@@ -581,7 +581,11 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     # its part three times and was let through, 24 of them; the run ended with 104 items at gate 1). One photo that
     # the tool cannot get right is left to gate 1; a part of which not one photo was met is told to Claude
     if state is not None and st['waived']:
-        parts_ = [key for key, _, names in guides.STAGES if key != 'front' and all(n_ in st['waived'] for n_ in names)]
+        # ... not a part Claude's order keeps whole: those photos are not being drawn, their let-through is an old one
+        # (Gemini avatar_001 v069: the kept top view, 3.15 % against 3.0 %, stopped the 16 tilted photos)
+        kept_ = set(order_.get('keep') or [])
+        parts_ = [key for key, _, names in guides.STAGES if key != 'front' and all(n_ in st['waived'] for n_ in names)
+                  and not all(n_ in kept_ for n_ in names)]
         told = state.setdefault('waived_told', [])
         new_parts = [k for k in parts_ if f'{order_.get("id")}:{k}' not in told]
         if new_parts:

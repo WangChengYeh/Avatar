@@ -970,6 +970,17 @@ def test_a_whole_part_let_through_unmet_is_told_to_claude(tmp_path):
     assert (ws / 'issue.md').read_text(encoding='utf-8').startswith('球在：Claude')
     r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', None, dict(state, waiting=None))
     assert r['state'] == 'DRAW' and '階段 1.3' in r['why']                                # told once; then it goes on
+    # a part the order keeps whole is not being drawn: its let-through is an old one, and no reason to stop
+    # (Gemini avatar_001 v069: the kept top view stopped the 16 tilted photos)
+    import next_step
+    old = next_step.orders
+    try:
+        next_step.orders = lambda: {'gemini/avatar_007': dict(id='k1', keep=[g.FULL[0], g.FULL[180]])}
+        state2 = dict(staged=dict(order='k1', version=1, stance=False, follow=False), front_ok=ns.front_digest(ph))
+        r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', None, state2)
+        assert r['state'] == 'DRAW' and '階段 1.3' in r['why'], r
+    finally:
+        next_step.orders = old
 
 
 def test_a_diagonal_photo_drawn_to_the_side_does_not_shorten_the_arms_of_the_shape(tmp_path):
