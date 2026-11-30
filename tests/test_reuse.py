@@ -13,6 +13,8 @@ OPTS = dict(name='body', pose='tpose', template='makehuman', force=False, no_aut
 def setup_module():
     os.environ['NEXT_STEP_OFFLINE'] = '1'
     ns.orders = lambda: {}
+    ns.UPLOAD_GATE = False                         # these tests are not about the upload gate (it was off only when
+    ns.FRONT_REVIEW = False                        # test_next_step had run before in the same process)
 
 
 def code_copy(tmp):
