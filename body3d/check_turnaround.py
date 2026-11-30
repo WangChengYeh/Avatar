@@ -4,7 +4,7 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
 版本 1.52.0（2026-11-30）
 
 版本紀錄:
-  1.52.0 照片可以是 1024 × 1024 或 2048 × 2048（生圖工具直接輸出的大小，33 張一樣大；不放大也不縮小）。
+  1.52.0 規格是 1024 × 1024（生圖工具直接輸出的大小，33 張一樣大；不放大也不縮小），2048 × 2048 也收。
          規則本來多半是公尺或畫面的比例，跟著大小走；「解析度 ≥ 2000」改成認這兩種大小，
          「全身／頭部一致性」的五官偏移門檻改用那張照片自己的邊長（烘焙前檢查原本固定用 2048）。
   1.51.0 第 10j 項「雙腳的位置」多量一個方向：「缺」（別張有腳、這張沒畫到；這張削掉的腳佔水平環的腳的 %，> 2% 提醒，
@@ -261,7 +261,7 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
     超出目標判 WARN。
 
 七、畫質
-  - 重建輸入全部使用 2048 × 2048 的 JPEG，副檔名為小寫 .jpg。
+  - 重建輸入全部使用 1024 × 1024 的 JPEG（生圖工具直接輸出的大小；2048 × 2048 也收），副檔名為小寫 .jpg。
   - 對焦清楚、無動態模糊、無明顯壓縮色塊。第 8b 項量人物輪廓的邊緣過渡寬度：≤ 4.5 px 通過，> 8 px 判 FAIL
     （完美照片 1.6–3.2 px；貼圖本身的清晰度隨角度變化太大，不拿來判斷）。
   - 沒有自動檢查的：掌心朝下、手指併攏、歪頭 / 低頭、腳尖朝前、表情固定、衣服邊界高度（衣服邊緣不是水平線，
@@ -3165,6 +3165,8 @@ def report_view_overlays(folder, work, output, overlay_kpis=None):
 RING_ANGLES = tuple(range(0, 360, 45))
 FRAME_PIXELS = 2048               # the frame of this set: set from its photos when they are read (frame_of)
 FRAME_SIZES = (1024, 2048)        # what a photo may be, as it was drawn (the user, 2026-11-30: 1024 or 2048, never rescaled)
+FRAME_SPEC = 1024                 # what the SOP asks for (the user, 2026-11-30: the whole flow is 1024 x 1024 by default):
+                                  # the guides, the model pictures and every instruction say this size; 2048 is still read
 
 
 def frame_of(folder):
@@ -3253,7 +3255,7 @@ def load_photos(folder, out):
             continue
         height, width = image.shape[:2]
         if height != width or height not in FRAME_SIZES:
-            report(FAIL, path.name, f'實際尺寸 {width} × {height}，重建需要 ' + ' 或 '.join(f'{x} × {x}' for x in FRAME_SIZES) + '（生圖時的原始大小，不可以放大或縮小）')
+            report(FAIL, path.name, f'實際尺寸 {width} × {height}，規格是 {FRAME_SPEC} × {FRAME_SPEC}（生圖工具直接輸出的大小，不可以放大或縮小；{max(FRAME_SIZES)} × {max(FRAME_SIZES)} 也收）')
             continue
         if frame is None:
             frame = height; FRAME_PIXELS = height

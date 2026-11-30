@@ -45,7 +45,7 @@ def test_a_clean_set_at_1024_passes_and_another_size_does_not(synth_set, tmp_pat
         if ok:
             assert rc == 0 and '[FAIL]' not in out, [l for l in out.splitlines() if '[FAIL]' in l][:5]
         else:
-            assert rc != 0 and out.count('實際尺寸 1254 × 1254') == 33 and '1024 × 1024 或 2048 × 2048' in out
+            assert rc != 0 and out.count('實際尺寸 1254 × 1254') == 33 and '規格是 1024 × 1024' in out and '不可以放大或縮小' in out
 
 
 def test_missing_top_fails(broken):
