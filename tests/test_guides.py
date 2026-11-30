@@ -964,3 +964,19 @@ def test_the_level_photos_are_laid_on_the_model_for_the_photos_after_them(tmp_pa
     hers = (np.abs(pic.astype(int) - (90, 110, 150)).sum(2) < 40) & fig
     rows = np.flatnonzero(fig.any(1)); neck = int(rows[0] + 0.12 * (rows[-1] - rows[0]))
     assert hers[:neck - 20].sum() < 0.05 * max(1, fig[:neck - 20].sum()) and hers[neck + 60:].sum() > 0.8 * fig[neck + 60:].sum()
+
+
+def test_from_four_photos_on_the_diagonals_are_drawn_on_the_photos_laid_on_the_model(tmp_path):
+    """the user, 2026-12-01: "當我有 4 張圖的時候，是不是圖應該直接貼上模型，再輸出其他圖的輪廓？" From the front, the back
+    and the two sides on, every point of her surface is seen by one of them within 45 degrees: the left diagonals'
+    guide is those four laid on the model (the right ones stay the flips of the left ones)"""
+    ph = str(tmp_path / 'photos')
+    for a in (0, 90, 180, 270):
+        _model_photo(ph, g.FULL[a], a)
+    st = g.make(ph, str(tmp_path / 'guides'))
+    assert st['stage'] == 4 and st['draw'] == [g.FULL[45], g.FULL[135]]
+    said = open(st['guides'], encoding='utf-8').read()
+    assert '4 張水平全身照貼出來的' in said and '照它畫' in said
+    guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), g.FULL[45] + '_guide.png'))
+    hers = np.abs(guide.astype(int) - (90, 110, 150)).sum(2) < 40          # the colour the four 'photos' were painted in
+    assert hers.sum() > 20000                                             # a figure in her colours, not lines on white

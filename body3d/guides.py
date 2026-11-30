@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.4.0'
+__version__ = '1.4.1'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -902,12 +902,12 @@ SAY = {
               '平舉的手臂正對鏡頭：只看得到手掌的端面在肩膀上，就像模型那樣，不要畫出前臂。'
               '粉紅色那一圈是上衣、深灰色那一圈是褲子：它們的上緣和下緣是正面照與背面照量到的高度，'
               '衣服的邊要落在這些線上（上衣的肩帶和袖口這張圖沒有畫出來，照正面照與背面照的樣子接上）。',
-    'pasted': '**底圖是這個人從這個角度看的樣子：照它畫。** 程式把已經畫好的 8 張水平全身照貼到模型上，再從這張照片的相機看過去。'
+    'pasted': '**底圖是這個人從這個角度看的樣子：照它畫。** 程式把已經畫好的水平全身照貼到模型上，再從這張照片的相機看過去。'
               '人物的位置、大小、手臂和腿的方向、衣服的邊都照底圖；**不要畫大、不要移動、不要換姿勢**。'
               '**頭（脖子以上）在底圖上是灰色的模型**：臉、頭髮照一起交給你的那張照片畫，位置和大小照灰色的頭，頭髮長在頭的外面。'
-              '**身體上還是灰色的地方，是 8 張照片都看不到的**（手臂的上緣、肩膀上面、腳背）：照旁邊的膚色或衣服補上。'
+              '**身體上還是灰色或有雜紋的地方，是那幾張照片都看不到的**（手臂的上緣、肩膀上面、腳背、遠的那條腿的內側）：照旁邊的膚色或衣服補上。'
               '底圖的顏色交界有接縫、有點糊，畫成乾淨的照片；灰色不可以留在照片上。',
-    'pasted_seen': '（這張底圖脖子以下有 {seen}% 是從那 8 張照片來的，其餘是灰色的模型。）',
+    'pasted_seen': '（這張底圖是 {n} 張水平全身照貼出來的：脖子以下有 {seen}% 有它們的顏色，其餘是灰色的模型。）',
     'bound': '**輪廓的上限：不要照著填。** 綠線是水平那一圈照片雕出來的外殼，從這個角度看到的樣子：人物要在綠線裡面，'
              '而且比綠線瘦（外殼比真的人胖，手臂尤其是；照著綠線填滿，手臂會變成扁平的厚板）。'
              '橘色（俯角、仰角才有）：手臂要在的位置，由正面照定高度、俯視圖定前後。',
@@ -1087,14 +1087,19 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     body = kind != 'exact'                  # a flipped outline is exact: no second outline beside it
                     cover = add_garments(im, shape, a_, th_, body=body)
                     extra = extra + [SAY['garment'].format(cover=round(100 * cover))] + ([SAY['body']] if body else [])
-            if im is not None and shape is not None and under is not None and st['key'] in ('top', 'tilted'):
-                # the eight level photos are there: they are laid on the model and looked at from this photo's camera.
+            if im is not None and shape is not None and under is not None and (
+                    st['key'] in ('top', 'tilted') or (st['key'] == 'diagonals' and kind != 'exact')):
+                # the level photos that are there are laid on the model and looked at from this photo's camera: all
+                # eight for the top view and the tilted rings; for the left diagonals the front, the back and the two
+                # sides (the user, 2026-12-01: "當我有 4 張圖的時候"; from the fourth photo on every point of her
+                # surface is seen by one of them within 45 degrees, and the photos after them define nothing new).
+                # The right diagonals stay the flips of the left ones.
                 # The guide is that picture, not a line she must stay inside of (the hull is carved from photos and
                 # loses what two of them disagree on; the model is one shape from every side)
                 try:
                     a_, th_ = model_camera(n)
                     pic, _, share_ = shape.pasted(a_, th_, base=under[0])
-                    im, kind = pic, 'pasted'; extra = [SAY['pasted_seen'].format(seen=round(100 * share_))]
+                    im, kind = pic, 'pasted'; extra = [SAY['pasted_seen'].format(seen=round(100 * share_), n=len(shape.photos))]
                 except Exception:
                     pass
             if im is not None:
@@ -1141,7 +1146,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         more.append((ref, '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣'
                                           + ('（放在和底圖一樣大的畫布上：人物的大小和位置也和底圖一致）' if os.path.basename(ref).startswith('ref_') else '')))
                 hand[n] = [(os.path.join(os.path.abspath(out), f), '底圖：只有規格的線（頭頂、腳底、中線），人物站在線上' if kind == 'frame'
-                            else '底圖：8 張水平照貼到模型上、從這個角度看的樣子，照它畫' if kind == 'pasted'
+                            else '底圖：已經畫好的水平照貼到模型上、從這個角度看的樣子，照它畫' if kind == 'pasted'
                             else '底圖：身體照它的模型，位置照它的線')] + more
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
