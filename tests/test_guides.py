@@ -725,25 +725,36 @@ def test_what_the_flow_makes_is_1024(tmp_path):
     assert '1024 × 1024' in ' '.join(ns.MUST) and '2048' not in ' '.join(ns.MUST)
 
 
-def test_a_tool_that_cannot_give_1024_has_its_photos_reduced_by_the_program(synth_set, tmp_path):
-    """the user, 2026-11-30: "ChatGPT 不行就 scaling". Its image tool gives 1254 x 1254 and nothing else: the program
-    reduces the whole frame to 1024 (photo_size.py), the photos as drawn are kept, and a released front photo stays
-    released. 1024 and 2048 are read as they are; smaller than 1024 is drawn again"""
+def test_a_tool_that_cannot_give_1024_draws_on_a_margin_that_is_cut_off(synth_set, tmp_path):
+    """the user, 2026-11-30: ChatGPT's image tool gives 1254 x 1254 and nothing else, and its photos are not rescaled:
+    "應該是把多的 230 pixel 直接卡掉". Its guides lie in the middle of a 1254 canvas with a white margin; the photo is
+    drawn on that; the program cuts the margin off, pixel for pixel, and keeps the photo as drawn"""
     import photo_size
-    full = cv2.imread(os.path.join(synth_set, g.FULL[0] + '.jpg'))
+    # the guide of the first photo, on the tool's canvas: the 1024 picture in the middle, white around it
+    g.make(str(tmp_path / 'none0'), str(tmp_path / 'plain'))
+    st = g.make(str(tmp_path / 'none1'), str(tmp_path / 'wide'), canvas=1254)
+    plain = cv2.imread(str(tmp_path / 'plain' / (g.FULL[0] + '_guide.png'))); wide = cv2.imread(str(tmp_path / 'wide' / (g.FULL[0] + '_guide.png')))
+    assert plain.shape[:2] == (1024, 1024) and wide.shape[:2] == (1254, 1254)
+    assert (wide[115:1139, 115:1139] == plain).all() and (wide[:115] == 255).all() and (wide[:, 1139:] == 255).all()
+    said = open(st['guides'], encoding='utf-8').read()
+    assert '1254 × 1254' in said and '115 px' in said and '不縮放' in said
+    # a photo drawn on it: the margin is cut off, nothing is resampled
+    full = cv2.resize(cv2.imread(os.path.join(synth_set, g.FULL[0] + '.jpg')), (1024, 1024), interpolation=cv2.INTER_AREA)
+    drawn = np.full((1254, 1254, 3), 255, np.uint8); drawn[115:1139, 115:1139] = full
     ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
-    cv2.imwrite(str(ph / (g.FULL[0] + '.jpg')), cv2.resize(full, (1254, 1254), interpolation=cv2.INTER_AREA))
+    cv2.imwrite(str(ph / (g.FULL[0] + '.jpg')), drawn, [cv2.IMWRITE_JPEG_QUALITY, 100])
     state = dict(staged=dict(order=None, version=1, stance=False))
-    state['front_ok'] = ns.front_digest(str(ph)); state['front_ok_small'] = ns.front_small(str(ph))     # released at 1254
+    state['front_ok'] = ns.front_digest(str(ph))                                   # released as it was drawn
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
-    assert r['state'] == 'DRAW' and 'photo_size.py' in r['steps'][0] and '1254 × 1254' in r['why'] and '--to' not in r['steps'][0]
+    assert r['state'] == 'DRAW' and 'photo_size.py' in r['steps'][0] and '裁掉' in r['why'] and '不縮放' in r['why']
     assert photo_size.main(['--photos', str(ph)]) == 0
-    assert cv2.imread(str(ph / (g.FULL[0] + '.jpg'))).shape[:2] == (1024, 1024)
+    cut = cv2.imread(str(ph / (g.FULL[0] + '.jpg')))
+    assert cut.shape[:2] == (1024, 1024) and np.abs(cut.astype(int) - full.astype(int)).mean() < 2.0      # the same pixels (JPEG twice)
     assert cv2.imread(str(ws / 'v001' / 'photos_as_drawn' / (g.FULL[0] + '.jpg'))).shape[:2] == (1254, 1254)
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
-    assert r['state'] == 'DRAW' and '階段 1.2' in r['why'] and state['front_ok'] == ns.front_digest(str(ph))    # still released
-    for side, fix in ((1024, {}), (2048, {})):
+    assert r['state'] != 'REVIEW' and '階段 1.1' not in r['why']                  # measured as a 1024 photo, on to the next part
+    for side in (1024, 2048):
         d = tmp_path / str(side); d.mkdir(); cv2.imwrite(str(d / 'a.jpg'), cv2.resize(full, (side, side)))
-        assert photo_size.wrong(str(d)) == ({}, {})
+        assert photo_size.wrong(str(d)) == ({}, {})                                 # read as they are
     d = tmp_path / '800'; d.mkdir(); cv2.imwrite(str(d / 'a.jpg'), cv2.resize(full, (800, 800)))
-    assert photo_size.wrong(str(d)) == ({}, {'a.jpg': (800, 800)})
+    assert photo_size.wrong(str(d)) == ({}, {'a.jpg': (800, 800)})                  # cannot be cut to 1024: drawn again

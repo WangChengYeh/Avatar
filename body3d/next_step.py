@@ -76,7 +76,7 @@ MUST = (
     '**正面照要 Claude 複核放行才往下畫（REVIEW）。** 放行之前（或人親自說可以之前），後面的照片一張都不畫。',
     '**放行的正面照不可以再改。** 後面的照片照它畫；不可以反過來拿別張照片去改它。',
     '**人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。',
-    '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。大小也一樣：每一張都是 1024 × 1024，生圖工具直接輸出的大小；不可以自己放大或縮小。生圖工具出不了 1024 × 1024 時，照 `next_step` 印的用 `body3d/photo_size.py` 縮成 1024（只有這支程式可以）。',
+    '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。大小也一樣：每一張都是 1024 × 1024，生圖工具直接輸出的大小；不可以自己放大或縮小。生圖工具出不了 1024 × 1024 時，底圖會放在它的畫布正中間、外圍留白：照底圖畫，再照 `next_step` 印的用 `body3d/photo_size.py` 把外圍裁掉（不縮放；只有這支程式可以）。',
     '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
     '**交給生圖 AI 的圖照 `guides.md` 的清單給，不多不少。** 每一張照片最多 3 張：它的輪廓圖，加上清單列的長相參考（正面照另有模型的五個方向）；不要自己裁切、不要換成別張、不要多給。',
     '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就照它印的放一則訊息到雲端硬碟的 `message/`，不要自己想辦法繞過。',
@@ -465,7 +465,8 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                          model=model, cache=os.path.join(ws, 'model'),
                          look=dict(sheet=sheet if os.path.isfile(sheet) else None,
                                    heads=old_heads if os.path.isdir(old_heads) else None),
-                         released=[ALL33[0]] if front_released(ws, n, photos, state) else [])
+                         released=[ALL33[0]] if front_released(ws, n, photos, state) else [],
+                         canvas=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'))
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
         import traceback
         agent = {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(os.path.basename(os.path.dirname(ws)).lower(), 'executor')
@@ -877,8 +878,8 @@ def decide(ws, avatar, agent, name, template, state):
         if other and not cannot:
             was = '、'.join(sorted({f'{w} × {h}' for w, h in other.values()}))
             why_ = (f'{os.path.basename(cur)} 有 {len(other)} 張照片是 {was}，規格是 {photo_size.SIZE} × {photo_size.SIZE}。'
-                    '生圖工具出不了這個大小時，由程式縮成規格的大小（只改大小，原圖留著）；不要自己用別的方法改，也不用重畫。'
-                    f'生圖工具出得了 {photo_size.SIZE} × {photo_size.SIZE} 的話，以後直接出這個大小')
+                    '生圖工具出不了這個大小時，由程式把外圍裁掉、留中間的那一塊（不縮放，原圖留著）；不要自己用別的方法改。'
+                    '（所以底圖是放在大畫布正中間、外圍留白的：人物要照底圖的位置和大小畫，不可以畫大去填滿畫面。）')
             if out and os.path.exists(os.path.join(out, 'gates.json')):
                 new = vdir(ws, cn + 1)                 # this version was run on them: the reduced copies are a new one
                 extra = ''.join(f' && cp -R {q(os.path.join(cur, x))} {q(new)}/' for x in (LOOK, 'look_sheet.jpg', LOOK_HEADS)
