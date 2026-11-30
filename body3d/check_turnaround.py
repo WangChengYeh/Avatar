@@ -317,7 +317,7 @@ import argparse, csv, hashlib, json, os, re, sys
 from itertools import combinations
 from pathlib import Path
 
-__version__ = '1.52.0'
+__version__ = '1.52.1'
 import numpy as np
 import cv2
 
@@ -3647,6 +3647,15 @@ def main():
         cx = np.nonzero(m[int(t + 0.6 * (b - t))])[0].mean()
         for fr in fracs:
             rr = runs(m[int(t + fr * (b - t))])
+            if fr >= 0.5:
+                # the legs: from the outside of one to the outside of the other. A slit between the thighs that is
+                # open in one photo and closed in the other made this "one thigh against two", 53% (Gemini avatar_001
+                # v044-v048, 1024 px: both photos had the same narrow slit; no redraw could mend it). How far the legs
+                # are apart is section 7b
+                legs = [q for q in rr if q[1] - q[0] > 3 and abs((q[0] + q[1]) / 2 - cx) < 0.2 * (b - t)]
+                if legs:
+                    out.append((max(q[1] for q in legs) - min(q[0] for q in legs)) / (b - t))
+                    continue
             body = [q for q in rr if q[0] - 3 <= cx <= q[1] + 3] or rr
             q = max(body, key=lambda q: q[1] - q[0])
             out.append((q[1] - q[0]) / (b - t))

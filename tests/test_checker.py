@@ -709,3 +709,22 @@ def test_where_the_hull_falls_short_decides_what_to_redraw():
     t = ct.hull_short_advice(arms, [])
     assert '少掉的主要在手臂的上下緣' in t and 'el30' not in t
     assert '俯角／仰角的照片和水平環對不上' in ct.hull_short_advice(r72, [])                    # feet short, no photo to name
+
+
+def test_a_closed_slit_between_the_thighs_is_not_a_wider_body(broken):
+    """Gemini avatar_001 v044-v048 (1024 px): front and back photo had the same narrow slit between the thighs; open
+    in one mask, closed in the other, the width check compared one thigh with two (53%) and no redraw could mend it.
+    The legs are measured from the outside of one to the outside of the other"""
+    f = broken / '05_180deg_back.jpg'
+    im = cv2.imread(str(f)); m = im.min(2) < 235
+    ys = np.nonzero(m.any(1))[0]; t, b = ys[0], ys[-1]
+    closed = 0
+    for r in range(int(t + 0.50 * (b - t)), int(t + 0.60 * (b - t))):
+        xs = np.nonzero(m[r])[0]; cut = np.nonzero(np.diff(xs) > 1)[0]
+        mid = [(xs[i], xs[i + 1]) for i in cut if abs((xs[i] + xs[i + 1]) / 2 - xs.mean()) < 0.1 * (b - t)]
+        for x0, x1 in mid:
+            im[r, x0:x1 + 1] = im[r, x0 - 2]; closed += 1
+    assert closed > 10                                   # the synthetic legs are apart at this height
+    cv2.imwrite(str(f), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    rc, out = check(broken)
+    assert not [l for l in lines(out, 'FAIL') if '正面 vs 背面 寬度' in l]
