@@ -593,7 +593,9 @@ def test_a_finished_version_is_uploaded_before_anything_else(tmp_path, capsys, m
     ns.main(['--workspace', str(ws)])
     st = json.load(open(sp))
     assert st['last']['state'] == 'UPLOAD' and 'v003' in st['last']['why'] and st['upload_from'] == 3
-    assert 'avatar/chatgpt/avatar_001/v003' in st['last']['steps'][0] and '--uploaded v003' in st['last']['steps'][1]
+    assert 'avatar/chatgpt/avatar_001/v003' in st['last']['steps'][0] and '--uploaded v003' in st['last']['steps'][-1]
+    # the result is told as a message too: where the avatar is, without anybody asking
+    assert '進度_跑完' in st['last']['steps'][1] and '球在：chatgpt' in (ws / 'progress.md').read_text(encoding='utf-8')
     ns.main(['--workspace', str(ws)])
     assert json.load(open(sp))['last']['state'] == 'UPLOAD'                   # asking again does not get past it
     assert ns.main(['--workspace', str(ws), '--uploaded', 'v009']) == 2       # no such finished version
