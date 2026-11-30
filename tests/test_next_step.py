@@ -712,3 +712,24 @@ def test_a_run_asked_about_many_times_does_not_stop_the_first_draw_after_it(tmp_
     r = dict(state='DRAW', why='照片是 1254 × 1254：用程式的標準放大', steps=['photo_size.py'])
     ns.record_way(str(ws), r, None, stopper=stopper)
     assert r['state'] == 'DRAW'
+
+
+def test_half_an_hour_without_a_message_asks_for_one(tmp_path):
+    """the user, 2026-11-30: "SOP 要看時間，跑個半小時，就要 message 一下進度". Thirty minutes after the last message
+    the next answer carries a progress message, whatever it is; an answer that posts one itself resets the clock"""
+    import datetime
+    ws = avatar(tmp_path); version(ws, 1, G1, ['0° 全視角外殼覆蓋'])
+    t0 = datetime.datetime(2026, 11, 30, 9, 0).astimezone(); state = {}
+    r = lambda: dict(state='DRAW', why='階段 1.2：背面', steps=['畫', 'next_step'])
+    assert ns.half_hour(str(ws), state, r(), 'Gemini', False, t0) == [] and state['told_at']           # the clock starts
+    assert ns.half_hour(str(ws), state, r(), 'Gemini', False, t0 + datetime.timedelta(minutes=29)) == []
+    late = ns.half_hour(str(ws), state, r(), 'Gemini', False, t0 + datetime.timedelta(minutes=31))
+    assert len(late) == 1 and '/message/' in late[0] and '進度_半小時' in late[0]
+    note = (ws / 'progress.md').read_text(encoding='utf-8')
+    assert note.startswith('球在：gemini（DRAW）') and '31 分鐘' in note and '階段 1.2' in note
+    assert ns.half_hour(str(ws), state, r(), 'Gemini', False, t0 + datetime.timedelta(minutes=40)) == []      # said nine minutes ago
+    waiting = dict(state='WAITING', why='等 Claude', steps=['等'])
+    late = ns.half_hour(str(ws), state, waiting, 'Gemini', True, t0 + datetime.timedelta(minutes=70))
+    assert late and (ws / 'progress.md').read_text(encoding='utf-8').startswith('球在：Claude（WAITING）')
+    posting = dict(state='REVIEW', why='x', steps=['放到 avatar/gemini/avatar_001/message/ …', '等'])
+    assert ns.half_hour(str(ws), state, posting, 'Gemini', True, t0 + datetime.timedelta(minutes=200)) == []  # it posts one itself
