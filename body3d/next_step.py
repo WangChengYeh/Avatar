@@ -76,7 +76,7 @@ MUST = (
     '**正面照要 Claude 複核放行才往下畫（REVIEW）。** 放行之前（或人親自說可以之前），後面的照片一張都不畫。',
     '**放行的正面照不可以再改。** 後面的照片照它畫；不可以反過來拿別張照片去改它。',
     '**人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。',
-    '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。大小也一樣：規格是 2048 × 2048，要生圖時就畫成這個大小，不可以畫小的再放大。',
+    '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。大小也一樣：照片要是 1024 × 1024 或 2048 × 2048，生圖工具直接輸出的大小，33 張一樣大；不可以放大或縮小。',
     '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
     '**交給生圖 AI 的圖照 `guides.md` 的清單給，不多不少。** 每一張照片最多 3 張：它的輪廓圖，加上清單列的長相參考（正面照另有模型的五個方向）；不要自己裁切、不要換成別張、不要多給。',
     '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就照它印的放一則訊息到雲端硬碟的 `message/`，不要自己想辦法繞過。',
@@ -928,9 +928,14 @@ def decide(ws, avatar, agent, name, template, state):
                                           + f' 只把 {"、".join(keep)} 複製到 {os.path.basename(new)}（它們是這個人物的定義，不要重畫），'
                                           '其餘的照片下一步起一段一段照輪廓圖畫',
                         steps=[f'mkdir -p {q(new + "/photos")} && cp {copy} {q(new + "/photos")}/', me])
-        return dict(state='DRAW', why='Claude 把這個 avatar 改成分段畫（先給輪廓再畫）：' + order.get('why', '')
-                                      + f' 先把目前的照片複製到 {os.path.basename(new)}，下一步會告訴你哪幾張要照輪廓圖重畫',
-                    steps=[f'mkdir -p {q(new + "/photos")} && cp {q(photos)}/*.jpg {q(new + "/photos")}/', me])
+        src = photos
+        if order.get('from') and has_photos(os.path.join(vdir(ws, int(order['from'])), 'photos')):
+            # Claude names the version to go on from (Gemini: v039, its 33 photos as the image tool gave them; the
+            # later versions hold enlarged copies that do not count)
+            src = os.path.join(vdir(ws, int(order['from'])), 'photos')
+        return dict(state='DRAW', why='Claude 的指令：' + order.get('why', '')
+                                      + f' 先把 {os.path.basename(os.path.dirname(src))} 的照片複製到 {os.path.basename(new)}，下一步會告訴你哪幾張要照輪廓圖重畫',
+                    steps=[f'mkdir -p {q(new + "/photos")} && cp {q(src)}/*.jpg {q(new + "/photos")}/', me])
     # the avatar's rounds: TOTAL_ROUNDS finished runs without a delivery and it stops for a person, whatever failed and
     # whoever was to mend it. Old avatars start counting at the version they are at; a new order starts a new count
     state.setdefault('rounds_from', cn or 1)           # an avatar already under way: the version it is at is round 1

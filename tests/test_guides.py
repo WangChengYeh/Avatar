@@ -662,17 +662,22 @@ def test_a_go_after_the_front_photo_stopped_gives_more_tries(synth_set, tmp_path
     assert len(json.load(open(ws / 'stage_log.json'))[g.FULL[0]]) == 1     # the photo that is there is the first of the new five
 
 
-def test_a_front_photo_that_is_not_2048_is_drawn_again(synth_set, tmp_path):
-    """the user, 2026-11-30: the spec is 2048 x 2048, it was only never checked before gate 1 (ChatGPT drew 33 photos
-    at 1254, Gemini at 1024), and an enlarged photo does not count: it is drawn at that size. Checked on the first photo"""
-    ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
-    small = cv2.resize(cv2.imread(os.path.join(synth_set, g.FULL[0] + '.jpg')), (1254, 1254), interpolation=cv2.INTER_AREA)
-    cv2.imwrite(str(ph / (g.FULL[0] + '.jpg')), small)
-    state = dict(staged=dict(order=None, version=1, stance=False), front_ok=ns.front_digest(str(ph)))     # even a released one
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
-    assert r['state'] == 'DRAW' and '階段 1.1' in r['why'] and '大小' in r['why']
-    text = (ws / 'v001' / 'guides' / 'guides.md').read_text(encoding='utf-8')
-    assert '1254 × 1254' in text and '2048 × 2048' in text and '不可以畫小的再放大' in text
+def test_a_front_photo_is_1024_or_2048_as_it_was_drawn(synth_set, tmp_path):
+    """the user, 2026-11-30: the scripts take 1024 or 2048 and a photo is never rescaled (Gemini's tool gives 1024 and
+    nothing else). Another size is sent back on the first photo, not after 33 (ChatGPT drew them all at 1254)"""
+    full = cv2.imread(os.path.join(synth_set, g.FULL[0] + '.jpg'))
+    for side, ok in ((1254, False), (1024, True)):
+        ws = tmp_path / str(side) / 'avatar' / 'chatgpt' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
+        cv2.imwrite(str(ph / (g.FULL[0] + '.jpg')), cv2.resize(full, (side, side), interpolation=cv2.INTER_AREA))
+        state = dict(staged=dict(order=None, version=1, stance=False), front_ok=ns.front_digest(str(ph)))
+        r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
+        assert r['state'] == 'DRAW'
+        if ok:
+            assert '階段 1.2' in r['why']                 # 1024 is a size of the spec: on to the back photo
+        else:
+            assert '階段 1.1' in r['why'] and '大小' in r['why']
+            text = (ws / 'v001' / 'guides' / 'guides.md').read_text(encoding='utf-8')
+            assert '1254 × 1254' in text and '1024 × 1024 或 2048 × 2048' in text and '不可以放大或縮小' in text
 
 
 def test_every_part_that_is_done_is_told_and_its_files_go_to_the_drive(synth_set, tmp_path):

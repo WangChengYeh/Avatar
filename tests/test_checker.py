@@ -31,6 +31,23 @@ def test_clean_set_passes(synth_set, tmp_path):
     assert (tmp_path / 'r_head_review.png').exists()
 
 
+def test_a_clean_set_at_1024_passes_and_another_size_does_not(synth_set, tmp_path):
+    """the user, 2026-11-30: the scripts take 1024 or 2048 and the rules go with the size; a photo is never rescaled
+    (Gemini's image tool gives 1024 x 1024 and nothing else). The same clean photos at half the size pass as they
+    do at 2048; at 1254 (ChatGPT's tool) every photo is refused for its size"""
+    import cv2, os
+    for side, ok in ((1024, True), (1254, False)):
+        d = tmp_path / str(side) / 'set'; d.mkdir(parents=True)
+        for f in sorted(os.listdir(synth_set)):
+            im = cv2.imread(os.path.join(synth_set, f))
+            cv2.imwrite(str(d / f), cv2.resize(im, (side, side), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 95])
+        rc, out = run_py('check_turnaround.py', d, '--out', tmp_path / f'r{side}.png')
+        if ok:
+            assert rc == 0 and '[FAIL]' not in out, [l for l in out.splitlines() if '[FAIL]' in l][:5]
+        else:
+            assert rc != 0 and out.count('實際尺寸 1254 × 1254') == 33 and '1024 × 1024 或 2048 × 2048' in out
+
+
 def test_missing_top_fails(broken):
     (broken / 'top.jpg').unlink()
     rc, out = check(broken)

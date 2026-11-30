@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """
 check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合做 3D 重建
-版本 1.51.0（2026-11-28）
+版本 1.52.0（2026-11-30）
 
 版本紀錄:
+  1.52.0 照片可以是 1024 × 1024 或 2048 × 2048（生圖工具直接輸出的大小，33 張一樣大；不放大也不縮小）。
+         規則本來多半是公尺或畫面的比例，跟著大小走；「解析度 ≥ 2000」改成認這兩種大小，
+         「全身／頭部一致性」的五官偏移門檻改用那張照片自己的邊長（烘焙前檢查原本固定用 2048）。
   1.51.0 第 10j 項「雙腳的位置」多量一個方向：「缺」（別張有腳、這張沒畫到；這張削掉的腳佔水平環的腳的 %，> 2% 提醒，
          完美照片 ≤ 1.2%）。原本只量「超出」，腳畫短、畫窄的照片量不到：ChatGPT R77（#117）的 el30_090deg 超出 1.5% 通過，
          卻削掉 5.0% 的腳。「斜角照手臂」改和重建的手臂比（正面照定高度、俯視照定前後，也就是修圖單的橘色區域）：
@@ -314,7 +317,7 @@ import argparse, csv, hashlib, json, os, re, sys
 from itertools import combinations
 from pathlib import Path
 
-__version__ = '1.51.0'
+__version__ = '1.52.0'
 import numpy as np
 import cv2
 
@@ -2992,8 +2995,9 @@ def report_body_head_pairs(folder, work, cameras, overlay_dir=None):
                     continue
                 pixels, count = geometry[part]
                 equivalent = pixels * cameras[head]['s'] / cameras[body]['s']
-                level = FAIL if equivalent > FRAME_PIXELS * ALIGNMENT_FAIL_FRACTION else (
-                    WARN if equivalent > FRAME_PIXELS * ALIGNMENT_REVIEW_FRACTION else PASS)
+                frame = full.shape[0]                  # of this photo: the pre-bake check does not read the folder (1024 or 2048)
+                level = FAIL if equivalent > frame * ALIGNMENT_FAIL_FRACTION else (
+                    WARN if equivalent > frame * ALIGNMENT_REVIEW_FRACTION else PASS)
                 if level == FAIL or (level == WARN and geometry_status == PASS):
                     geometry_status = level
                 print(f'[{level}] {label} {part}：中位偏移 {pixels:.1f} px（全身照），'
@@ -3159,7 +3163,24 @@ def report_view_overlays(folder, work, output, overlay_kpis=None):
 
 
 RING_ANGLES = tuple(range(0, 360, 45))
-FRAME_PIXELS = 2048
+FRAME_PIXELS = 2048               # the frame of this set: set from its photos when they are read (frame_of)
+FRAME_SIZES = (1024, 2048)        # what a photo may be, as it was drawn (the user, 2026-11-30: 1024 or 2048, never rescaled)
+
+
+def frame_of(folder):
+    """the side of the square photos in a folder, when they are all one of FRAME_SIZES; else None. Gemini's image tool
+    gives 1024 x 1024 and nothing else; the rules are in metres or in shares of the frame, so they hold at either"""
+    import glob as _glob
+    sizes = set()
+    for f in sorted(_glob.glob(os.path.join(str(folder), '*.jpg'))):
+        im = cv2.imread(f)
+        if im is not None:
+            sizes.add(im.shape[:2])
+    if len(sizes) == 1:
+        h, w = sizes.pop()
+        if h == w and h in FRAME_SIZES:
+            return h
+    return None
 PHOTO_SUFFIXES = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff', '.heic', '.heif', '.avif'}
 
 
@@ -3186,6 +3207,8 @@ def is_canonical_stem(stem, category, angle):
 
 def load_photos(folder, out):
     """Validate the names and bytes that the reconstruction stage will consume."""
+    global FRAME_PIXELS
+    frame = None                                   # the side of this set's photos: the first readable one sets it
     views = {}
     extra = {'top': {}, 'el30': {}, 'head': {}, 'low20': {}}
     out = Path(out).resolve()
@@ -3229,8 +3252,13 @@ def load_photos(folder, out):
             report(FAIL, path.name, 'JPEG 無法解碼')
             continue
         height, width = image.shape[:2]
-        if (height, width) != (FRAME_PIXELS, FRAME_PIXELS):
-            report(FAIL, path.name, f'實際尺寸 {width} × {height}，重建需要 {FRAME_PIXELS} × {FRAME_PIXELS}')
+        if height != width or height not in FRAME_SIZES:
+            report(FAIL, path.name, f'實際尺寸 {width} × {height}，重建需要 ' + ' 或 '.join(f'{x} × {x}' for x in FRAME_SIZES) + '（生圖時的原始大小，不可以放大或縮小）')
+            continue
+        if frame is None:
+            frame = height; FRAME_PIXELS = height
+        elif height != frame:
+            report(FAIL, path.name, f'實際尺寸 {width} × {height}，這一組其他照片是 {frame} × {frame}：33 張要一樣大')
             continue
 
         digest = hashlib.sha256(image).digest()
@@ -3426,8 +3454,9 @@ def main():
         fig_h = b - t
         v['fig_h'], v['top'], v['bot'] = fig_h, t, b
         report_blob(tag, im, m)
-        report(PASS if H >= args.min_height else FAIL, tag,
-               f'解析度 {W}x{H}，人物高 {fig_h}px' + ('' if H >= args.min_height else f'（建議圖高 ≥ {args.min_height}）'))
+        big = H >= args.min_height or H in FRAME_SIZES       # a size of the spec as it was drawn: 1024 is one (2026-11-30)
+        report(PASS if big else FAIL, tag,
+               f'解析度 {W}x{H}，人物高 {fig_h}px' + ('' if big else f'（建議圖高 ≥ {args.min_height}）'))
         if t < 0.02 * H or b > 0.98 * H or l < 2 or r > W - 3:
             report(FAIL, tag, '人物碰到畫面邊緣，需完整入鏡並留白')
         bgL = float(np.median(bg[..., 0]))
@@ -3704,7 +3733,7 @@ def main():
             report_blob(tag, im, m)
             t, b, l, r = bbox(m)
             minh = 1500 if cat == 'head' else args.min_height
-            if max(H_, W_) < minh:
+            if max(H_, W_) < minh and max(H_, W_) not in FRAME_SIZES:
                 report(WARN, tag, f'解析度 {W_}x{H_}（建議 ≥ {minh}）')
             if cat == 'head':
                 # close-ups are cut at the shoulders (sides / bottom); only the top of the head must be in frame

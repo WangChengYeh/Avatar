@@ -18,7 +18,7 @@ import camera
 
 LEVEL_SAY = 6.0      # the level ring against one elevated / low view
 RIM = 0.25           # |normal . view direction| below this: the vertex is near the rim in this view
-NEAR = 20            # px: further than this from the photo's outline, it is another outline's (an occluded rim)
+NEAR = 20            # px on a 2048 px photo (it goes with the frame: see moves): further than this from the photo's outline, it is another outline's (an occluded rim)
 OWN = 6              # px: only vertices this close to the model's own outline vote
 
 
@@ -48,7 +48,8 @@ def moves(X, normals, tris, cams, photo_sdf, free=None, level_say=LEVEL_SAY):
         cv2.fillPoly(own, list(np.round(np.stack([col, row], 1)[tris]).astype(np.int32)), 1)
         mine = _at(signed(own), col[rim], row[rim])            # where the vertex sits against the model's outline
         theirs = _at(photo_sdf[n], col[rim], row[rim])         # and against the photo's
-        ok = (np.abs(theirs) < NEAR) & (mine > -OWN)
+        k = photo_sdf[n].shape[0] / 2048.0                     # the photos are 1024 or 2048: the same distance on the body
+        ok = (np.abs(theirs) < NEAR * k) & (mine > -OWN * k)
         out = normals[rim] - nf[rim, None] * f                 # outward, in the image plane
         out /= np.linalg.norm(out, axis=1, keepdims=True) + 1e-9
         w = level_say if c.get('kind') == 'main' else 1.0

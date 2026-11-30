@@ -67,12 +67,14 @@ def solid(mask, image, scale):
     pale = ((np.hypot(lab[..., 1] - 128, lab[..., 2] - 128) < PALE_CHROMA) & (lab[..., 0] > PALE_L) & (m > 0)).astype(np.uint8)
     r = 2 * int(round(PALE_REACH * scale)) + 1
     near = cv2.dilate(1 - m, np.ones((r, r), np.uint8))
-    n, lbl, stats, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx(pale, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)))
+    f = m.shape[0] / 2048.0                 # the kernels and the area below were set on 2048 px photos (1024 or 2048)
+    k9, k7 = 2 * int(round(4 * f)) + 1, 2 * int(round(3 * f)) + 1
+    n, lbl, stats, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx(pale, cv2.MORPH_CLOSE, np.ones((k9, k9), np.uint8)))
     hang = np.zeros_like(m)
     for i in range(1, n):
         comp = lbl == i
-        if stats[i, cv2.CC_STAT_AREA] > 60 and near[comp].mean() > 0.5:
+        if stats[i, cv2.CC_STAT_AREA] > 60 * f * f and near[comp].mean() > 0.5:
             hang[comp] = 1
-    m = m & (1 - cv2.dilate(hang, np.ones((7, 7), np.uint8)))
+    m = m & (1 - cv2.dilate(hang, np.ones((k7, k7), np.uint8)))
     k = 2 * int(round(THIN / 2 * scale)) + 1
     return cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))

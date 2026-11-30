@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.1.10'
+__version__ = '1.1.11'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -484,12 +484,13 @@ def check_stage(P, key, stance=False):
         return []
     if P.has(FULL[0]):
         H0, W0 = P.image(FULL[0]).shape[:2]
-        if key == 'front' and (H0, W0) != (ct.FRAME_PIXELS, ct.FRAME_PIXELS):
-            # the spec was 2048 x 2048 all along and nothing checked it before gate 1 (the user, 2026-11-30: "規格是
-            # 2048x2048, 只是沒check"): ChatGPT drew 33 photos at 1254, Gemini at 1024. Drawn at that size, not enlarged
+        if key == 'front' and (H0 != W0 or H0 not in ct.FRAME_SIZES):
+            # the size was never checked before gate 1: ChatGPT drew 33 photos at 1254, Gemini at 1024. The user,
+            # 2026-11-30: the scripts take 1024 or 2048, as the photo was drawn; a photo is never rescaled
+            sizes = ' 或 '.join(f'{x} × {x}' for x in ct.FRAME_SIZES)
             return [dict(photo=FULL[0], item='大小', value=0, limit=0, unit='', level='FAIL',
-                         msg=f'正面照是 {W0} × {H0}：規格是 {ct.FRAME_PIXELS} × {ct.FRAME_PIXELS}，要生圖時就畫成這個大小'
-                             '（不可以畫小的再放大；生圖工具做不到就照 next_step 求救）')]
+                         msg=f'正面照是 {W0} × {H0}：要是 {sizes}，生圖工具直接輸出的大小'
+                             '（不可以放大或縮小；工具給不出這兩種大小就照 next_step 求救）')]
         odd = [n for n in STAGES_BY_KEY[key] if P.has(n) and P.image(n).shape[:2] != (H0, W0)]
         if odd:                       # the lines and outlines are in the front photo's pixels: nothing else to measure
             return [dict(photo=n, item='大小', value=0, limit=0, unit='', level='FAIL',

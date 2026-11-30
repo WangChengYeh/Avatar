@@ -10,7 +10,8 @@ import numpy as np, cv2, json, glob, os, re, sys, importlib.util
 spec = importlib.util.spec_from_file_location('ct', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'check_turnaround.py'))
 ct = importlib.util.module_from_spec(spec); spec.loader.exec_module(ct)
 SRC = sys.argv[1]
-H = W = 2048
+H = W = ct.frame_of(SRC) or ct.FRAME_PIXELS             # 1024 or 2048: as the photos were drawn
+KS = W / 2048.0                  # every length in pixels below was set on 2048 px photos: it goes with the frame
 
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -45,7 +46,7 @@ for n, v in views.items():
 
 
 # ---- hull from the main ring (7-of-8 vote)
-def carve(cam_list, vs=0.006, K=None, dil=2):
+def carve(cam_list, vs=0.006, K=None, dil=max(1, int(round(2 * KS)))):
     xs = np.arange(-0.90, 0.90, vs) + vs / 2; ys = np.arange(0.0, 1.72, vs) + vs / 2; zs = np.arange(-0.38, 0.38, vs) + vs / 2
     X, Y, Z = np.meshgrid(xs, ys, zs, indexing='ij')
     P = np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1)
@@ -96,7 +97,7 @@ S_BODY = camera.body_scale(cams)                # every full-body view has the l
 if LOCK:
     print('fixed distance: full-body views share the level-ring scale %.1f px/m' % S_BODY)
 PERSP_MIN_GAIN = 0.01             # IoU gain a camera distance must bring (0.005 gave false perspective on orthographic photos)
-DS = 4
+DS = max(1, int(round(4 * KS)))         # the registration works on a 512 px mask at either size
 for n, v in sorted(views.items()):
     if v['kind'] not in EXTRA_BODY_RINGS:
         continue
@@ -131,7 +132,7 @@ for n, v in sorted(views.items()):
             improved = True
             while improved:
                 improved = False
-                for key, dv in (('cu', step), ('cu', -step), ('cv', step), ('cv', -step), ('s', c['s'] * 0.01 * step / 4), ('s', -c['s'] * 0.01 * step / 4),
+                for key, dv in (('cu', step * KS), ('cu', -step * KS), ('cv', step * KS), ('cv', -step * KS), ('s', c['s'] * 0.01 * step / 4), ('s', -c['s'] * 0.01 * step / 4),
                                 ('phi', step / 4), ('phi', -step / 4), ('th', step / 4), ('th', -step / 4)):
                     if LOCK and key == 's':
                         continue
