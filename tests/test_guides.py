@@ -646,10 +646,13 @@ def test_a_go_after_the_front_photo_stopped_gives_more_tries(synth_set, tmp_path
     some(synth_set, str(ph), [g.FULL[0]]); moved(str(ph / (g.FULL[0] + '.jpg')), dy=-200)
     json.dump({g.FULL[0]: ['a', 'b', 'c', 'd', 'e']}, open(ws / 'stage_log.json', 'w'))
     state = dict(staged=dict(order=None, version=1, stance=True))
-    go = lambda: ns.draw_step(str(ws), 1, str(ph), 'next_step', stance=True, state=state, agent='ChatGPT', avatar='avatar_001')
+    # through the whole of next_step (ChatGPT, 0004: decide cleared the stop before draw_step could read the go)
+    go = lambda: ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
     r = go()
     assert r['state'] == 'STOP' and '正面照畫了' in r['why'] and state['stopped_at']
-    assert go()['state'] == 'STOP'
+    at = state['stopped_at']
+    r2 = go()
+    assert r2['state'] == 'STOP' and state['stopped_at'] == at and '/message/' not in r2['steps'][0]      # asked again: the same stop, posted once
     state['said'] = dict(text='go', at='2099-01-01T00:00:00+00:00')
     r = go()
     assert r['state'] == 'DRAW' and 'stopped' not in state and state['go'].startswith('said:')
