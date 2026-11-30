@@ -374,7 +374,13 @@ def fit(photo, build=None, cache=None, say=print):
     place['top'] = place['floor'] - (place['floor'] - place['top']) * tall
     import shutil
     shutil.copyfile(os.path.join(os.path.dirname(base), 'mh_face.npz'), os.path.join(d, 'mh_face.npz'))   # the same mesh: the same landmarks
-    record = dict(build=have['build'], sliders=have['sliders'], measured=have.get('measured'), fitted_to=digest, targets=targets,
+    # what the fitted model measures itself: it is no longer the build it started from (ChatGPT avatar_001: started at
+    # 45 kg, waist 60.7 cm; fitted to the front photo it is 50.5 kg, waist 65.9 cm). The record said 45 kg all the same
+    try:
+        now = dict(measure(npz, have['build']['cm']), cup=None, breast_ml=None)
+    except Exception:
+        now = None
+    record = dict(build=have['build'], sliders=have['sliders'], measured=now, started_from=have.get('measured'), fitted_to=digest, targets=targets,
                   place={k: round(float(v), 5) for k, v in place.items()},
                   weights=dict(body={k: round(float(v), 3) for k, v in w_body.items()}, face={k: round(float(v), 3) for k, v in w_face.items()}))
     json.dump(record, open(rec, 'w'), ensure_ascii=False, indent=1)
@@ -384,6 +390,13 @@ def fit(photo, build=None, cache=None, say=print):
 def words(record):
     """the build of a model in a sentence, for whoever draws on it"""
     b, m = record['build'], record['measured']
+    if record.get('fitted_to'):
+        # a model fitted to its front photo is not the build it started from any more: say what it measures now
+        if not m or 'started_from' not in record:     # a record of the first day wrote the starting build's numbers as the fitted model's
+            return f"照正面照（編號 {record['fitted_to']}）調過的模型，{b['cm']:g} 公分；身材照模型圖，不要照數字"
+        return (f"照正面照（編號 {record['fitted_to']}）調過的模型，{b['cm']:g} 公分、約 {m['kg']:.0f} 公斤；"
+                f"模型量到：胸圍 {m['bust_cm']:.0f}、下胸圍 {m['underbust_cm']:.0f}、腰圍 {m['waist_cm']:.0f}、臀圍 {m['hip_cm']:.0f} 公分"
+                f"（起點是 {b['cup']} 罩杯、{b['kg']:g} 公斤，配合照片之後不是了）")
     return (f"{b['cup']} 罩杯（每邊胸部約 {m['breast_ml']} 毫升）、{b['kg']:g} 公斤、{b['cm']:g} 公分；"
             f"模型量到：胸圍 {m['bust_cm']:.0f}、下胸圍 {m['underbust_cm']:.0f}、腰圍 {m['waist_cm']:.0f}、臀圍 {m['hip_cm']:.0f} 公分")
 
