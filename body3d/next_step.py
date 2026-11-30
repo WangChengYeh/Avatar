@@ -322,6 +322,30 @@ def same_picture(a, b, limit=3.0):
     return bool(a) and bool(b) and len(a) == len(b) and sum(abs(x - y) for x, y in zip(a, b)) / len(a) < limit
 
 
+def front_released(ws, n, photos, state):
+    """is the front photo that is there the one that was released (by the person or by Claude's double check)? The
+    same file, or the same picture at another size (photo_size.py enlarges a released photo)"""
+    digest = front_digest(photos)
+    if not digest or not state or not state.get('front_ok'):
+        return False
+    if state['front_ok'] == digest:
+        if not state.get('front_ok_small'):
+            state['front_ok_small'] = front_small(photos)
+        return True
+    before = state.get('front_ok_small')
+    if not before:
+        # released before the small copy was kept, or enlarged into a new version (photo_size.py --to): the photo
+        # that was released is still where it was drawn
+        for _, d in reversed(versions(ws)):
+            for sub in ('photos_as_drawn', 'photos'):
+                if front_digest(os.path.join(d, sub)) == state['front_ok']:
+                    before = before or front_small(os.path.join(d, sub))
+    if same_picture(before, front_small(photos)):
+        state['front_ok'] = digest; state['front_ok_small'] = before
+        return True
+    return False
+
+
 def review_answer(state, order, digest):
     """what the person said about the front photo that is waiting: ('ok', id), ('redo', id, their words) or None.
     Given on GitHub like a go (go_given): the owner's comment on the avatar's issue after the ask, first word one of
@@ -369,23 +393,8 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
     somebody else. Every later photo is drawn from this one, so it waits here"""
     q = shlex.quote
     digest = front_digest(photos)
-    if not digest or state.get('front_ok') == digest:
-        if digest and not state.get('front_ok_small'):
-            state['front_ok_small'] = front_small(photos)
+    if not digest or front_released(ws, n, photos, state):
         return None
-    if state.get('front_ok'):
-        # released at the size it was drawn, enlarged since by photo_size.py: the same picture, still released
-        before = state.get('front_ok_small')
-        if not before:
-            # released before the small copy was kept, or enlarged into a new version (photo_size.py --to): the photo
-            # that was released is still where it was drawn
-            for _, d in reversed(versions(ws)):
-                for sub in ('photos_as_drawn', 'photos'):
-                    if front_digest(os.path.join(d, sub)) == state['front_ok']:
-                        before = before or front_small(os.path.join(d, sub))
-        if same_picture(before, front_small(photos)):
-            state['front_ok'] = digest; state['front_ok_small'] = before
-            return None
     fr = state.get('front_review') or {}
     first = fr.get('digest') != digest
     if first:
@@ -455,7 +464,8 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         st = guides.make(photos, gdir, log_path=os.path.join(ws, 'stage_log.json'), stance=stance,    # one log for the avatar
                          model=model, cache=os.path.join(ws, 'model'),
                          look=dict(sheet=sheet if os.path.isfile(sheet) else None,
-                                   heads=old_heads if os.path.isdir(old_heads) else None))
+                                   heads=old_heads if os.path.isdir(old_heads) else None),
+                         released=[ALL33[0]] if front_released(ws, n, photos, state) else [])
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
         import traceback
         agent = {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(os.path.basename(os.path.dirname(ws)).lower(), 'executor')

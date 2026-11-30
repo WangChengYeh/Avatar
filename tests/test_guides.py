@@ -710,3 +710,20 @@ def test_every_part_that_is_done_is_told_and_its_files_go_to_the_drive(synth_set
     assert note.startswith('球在：gemini（接著畫 階段 1.3）') and '階段 1.2' in note and '翻轉的輪廓' in note
     again = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
     assert again['state'] == 'DRAW' and '/message/' not in ' '.join(again['steps'])   # told once
+
+
+def test_a_released_front_photo_is_not_sent_back_when_its_numbers_move(synth_set, tmp_path):
+    """Gemini, v040: the front photo the person had said ok to was enlarged from 1024 to 2048 by photo_size.py; measured
+    again it was 8.2 mm from the model where it had been 7.7 (limit 8), was sent back, and with the four tries before
+    it made five: STOP. A released photo was measured and looked at as it was drawn; it is not measured out again"""
+    import json
+    ws = tmp_path / 'avatar' / 'gemini' / 'avatar_001'; ph = ws / 'v001' / 'photos'
+    some(synth_set, str(ph), [g.FULL[0]]); moved(str(ph / (g.FULL[0] + '.jpg')), dy=-200)     # does not follow the model
+    json.dump({g.FULL[0]: ['a', 'b', 'c', 'd']}, open(ws / 'stage_log.json', 'w'))
+    state = dict(staged=dict(order=None, version=1, stance=True))
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, dict(state))
+    assert r['state'] == 'STOP'                                              # not released: the fifth try stops it
+    json.dump({g.FULL[0]: ['a', 'b', 'c', 'd']}, open(ws / 'stage_log.json', 'w'))
+    state.update(front_ok=ns.front_digest(str(ph)), stopped='正面照畫了 5 次', stopped_kind='front', stopped_at='2026-11-30T00:00:00+00:00')
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    assert r['state'] == 'DRAW' and '階段 1.2' in r['why'] and 'stopped' not in state
