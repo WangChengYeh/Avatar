@@ -660,3 +660,37 @@ def test_a_go_after_the_front_photo_stopped_gives_more_tries(synth_set, tmp_path
     assert g.FULL[0] not in log and log['_before_go']                     # the old tries are set aside, not thrown away
     assert go()['state'] == 'DRAW'                                         # the same go is not needed again
     assert len(json.load(open(ws / 'stage_log.json'))[g.FULL[0]]) == 1     # the photo that is there is the first of the new five
+
+
+def test_photos_of_another_size_are_enlarged_by_the_program_and_stay_released(synth_set, tmp_path):
+    """ChatGPT, v095: its image tool gives 1254 x 1254; all 33 photos passed their stages and gate 1 refused every one
+    for its size. The program enlarges them (photo_size.py), the photos as drawn are kept, and a front photo that was
+    released stays released: it is the same picture"""
+    import json
+    import photo_size
+    ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
+    small = cv2.resize(cv2.imread(os.path.join(synth_set, g.FULL[0] + '.jpg')), (1254, 1254), interpolation=cv2.INTER_AREA)
+    cv2.imwrite(str(ph / (g.FULL[0] + '.jpg')), small)
+    state = dict(staged=dict(order=None, version=1, stance=False))
+    state['front_ok'] = ns.front_digest(str(ph)); state['front_ok_small'] = ns.front_small(str(ph))     # released at 1254
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
+    assert r['state'] == 'DRAW' and 'photo_size.py' in r['steps'][0] and '1254 × 1254' in r['why'] and '--to' not in r['steps'][0]
+    assert photo_size.main(['--photos', str(ph)]) == 0
+    assert cv2.imread(str(ph / (g.FULL[0] + '.jpg'))).shape[:2] == (2048, 2048)
+    assert cv2.imread(str(ws / 'v001' / 'photos_as_drawn' / (g.FULL[0] + '.jpg'))).shape[:2] == (1254, 1254)
+    was = state['front_ok']
+    assert ns.front_review(str(ws), 1, str(ph), state, 'ChatGPT', 'avatar_001', None, 'next_step') is None
+    assert state['front_ok'] == ns.front_digest(str(ph)) != was            # the enlarged file is the released one now
+    # another picture is not: it is asked about
+    moved(str(ph / (g.FULL[0] + '.jpg')), dy=-300)
+    assert ns.front_review(str(ws), 1, str(ph), state, 'ChatGPT', 'avatar_001', None, 'next_step')['state'] == 'REVIEW'
+    # a version that was run on the small photos: the enlarged copies go to a new version
+    ws2 = tmp_path / 'avatar' / 'chatgpt' / 'avatar_002'; p2 = ws2 / 'v001' / 'photos'; p2.mkdir(parents=True)
+    cv2.imwrite(str(p2 / (g.FULL[0] + '.jpg')), small); (ws2 / 'v001' / 'output').mkdir()
+    json.dump(dict(gates={'1 照片檢查': dict(FAIL=39, WARN=0, PASS=0)}, deliverable=False, code=dict(commit='x')),
+              open(ws2 / 'v001' / 'output' / 'gates.json', 'w'))
+    r = ns.decide(str(ws2), 'avatar_002', 'ChatGPT', 'avatar_002', None, dict(uploaded=[1]))
+    assert r['state'] == 'DRAW' and '--to' in r['steps'][0] and 'v002' in r['steps'][0]
+    # too small or not square cannot be enlarged: the photo check says so, as before
+    cv2.imwrite(str(p2 / (g.FULL[0] + '.jpg')), small[:600, :600])
+    assert photo_size.wrong(str(p2)) == ({}, {g.FULL[0] + '.jpg': (600, 600)})

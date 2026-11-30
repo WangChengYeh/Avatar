@@ -176,7 +176,7 @@ def code_version():
 
 
 # decide what to do next or what to draw; make no result of a run
-CONTROL_FILES = ('next_step.py', 'escalate.py', 'data_repo.py', 'guides.py', 'shape_guide.py', 'model_build.py', 'state_page.py', 'orders.json')
+CONTROL_FILES = ('next_step.py', 'escalate.py', 'data_repo.py', 'guides.py', 'shape_guide.py', 'model_build.py', 'state_page.py', 'photo_size.py', 'orders.json')
 
 
 def code_hash(root=HERE, control=False):
