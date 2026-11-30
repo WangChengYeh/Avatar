@@ -290,7 +290,16 @@ def make(photos, out, leaves, released=()):
     # ones, so mending it before them is work that has to be done again
     first = min(upstream_rank(p) for p in by_photo)
     later = sorted((p for p in by_photo if upstream_rank(p) > first), key=lambda p: (upstream_rank(p), p))
-    by_photo = {p: ds for p, ds in by_photo.items() if upstream_rank(p) == first}
+    now = {p for p in by_photo if upstream_rank(p) == first}
+    # a pair that is off the middle together is mended together: the item measures the two photos as one (the mean of
+    # their middles), so with the left one alone on the sheet (rank 3.0) and the right one held back (3.5) it could
+    # not pass, and the right one never came up (Gemini avatar_001 v055: 45° at +20 px, 225° at +46 px)
+    for d in todo:
+        ps = [p for p in photos_of(d) if p not in released]
+        if '置中' in d['item'] and any(p in now for p in ps):
+            now.update(ps)
+    later = [p for p in later if p not in now]
+    by_photo = {p: ds for p, ds in by_photo.items() if p in now}
     todo = [d for d in todo if any(p in by_photo for p in (photos_of(d) or ['（未指定照片）']))]
     lines += ['**這一輪只修最上游的照片**：' + '、'.join(f'`{p}.jpg`' for p in by_photo) + '。'
               '照片是一張生一張的（正面 → 背面 → 左右側面 → 四張斜角 → 放大圖 → 俯視 → 俯角仰角）：前面的不對，後面的修了也要重來。', '']
