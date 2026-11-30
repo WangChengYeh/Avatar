@@ -62,6 +62,13 @@ def photos_of(leaf):
     m = re.search(r'全身／頭部一致性 (\d+)°', leaf['item'])
     if m:
         names.add(f'head_{int(m.group(1)):03d}deg')
+    # the two photos of a pair whose turning axis is off the middle of the frame (Gemini avatar_001 v044-v049: the
+    # main ring's 135° / 315° pair was 45 mm off and named no photo, so it was never on the sheet; the head photos
+    # after it were mended round after round against two full-body photos that did not agree)
+    m = re.match(r'(主環|俯角環|仰角環) (\d+)° / (\d+)° 置中', leaf['item'])
+    if m:
+        for a in (int(m.group(2)), int(m.group(3))):
+            names.add(FULL[a] if m.group(1) == '主環' else f'{"el30" if m.group(1) == "俯角環" else "low20"}_{a:03d}deg')
     return sorted(names)
 
 
