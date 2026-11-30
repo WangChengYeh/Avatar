@@ -968,6 +968,23 @@ def test_a_whole_part_let_through_unmet_is_told_to_claude(tmp_path):
     assert r['state'] == 'DRAW' and '階段 1.3' in r['why']                                # told once; then it goes on
 
 
+def test_a_diagonal_photo_drawn_to_the_side_does_not_shorten_the_arms_of_the_shape(tmp_path):
+    """Gemini avatar_001 v067: its 45 and 225 deg photos stood 25-30 px to the side (the image tool draws the near arm
+    longer). The shape was carved from all eight, the arms came out 21 % short, and the tilted photos drawn on that
+    guide were too narrow. The shape is the front, the back and the two sides; a diagonal gives colours only"""
+    ph = str(tmp_path / 'photos')
+    for a in g.ANGLES:
+        _model_photo(ph, g.FULL[a], a)
+    P = g.Photos(ph); L = g.front_lines(P.mask(g.FULL[0]))
+    right, why = g.body_shape(P, L, str(tmp_path / 'cache')); assert right is not None, why
+    for a in (45, 225):
+        moved(os.path.join(ph, g.FULL[a] + '.jpg'), dx=30 if a == 45 else -30)
+    P = g.Photos(ph)
+    shape, why = g.body_shape(P, L, str(tmp_path / 'cache2')); assert shape is not None, why
+    span = lambda s: np.ptp(s.V[np.unique(s.F), 0])
+    assert abs(span(shape) - span(right)) < 0.01 and len(shape.photos) == 8        # the same arms; all eight still give colour
+
+
 def test_the_level_photos_are_laid_on_the_model_for_the_photos_after_them(tmp_path):
     """the user, 2026-12-01: "當我有 8 張圖的時候，是不是圖應該直接貼上模型，再輸出其他圖的輪廓？" and "一定要做". The
     guide of the top view and of a tilted photo is the level photos laid on the model, seen from that photo's
