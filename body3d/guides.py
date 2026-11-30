@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.4.3'
+__version__ = '1.4.4'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -915,6 +915,8 @@ SAY = {
                      '- 身體上的灰色塊（手臂上緣、肩膀上面、腳背、腿的內側）也是沒有資料的地方：照旁邊的膚色或衣服補上。\n'
                      '- 顏色交界的接縫、條紋、鋸齒、雜點都是計算留下的，不是衣服或皮膚的一部分：全部去掉。\n'
                      '- 成品上不可以留下任何灰色、接縫或模型的表面。\n'
+                     '- 亮度和顏色照底圖上有照片顏色的地方：不要畫暗、不要畫亮、不要加陰影或新的光。\n'
+                     '- 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾。\n'
                      '```\n\n'
                      '```text\n'
                      'This base image is not a photograph. It is a rough projection of several photos onto a body model. '
@@ -923,6 +925,8 @@ SAY = {
                      '- Grey patches on the body (tops of the arms, shoulders, insteps, inner legs) have no data: fill them with the skin or clothing around them.\n'
                      '- Seams, streaks, jagged colour borders and speckles are artefacts of the projection, not part of her skin or clothes: remove them all.\n'
                      '- No grey, no seam and no model surface may remain in the result.\n'
+                     '- Keep the brightness and colours of the photo-coloured parts of the base image: do not darken, brighten, or add shadows or new light.\n'
+                     '- Do not add any accessory: no earbuds, earrings, necklace, watch or hair ornament.\n'
                      '```',
     'pasted_seen': '（這張底圖是 {n} 張水平全身照貼出來的：脖子以下有 {seen}% 有它們的顏色，其餘是灰色的模型。）',
     'bound': '**輪廓的上限：不要照著填。** 綠線是水平那一圈照片雕出來的外殼，從這個角度看到的樣子：人物要在綠線裡面，'
