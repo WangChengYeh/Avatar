@@ -58,6 +58,7 @@ TOTAL_ROUNDS = 5                       # this many finished runs of an avatar wi
 UPLOAD_GATE = True                     # a finished version goes to the Drive, and is registered, before anything else
 OWNER = 'WangChengYeh'                 # the person: only this GitHub account's "go" lets a stopped avatar go on
 GO_WORDS = ('go', '繼續')              # the first word of the person's comment on the avatar's issue
+MESSAGE_WAIT = 10                      # minutes between two looks at the Drive for a message (the user: 10, both sides; each look costs)
 FRONT_TRIES = 5                        # the front photo drawn this many times and still not on the model: STOP, a person decides
 FRONT_REVIEW = True                    # the front photo is looked at by the person before anything is drawn from it
 OK_WORDS = ('ok', '可以', '通過')       # the first word of the person's comment: the front photo is good, go on
@@ -885,10 +886,10 @@ def decide(ws, avatar, agent, name, template, state):
             # the user, 2026-11-30: then the SOP can look at the Drive every minute. The program cannot reach the Drive
             # (the executor's connector can), so one minute of waiting on GitHub, then the executor looks, and again
             return dict(state='WAITING', why=f'等 Claude 讀雲端硬碟 `{message_dir(ws)}/` 的訊息並回覆', claude=True, steps=[
-                f'{me} --wait 1   # 等一分鐘（程式同時看 GitHub 上 Claude 有沒有改程式；有改就會直接給下一步）',
+                f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘（程式同時每分鐘看 GitHub 上 Claude 有沒有改程式；有改就會直接給下一步）',
                 f'用 Google Drive 連結器看 `{message_dir(ws)}/` 有沒有比你最後一則更新的 `NNNN_claude…`：有就讀它的 `message.md`，'
                 '照它說的做（它說程式改了，就照 next_step 新印的做）',
-                '沒有新的訊息、程式也沒有變：回到第 1 步。每一分鐘看一次，不要停下來問人'])
+                f'沒有新的訊息、程式也沒有變：回到第 1 步。每 {MESSAGE_WAIT} 分鐘看一次（Claude 那邊也是每 {MESSAGE_WAIT} 分鐘看一次訊息），不要停下來問人'])
         return dict(state='WAITING', why=f'等 Claude 處理 {kind} #{num}（目前 {st or "查不到狀態：檢查 gh 是否登入"}）', claude=True, steps=[
             f'{me} --wait   # 程式自己等：每分鐘檢查一次 GitHub，Claude 的修正一合併就回來告訴你下一步；'
             '等不到也會在沙盒逾時之前回來，再跑一次同一個指令繼續等'])
