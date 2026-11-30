@@ -18,7 +18,16 @@ for o in list(bpy.data.objects):
     bpy.data.objects.remove(o)
 macro = TargetService.get_default_macro_info_dict()
 macro.update(gender=0.0, age=0.5, muscle=0.5, weight=0.45, proportions=0.6, height=0.5, cupsize=0.5, firmness=0.5)
+# the figure's own model, when it has one (run_all copies model_lock.json here): the sliders of its build and the
+# targets it was fitted to its front photo with. The body of the result starts from the model the photos were drawn on
+_lock = os.path.join(D, 'mh_model.json')
+_model = json.load(open(_lock, encoding='utf-8')) if os.path.exists(_lock) else None
+if _model:
+    macro.update(**{k: float(v) for k, v in (_model.get('sliders') or {}).items()})
 h = HumanService.create_human(scale=0.1, feet_on_ground=True, macro_detail_dict=macro)
+if _model:
+    for _n, _w in sorted((_model.get('targets') or {}).items()):
+        TargetService.load_target(h, TargetService.target_full_path(os.path.basename(_n)), weight=float(_w), name=os.path.basename(_n))
 TargetService.bake_targets(h)
 rig = HumanService.add_builtin_rig(h, 'mixamo')
 bpy.context.view_layer.update()

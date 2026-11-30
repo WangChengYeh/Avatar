@@ -831,6 +831,9 @@ def test_the_front_photo_comes_first_and_the_model_follows_it(synth_set, tmp_pat
         assert r['state'] == 'DRAW' and '階段 1.2' in r['why'] and state['model_fit'] == d2 and state['front_ok'] == d3
         assert '都不可以再改' in (ws / 'model_fit.md').read_text(encoding='utf-8') and calls == [d1, d2]
         go(); assert calls == [d1, d2]                                    # locked: nothing is fitted again
+        # and the reconstruction is given the locked model (run_all reads model_lock.json beside the versions)
+        lock = json.load(open(ws / 'model_lock.json'))
+        assert lock['fitted_to'] == d2 and lock['sliders'] and 'targets' in lock
     finally:
         shape_guide.use_model(os.path.join(os.path.dirname(shape_guide.__file__), 'data', 'mh_template.npz'))   # the default model for the tests after
 
@@ -859,6 +862,22 @@ def test_the_model_is_fitted_to_a_front_photo(synth_set, tmp_path):
         # That is what the 2nd front photo is for: it is drawn on the model that came nearest
         assert after['模板的正面外形'] < before['模板的正面外形'] - 2
         assert model_build.fit(photo, None, str(tmp_path / 'model'))[1] == rec          # the same photo: the same model, not made again
+        # the reconstruction's own template step builds the same body from the locked model (the user, 2026-12-01:
+        # "重建成品時要改用鎖住的模型"): steps/mh_prep.py with mh_model.json in its work folder
+        import json, subprocess
+        made = os.path.join(os.path.dirname(npz), 'try'); work = str(tmp_path / 'work'); os.makedirs(work)
+        shutil.copyfile(os.path.join(made, 'mh_targets.json'), os.path.join(work, 'mh_targets.json'))
+        assert all(rec['sliders'][k] == v for k, v in model_build.FIXED.items())          # the record says what it was built with
+        json.dump(dict(sliders=rec['sliders'], targets=rec['targets']), open(os.path.join(work, 'mh_model.json'), 'w'))
+        steps = os.path.join(os.path.dirname(model_build.__file__), 'steps')
+        r = subprocess.run([model_build.blender(), '-b', '--python-exit-code', '1', '--python', os.path.join(steps, 'mh_prep.py'), '--', work],
+                           capture_output=True, text=True)
+        assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+        a_, b_ = np.load(os.path.join(work, 'mh_prep.npz')), np.load(os.path.join(made, 'mh_prep.npz'))
+        assert np.abs(a_['rest'] - b_['rest']).max() < 1e-4 and np.abs(a_['posed'] - b_['posed']).max() < 1e-3
+        os.remove(os.path.join(work, 'mh_model.json'))                    # without it: the sliders the step has of its own, another body
+        subprocess.run([model_build.blender(), '-b', '--python-exit-code', '1', '--python', os.path.join(steps, 'mh_prep.py'), '--', work], capture_output=True)
+        assert np.abs(np.load(os.path.join(work, 'mh_prep.npz'))['rest'] - b_['rest']).max() > 1e-3
     finally:
         shape_guide.use_model(os.path.join(os.path.dirname(shape_guide.__file__), 'data', 'mh_template.npz'))
 

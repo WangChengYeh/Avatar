@@ -44,7 +44,7 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
 """
 import argparse, json, os, shutil, subprocess, sys, time
 
-__version__ = '2.42.0'
+__version__ = '2.43.0'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUTOFIX_ROUNDS = 3                 # photo-stage fix-and-check rounds (autofix.py)
 STEPS_DIR = os.path.join(HERE, 'steps')
@@ -356,6 +356,7 @@ def main(argv=None):
                          '頭用外殼的。Blender 沒有 MakeHuman 擴充（MPFB）時會自動安裝；裝不了才退回 hull 並寫明原因'
                          '（寫出 --template makehuman 時裝不了就停）。hull：剪影外殼網格＋自動權重（22 根骨頭）。'
                          'auto 和不寫一樣（舊的寫法）')
+    ap.add_argument('--model', metavar='model_lock.json', help='這個人物鎖住的模型（預設找 avatar 資料夾裡的 model_lock.json）')
     ap.add_argument('--version', action='version', version=f'body3d {__version__}')
     a = ap.parse_args(argv)
 
@@ -421,6 +422,17 @@ def main(argv=None):
 
     # --- one record per step (work/checkpoint.json): its fingerprint, what it left, where the log stood -----------
     opts = dict(name=a.name, pose=a.pose, template=a.template, force=bool(a.force), no_autofix=bool(a.no_autofix))
+    # the model this figure is locked with (the user, 2026-12-01: "重建成品時要改用鎖住的模型"): next_step keeps it beside
+    # the versions as model_lock.json ({'sliders', 'targets'}); the MakeHuman body of the result starts from it, not
+    # from the sliders mh_prep.py had of its own. No such file (photos run by hand): as before
+    lock = a.model or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(out))), 'model_lock.json')
+    dst = os.path.join(work, 'mh_model.json')
+    if os.path.isfile(lock):
+        import hashlib
+        shutil.copyfile(lock, dst); opts['model'] = hashlib.sha1(open(lock, 'rb').read()).hexdigest()[:12]
+        print(f'模型：鎖住的那一個（{lock}，{opts["model"]}）')
+    elif os.path.exists(dst):
+        os.remove(dst)
     fps = step_fingerprints(photos0, opts)
     ck = load_checkpoint(out) or {}
     ck.setdefault('steps', {})

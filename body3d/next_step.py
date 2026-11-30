@@ -532,6 +532,20 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         return dict(state='ESCALATE', why='分段畫的檢查程式出錯：這是程式的問題，不要重畫，發 issue 給 Claude', steps=[
             message_step(ws, agent, issue, title='求救_檢查程式出錯'),
             f'{me} --waiting-message   # 登記等待；Claude 修好後 next_step 會叫你 pull、繼續'])
+    # the model this figure is drawn on, kept beside the versions for the reconstruction (run_all reads it): the body
+    # of the result is built from the same model the photos were drawn on. Written once the front photo is released
+    # (a figure whose model follows its front photo: once the model is locked with it)
+    if stance and state is not None and st.get('model') and front_released(ws, n, photos, state) and (not follow or state.get('model_fit')):
+        rec_ = st['model']
+        if not follow or rec_.get('fitted_to') == state.get('model_fit'):
+            used = dict(rec_.get('sliders') or {})
+            if rec_.get('fitted_to'):                  # a fitted model is built with the FIXED sliders, whatever its build's record says
+                import model_build
+                used.update(model_build.FIXED)
+            lock_ = dict(sliders=used, targets=rec_.get('targets') or {}, build=rec_.get('build'), fitted_to=rec_.get('fitted_to'))
+            path_ = os.path.join(ws, 'model_lock.json')
+            if load(path_) != lock_:
+                json.dump(lock_, open(path_, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     if FRONT_REVIEW and state is not None and (not st['stage'] or st['stage'] > 1):
         # the front photo follows the model: now the person looks at it, before anything is drawn from it
         measured = [x for b in st.get('before') or [] if b.get('stage') == 1 for x in b['results']]
