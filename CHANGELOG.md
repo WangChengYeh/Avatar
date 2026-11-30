@@ -4,6 +4,15 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 放大照片的那一步被誤判成「同一個答案問了 9 次」而停下來
+
+ChatGPT（`message/0011_chatgpt`）和 Gemini（`0005`、`0006`）都撞到：#181 合併後第一次跑 `next_step`，印出的是 STOP，不是放大的指令。ChatGPT 的診斷正確：一版跑完之後等的那段時間，每問一次都記在同一筆「跑完」的紀錄上（UPLOAD、ESCALATE、WAITING、UPDATE），次數一直加；「同一個答案連問 5 次就停」只看最後一筆的次數，沒看那一筆是不是一段畫圖的重複。放大那一步是 DRAW，就被當成第 9 次。
+
+- `record_way`：只有最後一筆是「階段 1 的某一段、而且答案是 DRAW」時才算重複。
+- 放行過的正面照放大到新的一版（`photo_size.py --to`）後，原圖留在舊的一版：比對時往回找每一版的 `photos/` 和 `photos_as_drawn/`，找到被放行的那個檔就比畫面（ChatGPT `0012` 指出的）。
+- ChatGPT v096 的正面照（`f4803797bebf`）是 `ccc9f4d32d7a` 放大成 2048 × 2048 的同一張，已放行。
+- 測試：`test_a_run_asked_about_many_times_does_not_stop_the_first_draw_after_it`。
+
 ## 每過一段就上傳那一段的檔、放一則進度訊息
 
 人說：**「SOP 要 message 更新狀態，都不知道跑到哪裡？stage 的 file 也要更新上 Google drive。」** 原本只有整輪跑完才上傳、求救或送審才有訊息；一輪 33 張加 45 分鐘的重建，中間什麼都看不到。

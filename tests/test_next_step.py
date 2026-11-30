@@ -698,3 +698,17 @@ def test_claudes_double_check_lets_the_front_photo_through(tmp_path):
     r = go(dict(front_redo=dict(digest=d, note='要微笑')))
     assert r['state'] == 'DRAW' and '要微笑' in r['why'] and state['front_note'] == '要微笑'
     assert go(dict(front_ok=d)) is None and state['front_ok'] == d
+
+
+def test_a_run_asked_about_many_times_does_not_stop_the_first_draw_after_it(tmp_path):
+    """ChatGPT (message 0011) and Gemini, 2026-11-30: a finished version was asked about nine times while it waited
+    (UPLOAD, ESCALATE, WAITING, UPDATE: one record, counted again and again); the first DRAW after it, the step that
+    enlarges the photos, was taken for "the same answer nine times" and ended in STOP. Only a part of stage 1 that is
+    asked for again and again counts"""
+    ws = avatar(tmp_path); version(ws, 1, G1, ['0° 全視角外殼覆蓋'])
+    stopper = lambda why: ns.stop(str(ws), {}, 'ChatGPT', 'avatar_001', why, 'next_step')
+    for _ in range(ns.SAME_ASKS + 4):                    # the run, asked about while waiting
+        ns.record_way(str(ws), dict(state='WAITING', why='等 Claude', steps=['等']), None, stopper=stopper)
+    r = dict(state='DRAW', why='照片是 1254 × 1254：用程式的標準放大', steps=['photo_size.py'])
+    ns.record_way(str(ws), r, None, stopper=stopper)
+    assert r['state'] == 'DRAW'
