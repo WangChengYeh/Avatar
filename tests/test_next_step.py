@@ -197,7 +197,8 @@ def test_escalate_is_a_message_on_the_drive(tmp_path, monkeypatch):
     assert (ws / 'issue.md').exists() and (ws / 'issue_title.txt').exists()
     # who did it: title prefix, label and a first line in the body
     assert (ws / 'issue_title.txt').read_text(encoding='utf-8').startswith('[ChatGPT]')
-    assert (ws / 'issue.md').read_text(encoding='utf-8').startswith('> 由 **ChatGPT**')
+    body = (ws / 'issue.md').read_text(encoding='utf-8')
+    assert body.startswith('球在：Claude') and '> 由 **ChatGPT**' in body
     # the wait on a message ends as a wait on an issue does: when the code changes
     waiting = dict(waiting=dict(kind='message', number=0, code='x'), runs=state.get('runs', []))
     assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', dict(waiting=dict(kind='message', number=0, code=ns.current_code())))['state'] == 'WAITING'
@@ -616,7 +617,7 @@ def test_the_front_photo_waits_for_the_person(tmp_path, monkeypatch):
     r = go()
     assert r['state'] == 'REVIEW' and 'avatar/gemini/avatar_001/message/' in r['steps'][0] and 'NNNN_gemini' in r['steps'][0] and '01_000deg_front.jpg' in r['steps'][0]
     note = (ws / 'front_review.md').read_text(encoding='utf-8')
-    assert note.startswith('> 由 **Gemini**') and 'ok' in note and '重畫' in note
+    assert note.startswith('球在：Claude') and '> 由 **Gemini**' in note and 'ok' in note and '重畫' in note      # whose turn it is, first
     again = go()
     assert again['state'] == 'REVIEW' and '/message/' not in ' '.join(again['steps'])     # asked once
     said = []
