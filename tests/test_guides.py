@@ -409,7 +409,7 @@ def test_drawn_on_the_template_the_left_side_must_follow_its_outline(synth_set, 
     # this set's front photo was not drawn on the template: with the stance binding it is the first to be mended
     first = g.status(photos, stance=True)
     assert first['stage'] == 1 and '模板的正面外形' in [r['item'] for r in first['results'] if r['level'] == 'FAIL']
-    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL'):
+    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL'):
         monkeypatch.setattr(g, k, 999.0)    # here: the side photo
     st = g.status(photos, stance=True)
     bad = [r for r in st['results'] if r['level'] == 'FAIL']
@@ -439,7 +439,7 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
               open(v1 / 'output' / 'gates.json', 'w'))
     monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_001': dict(do='staged', id='t2', issue=84, why='理由。', stance=True,
                                                                          keep=[g.FULL[0], g.FULL[180]])})
-    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL'):
+    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL'):
         monkeypatch.setattr(g, k, 999.0)    # a front photo that is on the template
     state = {}
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
@@ -604,7 +604,7 @@ def test_every_photo_is_handed_over_with_the_photos_it_is_drawn_from(synth_set, 
     r = ns.decide(str(ws), 'avatar_005', 'Gemini', 'avatar_005', None, {})
     assert r['state'] == 'DRAW' and F[0] + '.jpg' not in r['steps'][0].split('畫這')[0]
     some(synth_set, str(ws / 'v001' / 'photos'), [F[0]])
-    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL'):
+    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL'):
         setattr(g, k, 999.0)
     try:
         r = ns.decide(str(ws), 'avatar_005', 'Gemini', 'avatar_005', None, {})
@@ -819,7 +819,7 @@ def test_the_front_photo_comes_first_and_the_model_follows_it(synth_set, tmp_pat
         r = go()
         assert r['state'] == 'DRAW' and calls == [d1, d2] and '還是差' in r['why'] and state['front_loop']['model'] == d2 and not front.exists()
         # the 3rd matches (the stand-in fits nothing: the limits are lifted): Claude looks, releases; photo and model are locked
-        for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL'):
+        for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL'):
             monkeypatch.setattr(g, k, 999.0)
         cv2.imwrite(str(front), im, [cv2.IMWRITE_JPEG_QUALITY, 85]); d3 = ns.front_digest(str(ph))
         r = go()
@@ -857,3 +857,22 @@ def test_the_model_is_fitted_to_a_front_photo(synth_set, tmp_path):
         assert model_build.fit(photo, None, str(tmp_path / 'model'))[1] == rec          # the same photo: the same model, not made again
     finally:
         shape_guide.use_model(os.path.join(os.path.dirname(shape_guide.__file__), 'data', 'mh_template.npz'))
+
+
+def test_the_front_photo_is_as_wide_as_the_model_part_by_part(synth_set, tmp_path):
+    """the user, 2026-11-30: the same limit in stage 1.1 as at gate 1 (5 %). ChatGPT avatar_001's 2nd front photo matched
+    its model inside every limit (worst part 8.6 mm of 12) with hips and thighs 2 cm wider; every later photo is
+    drawn on the model. Each part's mean width against the model's"""
+    import shape_guide
+    t, (t0, t1), _ = shape_guide.first_outline(1024, g.FRONT_HEIGHT[0])
+    def photo(mask, name):
+        d = tmp_path / name; d.mkdir(); im = np.full((1024, 1024, 3), 255, np.uint8); im[mask] = (90, 110, 150)
+        cv2.imwrite(str(d / (g.FULL[0] + '.jpg')), im, [cv2.IMWRITE_JPEG_QUALITY, 95]); return g.Photos(str(d))
+    width = lambda P: next(x for x in g.check_front(P, True) if x['item'] == '模板的寬度')
+    same = width(photo(t, 'same'))
+    assert same['level'] == 'PASS' and abs(same['value']) < 1
+    wide = t.copy(); r0, r1 = int(t1 - 0.56 * (t1 - t0)), int(t1 - 0.28 * (t1 - t0))      # hips and thighs 7 % wider about the axis
+    M = np.float32([[1.07, 0, 512 * (1 - 1.07)], [0, 1, 0]])
+    wide[r0:r1] = cv2.warpAffine(t.astype(np.uint8), M, (1024, 1024))[r0:r1] > 0
+    w = width(photo(wide, 'wide'))
+    assert w['level'] == 'FAIL' and 5 < w['value'] < 9 and ('大腿' in w['msg'] or '臀' in w['msg'])

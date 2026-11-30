@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.3.0'
+__version__ = '1.3.1'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -88,6 +88,7 @@ ARM_ROW_FAIL = 10.0              # mm: upper / lower edge of the arms of a level
 SPAN_FAIL = 8.0                  # %: hand tip to hand tip against the front photo's times |cos angle| (5 deg at 45 deg)
 FACE_FAIL = 9.0                  # mm: a feature of the face in the front photo against the template's in its guide (gate 4's limit for a feature's place)
 BAND_FAIL = 12.0                 # mm: the part of the body (calf, thigh, hip, waist, chest) furthest from the model's, front or side (an initial value)
+WIDTH_FAIL = 5.0                 # %: the front photo's width at chest, waist, hip, thigh, calf against the model's (gate 1 fails two photos 5 % apart there)
 FRONT_SHAPE_FAIL = 8.0           # mm: the front photo's outline below the neck against the template's in its guide (an initial value)
 POSE_FAIL = 10.0                 # mm: the middle of each leg in the front photo against the template's in its guide (an initial value)
 STANCE_FAIL = 8.0                # mm: the left side photo's outline below the shoulders against the template's side outline
@@ -366,6 +367,22 @@ def check_front(P, stance=False):
             if w[1]:
                 out.append(_r(name, '模板的正面外形（最差的部位）', w[0], BAND_FAIL, 'mm',
                               f'「{w[1]}」這一段的外形離模型圖 {w[0]:.0f} mm：每個部位的粗細都要和模型一樣（胸、腰、臀、腿），不能只有平均對上'))
+            # and as wide as the model where gate 1 compares widths (the user, 2026-11-30: the same limit here as there).
+            # ChatGPT avatar_001's 2nd front photo: hips and thighs 2 cm (6 %) wider than the model, inside the 12 mm
+            # of the worst part above, and every photo after it is drawn on the model
+            devs = []; c0, c1 = int(W / 2 - half), int(W / 2 + half)
+            def span(mask, r):                         # outer edge to outer edge of the body; nothing where the arms join
+                x = np.flatnonzero(mask[r, c0:c1])
+                return float(x[-1] - x[0]) if len(x) > 3 and x[0] > 0 and x[-1] < c1 - c0 - 1 else np.nan
+            for word, lo, hi in BANDS:                 # the mean over each part: one row at the knee says little
+                rows_ = range(int(t1 - hi * (t1 - t0)), int(t1 - lo * (t1 - t0)))
+                a = np.array([span(t, r) for r in rows_]); b = np.array([span(m, r) for r in rows_]); both = np.isfinite(a) & np.isfinite(b)
+                if both.sum() > 5:
+                    devs.append((100.0 * (b[both].mean() / a[both].mean() - 1), word))
+            if devs:
+                wv, ww = max(devs, key=lambda v: abs(v[0]))
+                out.append(_r(name, '模板的寬度', wv, WIDTH_FAIL, '%',
+                              f'「{ww}」平均比模型{"寬" if wv > 0 else "窄"} {abs(wv):.1f}%（胸、腰、臀、大腿、小腿的寬度都要和模型一樣；第 1 關比照片之間的寬度也是 5%）'))
             out.append(_r(name, '模板的站姿（腿）', d, POSE_FAIL, 'mm',
                           f'兩條腿的中線離模型圖（模板的站姿）平均 {d:.0f} mm：兩腳{"比模型併攏" if wide < 0 else "比模型張開"} '
                           f'{abs(wide):.0f} mm。腿要站在模型的腿的位置上'))
