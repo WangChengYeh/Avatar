@@ -941,3 +941,26 @@ def test_a_whole_part_let_through_unmet_is_told_to_claude(tmp_path):
     assert (ws / 'issue.md').read_text(encoding='utf-8').startswith('球在：Claude')
     r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', None, dict(state, waiting=None))
     assert r['state'] == 'DRAW' and '階段 1.3' in r['why']                                # told once; then it goes on
+
+
+def test_the_level_photos_are_laid_on_the_model_for_the_photos_after_them(tmp_path):
+    """the user, 2026-12-01: "當我有 8 張圖的時候，是不是圖應該直接貼上模型，再輸出其他圖的輪廓？" and "一定要做". The
+    guide of the top view and of a tilted photo is the level photos laid on the model, seen from that photo's
+    camera: her body in her colours where a level photo sees it, the model's grey above the neck and where none does"""
+    ph = str(tmp_path / 'photos')
+    for a in g.ANGLES:
+        _model_photo(ph, g.FULL[a], a)
+    P = g.Photos(ph); L = g.front_lines(P.mask(g.FULL[0]))
+    shape, why = g.body_shape(P, L, str(tmp_path / 'cache'))
+    assert shape is not None, why
+    import shape_guide
+    base = shape_guide.model_picture(1024, g.FRONT_HEIGHT[0], 45.0, 30.0)
+    pic, fig, seen = shape.pasted(45.0, 30.0, base=base)
+    assert pic.shape == base.shape and seen > 0.85                        # nearly all of her below the neck is seen by a level photo
+    hers = (np.abs(pic.astype(int) - (90, 110, 150)).sum(2) < 40) & fig   # the colour the 'photos' were painted in
+    assert hers.sum() > 0.8 * fig.sum()
+    # the head stays the model's: seen level (from a tilted camera the far arm stands above the head in the picture)
+    pic, fig, _ = shape.pasted(90.0, 0.0, base=shape_guide.model_picture(1024, g.FRONT_HEIGHT[0], 90.0, 0.0))
+    hers = (np.abs(pic.astype(int) - (90, 110, 150)).sum(2) < 40) & fig
+    rows = np.flatnonzero(fig.any(1)); neck = int(rows[0] + 0.12 * (rows[-1] - rows[0]))
+    assert hers[:neck - 20].sum() < 0.05 * max(1, fig[:neck - 20].sum()) and hers[neck + 60:].sum() > 0.8 * fig[neck + 60:].sum()

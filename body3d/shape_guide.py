@@ -599,7 +599,7 @@ class Shape:
     photos: {angle: BGR image}; masks: {angle: outline}; L: guides.front_lines"""
 
     def __init__(self, photos, masks, L, cache=None, arms=None):
-        self.L = L; self.full = masks[0].shape[0]
+        self.L = L; self.full = masks[0].shape[0]; self.photos = photos; self.masks = masks; self._level = None
         self.front = masks.get(0); self.side = next(((masks[a], a) for a in (90, 270) if a in masks), None)
         self.V, self.F = fit(masks, L, cache)
         if arms is not None:                          # where the top photo puts the arms (floor-based heights)
@@ -649,6 +649,31 @@ class Shape:
                             fill=self.fill, fill_heights=(self.low + TRUNK * self.tall, self.low + NECK * self.tall),
                             fill_skip=(self.L['arm_top'] * k - 0.5 * arm, self.L['arm_bot'] * k + 0.5 * arm))
         return lab, figure
+
+    def pasted(self, angle, tilt=0.0, base=None, facing=0.15, near=0.02):
+        """the level photos laid on the shape and looked at from another camera (the user, 2026-12-01: "當我有 8 張圖的
+        時候，是不是圖應該直接貼上模型，再輸出其他圖的輪廓？一定要做"): (the picture, the figure's outline, the share of
+        the figure some level photo sees). Each point of the surface takes its colour from the level photo that
+        looks at it most squarely and is not hidden from it. Above the neck nothing is laid on: the model is bald,
+        hair has no surface to lie on, and a face laid on from eight sides is crooked; the head is drawn from the
+        photo that is handed over with the guide. What no level photo sees (the tops of the arms, the top of the
+        head, the insteps) stays as `base` shows it: the model picture"""
+        size = self.size; cam = self.cam(angle, tilt)
+        X, _ = surface(self.V, self.F, cam, (size, size)); ok = ~np.isnan(X[..., 0]); pts = X[ok]
+        if self._level is None:
+            self._level = {a: surface(self.V, self.F, self.cam(a), (size, size)) for a in self.photos}
+        best = np.full(len(pts), facing); col = np.zeros((len(pts), 3)); got = np.zeros(len(pts), bool)
+        for a, (Xs, cs) in self._level.items():
+            u, v = camera.project(pts, self.cam(a)); ui = np.round(u).astype(int); vi = np.round(v).astype(int)
+            inside = (ui >= 0) & (ui < size) & (vi >= 0) & (vi < size)
+            ui = np.clip(ui, 0, size - 1); vi = np.clip(vi, 0, size - 1)
+            seen = np.linalg.norm(np.nan_to_num(Xs[vi, ui], nan=9e9) - pts, axis=1) < near      # this very point, nothing before it
+            w = np.where(inside & seen & (self.masks[a][vi, ui] > 0), cs[vi, ui], 0)
+            take = w > best; best[take] = w[take]; col[take] = self.photos[a][vi, ui][take]; got |= take
+        body = pts[:, 1] <= self.low + NECK * self.tall
+        out = base.copy() if base is not None else np.full((size, size, 3), 255, np.uint8)
+        pix = out[ok]; use = got & body; pix[use] = col[use].astype(np.uint8); out[ok] = pix
+        return out, ok, float((got & body).sum() / max(1, body.sum()))
 
     def label(self, image, mask):
         """the label picture of a photo, in this figure's colours"""
