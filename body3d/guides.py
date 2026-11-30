@@ -890,11 +890,11 @@ def the_model(build=None, cache=None, front=None):
     try:
         import model_build
         import shape_guide
-        build = dict(build or {}); follow = bool(build.pop('follow', False))
+        build = dict(build or {}); follow = bool(build.pop('follow', False)); fitted = build.pop('fitted', None)
         npz, record = model_build.ensure(build or None, cache)
         place = None
-        if follow and front and cache and os.path.isfile(front):
-            d = os.path.join(cache, 'fitted_' + hashlib.sha1(open(front, 'rb').read()).hexdigest()[:12])
+        if follow and fitted and cache:               # the newest model of this figure: the one fitted to front photo `fitted`
+            d = os.path.join(cache, 'fitted_' + str(fitted))
             if os.path.exists(os.path.join(d, 'mh_template.npz')) and os.path.exists(os.path.join(d, 'model.json')):
                 npz, record = os.path.join(d, 'mh_template.npz'), json.load(open(os.path.join(d, 'model.json'), encoding='utf-8'))
                 place = record.get('place')
@@ -917,7 +917,7 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
     waived = []; before = []                           # before: what the stages already passed measured (state_page)
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
-        res = check_stage(P, key, stance and (key != 'front' or not follow or fitted))
+        res = check_stage(P, key, stance and (key != 'front' or not follow))
         # a released photo is not sent back: it was measured and looked at as it was drawn. Gemini, v040: its released
         # front photo, enlarged from 1024 to 2048 (an enlargement step tried and withdrawn on 2026-11-30), measured 8.2 mm where it had measured 7.7 (limit 8)
         bad = sorted({r['photo'] for r in res if r['level'] == 'FAIL' and (r['photo'] not in released or r['item'] == '大小')})
@@ -981,7 +981,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                       '人物高佔畫面 84.6%、上下左右置中、白色背景、沒有方向性的光。', '']
         for n in st['draw']:
             if st['key'] == 'front':
-                im, kind = guide_frame() if st.get('follow') else guide_first()
+                im, kind = guide_frame() if st.get('follow') and not st.get('fitted') else guide_first()
             elif st['key'] in LEVEL_KEYS and L:
                 a = next(a for a in ANGLES if FULL[a] == n); im, kind = guide_level(P, a, L)
             elif st['key'] == 'heads':
@@ -1035,7 +1035,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # better used for a second photo she is drawn from
                 old_head = os.path.join(look['heads'], n + '.jpg') if look.get('heads') else None
                 more = []
-                if st['key'] == 'front' and st.get('follow'):
+                if st['key'] == 'front' and st.get('follow') and not st.get('fitted'):
                     if look.get('sheet'):
                         more = [(look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情、眉毛、髮型髮色、膚色、'
                                                  '衣服的款式和顏色照它；姿勢和在畫面裡的位置照底圖的線')]

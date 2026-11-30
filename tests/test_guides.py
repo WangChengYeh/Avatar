@@ -779,46 +779,58 @@ def test_a_tilted_photo_off_the_green_line_is_sent_back(synth_set, tmp_path):
 
 
 def test_the_front_photo_comes_first_and_the_model_follows_it(synth_set, tmp_path, monkeypatch):
-    """the user, 2026-11-30: "改 flow：有一張漂亮的正面圖，要調模型配合，配合之後就正面跟模型都不能改" and "正面照應該不需要
-    模型照，下一步是用模型去配合正面照，1.1 就完成". A figure begun now: its front photo is drawn in the frame of the
-    spec, no model handed over; measured against the spec alone; released by Claude; then the model is fitted to it,
-    once, and both stay"""
+    """the user, 2026-11-30: "改 flow：有一張漂亮的正面圖，要調模型配合，配合之後就正面跟模型都不能改"; "生正面照，之後改模型，
+    再生正面照，之後改模型，每一個動作都要看有沒有 match，ok 就把正面照跟模型 freeze。所以生正面照要用最新的模型". Stage
+    1.1 of a figure begun now: the 1st front photo without a model picture; the model fitted to it; the 2nd front
+    photo on the new model picture; a photo that matches the newest model goes to Claude and is locked with it"""
     import json
     import model_build
+    import shape_guide
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'; ws.mkdir(parents=True); state = {}
     monkeypatch.setattr(ns, 'FRONT_REVIEW', True)
     go = lambda: ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', None, state)
-    r = go()
-    assert r['state'] == 'DRAW' and state['staged']['follow'] is True
-    said = (ws / 'v001' / 'guides' / 'guides.md').read_text(encoding='utf-8')
-    assert '規格的框' in said and '沒有模型' in said and g.SHEET_FILE not in said.split('交給生圖 AI 的圖')[1].split('\n\n')[0]
-    frame = cv2.imread(str(ws / 'v001' / 'guides' / (g.FULL[0] + '_guide.png')))
-    assert (frame < 250).mean() < 0.02                                    # lines, no figure
-    # a front photo that is not on the default model at all (moved up a little, within the spec's tolerance): only the spec is measured
-    ph = ws / 'v001' / 'photos'; some(synth_set, str(ph), [g.FULL[0]])
-    st = g.status(str(ph), stance=True, model=dict(follow=True), cache=str(ws / 'model'))
-    assert st['stage'] == 2 and not any(x['item'].startswith('模板') for b in st['before'] for x in b['results'])
-    r = go()
-    assert r['state'] == 'REVIEW' and 'model_fit' not in state            # nothing is fitted before the photo is released
     calls = []
-    def fake_fit(photo, build=None, cache=None, say=print):               # the fit itself: test_model_fit (needs Blender)
-        calls.append(photo); d = os.path.join(cache, 'fitted_' + ns.front_digest(os.path.dirname(photo))); os.makedirs(d, exist_ok=True)
+    def fake_fit(photo, build=None, cache=None, say=print):               # the fit itself: test_the_model_is_fitted_to_a_front_photo
+        dg = ns.front_digest(os.path.dirname(photo)); calls.append(dg); d = os.path.join(cache, 'fitted_' + dg); os.makedirs(d, exist_ok=True)
         base, have = model_build.ensure(build, cache)
         shutil.copyfile(base, os.path.join(d, 'mh_template.npz')); shutil.copyfile(os.path.join(os.path.dirname(base), 'mh_face.npz'), os.path.join(d, 'mh_face.npz'))
-        rec = dict(have, fitted_to=ns.front_digest(os.path.dirname(photo)), place=dict(top=0.077, floor=0.923, cx=0.5), targets={},
-                   weights=dict(body={'waist': 0.2}, face={'eye-x': 0.5}))
+        rec = dict(have, fitted_to=dg, place=dict(top=0.077, floor=0.923, cx=0.5), targets={}, weights=dict(body={'waist': 0.2}, face={'eye-x': 0.5}))
         json.dump(rec, open(os.path.join(d, 'model.json'), 'w'))
         return os.path.join(d, 'mh_template.npz'), rec
     monkeypatch.setattr(model_build, 'fit', fake_fit)
-    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL'):
-        monkeypatch.setattr(g, k, 999.0)                                  # the stand-in fits nothing: what is left is not this test's
-    monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_009': dict(front_ok=ns.front_digest(str(ph)))})
-    r = go()
-    assert r['state'] == 'DRAW' and '階段 1.2' in r['why'] and len(calls) == 1 and state['model_fit'] == ns.front_digest(str(ph))
-    assert '模型配合好了' in r['steps'][0] and '都不可以再改' in (ws / 'model_fit.md').read_text(encoding='utf-8')
-    go(); assert len(calls) == 1                                          # fitted once: the model of a released photo is not made again
-    import shape_guide
-    shape_guide.use_model(os.path.join(os.path.dirname(shape_guide.__file__), 'data', 'mh_template.npz'))   # leave the default model for the tests after
+    try:
+        # 1. the 1st front photo: the frame of the spec, no model
+        r = go()
+        assert r['state'] == 'DRAW' and state['staged']['follow'] is True
+        said = (ws / 'v001' / 'guides' / 'guides.md').read_text(encoding='utf-8')
+        assert '規格的框' in said and '沒有模型' in said and g.SHEET_FILE not in said.split('交給生圖 AI 的圖')[1].split('\n\n')[0]
+        assert (cv2.imread(str(ws / 'v001' / 'guides' / (g.FULL[0] + '_guide.png'))) < 250).mean() < 0.02      # lines, no figure
+        ph = ws / 'v001' / 'photos'; front = ph / (g.FULL[0] + '.jpg'); some(synth_set, str(ph), [g.FULL[0]]); d1 = ns.front_digest(str(ph))
+        # 2. the model is fitted to it; 3. the 2nd front photo is asked for, on the new model picture
+        r = go()
+        assert r['state'] == 'DRAW' and '階段 1.1' in r['why'] and calls == [d1] and '進度_階段1.1' in r['steps'][0]
+        assert not front.exists() and (ws / 'v001' / 'front_tries' / f'01_{d1}.jpg').exists()            # set aside, not deleted
+        assert (ws / 'v001' / ns.LOOK).exists()                                                           # and how she looks from now on
+        said = (ws / 'v001' / 'guides' / 'guides.md').read_text(encoding='utf-8')
+        assert '模型圖：直接拿它生成正面照' in said and '規格的框' not in said
+        assert 'model_fit' not in state and state['front_loop']['model'] == d1
+        # the 2nd photo does not match the newest model: the model is fitted to it, and when that is not enough the 3rd is drawn on it
+        im = cv2.imread(str(ws / 'v001' / 'front_tries' / f'01_{d1}.jpg')); cv2.imwrite(str(front), im, [cv2.IMWRITE_JPEG_QUALITY, 90]); d2 = ns.front_digest(str(ph))
+        r = go()
+        assert r['state'] == 'DRAW' and calls == [d1, d2] and '還是差' in r['why'] and state['front_loop']['model'] == d2 and not front.exists()
+        # the 3rd matches (the stand-in fits nothing: the limits are lifted): Claude looks, releases; photo and model are locked
+        for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL'):
+            monkeypatch.setattr(g, k, 999.0)
+        cv2.imwrite(str(front), im, [cv2.IMWRITE_JPEG_QUALITY, 85]); d3 = ns.front_digest(str(ph))
+        r = go()
+        assert r['state'] == 'REVIEW' and calls == [d1, d2] and 'model_fit' not in state and front.exists()
+        monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_009': dict(front_ok=d3)})
+        r = go()
+        assert r['state'] == 'DRAW' and '階段 1.2' in r['why'] and state['model_fit'] == d2 and state['front_ok'] == d3
+        assert '都不可以再改' in (ws / 'model_fit.md').read_text(encoding='utf-8') and calls == [d1, d2]
+        go(); assert calls == [d1, d2]                                    # locked: nothing is fitted again
+    finally:
+        shape_guide.use_model(os.path.join(os.path.dirname(shape_guide.__file__), 'data', 'mh_template.npz'))   # the default model for the tests after
 
 
 def test_the_model_is_fitted_to_a_front_photo(synth_set, tmp_path):
@@ -832,13 +844,16 @@ def test_the_model_is_fitted_to_a_front_photo(synth_set, tmp_path):
     except Exception:
         pytest.skip('no Blender with the template library here')
     photo = os.path.join(str(synth_set), g.FULL[0] + '.jpg')
+    shape_guide.use_model(os.path.join(os.path.dirname(shape_guide.__file__), 'data', 'mh_template.npz'))
     try:
         npz, rec = model_build.fit(photo, None, str(tmp_path / 'model'), say=lambda *_: None)
         assert rec['fitted_to'] == ns.front_digest(str(synth_set)) and set(rec['place']) == {'top', 'floor', 'cx'} and rec['targets']
         assert all(-1 <= v <= 1 for v in list(rec['weights']['body'].values()) + list(rec['weights']['face'].values()))
         P = g.Photos(str(synth_set)); before = {x['item']: abs(x['value']) for x in g.check_front(P, True)}
         shape_guide.use_model(npz, place=rec['place']); after = {x['item']: abs(x['value']) for x in g.check_front(P, True)}
-        assert after['模板的正面外形'] <= before['模板的正面外形'] + 0.5 and after['模板的正面外形'] <= g.FRONT_SHAPE_FAIL
+        # the synthetic figure is no body of the template's kind: the model comes nearer (19 mm -> 14 mm), it does not reach it.
+        # That is what the 2nd front photo is for: it is drawn on the model that came nearest
+        assert after['模板的正面外形'] < before['模板的正面外形'] - 2
         assert model_build.fit(photo, None, str(tmp_path / 'model'))[1] == rec          # the same photo: the same model, not made again
     finally:
         shape_guide.use_model(os.path.join(os.path.dirname(shape_guide.__file__), 'data', 'mh_template.npz'))
