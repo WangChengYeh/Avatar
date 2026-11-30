@@ -657,9 +657,9 @@ class Shape:
         looks at it most squarely and is not hidden from it. Above the neck nothing is laid on: the model is bald,
         hair has no surface to lie on, and a face laid on from eight sides is crooked; the head is drawn from the
         photo that is handed over with the guide. What no level photo sees (the tops of the arms, the top of the
-        head, the insteps) stays as `base` shows it: the model picture"""
+        head, the insteps) is the shape itself, shaded grey"""
         size = self.size; cam = self.cam(angle, tilt)
-        X, _ = surface(self.V, self.F, cam, (size, size)); ok = ~np.isnan(X[..., 0]); pts = X[ok]
+        X, cosv = surface(self.V, self.F, cam, (size, size)); ok = ~np.isnan(X[..., 0]); pts = X[ok]
         if self._level is None:
             self._level = {a: surface(self.V, self.F, self.cam(a), (size, size)) for a in self.photos}
         best = np.full(len(pts), facing); col = np.zeros((len(pts), 3)); got = np.zeros(len(pts), bool)
@@ -671,8 +671,13 @@ class Shape:
             w = np.where(inside & seen & (self.masks[a][vi, ui] > 0), cs[vi, ui], 0)
             take = w > best; best[take] = w[take]; col[take] = self.photos[a][vi, ui][take]; got |= take
         body = pts[:, 1] <= self.low + NECK * self.tall
-        out = base.copy() if base is not None else np.full((size, size, 3), 255, np.uint8)
-        pix = out[ok]; use = got & body; pix[use] = col[use].astype(np.uint8); out[ok] = pix
+        # what no photo is laid on is this same shape, shaded grey: one figure in the picture. Laid over the model
+        # picture (`base`: the model where the spec puts it, not this shape where her photos have her), the guide
+        # showed two hands at each end, a grey one and hers (ChatGPT avatar_001 v099, the top view). `base` is kept
+        # for callers and not used
+        out = np.full((size, size, 3), 255, np.uint8)
+        grey = (205 * (0.42 + 0.58 * np.clip(np.abs(cosv[ok]), 0, 1)))[:, None].repeat(3, 1)
+        use = got & body; out[ok] = np.where(use[:, None], col, grey).astype(np.uint8)
         return out, ok, float((got & body).sum() / max(1, body.sum()))
 
     def label(self, image, mask):

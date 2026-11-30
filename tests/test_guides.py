@@ -959,6 +959,9 @@ def test_the_level_photos_are_laid_on_the_model_for_the_photos_after_them(tmp_pa
     base = shape_guide.model_picture(1024, g.FRONT_HEIGHT[0], 45.0, 30.0)
     pic, fig, seen = shape.pasted(45.0, 30.0, base=base)
     assert pic.shape == base.shape and seen > 0.85                        # nearly all of her below the neck is seen by a level photo
+    # one figure in the picture: what is drawn is the shape, nothing of the model picture beside it (ChatGPT avatar_001
+    # v099: a grey hand and her hand at each end of the top view)
+    assert g.differ(pic.min(2) < 250, fig) < 1.0
     hers = (np.abs(pic.astype(int) - (90, 110, 150)).sum(2) < 40) & fig   # the colour the 'photos' were painted in
     assert hers.sum() > 0.8 * fig.sum()
     # the head stays the model's: seen level (from a tilted camera the far arm stands above the head in the picture)
