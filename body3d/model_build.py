@@ -380,7 +380,8 @@ def fit(photo, build=None, cache=None, say=print):
         now = dict(measure(npz, have['build']['cm']), cup=None, breast_ml=None)
     except Exception:
         now = None
-    record = dict(build=have['build'], sliders=have['sliders'], measured=now, started_from=have.get('measured'), fitted_to=digest, targets=targets,
+    # the sliders the fitted model was built with: those of its build that are not FIXED, and FIXED (in_blender)
+    record = dict(build=have['build'], sliders=dict(have['sliders'], **FIXED), measured=now, started_from=have.get('measured'), fitted_to=digest, targets=targets,
                   place={k: round(float(v), 5) for k, v in place.items()},
                   weights=dict(body={k: round(float(v), 3) for k, v in w_body.items()}, face={k: round(float(v), 3) for k, v in w_face.items()}))
     json.dump(record, open(rec, 'w'), ensure_ascii=False, indent=1)
