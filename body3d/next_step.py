@@ -163,7 +163,7 @@ def stuck(runs):
     return set()
 
 
-def asked_items(diagnosis, items):
+def asked_items(diagnosis, items, released=()):
     """of the FAIL items of a run, the ones the retouch sheet asks to mend now: those of the photos furthest
     upstream (ai_request.upstream_rank). None when the first thing to mend is not a photo (then every item counts)"""
     photo = [d for d in diagnosis or [] if d.get('owner') == '照片']
@@ -175,7 +175,12 @@ def asked_items(diagnosis, items):
         import ai_request
     except Exception:
         return None
-    rank = lambda d: min([ai_request.upstream_rank(p) for p in ai_request.photos_of(d)] or [9.0])
+    # a released photo is not on the sheet (ai_request.make): its items are not asked for
+    left = lambda d: [p for p in ai_request.photos_of(d) if p not in released]
+    photo = [d for d in photo if left(d) or not ai_request.photos_of(d)]
+    if not photo:
+        return None
+    rank = lambda d: min([ai_request.upstream_rank(p) for p in left(d)] or [9.0])
     top = min(rank(d) for d in photo)
     names = {d['item'] for d in photo if rank(d) == top}
     return sorted(i for i in items if any(i == n or i.startswith(n) or n.startswith(i) for n in names))
@@ -1084,16 +1089,25 @@ def decide(ws, avatar, agent, name, template, state):
     # escalated after fixing 5 of 7). Only runs of the same code count: after an update the new SOP gets its own
     # tries (R48: the same photos rerun on new code, with a new arm reference, escalated before anyone redrew with it)
     import escalate
+    kept = [ALL33[0]] if front_released(ws, cn, photos, state) else []      # rule 4: the released front photo stays
     history = state.setdefault('runs', [])
     items = fail_items(out)
     code = made_by.get('hash') or made_by.get('commit')
     if not history or history[-1].get('out') != out:
-        history.append(dict(out=out, photos=photos, fail=items, asked=asked_items(diagnosis, items), code=code, reached=reached(gates),
+        history.append(dict(out=out, photos=photos, fail=items, asked=asked_items(diagnosis, items, kept), code=code, reached=reached(gates),
                             at=datetime.datetime.now().astimezone().isoformat(timespec='seconds')))
     repeated = stuck([r for r in history if r.get('code') == code])
     reason = escalate.REASONS[1] if repeated else None
     reason = reason or escalate.auto_reason(diagnosis, progress, gates)
     first = sorted(diagnosis, key=lambda d: d.get('order', 99))[0] if diagnosis else None
+    sheet = os.path.join(out, 'ai_fix_request', 'photos')
+    if kept and first and first['owner'] == '照片' and any(os.path.exists(os.path.join(sheet, k + '.jpg')) for k in kept):
+        # run_all wrote the sheet without knowing which photo was released: write it again without that photo.
+        # Nothing left on it: the answer below is a message to Claude, not a redraw of the released photo
+        sys.path.insert(0, HERE)
+        import ai_request
+        if ai_request.make(photos, out, diagnosis, released=kept) is None:
+            reason = reason or '沒過的只剩放行的正面照：它不可以改（一定要遵守的第 4 條），要 Claude 看是檢查的問題還是要重新複核'
     if not reason and first and first['owner'] == '照片' and os.path.exists(os.path.join(out, 'ai_fix_request', 'AI修圖單.md')):
         new = vdir(ws, cn + 1)
         req = os.path.join(out, 'ai_fix_request')

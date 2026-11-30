@@ -733,3 +733,35 @@ def test_half_an_hour_without_a_message_asks_for_one(tmp_path):
     assert late and (ws / 'progress.md').read_text(encoding='utf-8').startswith('球在：Claude（WAITING）')
     posting = dict(state='REVIEW', why='x', steps=['放到 avatar/gemini/avatar_001/message/ …', '等'])
     assert ns.half_hour(str(ws), state, posting, 'Gemini', True, t0 + datetime.timedelta(minutes=200)) == []  # it posts one itself
+
+
+def test_a_released_front_photo_is_never_on_the_retouch_sheet(tmp_path):
+    """Gemini v041, 2026-11-30: the run failed gate 1, the retouch sheet mends the photo furthest upstream, and that
+    was the released front photo: rule 4 says it may not be changed, so nothing could be done. A released photo is
+    the one that is right: the sheet names the photos after it. Only the released photo is wrong: a message to
+    Claude, not a redraw"""
+    import os
+    import ai_request
+    leaf = lambda o, item, photo: dict(order=o, item=item, owner='照片', confidence='高', cause='c', action=f'重畫 {photo}',
+                                       evidence={}, stage=1, path=['照片'])
+    def made(n, leaves):
+        v = version(ws, n, G1, [d['item'] for d in leaves]); out = v / 'output'
+        json.dump(leaves, open(out / 'diagnosis.json', 'w'), ensure_ascii=False)
+        ai_request.make(str(v / 'photos'), str(out), leaves)              # as run_all writes it: it does not know
+        return v, out
+    ws = avatar(tmp_path)
+    both = [leaf(1, '主環 45° 剪影', '02_045deg_front_left'), leaf(2, '主環 0° 剪影', '01_000deg_front')]
+    v, out = made(1, both)
+    assert os.listdir(out / 'ai_fix_request' / 'photos') == ['01_000deg_front.jpg']
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})   # not released: the front photo is mended first
+    assert r['state'] == 'RETOUCH' and '01_000deg_front.jpg' in r['steps'][0]
+    state = dict(front_ok=ns.front_digest(str(v / 'photos')))
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    sheet = (out / 'ai_fix_request' / 'AI修圖單.md').read_text(encoding='utf-8')
+    assert r['state'] == 'RETOUCH' and '照單重畫：02_045deg_front_left.jpg' in r['steps'][0]
+    assert '不可以改的照片**：`01_000deg_front.jpg`' in sheet and '## 1. 02_045deg_front_left.jpg' in sheet
+    assert state['runs'][-1]['asked'] == ['主環 45° 剪影']                # what was asked: not the released photo's item
+    # nothing but the released photo: Claude is asked
+    ws = avatar(tmp_path / 'b'); v, out = made(1, both[1:])
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', dict(front_ok=ns.front_digest(str(v / 'photos'))))
+    assert r['state'] == 'ESCALATE' and '第 4 條' in r['why'] and not os.path.exists(out / 'ai_fix_request')

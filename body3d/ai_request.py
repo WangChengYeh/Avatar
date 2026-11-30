@@ -248,8 +248,11 @@ def arm_mask(photos, name, step=0.004):
     return ct.arms_seen(arms[0], arms[1], a, ct.RING_TILT[ring], ct.segment(front)[0].shape)
 
 
-def make(photos, out, leaves):
-    """write OUT/ai_fix_request for the photo leaves; returns its path, or None when no photo has to be redrawn"""
+def make(photos, out, leaves, released=()):
+    """write OUT/ai_fix_request for the photo leaves; returns its path, or None when no photo has to be redrawn.
+    RELEASED: photos that may not be changed any more (the front photo after its review, rule 4): they are never on
+    the sheet, the photos after them are mended to agree with them (Gemini v041: the sheet asked for the released
+    front photo only, and everything stopped)"""
     todo = sorted([d for d in leaves if d.get('owner') == '照片'],
                   key=lambda d: (d.get('stage', 1), {'高': 0, '中': 1, '低': 2}.get(d.get('confidence'), 3)))
     if not todo:
@@ -257,6 +260,13 @@ def make(photos, out, leaves):
     dst = os.path.join(out, 'ai_fix_request')
     if os.path.isdir(dst):
         shutil.rmtree(dst)
+    by_photo = {}
+    for d in todo:
+        for p in photos_of(d) or ['（未指定照片）']:
+            if p not in released:
+                by_photo.setdefault(p, []).append(d)
+    if not by_photo:
+        return None
     os.makedirs(os.path.join(dst, 'photos')); os.makedirs(os.path.join(dst, 'reference'))
     lines = ['# AI 修圖單', '',
              '這些照片沒有通過檢查，原因在照片本身。請照下面每一項重畫或修圖，其他照片不要動；',
@@ -265,10 +275,9 @@ def make(photos, out, leaves):
              '全身圖畫面寬 1.95 m、對準身體中心（離地半個身高）；頭部放大圖是同角度全身圖頭部的 4 倍放大，',
              '對準頭部中心（頭頂下 12.8 cm）。', '']
     lines += ['順序：先修最上游的照片，同一層裡信心高的先修（程式的問題不在這張單上，等照片修好重跑後再看）。', '']
-    by_photo = {}
-    for d in todo:
-        for p in photos_of(d) or ['（未指定照片）']:
-            by_photo.setdefault(p, []).append(d)
+    if released:
+        lines += ['**不可以改的照片**：' + '、'.join(f'`{p}.jpg`' for p in released) + '（已經放行）。它是對的那一張：'
+                  '下面的照片和它對不上時，改的是下面的照片，照它畫。', '']
     # the photos furthest upstream only (the user, 2026-11-29): when the first photo is wrong, the ones after it are
     # not looked at; it is mended until it is right, then the next two. A later photo is drawn from the earlier
     # ones, so mending it before them is work that has to be done again
