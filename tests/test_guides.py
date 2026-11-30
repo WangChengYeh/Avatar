@@ -635,3 +635,25 @@ def test_three_images_for_a_photo_and_the_front_photo_is_never_let_through(synth
     log = {g.FULL[0]: ['a', 'b', 'c']}
     st = g.status(str(ph), log, stance=True)
     assert st['stage'] == 1 and g.FULL[0] in st['redo'] and not st['waived']
+
+
+def test_a_go_after_the_front_photo_stopped_gives_more_tries(synth_set, tmp_path, monkeypatch):
+    """ChatGPT, v095: the front photo was drawn five times, STOP; the person said go, it was registered with --said, and
+    the answer stayed STOP (the go was read only at the round limit). A go gives FRONT_TRIES more, the old tries kept
+    aside in the log"""
+    import json
+    ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; ph = ws / 'v001' / 'photos'
+    some(synth_set, str(ph), [g.FULL[0]]); moved(str(ph / (g.FULL[0] + '.jpg')), dy=-200)
+    json.dump({g.FULL[0]: ['a', 'b', 'c', 'd', 'e']}, open(ws / 'stage_log.json', 'w'))
+    state = dict(staged=dict(order=None, version=1, stance=True))
+    go = lambda: ns.draw_step(str(ws), 1, str(ph), 'next_step', stance=True, state=state, agent='ChatGPT', avatar='avatar_001')
+    r = go()
+    assert r['state'] == 'STOP' and '正面照畫了' in r['why'] and state['stopped_at']
+    assert go()['state'] == 'STOP'
+    state['said'] = dict(text='go', at='2099-01-01T00:00:00+00:00')
+    r = go()
+    assert r['state'] == 'DRAW' and 'stopped' not in state and state['go'].startswith('said:')
+    log = json.load(open(ws / 'stage_log.json'))
+    assert g.FULL[0] not in log and log['_before_go']                     # the old tries are set aside, not thrown away
+    assert go()['state'] == 'DRAW'                                         # the same go is not needed again
+    assert len(json.load(open(ws / 'stage_log.json'))[g.FULL[0]]) == 1     # the photo that is there is the first of the new five
