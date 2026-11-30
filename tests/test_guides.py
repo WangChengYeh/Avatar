@@ -1003,6 +1003,8 @@ def test_from_four_photos_on_the_diagonals_are_drawn_on_the_photos_laid_on_the_m
     assert '4 張水平全身照貼出來的' in said and '照它畫' in said
     # told to the image tool in words (the user: "要用描述的：生圖工具不要把接縫和灰色"): what the grey and the seams are, and that none may stay
     assert '原文交給生圖工具' in said and '成品上不可以留下任何灰色、接縫或模型的表面' in said and 'No grey, no seam and no model surface may remain' in said
+    # the tool drew the tilted photos darker than the level ones and put an earbud on her (2026-12-01)
+    assert '不要畫暗' in said and 'do not darken' in said and '不要加任何配件' in said and 'Do not add any accessory' in said
     guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), g.FULL[45] + '_guide.png'))
     hers = np.abs(guide.astype(int) - (90, 110, 150)).sum(2) < 40          # the colour the four 'photos' were painted in
     assert hers.sum() > 20000                                             # a figure in her colours, not lines on white
