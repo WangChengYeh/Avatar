@@ -40,7 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.5.2'
+__version__ = '1.6.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -100,11 +100,14 @@ POSE_FAIL = 10.0                 # mm: the middle of each leg in the front photo
 DIAG_CENTRE_FAIL = 15.0          # mm: the middle of a diagonal photo (hand tip to hand tip) against the model's seen from that angle
 STANCE_FAIL = 8.0                # mm: the left side photo's outline below the shoulders against the template's side outline
                                  # (photos not drawn on it: 13-40 mm; no photo was drawn on it yet, so the limit is a first guess)
-FLIP_FAIL = 3.0                  # %: outline against the opposite photo flipped (not shared / union)
+# the user, 2026-12-01: "都ok" (from 3 to 6). The image tools reach 3.5-14 %; at 3 % the back and the right side were let
+# through after three tries every time (Gemini avatar_001: 4.85 % and 5.23 %, photos that pass gate 1; ChatGPT: 8.5 %)
+FLIP_FAIL = 6.0                  # %: outline against the opposite photo flipped (not shared / union)
 HEAD_FAIL = 5.0                  # %: close-up outline above the shoulders against the full-body head enlarged 4x
 HEAD_AIM_FAIL = 10.0             # mm: where the head sits in a close-up against the full-body head enlarged 4x
 TOP_SPAN_FAIL = 3.0              # %: the top view's width against the front view's
 TOP_OUT_FAIL = 3.0               # %: of the top view's figure outside the level ring's hull seen from above
+TOP_ARM_FAIL = 15.0              # mm: how far before or behind the trunk the arms lie in the top view, against the model's
 TILT_OUT_FAIL = 3.0               # %: of a tilted photo's figure outside the level ring's hull seen from its camera
 TILT_ROW_FAIL = 25.0              # mm: head top / lowest point of a tilted photo against the hull's (gate 1: the aim height)
 TILT_SPAN_FAIL = 3.0              # %: a tilted photo's width against the hull's (the camera's distance and its angle)
@@ -510,7 +513,32 @@ def check_head(P, angle):
     return out
 
 
-def check_top(P, L, hull):
+def arm_depth(top, s):
+    """how far the arms lie before (+) or behind the middle of the trunk's depth in a top view, in metres: {-1 | 1 (the
+    side of the picture): depth}. The middle of the arm, column by column from 0.35 to 0.65 m off the axis (the
+    forearm: past the shoulder, short of the hand), against the middle of the trunk within 0.10 m of the axis"""
+    m = np.asarray(top) > 0; cols = np.flatnonzero(m.any(0))
+    if len(cols) < 50:
+        return {}
+    cx = (cols[0] + cols[-1]) / 2
+    tr = np.flatnonzero(m[:, int(cx - 0.10 * s):int(cx + 0.10 * s)].any(1))
+    if not len(tr):
+        return {}
+    trc = (tr[0] + tr[-1]) / 2; out = {}
+    for side in (-1, 1):
+        mids = []
+        for x in np.arange(0.35, 0.65, 0.01):
+            c = int(round(cx + side * x * s))
+            if 0 <= c < m.shape[1]:
+                r = np.flatnonzero(m[:, c])
+                if len(r) and r[-1] - r[0] < 0.25 * s:               # an arm, not the body
+                    mids.append((r[0] + r[-1]) / 2)
+        if len(mids) >= 10:
+            out[side] = float((np.mean(mids) - trc) / s)             # the front of her is toward the bottom of the picture
+    return out
+
+
+def check_top(P, L, hull, stance=False):
     m = P.mask('top'); out = []
     cols = np.flatnonzero(m.any(0))
     if len(cols) < 50:
@@ -522,6 +550,22 @@ def check_top(P, L, hull):
         bound = cv2.dilate(seen(hull[0], hull[1], 0, 90.0, m.shape).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
         o = 100 * (m & ~bound).sum() / max(1, m.sum())
         out.append(_r('top', '在綠線裡面', o, TOP_OUT_FAIL, '%', f'人物有 {o:.1f}% 畫到綠線外面'))
+    if stance:
+        # where the arms lie before or behind the trunk is the top view's to say (the arms are rebuilt from the front
+        # and the top photo, and the guides of the tilted rings take them from it), and nothing held it to the model
+        # (the user, 2026-12-01: "都ok"; ChatGPT avatar_001 v100: a top view with the arms 3 cm behind the model's
+        # passed, and the guides made from it stood 21 px to the side)
+        try:
+            import shape_guide
+            mine = arm_depth(m, L['s'])
+            hers = arm_depth(shape_guide.model_picture(m.shape[0], FRONT_HEIGHT[0], 0.0, 90.0, parts=True)[1], L['s'])
+            both = [(1000 * (mine[k] - hers[k]), k) for k in mine if k in hers]
+            if both:
+                d, k = max(both, key=lambda x: abs(x[0]))
+                out.append(_r('top', '手臂的前後（對模型）', d, TOP_ARM_FAIL, 'mm',
+                              f'畫面{"左" if k < 0 else "右"}邊的手臂比模型{"靠前" if d > 0 else "靠後"} {abs(d):.0f} mm（從上面看，手臂在身體前後的位置照模型圖）'))
+        except Exception:
+            pass
     return out
 
 
@@ -608,7 +652,7 @@ def check_stage(P, key, stance=False):
     if key == 'heads':
         return [r for a in ANGLES if P.has(f'head_{a:03d}deg') for r in check_head(P, a)]
     if key == 'top' and P.has('top'):
-        return check_top(P, L, level_hull(P))
+        return check_top(P, L, level_hull(P), stance)
     if key == 'tilted':
         hull = level_hull(P)
         if hull is None:
