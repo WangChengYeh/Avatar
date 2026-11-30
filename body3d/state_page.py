@@ -266,7 +266,7 @@ def diagram(vs):
             cy = y + lift if back else y - lift * 0.55
             o.append(f'<path class="e {"back" if back else "fwd skip"}" d="M{sx},{y} C{sx},{cy} {ex},{cy} {ex},{y + (2 if back else -2)}" marker-end="url(#ah)"/>')
             o.append(f'<text class="ec {"bk" if back else ""}" x="{(sx + ex) / 2}" y="{y + (lift * 0.75 + 12 if back else -lift * 0.42 - 4)}" text-anchor="middle">{c}</text>')
-    for k, name, sub in nodes + [(CLAUDE, 'Claude', '發 issue／等'), (STOP, '停', '等人決定')]:
+    for k, name, sub in nodes + [(CLAUDE, 'Claude', '發 issue／等'), (STOP, '停', '等 Claude 看')]:
         if k in SIDE and k not in seen:
             continue
         x, y = pos[k]; s = seen.get(k)
@@ -295,7 +295,7 @@ def flags(trace):
             out.append((i, '連續沒照著線、先放行的照片（帶著沒過的照片往下走）：' + '、'.join(e['waived'])))
         for t in [e] + list(e.get('then', [])):
             if t.get('state') == 'STOP':
-                out.append((i, '停下來等人決定：' + (t.get('why') or '')))
+                out.append((i, '停下來等 Claude 看：' + (t.get('why') or '')))
         if prev and prev['kind'] == 'draw' and prev.get('stages') and e.get('version') == prev.get('version') and e['kind'] in ('draw', 'run'):
             upto = e['stage'] - 1 if e['kind'] == 'draw' else len(prev['stages'])
             for k in range(prev['stage'] + 1, upto + 1):          # the stages between the two stops
@@ -315,11 +315,11 @@ def go_backs(trace, vs):
         later = [v for v in vs if v['i'] > i]
         if later:
             n = later[0]['node']
-            to = '交給 Claude' if n == CLAUDE else '停下來等人決定' if n == STOP else '交付' if n == DONE else f'階段 {later[0]["label"]}' if n.startswith('s') else \
+            to = '交給 Claude' if n == CLAUDE else '停下來等 Claude 看' if n == STOP else '交付' if n == DONE else f'階段 {later[0]["label"]}' if n.startswith('s') else \
                 '同一組或修過的照片再跑一次（第 1 關起）'
         else:                                          # nothing after it yet: what was decided
             to = {'RETOUCH': '照修圖單重畫（還沒畫回來）', 'ESCALATE': '交給 Claude', 'CODE': '程式的問題：開 PR 給 Claude',
-                  'WAITING': '等 Claude', 'RUN': '再跑一次', 'STOP': '停下來等人決定', 'REVIEW': '等人看正面照', 'UPLOAD': '先放到雲端硬碟（還沒登記）'}.get(e.get('state'), '（還沒有下一步）')
+                  'WAITING': '等 Claude', 'RUN': '再跑一次', 'STOP': '停下來等 Claude 看', 'REVIEW': '等 Claude 複核正面照', 'UPLOAD': '先放到雲端硬碟（還沒登記）'}.get(e.get('state'), '（還沒有下一步）')
         if e['kind'] == 'draw' and e['redo']:
             why = [(x['photo'], f'{x["item"]}：{x.get("msg") or ""}'.rstrip('：')
                     + (f'（量到 {num(x.get("value"))} {x.get("unit") or ""}，門檻 {num(x.get("limit"))} {x.get("unit") or ""}）'
@@ -463,7 +463,7 @@ def card(i, e, nxt, used):
             body.append('<h4>沒過的項目</h4><ul>' + ''.join(f'<li>{html.escape(x)}</li>' for x in e['fail']) + '</ul>')
         title = '跑 run_all'
     else:
-        verdict, cls = {'ESCALATE': '發 issue 給 Claude', 'WAITING': '等', 'CODE': '程式的問題，開 PR', 'UPDATE': '更新程式', 'STOP': '停下來等人決定', 'REVIEW': '等人看正面照',
+        verdict, cls = {'ESCALATE': '發 issue 給 Claude', 'WAITING': '等', 'CODE': '程式的問題，開 PR', 'UPDATE': '更新程式', 'STOP': '停下來等 Claude 看', 'REVIEW': '等 Claude 複核正面照',
                         'RUN': '開始跑', 'DRAW': '準備照片', 'DONE': '交付'}.get(e['state'], e['state']), 'fail' if e['state'] == 'STOP' else 'note'
         body = []; title = e['state']
     go = f'<p class="go"><b>決定：</b>{html.escape(e.get("state") or "")}　{html.escape(e.get("why") or "")}</p>' if e.get('why') else ''
@@ -557,7 +557,7 @@ def page(ws, trace):
                 [n for n in ('s1', 's2', 's3', 's4', 's5', 's6', 's7', 'g1', 'g2', 'g3', 'g4', DONE)].index(b) <
                 [n for n in ('s1', 's2', 's3', 's4', 's5', 's6', 's7', 'g1', 'g2', 'g3', 'g4', DONE)].index(a))
     here = vs[-1]['label'] if vs else '還沒開始'
-    here = {'交付': '交付', 'Claude': '等 Claude', '停': '停，等人決定', '還沒開始': '還沒開始'}.get(here, '階段 ' + here)
+    here = {'交付': '交付', 'Claude': '等 Claude', '停': '停，等 Claude 看', '還沒開始': '還沒開始'}.get(here, '階段 ' + here)
     vers = sorted({e['version'] for e in trace if e.get('version')})
     tiles = [(here, '現在在'), (len(vers), '個版本'), (len(runs), '次跑完 run_all'), (backs, '次退回前面'),
              (sum(len(e['redo']) for e in trace if e['kind'] == 'draw'), '張次被叫回去重畫')]
