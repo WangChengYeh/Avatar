@@ -539,10 +539,23 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         give += f'**人上一次看過之後說的（照這個改）：「{state["front_note"]}」**'
     if st['stage'] == 1:
         give += '（正面照量過之後會停下來等人看，人說 ok 才畫後面的。）'
+    told = []
+    if st['stage'] > 1 and not redo:
+        # one part is drawn and measured: its photos go to the Drive now, and a message says where the avatar is
+        last = [b for b in st.get('before') or [] if b.get('stage') == st['stage'] - 1]
+        rows = ['| 照片 | 量什麼 | 量到 | 門檻 | 結果 |', '| --- | --- | --- | --- | --- |'] + [
+            f'| {x["photo"]} | {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} | {"過" if x["level"] == "PASS" else "沒過（已放行）"} |'
+            for b in last for x in b['results']]
+        done_names = list(guides.STAGES[st['stage'] - 2][2])
+        told = progress_steps(
+            ws, n, agent or '', state, f'v{n}:{st["stage"]}', f'{guides.stage_name(st["stage"] - 1)} 完成',
+            [f'{guides.stage_name(st["stage"] - 1)}（{guides.STAGES[st["stage"] - 2][1]}）畫好、量過了。接著是 {guides.stage_name(st["stage"])}（{st["title"]}）。', ''] + rows,
+            [os.path.join(photos, x + '.jpg') for x in done_names] + [os.path.join(ws, 'state_machine.html'), os.path.join(ws, 'next_step.md')],
+            f'接著畫 {guides.stage_name(st["stage"])}')
     return dict(state='DRAW', why=why, trace=trace, steps=[
         give + f'畫這 {len(st["draw"])} 張：{"、".join(st["draw"])}',
-        f'把畫好的照片（檔名 <名稱>.jpg，照片上不能留下輪廓圖的線）放進 {photos}' + ('（覆蓋沒照著線的那幾張）' if redo else ''),
-        me])
+        f'把畫好的照片（檔名 <名稱>.jpg，照片上不能留下輪廓圖的線）放進 {photos}' + ('（覆蓋沒照著線的那幾張）' if redo else '')]
+        + told + [me])
 
 
 def run_cmd(photos, out, name, template, reuse=None):
@@ -667,6 +680,22 @@ def message_step(ws, agent, note, files=(), title='訊息'):
             f'（NNNN 是那裡最大的編號加一，四位數，從 0001 起；後面的短標題讓人在資料夾清單就看得出這一則在講什麼），'
             f'把 {note} 存成裡面的 `message.md`{more}。'
             '不用發 GitHub issue；照片只放雲端硬碟')
+
+
+def progress_steps(ws, n, agent, state, key, title, lines, files, next_is):
+    """the steps that say where this avatar is: the files of the part just done go to the Drive, and a message says
+    so (the user, 2026-11-30: "SOP 要 message 更新狀態，都不知道跑到哪裡？stage 的 file 也要更新上 Google drive").
+    Once per `key`; [] when it was said already"""
+    if state is None or state.get('told') == key:
+        return []
+    state['told'] = key
+    note = os.path.join(ws, 'progress.md')
+    open(note, 'w', encoding='utf-8').write(
+        f'球在：{agent.lower()}（{next_is}）\n\n> 由 **{agent}** 回報進度（執行者，{os.path.basename(ws)}）\n\n'
+        f'**{os.path.basename(vdir(ws, n))}：{title}**\n\n' + '\n'.join(lines) + '\n')
+    where = drive_dir(ws, n)
+    return ([f'用 Google Drive 連結器把這一段的檔放到雲端硬碟 `{where}/`（已經在上面的就覆蓋）：{"、".join(files)}'] if files else []) \
+        + [message_step(ws, agent, note, title='進度_' + title.replace(' ', ''))]
 
 
 def agent_label(agent):
@@ -817,6 +846,12 @@ def decide(ws, avatar, agent, name, template, state):
                                         '下一輪開始之後，這一版的照片和結果就沒有人會再提醒你放',
                     steps=[f'用 Google Drive 連結器把 v{n_:03d} 的這些檔放到雲端硬碟 `{where}/`：{"、".join(files)}'
                            f'（壓縮檔、GLB、review/ 在 {d_}；gates.json 在 {os.path.dirname(d_)}；next_step.md、state_machine.html 在 {ws}）',
+                           ] + progress_steps(
+                               ws, n_, agent, state, f'v{n_}:done', '跑完',
+                               ['`run_all` 跑完了：' + '；'.join(f'{k} 沒過 {v.get("FAIL", 0)}' for k, v in
+                                                         ((load(os.path.join(vdir(ws, n_), 'output', 'gates.json'), {}) or {}).get('gates') or {}).items())
+                                + ('。**可以交付**' if (load(os.path.join(vdir(ws, n_), 'output', 'gates.json'), {}) or {}).get('deliverable') else '。還不能交付'),
+                                f'結果在雲端硬碟 `{where}/`。'], [], '照 next_step 的下一步做') + [
                            f'{me} --uploaded v{n_:03d}   # 放好了才登記：登記之後才會給下一步'])
     if photos:
         # the size of the photos: the spec is 2048 square, the image tools give 1024 or 1254. The program enlarges them
@@ -949,8 +984,12 @@ def decide(ws, avatar, agent, name, template, state):
                       model=(orders().get(f'{agent.lower()}/{avatar}') or {}).get('model'), state=state, agent=agent, avatar=avatar)
             if d:
                 return d
+        told = progress_steps(ws, cn, agent, state, f'v{cn}:run', '33 張畫完 開始跑',
+                              ['33 張都畫好、量過了，`run_all` 開始跑了（重建、模型、驗收，約 45 分鐘）。'],
+                              [os.path.join(photos, '*.jpg'), os.path.join(ws, 'state_machine.html'), os.path.join(ws, 'next_step.md')],
+                              '跑 run_all，跑完回報結果')
         return dict(state='RUN', why=f'{os.path.basename(cur)} 的照片還沒跑過', steps=[
-            run_cmd(photos, os.path.join(cur, 'output'), name, template), me])
+            run_cmd(photos, os.path.join(cur, 'output'), name, template)] + told + [me])
     gates = load(os.path.join(out, 'gates.json'), {})
     progress = load(os.path.join(out, 'progress.json'), {})
     diagnosis = load(os.path.join(out, 'diagnosis.json'), []) or []

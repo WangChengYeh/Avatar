@@ -694,3 +694,19 @@ def test_photos_of_another_size_are_enlarged_by_the_program_and_stay_released(sy
     # too small or not square cannot be enlarged: the photo check says so, as before
     cv2.imwrite(str(p2 / (g.FULL[0] + '.jpg')), small[:600, :600])
     assert photo_size.wrong(str(p2)) == ({}, {g.FULL[0] + '.jpg': (600, 600)})
+
+
+def test_every_part_that_is_done_is_told_and_its_files_go_to_the_drive(synth_set, tmp_path):
+    """the user, 2026-11-30: nobody knew where an avatar was until a whole round was over. When a part of stage 1 is
+    drawn and measured its photos go to the Drive and a message says so, once"""
+    ws = tmp_path / 'avatar' / 'gemini' / 'avatar_001'; ph = ws / 'v001' / 'photos'
+    some(synth_set, str(ph), [g.FULL[0], g.FULL[180]])
+    state = dict(staged=dict(order=None, version=1, stance=False), front_ok=ns.front_digest(str(ph)))
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    assert r['state'] == 'DRAW' and '階段 1.3' in r['why']
+    assert 'avatar/gemini/avatar_001/v001/' in r['steps'][2] and g.FULL[180] + '.jpg' in r['steps'][2] and 'state_machine.html' in r['steps'][2]
+    assert '進度_階段1.2完成' in r['steps'][3] and '/message/' in r['steps'][3]
+    note = (ws / 'progress.md').read_text(encoding='utf-8')
+    assert note.startswith('球在：gemini（接著畫 階段 1.3）') and '階段 1.2' in note and '翻轉的輪廓' in note
+    again = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    assert again['state'] == 'DRAW' and '/message/' not in ' '.join(again['steps'])   # told once
