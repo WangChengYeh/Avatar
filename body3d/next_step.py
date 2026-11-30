@@ -76,7 +76,7 @@ MUST = (
     '**正面照要 Claude 複核放行才往下畫（REVIEW）。** 放行之前（或人親自說可以之前），後面的照片一張都不畫。',
     '**放行的正面照不可以再改。** 後面的照片照它畫；不可以反過來拿別張照片去改它。',
     '**人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。',
-    '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。',
+    '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。唯一的例外是大小：生圖工具給不出 2048 × 2048 時，照 `next_step` 印的用 `body3d/photo_size.py` 放大（只改大小，原圖留著），不要自己用別的方法。',
     '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
     '**交給生圖 AI 的圖照 `guides.md` 的清單給，不多不少。** 每一張照片最多 3 張：它的輪廓圖，加上清單列的長相參考（正面照另有模型的五個方向）；不要自己裁切、不要換成別張、不要多給。',
     '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就照它印的放一則訊息到雲端硬碟的 `message/`，不要自己想辦法繞過。',
@@ -304,10 +304,22 @@ def go_given(state, order):
     return None
 
 
-def front_digest(photos):
+def front_digest(photos, name=None):
     import hashlib
-    f = os.path.join(photos, ALL33[0] + '.jpg')
+    f = os.path.join(photos, (name or ALL33[0]) + '.jpg')
     return hashlib.sha1(open(f, 'rb').read()).hexdigest()[:12] if os.path.isfile(f) else None
+
+
+def front_small(photos):
+    """the front photo as 32 x 32 grey values: the same picture at another size is the same picture (photo_size.py
+    enlarges a released 1254 px photo to 2048: its file changes, what was looked at does not)"""
+    import cv2
+    im = cv2.imread(os.path.join(photos, ALL33[0] + '.jpg'), cv2.IMREAD_GRAYSCALE)
+    return None if im is None else cv2.resize(im, (32, 32), interpolation=cv2.INTER_AREA).astype(int).ravel().tolist()
+
+
+def same_picture(a, b, limit=3.0):
+    return bool(a) and bool(b) and len(a) == len(b) and sum(abs(x - y) for x, y in zip(a, b)) / len(a) < limit
 
 
 def review_answer(state, order, digest):
@@ -358,7 +370,18 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
     q = shlex.quote
     digest = front_digest(photos)
     if not digest or state.get('front_ok') == digest:
+        if digest and not state.get('front_ok_small'):
+            state['front_ok_small'] = front_small(photos)
         return None
+    if state.get('front_ok'):
+        # released at the size it was drawn, enlarged since by photo_size.py: the same picture, still released
+        before = state.get('front_ok_small')
+        drawn = os.path.join(vdir(ws, n), 'photos_as_drawn')
+        if not before and front_digest(drawn) == state['front_ok']:
+            before = front_small(drawn)
+        if same_picture(before, front_small(photos)):
+            state['front_ok'] = digest; state['front_ok_small'] = before
+            return None
     fr = state.get('front_review') or {}
     first = fr.get('digest') != digest
     if first:
@@ -367,6 +390,7 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
     said = review_answer(state, order, digest)
     if said and said[0] == 'ok':
         state['front_ok'] = digest; state['front_ok_by'] = said[1]; state.pop('front_note', None)
+        state['front_ok_small'] = front_small(photos)
         return None
     v = vdir(ws, n)
     if said and said[0] == 'redo':
@@ -794,6 +818,24 @@ def decide(ws, avatar, agent, name, template, state):
                     steps=[f'用 Google Drive 連結器把 v{n_:03d} 的這些檔放到雲端硬碟 `{where}/`：{"、".join(files)}'
                            f'（壓縮檔、GLB、review/ 在 {d_}；gates.json 在 {os.path.dirname(d_)}；next_step.md、state_machine.html 在 {ws}）',
                            f'{me} --uploaded v{n_:03d}   # 放好了才登記：登記之後才會給下一步'])
+    if photos:
+        # the size of the photos: the spec is 2048 square, the image tools give 1024 or 1254. The program enlarges them
+        # (photo_size.py), nobody else does (ChatGPT, v095: 33 photos drawn, gate 1 refused them all for their size)
+        sys.path.insert(0, HERE)
+        import photo_size
+        small, cannot = photo_size.wrong(photos)
+        tool = f'{q(sys.executable)} {q(os.path.join(HERE, "photo_size.py"))}'
+        if small and not cannot:
+            was = '、'.join(sorted({f'{w} × {h}' for w, h in small.values()}))
+            why_ = (f'{os.path.basename(cur)} 有 {len(small)} 張照片是 {was}，規格是 {photo_size.SIZE} × {photo_size.SIZE}。'
+                    '用程式的標準放大（只改大小，原圖留著）；不要自己用別的方法改，也不用重畫')
+            if out and os.path.exists(os.path.join(out, 'gates.json')):
+                new = vdir(ws, cn + 1)                 # this version was run on them: the enlarged copies are a new one
+                extra = ''.join(f' && cp -R {q(os.path.join(cur, x))} {q(new)}/' for x in (LOOK, 'look_sheet.jpg', LOOK_HEADS)
+                                if os.path.exists(os.path.join(cur, x)))
+                return dict(state='DRAW', why=why_ + f'。{os.path.basename(cur)} 已經跑過，所以放大後的照片放到新的 {os.path.basename(new)}',
+                            steps=[f'mkdir -p {q(new)} && {tool} --photos {q(photos)} --to {q(os.path.join(new, "photos"))}{extra}', me])
+            return dict(state='DRAW', why=why_, steps=[f'{tool} --photos {q(photos)}', me])
     if not photos:
         target = cur if cur and not out else vdir(ws, cn + 1)
         tn = int(os.path.basename(target)[1:])
