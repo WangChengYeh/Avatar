@@ -72,9 +72,9 @@ SAME_ASKS = 5                          # the same DRAW answer this many times in
 # docs/Agent-Runbook.md, AGENTS.md and GEMINI.md (tests/test_next_step.py keeps them the same)
 MUST = (
     '**只照 `next_step` 印的做，做完一步再跑一次。** 它印的和訊息、文件、你自己的判斷不一樣時，照它印的做，並把它印的那幾行寫成一則訊息放到雲端硬碟的 `message/`。',
-    '**只有四種答案可以停：DONE、STOP、REVIEW、WAITING**（WAITING 用它印的 `--wait` 等）。其他答案都要接著做，不可以停下來問人。',
-    '**正面照要人看過才往下畫（REVIEW）。** 人說可以之前，後面的照片一張都不畫。',
-    '**人說可以的正面照不可以再改。** 後面的照片照它畫；不可以反過來拿別張照片去改它。',
+    '**只有 DONE 和 STOP 可以停。** REVIEW 和 WAITING 是等 Claude：照它印的每 10 分鐘再問一次，不要停下來問人。其他答案都要接著做。',
+    '**正面照要 Claude 複核放行才往下畫（REVIEW）。** 放行之前（或人親自說可以之前），後面的照片一張都不畫。',
+    '**放行的正面照不可以再改。** 後面的照片照它畫；不可以反過來拿別張照片去改它。',
     '**人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。',
     '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。',
     '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
@@ -317,7 +317,10 @@ def review_answer(state, order, digest):
     when the person says so). An agent's comment (first line "> 由 **<agent>** …") never counts, and no agent may
     write one that starts with these words: whether the photo is pretty and like the person is the person's call"""
     if str((order or {}).get('front_ok') or '') == digest:
-        return ('ok', 'order')
+        return ('ok', 'order')                         # Claude's double check passed it (or the person told Claude)
+    redo = (order or {}).get('front_redo') or {}
+    if str(redo.get('digest') or '') == digest:        # Claude's double check sends it back, with what to change
+        return ('redo', 'order', str(redo.get('note') or '')[:400])
     fr = state.get('front_review') or {}
     told = said(state, fr.get('asked_at'), OK_WORDS + REDO_WORDS)
     if told:                                           # said in the executor's chat, registered with --said
@@ -369,28 +372,26 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
     if said and said[0] == 'redo':
         state['front_note'] = said[2]
         away = os.path.join(v, 'rejected_' + digest)
-        return dict(state='DRAW', why=f'人看過正面照，要重畫：「{said[2]}」。後面的照片都是照它畫的，所以這一版的照片整組移開，從正面照重新開始',
+        return dict(state='DRAW', why=f'正面照複核後要重畫：「{said[2]}」。後面的照片都是照它畫的，所以這一版的照片整組移開，從正面照重新開始',
                     steps=[f'mkdir -p {q(away)} && mv {q(photos)}/*.jpg {q(away)}/   # 不是刪掉：移到旁邊留著', me])
     front = os.path.join(photos, ALL33[0] + '.jpg'); look = os.path.join(v, LOOK); sheet_ = os.path.join(v, 'look_sheet.jpg')
     note = os.path.join(ws, 'front_review.md')
     open(note, 'w', encoding='utf-8').write(
-        f'> 由 **{agent}** 回報（執行者，{avatar}）\n\n**正面照畫好了，請人看過再往下。** `{os.path.basename(v)}` 的正面照已經量過'
+        f'> 由 **{agent}** 回報（執行者，{avatar}）\n\n**正面照畫好了，請 Claude 複核。** `{os.path.basename(v)}` 的正面照已經量過'
         f'（姿勢、身材、五官的位置都照模型），但漂不漂亮、像不像這個人，程式量不到。後面 32 張都照這一張畫，所以先停在這裡。\n\n'
         + (('量到的（都在門檻內才會送到這裡）：\n\n| 項目 | 量到 | 門檻 |\n| --- | --- | --- |\n'
             + ''.join(f'| {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} |\n' for x in measured) + '\n') if measured else '')
         + 
         f'照片和這一則訊息放在一起：`{ALL33[0]}.jpg`' + ('、`look_sheet.jpg`（原本的長相）' if os.path.isfile(sheet_) else '')
-        + f'（這一張的編號 {digest}）\n\n請直接在對話框對 {agent} 說：\n\n'
-        f'- 第一個字寫 **ok**（或「可以」）：就照這一張往下畫；\n'
-        f'- 第一個字寫 **重畫**，後面寫要改什麼（例如「重畫 眉毛太粗，要微笑」）：正面照重畫，畫好再請你看。\n\n'
-        f'它會用 `--said` 把你的原話登記進來。\n')
+        + f'（這一張的編號 {digest}）\n\nClaude 複核（自己再量一次、對照原本的長相）之後放行或退回，不需要人親自說 ok；'
+        f'人要的話也可以直接在對話框對 {agent} 說 ok 或「重畫＋要改什麼」。\n')
     files = [front] + ([sheet_] if os.path.isfile(sheet_) else [])
-    return dict(state='REVIEW', why='正面照量過了，等人看：漂不漂亮、像不像這個人，要人說了才算。人說 ok 之前不畫後面的照片',
-                steps=([message_step(ws, agent, note, files, '正面照請看'),
-                        f'在對話框告訴人：正面照畫好了，請看 {front}（原本的長相：{sheet_ if os.path.isfile(sheet_) else look}），可以就說 ok，要改就說「重畫＋要改什麼」'] if first
-                       else ['（已經放過訊息：不用再放）'])
-                + ['停下來等人。不要畫後面的照片，也不要自己替人回答。'
-                   f'人在對話框對你說了（ok／可以／重畫 …），用 {me} --said "<人的原話，一字不改>" 登記，它會給下一步'])
+    return dict(state='REVIEW', why='正面照量過了，等 Claude 複核：漂不漂亮、像不像這個人，程式量不到。放行之前不畫後面的照片', claude=True,
+                steps=([message_step(ws, agent, note, files, '正面照請複核')] if first else ['（已經放過訊息：不用再放）'])
+                + [f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘再問一次。Claude 每 {MESSAGE_WAIT} 分鐘看一次訊息，複核後從 GitHub 放行或退回：'
+                   '這個指令印 UPDATE 就照做（git pull），再跑一次就會拿到下一步',
+                   '還是 REVIEW：回到上一步繼續等。不要畫後面的照片。人直接在對話框對你說 ok 或「重畫 …」也算：'
+                   f'用 {me} --said "<人的原話，一字不改>" 登記；人沒說的不可以登記'])
 
 
 def stop(ws, state, agent, avatar, why, me, kind='rounds'):
@@ -498,7 +499,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     if st['stage'] > 1 and (state or {}).get('front_ok'):
         # Gemini, v033-v036: the front photo was close to the look at 階段 1.1; then the enlarged heads were drawn with
         # another haircut and pasted back into the front photo, and the person drifted away with every stage
-        give += ('**正面照人已經看過、說可以了：不要再改它。** 後面的照片照它畫（放大圖的臉、髮型、髮色要和它一樣），'
+        give += ('**正面照已經複核放行了：不要再改它。** 後面的照片照它畫（放大圖的臉、髮型、髮色要和它一樣），'
                  '不可以反過來把放大圖或別張照片合成回正面照；正面照一變，就會再停下來請人看。')
     if st.get('key') == 'heads':
         give += ('底圖（全身照的頭放大 4 倍，模糊）只定頭的位置、大小和方向，不要照它的模糊去猜五官；也不要換髮型。'
@@ -599,7 +600,7 @@ def wait_slice(check, budget, hb_path, poll=WAIT_POLL, clock=time.time, sleep=ti
         json.dump(hb, open(tmp, 'w')); os.replace(tmp, hb_path)
     beat()
     r = check()
-    while r['state'] == 'WAITING' and budget - (clock() - t0) >= 5:
+    while r['state'] in ('WAITING', 'REVIEW') and budget - (clock() - t0) >= 5:     # both wait on Claude
         end = clock() + min(poll, budget - (clock() - t0))
         while clock() < end:
             sleep(min(10, max(0.0, end - clock()))); beat()
@@ -1081,7 +1082,7 @@ def main(argv=None):
     if rt and r['state'] == 'DONE':
         state.pop('report_to', None)
     json.dump(state, open(sp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    may_stop = r['state'] in ('DONE', 'WAITING', 'STOP', 'REVIEW') and not on_claude
+    may_stop = r['state'] in ('DONE', 'WAITING', 'STOP') and not on_claude
     text = [f'# 下一步：{r["state"]}', '', f'原因：{r["why"]}', ''] + [f'{i}. `{s}`' if s.startswith(('python', 'gh ', 'mkdir', 'cd ', '/', "'"))
                                                                    else f'{i}. {s}' for i, s in enumerate(r['steps'], 1)]
     text += ['', f'**訊息**：雲端硬碟 `{message_dir(ws)}/`（一則一個子資料夾，流水編號＋發言者，例如 `0001_claude`、`0002_{a.agent.lower()}`；'

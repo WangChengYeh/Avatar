@@ -4,6 +4,16 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 正面照由 Claude 複核放行，不需要人親自 ok
+
+人說：**「改成 Claude double check 就可以放行不需要我親自 ok。」**
+
+- REVIEW 變成等 Claude：執行者放一則「正面照請複核」，照 `next_step` 印的每 10 分鐘再問一次（`--wait 10`，REVIEW 也會在裡面等）；Claude 複核後把那張照片的編號寫進 `body3d/orders.json`：`front_ok` 放行，`front_redo: {digest, note}` 退回並說要改什麼。執行者 `git pull` 就拿到。
+- 人直接在對話框說 ok／重畫也還是算（`--said`）。go 仍然只有人可以說。
+- Claude 複核的做法寫在 `CLAUDE.md`：確認是同一個檔、自己再量一次、對照原本的長相、看漂不漂亮。
+- 規矩第 2、3、4 條跟著改：只有 DONE 和 STOP 可以停。
+- 第一次用：ChatGPT avatar_001 v095 的正面照（編號 `ccc9f4d32d7a`）放行：外形 2.4、最差的部位 6.1、腿 1.5、五官 8.7 mm；髮型、衣服和長相表一致，表情比長相表平。Gemini v039 是人親自說 ok 的。
+
 ## 正面照停下來後的 go：上一次的修正從完整入口走不到
 
 ChatGPT 在 `message/0004_chatgpt` 回報，診斷是對的：`decide` 在呼叫 `draw_step` 之前就把 `stopped` 清掉，#176 加的恢復條件要它，所以讀不到 go；接著 `stop()` 又把 `stopped_at` 改成現在，原本沒用掉的 go 反而變成「停下來之前說的」。#176 的測試直接呼叫 `draw_step`，沒有走到這一段。
