@@ -377,7 +377,7 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
     front = os.path.join(photos, ALL33[0] + '.jpg'); look = os.path.join(v, LOOK); sheet_ = os.path.join(v, 'look_sheet.jpg')
     note = os.path.join(ws, 'front_review.md')
     open(note, 'w', encoding='utf-8').write(
-        f'> 由 **{agent}** 回報（執行者，{avatar}）\n\n**正面照畫好了，請 Claude 複核。** `{os.path.basename(v)}` 的正面照已經量過'
+        f'球在：Claude（複核正面照，放行或退回）\n\n> 由 **{agent}** 回報（執行者，{avatar}）\n\n**正面照畫好了，請 Claude 複核。** `{os.path.basename(v)}` 的正面照已經量過'
         f'（姿勢、身材、五官的位置都照模型），但漂不漂亮、像不像這個人，程式量不到。後面 32 張都照這一張畫，所以先停在這裡。\n\n'
         + (('量到的（都在門檻內才會送到這裡）：\n\n| 項目 | 量到 | 門檻 |\n| --- | --- | --- |\n'
             + ''.join(f'| {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} |\n' for x in measured) + '\n') if measured else '')
@@ -400,7 +400,7 @@ def stop(ws, state, agent, avatar, why, me, kind='rounds'):
     vs = versions(ws); cn = vs[-1][0] if vs else 0
     note = os.path.join(ws, 'stop.md')
     open(note, 'w', encoding='utf-8').write(
-        f'> 由 **{agent}** 回報（執行者，{avatar}）\n\n**停下來了，等人決定。** {why}\n\n'
+        f'球在：人（要繼續請在對話框說 go）\n\n> 由 **{agent}** 回報（執行者，{avatar}）\n\n**停下來了，等人決定。** {why}\n\n'
         f'走過的路（每一站量到的數字、為什麼沒有往前、是哪幾張圖）：雲端硬碟 `{drive_dir(ws, cn)}/state_machine.html`\n\n'
         f'要繼續的話，請直接在對話框對 {agent} 說 **go**（或「繼續」）：會再跑最多 {TOTAL_ROUNDS} 輪，到了再停。\n')
     post = message_step(ws, agent, note, [os.path.join(ws, 'state_machine.html')], '停下來等人決定')
@@ -434,7 +434,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         issue, q = os.path.join(ws, 'issue.md'), shlex.quote
         title = f'[{agent}] [SOP] {os.path.basename(ws)}：分段畫的檢查程式出錯'
         open(issue, 'w', encoding='utf-8').write(
-            f'> 由 **{agent}** 發（執行者，{os.path.basename(ws)}）\n\n`guides.py` 在量 `{os.path.basename(vdir(ws, n))}/photos` 時出錯，'
+            f'球在：Claude（檢查程式出錯）\n\n> 由 **{agent}** 發（執行者，{os.path.basename(ws)}）\n\n`guides.py` 在量 `{os.path.basename(vdir(ws, n))}/photos` 時出錯，'
             '不是照片沒照著線，是程式停了。資料夾裡的照片：' + '、'.join(sorted(os.listdir(photos))) + '\n\n```\n' + traceback.format_exc() + '```\n')
         open(os.path.join(ws, 'issue_title.txt'), 'w', encoding='utf-8').write(title)
         return dict(state='ESCALATE', why='分段畫的檢查程式出錯：這是程式的問題，不要重畫，發 issue 給 Claude', steps=[
@@ -981,7 +981,7 @@ def decide(ws, avatar, agent, name, template, state):
     tried = '；'.join(f'{os.path.basename(os.path.dirname(r["out"]))}：{len(r.get("fail", []))} 項 FAIL' for r in history[-4:])
     body = escalate.body(out, agent, avatar, tried=f'最近幾輪：{tried}。重複出現的 FAIL：{"、".join(sorted(repeated)) or "無"}',
                          reason=reason)
-    body = (f'> 由 **{agent}** 發（執行者，{avatar}）\n\n'
+    body = (f'球在：Claude（求救）\n\n> 由 **{agent}** 發（執行者，{avatar}）\n\n'
             f'**資料**：雲端硬碟 `{drive_dir(ws, cn)}`（照片與結果包，用 Google Drive 連結器讀）\n\n' + body)
     issue = os.path.join(ws, 'issue.md')
     open(issue, 'w', encoding='utf-8').write(body)
@@ -1088,7 +1088,8 @@ def main(argv=None):
     text += ['', f'**訊息**：雲端硬碟 `{message_dir(ws)}/`（一則一個子資料夾，流水編號＋發言者，例如 `0001_claude`、`0002_{a.agent.lower()}`；'
                  '文字是裡面的 `message.md`，圖片放在旁邊；編號和名字後面可以加短標題，例如 `0003_claude_正面照的回覆`）。'
                  '**開工先讀編號最大的 `NNNN_claude…`**；要回報結果、回覆 Claude，或 Claude 要的數字，'
-                 f'就新增一則 `NNNN_{a.agent.lower()}_<短標題>`：**回覆也是一則訊息**。每一則的第一行寫一句話的重點。不用 GitHub issue。']
+                 f'就新增一則 `NNNN_{a.agent.lower()}_<短標題>`：**回覆也是一則訊息**。**每一則的第一行寫「球在：誰（要做什麼）」**，'
+                 '誰是 Claude、人，或你自己；最新一則的第一行就是現在輪到誰。Claude 每一則都會回。不用 GitHub issue。']
     vs_ = versions(ws)
     made = (load(os.path.join(vs_[-1][1], 'output', 'gates.json'), {}) or {}) if vs_ else {}
     if made.get('template'):                            # which template this version was built with, and why
