@@ -9,9 +9,9 @@
 違反任何一條，那一版的結果就不算，要從被違反的那一步重做。`next_step` 每次印出的答案最後也有這十條。
 
 1. **只照 `next_step` 印的做，做完一步再跑一次。** 它印的和訊息、文件、你自己的判斷不一樣時，照它印的做，並把它印的那幾行寫成一則訊息放到雲端硬碟的 `message/`。
-2. **只有四種答案可以停：DONE、STOP、REVIEW、WAITING**（WAITING 用它印的 `--wait` 等）。其他答案都要接著做，不可以停下來問人。
-3. **正面照要人看過才往下畫（REVIEW）。** 人說可以之前，後面的照片一張都不畫。
-4. **人說可以的正面照不可以再改。** 後面的照片照它畫；不可以反過來拿別張照片去改它。
+2. **只有 DONE 和 STOP 可以停。** REVIEW 和 WAITING 是等 Claude：照它印的每 10 分鐘再問一次，不要停下來問人。其他答案都要接著做。
+3. **正面照要 Claude 複核放行才往下畫（REVIEW）。** 放行之前（或人親自說可以之前），後面的照片一張都不畫。
+4. **放行的正面照不可以再改。** 後面的照片照它畫；不可以反過來拿別張照片去改它。
 5. **人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。
 6. **照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。
 7. **只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。
@@ -25,7 +25,7 @@
 python body3d/next_step.py --workspace ~/avatar/gemini/<avatar_NNN>
 ```
 
-**照它印出的指令做，做完再跑一次，在同一個回覆／同一輪裡一直做下去。只有狀態是 DONE、STOP、REVIEW 才可以停下來；WAITING（等 Claude）時照它印的 `next_step.py … --wait` 一直跑：程式自己每分鐘檢查 GitHub，等不到會在沙盒逾時之前回來，再跑一次繼續等；不要停下來問人要不要繼續。每次停下來時，最後貼出 avatar 資料夾裡的 `next_step.md`。**
+**照它印出的指令做，做完再跑一次，在同一個回覆／同一輪裡一直做下去。只有狀態是 DONE、STOP 才可以停下來（REVIEW、WAITING 是等 Claude，照它印的繼續問）；WAITING（等 Claude）時照它印的 `next_step.py … --wait` 一直跑：程式自己每分鐘檢查 GitHub，等不到會在沙盒逾時之前回來，再跑一次繼續等；不要停下來問人要不要繼續。每次停下來時，最後貼出 avatar 資料夾裡的 `next_step.md`。**
 
 - 程式更新了就一定重跑：每份結果記錄是哪一版程式跑的，舊程式跑的結果 next_step 會叫你用新程式重跑。
 - 不用自己記得去 GitHub 抓新的 SOP：next_step 每次都會先 `git fetch`，main 有新的就給 UPDATE（`git pull`，再跑一次 next_step；重建或檢查的程式有變才需要重跑，它會告訴你）。
@@ -34,5 +34,5 @@ python body3d/next_step.py --workspace ~/avatar/gemini/<avatar_NNN>
 - 程式改動開 PR 給 Claude review（`.github/pull_request_template.md`），不直接推 main。
 - 標明是你做的（docs/Project-Loop.md#誰做的）：issue／PR 標題開頭 `[Gemini]`、加 label `agent:gemini`，內文與留言第一行「> 由 **Gemini** 發／回報」，分支 `gemini/…`，commit 結尾 `Agent: Gemini`。
 - **不要後製照片來過關**：照片要是生圖 AI 直接畫的樣子，不可以用自己的程式去陰影、改膚色、把頭貼到別張。過不了就照 next_step 重畫或求救。
-- **REVIEW（正面照等人看）和 STOP（跑滿 5 輪）是停下來等人**：照它印的放一則訊息到雲端硬碟 `message/`、在對話框告訴人，然後停。人的回答（ok、重畫、go）只有人可以說，你用 `--said` 登記原話。
+- **REVIEW 是等 Claude 複核正面照，STOP 是停下來等人**：REVIEW 放一則訊息後照它印的每 10 分鐘再問一次（Claude 複核後從 GitHub 放行或退回），不要畫後面的；STOP 放一則訊息、在對話框告訴人，然後停。人說的 ok、重畫、go 用 `--said` 登記原話，人沒說的不可以登記。
 - 處理不掉的：next_step 會走到 ESCALATE、寫好內文，照它印的放一則訊息到雲端硬碟 `avatar/gemini/<avatar_NNN>/message/`（一則一個子資料夾 `NNNN_gemini`，文字 `message.md`，圖片放旁邊），不用發 GitHub issue。**開工先讀那裡編號最大的 `*_claude`。**

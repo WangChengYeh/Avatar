@@ -678,3 +678,20 @@ def test_the_person_can_say_it_in_the_chat(tmp_path):
     stopped = dict(stopped_at='2026-11-29T00:00:00+00:00', said=dict(text='Go', at='2026-11-30T00:00:00+00:00'))
     assert ns.go_given(stopped, None) == 'said:2026-11-30T00:00:00+00:00' and ns.go_given(stopped, None) is None
     assert ns.go_given(dict(stopped_at='2026-11-29T00:00:00+00:00', said=dict(text='ok', at='2026-11-30T00:00:00+00:00')), None) is None
+
+
+def test_claudes_double_check_lets_the_front_photo_through(tmp_path):
+    """the user, 2026-11-30: "改成 Claude double check 就可以放行不需要我親自 ok". Claude measures the photo again,
+    compares it with the look, and writes its digest into body3d/orders.json: front_ok lets it through, front_redo
+    sends it back with what to change. The executor keeps asking every MESSAGE_WAIT minutes; REVIEW is no place to stop"""
+    ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
+    (ph / '01_000deg_front.jpg').write_bytes(b'first'); d = ns.front_digest(str(ph))
+    state = {}
+    go = lambda order=None: ns.front_review(str(ws), 1, str(ph), state, 'ChatGPT', 'avatar_001', order, 'next_step')
+    r = go()
+    assert r['state'] == 'REVIEW' and r['claude'] and f'--wait {ns.MESSAGE_WAIT}' in r['steps'][1] and 'Claude' in r['why']
+    assert d in (ws / 'front_review.md').read_text(encoding='utf-8')          # the number Claude answers with
+    assert go(dict(front_ok='another photo'))['state'] == 'REVIEW'
+    r = go(dict(front_redo=dict(digest=d, note='要微笑')))
+    assert r['state'] == 'DRAW' and '要微笑' in r['why'] and state['front_note'] == '要微笑'
+    assert go(dict(front_ok=d)) is None and state['front_ok'] == d
