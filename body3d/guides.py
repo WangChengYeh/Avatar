@@ -1207,6 +1207,17 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         src = [r for r in src if not r[:2].isdigit() or r == FULL[0]]     # the same-angle photo is the guide itself
                         if old_head and os.path.isfile(old_head):
                             more = [(old_head, '這個人原本同一個角度的頭部放大圖：長相、髮型、膚質、光影、寫實的程度照它')]
+                    if kind == 'pasted' and st['key'] == 'tilted':
+                        # a tilted photo on a pasted guide: her body is in the guide in her colours, and what is missing
+                        # is the head. Handed the level full-body photo of the same angle, the image tool gave that
+                        # photo back (Gemini avatar_001 v069: 8 of 9 drawings were the level photo, to the pixel; with
+                        # the enlarged head of the angle in its place, v065 had 13 of 16 right at the first try)
+                        head_ = f'head_{int(n.split("_")[1][:3]):03d}deg'
+                        if P.has(head_) and P.image(head_) is not None:
+                            more.append((os.path.join(os.path.abspath(photos), head_ + '.jpg'),
+                                         '這個人同一個角度的頭部放大圖：**只用它補底圖上灰色的頭**（臉、頭髮、髮型）。'
+                                         '身體、衣服、位置、大小、相機的角度全部照底圖，不要照這一張的構圖'))
+                            src = []
                     for r in src:
                         ref = os.path.join(os.path.abspath(photos), r + '.jpg')
                         if canvas and im is not None and canvas > im.shape[0] and os.path.isfile(ref):

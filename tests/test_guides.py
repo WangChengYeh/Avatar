@@ -929,6 +929,21 @@ def test_a_diagonal_photo_stands_where_the_model_does_seen_from_its_angle(tmp_pa
     assert not [x for x in g.check_level(P, 45, L, False) if x['item'] == '左右的位置（對模型）']      # only for a figure drawn on a model
 
 
+def test_a_tilted_photo_is_handed_its_guide_and_the_enlarged_head_not_the_level_photo(synth_set, tmp_path):
+    """Gemini avatar_001 v069: handed the pasted guide and the level full-body photo of the same angle, the image tool
+    gave the level photo back, 8 times of 9. Her body is in the guide already; what it lacks is the head"""
+    photos = some(synth_set, tmp_path / 'photos', [n for n in g.ALL if not n.startswith(('el30', 'low20'))])
+    st = g.make(photos, str(tmp_path / 'guides'))
+    assert st['stage'] == 7
+    said = open(st['guides'], encoding='utf-8').read()
+    if '貼出來的' in said:                                 # the pasted guide could be made here
+        hand = st['hand']['el30_045deg']
+        assert [os.path.basename(h) for h in hand] == ['el30_045deg_guide.png', 'head_045deg.jpg'], hand
+        assert '只用它補底圖上灰色的頭' in said and g.FULL[45] + '.jpg`　已經畫好的照片' not in said
+    else:
+        pytest.skip('no pasted guide here')
+
+
 def _model_photo(folder, name, angle, dy=0):
     """a 1024 px 'photo' of the model itself seen from `angle`, in flat colours"""
     import shape_guide
