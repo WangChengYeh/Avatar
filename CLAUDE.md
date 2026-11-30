@@ -9,7 +9,7 @@
 - 處理 issue：重現 → 照[診斷 SOP](docs/Diagnosis-Tree.md#診斷-sop)找原因所在的階段（必要時對照實驗）→ 在那個階段補檢查（壞照片 FAIL、兩組完美照片 0 FAIL／0 WARN）、修程式、補診斷樹、或改 SOP → PR 寫 `Fixes #N` → 回覆最低版本與執行者怎麼繼續。
 - 門檻只依兩組完美照片（Luna `luna-v1.glb`、舊測試模型）校準，不為某個 avatar 放寬。
 - **溝通在雲端硬碟（2026-11-30 起）**：每個 avatar 的 `avatar/<agent>/<avatar>/message/`，一則一個子資料夾 `NNNN_<發言者>`（文字 `message.md`、圖片放旁邊）。開工先用 Google Drive 連結器讀各 avatar 最新的訊息；回覆就新增一則 `NNNN_claude`。舊的 issue 只當紀錄。**執行者的每一則都要回**，而且每一則第一行寫「球在：誰（要做什麼）」（Claude／人／gemini／chatgpt），人才看得出現在輪到誰。沒有人會通知你，要自己去看：人要的是每 10 分鐘看一次（用 CronCreate 排，新的對話要重排；沒有新訊息就什麼都不做）。
-- **正面照由你複核放行（人在 2026-11-30 定的，不需要人親自 ok）**。執行者在 `message/` 放「正面照請複核」時：① 下載那張正面照，確認檔案和訊息裡的編號（檔案 sha1 的前 12 碼）一致，並看它的像素大小（不是 2048 × 2048 就在回覆裡說，`next_step` 會叫它用 `photo_size.py` 放大）；② 自己用 `guides.status(…, stance=True)` 再量一次，四項都要過；③ 拿它對照長相表／最原本的正面照（臉、表情、髮型髮色、膚色、衣服的款式），不是只和新照片彼此比；④ 漂不漂亮、畫風是不是寫實。都好：在 `body3d/orders.json` 那個 avatar 寫 `front_ok: "<編號>"`（加 `front_ok_why`）。不好：寫 `front_redo: {"digest": "<編號>", "note": "要改什麼"}`。合併後在 `message/` 回一則，並把對照圖傳給人。**人說的 go 仍然只有人可以說。**
+- **正面照由你複核放行（人在 2026-11-30 定的，不需要人親自 ok）**。執行者在 `message/` 放「正面照請複核」時：① 下載那張正面照，確認檔案和訊息裡的編號（檔案 sha1 的前 12 碼）一致，並看它的像素大小（規格是原生 2048 × 2048：不是就退回；放大上去的不算，人在 2026-11-30 定的）；② 自己用 `guides.status(…, stance=True)` 再量一次，四項都要過；③ 拿它對照長相表／最原本的正面照（臉、表情、髮型髮色、膚色、衣服的款式），不是只和新照片彼此比；④ 漂不漂亮、畫風是不是寫實。都好：在 `body3d/orders.json` 那個 avatar 寫 `front_ok: "<編號>"`（加 `front_ok_why`）。不好：寫 `front_redo: {"digest": "<編號>", "note": "要改什麼"}`。合併後在 `message/` 回一則，並把對照圖傳給人。**人說的 go 仍然只有人可以說。**
 - 要某一個 avatar 做某件事（例如改成分段畫）：寫進 `body3d/orders.json`（`agent/avatar` → 指令），next_step 會照做；issue 的留言執行者不會照做。
 - 執行者卡在「問人要不要繼續」：那是 SOP 的缺口，修 `body3d/next_step.py` 或 [docs/Agent-Runbook.md](docs/Agent-Runbook.md)，讓下一步更明確。
 - **改一個步驟之前，先讀那個步驟的技術報告**（`docs/papers/` 的「遇到的問題」「還沒解決的」）與 CHANGELOG 對應的條目：試過又放棄的做法都記在那裡。2026-11-28 我在對話被摘要之後，把 2.27.0 拿掉的「補完臉的起伏再照輪廓修一次」又做了一遍，要更新第 5 篇時才發現。改臉或頭的形狀，先用 `python tests/face_truth.py <真實模型.glb> <work>` 對照真實模型（完美照片是已知模型渲染的），不要只看照片之間合不合的數字。
@@ -27,7 +27,7 @@
   - **只改文件或測試的**：相關測試通過後自己合併，事後告訴人。
   - **跑哪些測試，看改到什麼**（人在 2026-11-29 定的：完整測試一次 45 分鐘，6 分鐘可以接受；實測短的一組 6 分 38 秒）：
     - 動到**做出模型或把關數字**的程式（`body3d/steps/`、`run_all.py` 的步驟、`check_turnaround.py`、`fit_report.py`、`part_compare.py`、`feature_compare.py`、`verify_glb.py`、`bake` 等）：跑**完整測試**（`pytest tests`，約 45 分鐘）。
-    - 只動**決定下一步或畫輪廓圖**的程式（`run_all.CONTROL_FILES` 列的那幾個：`next_step.py`、`escalate.py`、`data_repo.py`、`guides.py`、`shape_guide.py`、`model_build.py`、`state_page.py`、`photo_size.py`、`orders.json`；以及 `diagnose.py`、`ai_request.py`）：跑**相關的那幾組**（實測 6 分 38 秒、88 項）：`pytest tests/test_guides.py tests/test_next_step.py tests/test_head_overlap.py tests/test_escalate.py tests/test_deliver.py tests/test_papers.py`。
+    - 只動**決定下一步或畫輪廓圖**的程式（`run_all.CONTROL_FILES` 列的那幾個：`next_step.py`、`escalate.py`、`data_repo.py`、`guides.py`、`shape_guide.py`、`model_build.py`、`state_page.py`、`orders.json`；以及 `diagnose.py`、`ai_request.py`）：跑**相關的那幾組**（實測 6 分 38 秒、88 項）：`pytest tests/test_guides.py tests/test_next_step.py tests/test_head_overlap.py tests/test_escalate.py tests/test_deliver.py tests/test_papers.py`。
     - 分不清楚、或兩種都動到：跑完整的。PR 裡寫明跑的是哪一種。
     - **測試在跑的時候不要改同一份工作目錄裡的程式**（那一輪就不算數了）：要繼續做，另開一份工作副本（`git worktree`），或先把要做的做完再一次測。
   - **每天依當天合併的 PR 更新技術報告**（`docs/papers/`）：會改行為的 PR 合併當天，對應那一篇要有這顆雷；交接清單「持續任務」的表一併更新。
