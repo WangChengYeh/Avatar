@@ -40,7 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.6.0'
+__version__ = '1.6.1'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -102,11 +102,14 @@ STANCE_FAIL = 8.0                # mm: the left side photo's outline below the s
                                  # (photos not drawn on it: 13-40 mm; no photo was drawn on it yet, so the limit is a first guess)
 # the user, 2026-12-01: "都ok" (from 3 to 6). The image tools reach 3.5-14 %; at 3 % the back and the right side were let
 # through after three tries every time (Gemini avatar_001: 4.85 % and 5.23 %, photos that pass gate 1; ChatGPT: 8.5 %)
-FLIP_FAIL = 6.0                  # %: outline against the opposite photo flipped (not shared / union)
+# ... and to 10 the same day (the user: "修很多次圖修不出來的規格，Claude 這邊要放寬"): ChatGPT avatar_001's right side stood at
+# 8.5 % over three versions and more than six drawings; gate 1 holds the same pair by the body below the arms and passes it
+FLIP_FAIL = 10.0                 # %: outline against the opposite photo flipped (not shared / union)
 HEAD_FAIL = 5.0                  # %: close-up outline above the shoulders against the full-body head enlarged 4x
 HEAD_AIM_FAIL = 10.0             # mm: where the head sits in a close-up against the full-body head enlarged 4x
 TOP_SPAN_FAIL = 3.0              # %: the top view's width against the front view's
-TOP_OUT_FAIL = 3.0               # %: of the top view's figure outside the level ring's hull seen from above
+# 3 until 2026-12-01: Gemini avatar_001's top view read 3.15 % after three tries, a photo gate 1 passes (same rule as above)
+TOP_OUT_FAIL = 4.0               # %: of the top view's figure outside the level ring's hull seen from above
 TOP_ARM_FAIL = 15.0              # mm: how far before or behind the trunk the arms lie in the top view, against the model's
 TILT_OUT_FAIL = 3.0               # %: of a tilted photo's figure outside the level ring's hull seen from its camera
 TILT_ROW_FAIL = 25.0              # mm: head top / lowest point of a tilted photo against the hull's (gate 1: the aim height)
