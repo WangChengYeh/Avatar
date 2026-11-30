@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.1.13'
+__version__ = '1.2.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -97,6 +97,10 @@ HEAD_FAIL = 5.0                  # %: close-up outline above the shoulders again
 HEAD_AIM_FAIL = 10.0             # mm: where the head sits in a close-up against the full-body head enlarged 4x
 TOP_SPAN_FAIL = 3.0              # %: the top view's width against the front view's
 TOP_OUT_FAIL = 3.0               # %: of the top view's figure outside the level ring's hull seen from above
+TILT_OUT_FAIL = 3.0               # %: of a tilted photo's figure outside the level ring's hull seen from its camera
+TILT_ROW_FAIL = 25.0              # mm: head top / lowest point of a tilted photo against the hull's (gate 1: the aim height)
+TILT_SPAN_FAIL = 3.0              # %: a tilted photo's width against the hull's (the camera's distance and its angle)
+TILT_CENTRE_FAIL = 12.0           # mm: the middle of a tilted photo's width against the hull's (gate 1: the pair's centre)
 FRONT_HEIGHT = (0.846, 0.03)     # the figure fills this share of the frame height, +- this much
 FRONT_CENTRE_FAIL = 25.0         # mm: the figure's axis off the image centre
 FRONT_ARM_FAIL = 25.0            # mm: an arm's height at 30 cm from the axis against 55 cm (arms level)
@@ -474,6 +478,37 @@ def check_top(P, L, hull):
     return out
 
 
+def check_tilted(P, name, L, hull):
+    """a photo of a tilted ring against the level ring's hull seen from its own camera (the green line of its guide).
+    The hull is an upper bound, fatter than the person, but its outermost points are the person's: the head top, the
+    lowest point, the hand tips. A photo drawn at another angle, another distance or another height shows there, and
+    in what it draws outside the line. The user, 2026-11-30: "1.7 要補檢查" (Gemini avatar_001 v041-v057: about 55 of
+    77 items at gate 1 were these 16 photos, drawn in one go and measured only after the whole run).
+    Perfect photos (synth, 1024): outside 0.0 %, rows <= 8 mm, width <= 0.7 %, centre <= 3 mm; Gemini v036 (drawn
+    without this check): outside up to 4.9 %, rows up to 44 mm, width up to 2.0 %, centre up to 25 mm"""
+    m = P.mask(name); ring, a = name.split('_')[0], int(name.split('_')[1][:3])
+    rows, cols = np.flatnonzero(m.any(1)), np.flatnonzero(m.any(0))
+    if len(rows) < 50 or len(cols) < 50:
+        return [dict(photo=name, item='人物', value=0, limit=0, unit='', level='FAIL', msg='照片裡找不到人物（背景要白）')]
+    h = seen(hull[0], hull[1], a, ct.RING_TILT[ring], m.shape)
+    hr, hc = np.flatnonzero(h.any(1)), np.flatnonzero(h.any(0))
+    if len(hr) < 50 or len(hc) < 50:
+        return []
+    k = 2 * max(1, round(4 * m.shape[1] / 2048)) + 1                      # 9 px at 2048, 5 at 1024
+    bound = cv2.dilate(h.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
+    mm = lambda px: 1000.0 * px / L['s']
+    o = 100.0 * (m & ~bound).sum() / max(1, m.sum())
+    top, low = mm(rows[0] - hr[0]), mm(rows[-1] - hr[-1])
+    w = 100.0 * ((cols[-1] - cols[0]) - (hc[-1] - hc[0])) / (hc[-1] - hc[0])
+    c = mm((cols[0] + cols[-1]) / 2 - (hc[0] + hc[-1]) / 2)
+    way = lambda v, up, down: up if v < 0 else down
+    return [_r(name, '在綠線裡面', o, TILT_OUT_FAIL, '%', f'人物有 {o:.1f}% 畫到綠線外面（綠線是上限：整個人要在裡面）'),
+            _r(name, '頭頂的高度', top, TILT_ROW_FAIL, 'mm', f'頭頂比綠線的頂端{way(top, "高", "低")} {abs(top):.0f} mm（要一樣高：相機的俯仰角和對準的高度照規格）'),
+            _r(name, '最低點的高度', low, TILT_ROW_FAIL, 'mm', f'人物的最低點比綠線的最低點{way(low, "高", "低")} {abs(low):.0f} mm（要一樣高）'),
+            _r(name, '寬度', w, TILT_SPAN_FAIL, '%', f'人物比綠線{way(w, "窄", "寬")} {abs(w):.1f}%（要一樣寬：相機的方向和距離照規格，不要把人畫大或畫小）'),
+            _r(name, '左右置中', c, TILT_CENTRE_FAIL, 'mm', f'人物的中間比綠線的中間偏{way(c, "左", "右")} {abs(c):.0f} mm（身體中心在畫面正中央）')]
+
+
 def check_stage(P, key, stance=False):
     """[{photo, item, value, limit, unit, level, msg}] for the photos of a stage that are there"""
     unread = [n for n in STAGES_BY_KEY[key] if P.has(n) and P.image(n) is None]
@@ -507,7 +542,12 @@ def check_stage(P, key, stance=False):
         return [r for a in ANGLES if P.has(f'head_{a:03d}deg') for r in check_head(P, a)]
     if key == 'top' and P.has('top'):
         return check_top(P, L, level_hull(P))
-    return []          # the tilted rings have only upper bounds: the photo check (run_all, gate 1) measures them
+    if key == 'tilted':
+        hull = level_hull(P)
+        if hull is None:
+            return []
+        return [r for n in STAGES_BY_KEY[key] if P.has(n) for r in check_tilted(P, n, L, hull)]
+    return []
 
 
 STAGES_BY_KEY = {key: {n: 1 for n in names} for key, _, names in STAGES}

@@ -758,3 +758,21 @@ def test_a_tool_that_cannot_give_1024_draws_on_a_margin_that_is_cut_off(synth_se
         assert photo_size.wrong(str(d)) == ({}, {})                                 # read as they are
     d = tmp_path / '800'; d.mkdir(); cv2.imwrite(str(d / 'a.jpg'), cv2.resize(full, (800, 800)))
     assert photo_size.wrong(str(d)) == ({}, {'a.jpg': (800, 800)})                  # cannot be cut to 1024: drawn again
+
+
+def test_a_tilted_photo_off_the_green_line_is_sent_back(synth_set, tmp_path):
+    """the user, 2026-11-30: "1.7 要補檢查". The 16 photos of the tilted rings were drawn in one go with an upper bound
+    and no measurement; Gemini avatar_001 had about 55 of its 77 items at gate 1 in them. Each is measured against the
+    level ring's hull seen from its camera: drawn lower, drawn larger, drawn to one side, it is drawn again"""
+    d = some(synth_set, str(tmp_path / 'p'))
+    assert g.status(d)['stage'] is None                                   # perfect photos: nothing to draw again
+    moved(os.path.join(d, 'el30_090deg.jpg'), dy=60)                      # the camera aimed 60 px higher
+    moved(os.path.join(d, 'low20_225deg.jpg'), dx=40)                     # the figure off the middle
+    f = os.path.join(d, 'el30_315deg.jpg'); im = cv2.imread(f); h, w = im.shape[:2]
+    M = cv2.getRotationMatrix2D((w / 2, h / 2), 0, 1.12)                  # the camera nearer: the figure 12 % larger
+    cv2.imwrite(f, cv2.warpAffine(im, M, (w, h), borderValue=(255, 255, 255)), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    st = g.status(d)
+    assert st['stage'] == 7 and st['redo'] == ['el30_090deg', 'el30_315deg', 'low20_225deg']
+    why = {r['photo']: [x['item'] for x in st['results'] if x['photo'] == r['photo'] and x['level'] == 'FAIL'] for r in st['results']}
+    assert '頭頂的高度' in why['el30_090deg'] and '左右置中' in why['low20_225deg'] and '寬度' in why['el30_315deg']
+    assert not why['el30_000deg'] and not why['low20_090deg']             # the others stand
