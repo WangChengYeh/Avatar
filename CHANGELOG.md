@@ -4,6 +4,17 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 溝通改到雲端硬碟的 `message/`，不再發 GitHub issue
+
+人說：**「GitHub 發 issue 很麻煩，可以使用 Google drive 做之間的溝通」**，並定了格式：avatar 的資料夾底下一個 `message/`，一次的訊息一個子資料夾，流水編號＋發言者（`0001_gemini`、`0001_claude`），文字和圖片放在裡面。
+
+- `next_step`：ESCALATE、REVIEW、STOP 的步驟都改成「放一則訊息」（`message_step`），不再印 `gh issue …`；等 Claude 用 `--waiting-message` 登記（等待本來就是看程式有沒有變，不看 issue）。
+- 每個 `next_step.md` 多一行「訊息」：資料夾在哪、開工先讀編號最大的 `*_claude`、回報就新增一則。
+- 規矩第 1、5、9 條跟著改。舊的 `--waiting-issue` 和讀 issue 留言的程式留著（已經在等 issue 的 avatar 不會壞）。
+- 第一則已經放上去：`avatar/gemini/avatar_001/message/0001_claude/message.md`。
+- 沒有變的：程式、`orders.json`、PR 仍然走 GitHub。
+- 限制：沒有人會被通知；程式看不到雲端硬碟，放了沒有是執行者自己說的。
+
 ## 五個方向的模型圖只在畫正面照時給（guides 1.1.10）
 
 人說：**「畫正面照的時候要模型圖，之後的就不用。」** 之後每一張的輪廓圖底下本來就墊著那個角度的模型，空出來的位置改給第二張來源照片（例如左側面：正面照＋背面照）。
