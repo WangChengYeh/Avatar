@@ -1204,8 +1204,11 @@ def decide(ws, avatar, agent, name, template, state):
         new = vdir(ws, cn + 1)
         req = os.path.join(out, 'ai_fix_request')
         redo = sorted(os.listdir(os.path.join(req, 'photos')))
+        wide = sheet_on_canvas(req, (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'))
         return dict(state='RETOUCH', why=f'照片的問題（{first["item"]}，信心{first["confidence"]}）', steps=[
-            f'把 {os.path.join(req, "AI修圖單.md")} 與 {req}/photos、{req}/reference 交給生圖 AI，照單重畫：{"、".join(redo)}',
+            f'把 {os.path.join(req, "AI修圖單.md")} 與 {req}/photos、{req}/reference 交給生圖 AI，照單重畫：{"、".join(redo)}'
+            + (f'。**交給生圖工具的圖用 {wide} 裡同檔名的那一張**（已經放在 {os.path.basename(wide).split("_")[-1]} 的畫布上，'
+               '人物的大小和位置才會和畫出來的一致；修圖單最後一節有說明）' if wide else ''),
             f'mkdir -p {q(new + "/photos")} && cp {q(photos)}/*.jpg {q(new + "/photos")}/   # 先複製整組，再用重畫好的覆蓋那 {len(redo)} 張',
             f'把重畫好的照片（同檔名）放進 {new}/photos',
             run_cmd(f'{new}/photos', f'{new}/output', name, template), me])
@@ -1231,6 +1234,42 @@ def decide(ws, avatar, agent, name, template, state):
         message_step(ws, agent, issue, title='求救'),
         f'確認這一版的結果包已在雲端硬碟 {drive_dir(ws, cn)}',
         f'{me} --waiting-message   # 登記等待；Claude 改好程式後 next_step 會叫你 pull、重跑'])
+
+
+def sheet_on_canvas(req, canvas):
+    """the photos and the references of a retouch sheet on the canvas of an image tool that cannot give the frame of
+    the flow, as the guides of a stage are (guides.on_canvas); the folder they are in, or None when there is nothing
+    to do. ChatGPT avatar_001 v101: the sheet held the 1024 photos only, the tool drew on 1254, the redrawn 315 deg
+    photo came out 15.6 % too tall and touched the edge, and a dozen items of gate 1 followed it"""
+    if not canvas:
+        return None
+    try:
+        sys.path.insert(0, HERE)
+        import cv2
+        import guides
+        dst = os.path.join(req, f'canvas_{int(canvas)}'); n = 0; size = None
+        for sub in ('photos', 'reference'):
+            for f in sorted(os.listdir(os.path.join(req, sub))) if os.path.isdir(os.path.join(req, sub)) else []:
+                im = cv2.imread(os.path.join(req, sub, f))
+                if im is None or im.shape[0] != im.shape[1] or im.shape[0] >= canvas:
+                    continue                       # a composite picture to look at, or already as large: as it is
+                os.makedirs(os.path.join(dst, sub), exist_ok=True); size = im.shape[0]
+                cv2.imwrite(os.path.join(dst, sub, f), guides.on_canvas(im, int(canvas)), [cv2.IMWRITE_JPEG_QUALITY, 95]); n += 1
+        if not n:
+            return None
+        md = os.path.join(req, 'AI修圖單.md'); text = open(md, encoding='utf-8').read(); mark = '## 交給生圖工具的圖（畫布）'
+        if mark not in text:
+            m = (int(canvas) - size) // 2
+            open(md, 'w', encoding='utf-8').write(text.rstrip('\n') + f'\n\n{mark}\n\n'
+                f'你的生圖工具只出 {int(canvas)} × {int(canvas)}，照片是 {size} × {size}。直接把 {size} 的照片交給它，'
+                f'它會把人物畫大去填滿畫面（ChatGPT avatar_001 v101：重畫的那張高了 15.6%、碰到邊）。\n\n'
+                f'- **交給生圖工具的圖，用 `{os.path.basename(dst)}/photos/` 和 `{os.path.basename(dst)}/reference/` 裡同檔名的那一張**：'
+                f'它們已經放在 {int(canvas)} 的畫布正中間，外圍四邊各 {m} px 是留白。\n'
+                f'- 畫的時候人物的位置和大小完全照那張圖，外圍那一圈保持白色，不要把人物畫大去填滿畫面。\n'
+                f'- 畫好後程式會把外圍裁掉（不縮放），留下中間的 {size} × {size}。人物畫到外圍的部分會被裁掉。\n')
+        return dst
+    except Exception:                              # a sheet without its canvas copies is still a sheet
+        return None
 
 
 def record_way(ws, r, measured, stopper=None):

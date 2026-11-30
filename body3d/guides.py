@@ -15,13 +15,14 @@
     1.1   正面全身照                      模型圖（模板的 T 字姿勢，沒有線）：直接當底圖生成           照模型（會量）
     1.2   背面                            正面輪廓左右翻轉＋高度橫線；墊模型圖                       準確
     1.3   左側面，再右側面                左：模型圖＋上衣、褲子各一圈；右：左側面翻轉；墊模型圖       照模型（會量）／準確
-    1.4   左前、左後，再右後、右前        左：模板貼合四張輪廓後的身體外形、衣服的邊線、高度與指尖的線；  接近＋準確的線／
-                                          右：對面那張翻轉＋衣服邊線；墊模型圖                       準確
+    1.4   左前、左後、右後、右前          四張一起畫：正面、背面、兩張側面貼到模型上、從那個角度看的樣子      照它畫（會量）
+                                          （貼圖底圖），加衣服的邊線、高度與指尖的線
     1.5   頭部放大圖 8 張                   同角度全身照的頭放大 4 倍（當底圖，只補細節）               準確
     1.6   俯視                            水平圈外殼從上面看（綠線）＋手臂的左右範圍；墊模型圖        上限
     1.7   俯角、仰角 16 張                外殼投影（綠線）、手臂（橘）、模板的身體外形與衣服邊線；墊模型圖  上限＋接近
 
-階段 1.3、1.4 各分兩輪：先畫左邊的，量過了才畫右邊的（右邊照左邊翻轉，左邊沒量過就不能當來源）。
+階段 1.3 分兩輪：先畫左側面，量過了才畫右側面（右邊照左邊翻轉，左邊沒量過就不能當來源）。階段 1.4 的四張斜角一起畫：
+右邊的斜角不再照左邊翻轉（2026-12-01，人定的：生圖工具照不準翻轉的斜角輪廓），和左邊一樣照貼圖底圖。
 
 每一段畫完就量那一段（check）：沒照著線的照片點名重畫。同一張連續 MAX_TRIES 次沒過就先放行（記在 stage_log.json），
 最後仍由 run_all 的四道關卡判定：這裡的量只是提早說，不是另一道關卡。
@@ -39,7 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.4.4'
+__version__ = '1.5.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -71,6 +72,11 @@ def stage_name(i):
 
 
 LEFT_OF = {FULL[a]: a < 180 for a in ANGLES}          # the photos of her left side: drawn before their flips
+# the photos drawn on the flipped outline of the one opposite: the back and the right side. Not the right diagonals
+# (the user, 2026-12-01: "改！"): the image tool does not follow a flipped diagonal outline (3.5-14 % measured
+# against a limit of 3 %; ChatGPT avatar_001 v100: 7.4 % and 27.4 %, let through after three tries, and the 315 deg
+# photo then spoilt a dozen items of gate 1). They are drawn like the left ones, on the level photos laid on the model
+FLIPS = (180, 270)
 MAX_TRIES = 3                    # a photo that fails its stage this many times in a row is let through
 
 # what "followed the line" means. Calibrated on the two perfect sets (renders of known models with the spec cameras:
@@ -416,7 +422,7 @@ def check_level(P, angle, L, stance=False):
                   f'腳底比正面照{"低" if rows[-1] > L["floor"] else "高"} {abs(1000 * (rows[-1] - L["floor"]) / s):.0f} mm'))
     c = abs(np.cos(np.radians(angle)))
     opp = FULL[(angle + 180) % 360]
-    flipped = P.has(opp) and angle >= 180
+    flipped = P.has(opp) and angle in FLIPS
     if c > 0.6 and (angle == 180 or not flipped):
         band = arm_band(m, L, c)
         if band is None:
@@ -817,9 +823,9 @@ def guide_level(P, angle, L):
     """(image, what it is: 'exact' with the opposite photo's flipped outline, else 'lines', the lines to say)"""
     im = _canvas(L['shape'])
     opp = FULL[(angle + 180) % 360]
-    # only the back view and the three views of her right side are drawn on a flipped outline; 45 / 90 / 135 are the
-    # ones the others are flipped from
-    kind = 'exact' if P.has(opp) and angle >= 180 else 'lines'
+    # only the back view and the right side are drawn on a flipped outline (FLIPS); the diagonals, left and right, are
+    # drawn on the level photos laid on the model
+    kind = 'exact' if P.has(opp) and angle in FLIPS else 'lines'
     c = np.cos(np.radians(angle))
     _hline(im, L['top'], 'head top'); _hline(im, L['floor'], 'floor'); _vline(im, L['cx'], 'axis')
     if kind == 'exact' and angle != 180:
@@ -1021,9 +1027,9 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
                 redo.append(n)
         if missing or redo:
             draw = missing + redo
-            if key in ('sides', 'diagonals'):
-                # the left ones first: a right one is drawn on the flip of its opposite, which has to be drawn and
-                # measured before it can be a source
+            if key == 'sides':
+                # the left one first: the right one is drawn on the flip of its opposite, which has to be drawn and
+                # measured before it can be a source. The four diagonals are drawn together: none comes from another
                 left = [n for n in draw if LEFT_OF[n]]
                 if left:
                     draw = left; redo = [n for n in redo if n in left]; missing = [n for n in missing if n in left]
@@ -1114,7 +1120,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # eight for the top view and the tilted rings; for the left diagonals the front, the back and the two
                 # sides (the user, 2026-12-01: "當我有 4 張圖的時候"; from the fourth photo on every point of her
                 # surface is seen by one of them within 45 degrees, and the photos after them define nothing new).
-                # The right diagonals stay the flips of the left ones.
+                # The right diagonals too (2026-12-01): see FLIPS.
                 # The guide is that picture, not a line she must stay inside of (the hull is carved from photos and
                 # loses what two of them disagree on; the model is one shape from every side)
                 try:
