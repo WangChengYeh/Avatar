@@ -317,7 +317,7 @@ import argparse, csv, hashlib, json, os, re, sys
 from itertools import combinations
 from pathlib import Path
 
-__version__ = '1.52.1'
+__version__ = '1.52.2'
 import numpy as np
 import cv2
 
@@ -1164,7 +1164,10 @@ def aim_check(good, extra):
             t0 = np.radians(th0)
             q = hull @ np.array([-np.sin(t0) * np.sin(p), np.cos(t0), -np.sin(t0) * np.cos(p)])
             if a not in (90, 270):           # side views: the hull is too deep there (Luna perfect photos: 38 mm)
-                rows_[a] = (r[-1] + s * k * q.min()) / (s * k)                 # aim row, metres from the top
+                # the image row of the aim point (the body's centre), in metres of the spec's scale. Not in the
+                # photo's own scale and not from the feet: a photo drawn 1 % large about the image centre is aimed
+                # where the others are, and read 10-20 mm off (its size is 10d's to tell, once)
+                rows_[a] = (r[-1] + s * k * (q.min() - SPEC_HEIGHT / 2 * np.cos(t0))) / s
             if a in (90, 270) or abs(k - 1) > WIDTH_FAIL:
                 continue                     # side views: hull too deep; wrong scale: fix the distance first
             h_img = (r[-1] - r[0]) / (s * k)
