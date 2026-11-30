@@ -13,6 +13,7 @@ Gemini avatar_001 v046–v052 連續七輪都在重畫 `head_135deg`、`head_315
 - `ai_request.photos_of`：「主環／俯角環／仰角環 A° / B° 置中」列出那一對的兩張照片，修圖單照上游先修的順序排到它們。
 - Gemini avatar_001 第 2 次 go（這幾輪是程式的錯）。
 - 測試：`test_photo_items_have_rules_and_name_their_photo` 加兩例。
+- **同一對一起上單子**（PR 193，Gemini v055 回報）：45° 排 3.0、225° 排 3.5，單子只列 45°；但這一項量的是兩張的平均，只修一張過不了，225° 也永遠輪不到。「置中」的那一對現在一起列。測試：`test_the_retouch_sheet_mends_the_photos_furthest_upstream_first` 加一例。
 - **還沒解的**：「45° vs 225° 鏡像重合度」這類成對的項目仍然不列照片（不知道是哪一張錯），一樣會排到最後。
 
 ## 正面和背面的寬度：大腿從外側量到外側（照片檢查 1.52.1）
