@@ -768,3 +768,25 @@ def test_a_released_front_photo_is_never_on_the_retouch_sheet(tmp_path):
     ws = avatar(tmp_path / 'b'); v, out = made(1, both[1:])
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', dict(front_ok=ns.front_digest(str(v / 'photos'))))
     assert r['state'] == 'ESCALATE' and '第 4 條' in r['why'] and not os.path.exists(out / 'ai_fix_request')
+
+
+def test_a_new_front_photo_is_never_taken_for_the_released_one(tmp_path):
+    """ChatGPT avatar_001 v097: a new front photo, 22 mm off the model at the mouth, was taken for the released one
+    of v095 ("the same picture at another size": two front photos of one avatar on white differ by less than that
+    test allowed), so nothing measured it and Claude never saw it. Only the same file is the released photo; and a
+    photo that is on record as released by that mistake is sent back by Claude's front_redo"""
+    import cv2, numpy as np
+    ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; old = ws / 'v001' / 'photos'; new = ws / 'v002' / 'photos'
+    old.mkdir(parents=True); new.mkdir(parents=True)
+    im = np.full((256, 256, 3), 255, np.uint8); im[40:220, 100:156] = 90
+    cv2.imwrite(str(old / '01_000deg_front.jpg'), im)
+    im[60:70, 120:136] = 200                                   # the same figure, another face
+    cv2.imwrite(str(new / '01_000deg_front.jpg'), im)
+    d0, d1 = ns.front_digest(str(old)), ns.front_digest(str(new))
+    state = dict(front_ok=d0)
+    assert d0 != d1 and ns.front_released(str(ws), 1, str(old), state) and not ns.front_released(str(ws), 2, str(new), state)
+    go = lambda order=None: ns.front_review(str(ws), 2, str(new), state, 'ChatGPT', 'avatar_001', order, 'next_step')
+    assert go()['state'] == 'REVIEW'                           # the new photo is looked at
+    state = dict(front_ok=d1, front_ok_by='order')             # what the mistake left on record
+    r = go(dict(front_redo=dict(digest=d1, note='五官差 22 mm')))
+    assert r['state'] == 'DRAW' and '五官差 22 mm' in r['why'] and 'front_ok' not in state

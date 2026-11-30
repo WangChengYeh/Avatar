@@ -317,40 +317,15 @@ def front_digest(photos, name=None):
     return hashlib.sha1(open(f, 'rb').read()).hexdigest()[:12] if os.path.isfile(f) else None
 
 
-def front_small(photos):
-    """the front photo as 32 x 32 grey values: the same picture at another size is the same picture (an enlargement,
-    enlarges a released 1254 px photo to 2048: its file changes, what was looked at does not)"""
-    import cv2
-    im = cv2.imread(os.path.join(photos, ALL33[0] + '.jpg'), cv2.IMREAD_GRAYSCALE)
-    return None if im is None else cv2.resize(im, (32, 32), interpolation=cv2.INTER_AREA).astype(int).ravel().tolist()
-
-
-def same_picture(a, b, limit=3.0):
-    return bool(a) and bool(b) and len(a) == len(b) and sum(abs(x - y) for x, y in zip(a, b)) / len(a) < limit
-
-
 def front_released(ws, n, photos, state):
-    """is the front photo that is there the one that was released (by the person or by Claude's double check)? The
-    same file, or the same picture at another size (kept from the day photos were enlarged; harmless)"""
+    """is the front photo that is there the one that was released (by the person or by Claude's double check)? Only
+    the same file is. "The same picture at another size" (32 x 32 grey, mean difference under 3) was taken for it
+    too while photos were enlarged: ChatGPT avatar_001 v097 drew a new front photo, 22 mm off the model at the mouth,
+    and it differed from the released one by 1.5, so it went through unmeasured and unseen. Two different front
+    photos of one avatar stand alike on a white ground: measured on the photos at hand they differ by 0.2 to 2.8.
+    Photos are not rescaled any more, so nothing but the file itself has to be known again"""
     digest = front_digest(photos)
-    if not digest or not state or not state.get('front_ok'):
-        return False
-    if state['front_ok'] == digest:
-        if not state.get('front_ok_small'):
-            state['front_ok_small'] = front_small(photos)
-        return True
-    before = state.get('front_ok_small')
-    if not before:
-        # released before the small copy was kept, or copied into a new version: the photo
-        # that was released is still where it was drawn
-        for _, d in reversed(versions(ws)):
-            for sub in ('photos_as_drawn', 'photos'):
-                if front_digest(os.path.join(d, sub)) == state['front_ok']:
-                    before = before or front_small(os.path.join(d, sub))
-    if same_picture(before, front_small(photos)):
-        state['front_ok'] = digest; state['front_ok_small'] = before
-        return True
-    return False
+    return bool(digest and state and state.get('front_ok') == digest)
 
 
 def review_answer(state, order, digest):
@@ -400,6 +375,10 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
     somebody else. Every later photo is drawn from this one, so it waits here"""
     q = shlex.quote
     digest = front_digest(photos)
+    if digest and str(((order or {}).get('front_redo') or {}).get('digest') or '') == digest and state.get('front_ok') == digest:
+        # Claude sends back a photo that is on record as released (it was let through by mistake): the release is void
+        for k in ('front_ok', 'front_ok_by', 'front_ok_small'):
+            state.pop(k, None)
     if not digest or front_released(ws, n, photos, state):
         return None
     fr = state.get('front_review') or {}
@@ -410,7 +389,6 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
     said = review_answer(state, order, digest)
     if said and said[0] == 'ok':
         state['front_ok'] = digest; state['front_ok_by'] = said[1]; state.pop('front_note', None)
-        state['front_ok_small'] = front_small(photos)
         return None
     v = vdir(ws, n)
     if said and said[0] == 'redo':
