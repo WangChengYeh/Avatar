@@ -18,7 +18,7 @@ next_step 看最新的版本，讀它的驗收結果、診斷、工作單與過�
     CODE      程式的問題：照 AI 改 code 單改程式 → 開 PR 給 Claude → 等合併
     ESCALATE  處理不掉：發 GitHub issue 給 Claude（內文已寫好）→ 等
     WAITING   issue 或 PR 還沒解決：等；Claude 合併了修正（程式變了）或 issue／PR 關閉，就繼續（issue 開著也一樣，跑完回報到 issue）
-    STOP      停下來等人決定：跑完 TOTAL_ROUNDS（5）輪還沒交付，或同一個 DRAW 的答案連問 SAME_ASKS（5）次都沒有變。
+    STOP      停下來等 Claude 看（2026-11-30 起不找人；Claude 在 orders.json 寫 go）：跑完 TOTAL_ROUNDS（5）輪還沒交付，或同一個 DRAW 的答案連問 SAME_ASKS（5）次都沒有變。
               照它寫的在 issue 留一次言，然後停；不要再重畫、不要再跑。人說 go 才會再動，而且每一次 go 最多再跑 5 輪：
               repo 的擁有者在這個 avatar 的 issue 留言、第一個字寫 go（或「繼續」），或 body3d/orders.json 有新的 go
     UPLOAD    有一版跑完了、還沒登記放到雲端硬碟：先照它列的放上去，再跑 next_step.py … --uploaded vNNN 登記。
@@ -28,7 +28,7 @@ next_step 看最新的版本，讀它的驗收結果、診斷、工作單與過�
 每個有結果的版本，執行者用 Google Drive 連結器放到雲端硬碟 avatar/<agent>/<avatar>/vNNN/（next_step.md 會寫要放哪些檔、
 放到哪裡），issue 內文寫雲端硬碟的路徑。GitHub repo 是公開的：照片不上傳到 GitHub（資料 repo 的 Release 只在
 AVATAR_DATA_PUBLISH=1 時上傳）。
-只有 DONE、STOP 和 WAITING 可以停下來。其他狀態照指令做完，再跑一次 next_step，不要問人要不要繼續。
+只有 DONE 可以停下來（WAITING、REVIEW、STOP 是等 Claude，照印的再問）。其他狀態照指令做完，再跑一次 next_step，不要問人要不要繼續。
 結果也寫在 WS/next_step.md 與 WS/avatar_state.json。
 """
 import argparse
@@ -53,7 +53,7 @@ WAIT_FIRST, WAIT_MAX, WAIT_MIN, WAIT_POLL = 300, 1200, 60, 60     # seconds
 STALE_RUN = 1800                       # progress.json says "running" and has not changed for this long: it was killed
 STALL_ROUNDS = 2                       # this many retries in a row without progress, a FAIL item still there -> escalate
 MAX_ROUNDS = 5                         # a FAIL item in this many runs in a row, progress or not -> escalate
-TOTAL_ROUNDS = 5                       # this many finished runs of an avatar without a delivery: STOP, a person decides
+TOTAL_ROUNDS = 5                       # this many finished runs of an avatar without a delivery: STOP, Claude looks and decides
                                        # (the user, 2026-11-29: "5 輪就該停"). Counted from the avatar's rounds_from
 UPLOAD_GATE = True                     # a finished version goes to the Drive, and is registered, before anything else
 OWNER = 'WangChengYeh'                 # the person: only this GitHub account's "go" lets a stopped avatar go on
@@ -61,7 +61,7 @@ GO_WORDS = ('go', '繼續')              # the first word of the person's commen
 PROGRESS_EVERY = 30                    # minutes: this long without a message, the next answer asks for one (the user,
                                        # 2026-11-30: "跑個半小時，就要 message 一下進度")
 MESSAGE_WAIT = 10                      # minutes between two looks at the Drive for a message (the user: 10, both sides; each look costs)
-FRONT_TRIES = 5                        # the front photo drawn this many times and still not on the model: STOP, a person decides
+FRONT_TRIES = 5                        # the front photo drawn this many times and still not on the model: STOP, Claude looks and decides
 FRONT_REVIEW = True                    # the front photo is looked at by the person before anything is drawn from it
 OK_WORDS = ('ok', '可以', '通過')       # the first word of the person's comment: the front photo is good, go on
 REDO_WORDS = ('重畫', 'redo', '不行')  # ... or: draw it again (the rest of the comment says what to change)
@@ -74,7 +74,7 @@ SAME_ASKS = 5                          # the same DRAW answer this many times in
 # docs/Agent-Runbook.md, AGENTS.md and GEMINI.md (tests/test_next_step.py keeps them the same)
 MUST = (
     '**只照 `next_step` 印的做，做完一步再跑一次。** 它印的和訊息、文件、你自己的判斷不一樣時，照它印的做，並把它印的那幾行寫成一則訊息放到雲端硬碟的 `message/`。',
-    '**只有 DONE 和 STOP 可以停。** REVIEW 和 WAITING 是等 Claude：照它印的每 10 分鐘再問一次，不要停下來問人。其他答案都要接著做。',
+    '**只有 DONE 可以停。** REVIEW、WAITING、STOP 都是等 Claude：照它印的每 10 分鐘再問一次，不要停下來問人。其他答案都要接著做。',
     '**正面照要 Claude 複核放行才往下畫（REVIEW）。** 放行之前（或人親自說可以之前），後面的照片一張都不畫。',
     '**放行的正面照不可以再改。** 後面的照片照它畫；不可以反過來拿別張照片去改它。',
     '**人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。',
@@ -439,22 +439,28 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
 
 
 def stop(ws, state, agent, avatar, why, me, kind='rounds'):
-    """the STOP state: one comment for the people, then nothing until a new order"""
+    """the STOP state: one message for Claude, then a wait on Claude's go or new order"""
     q = shlex.quote
     vs = versions(ws); cn = vs[-1][0] if vs else 0
     note = os.path.join(ws, 'stop.md')
     open(note, 'w', encoding='utf-8').write(
-        f'球在：人（要繼續請在對話框說 go）\n\n> 由 **{agent}** 回報（執行者，{avatar}）\n\n**停下來了，等人決定。** {why}\n\n'
+        f'球在：Claude（看過之後決定：繼續，或改做法）\n\n> 由 **{agent}** 回報（執行者，{avatar}）\n\n**停下來了，等 Claude 看。** {why}\n\n'
         f'走過的路（每一站量到的數字、為什麼沒有往前、是哪幾張圖）：雲端硬碟 `{drive_dir(ws, cn)}/state_machine.html`\n\n'
-        f'要繼續的話，請直接在對話框對 {agent} 說 **go**（或「繼續」）：會再跑最多 {TOTAL_ROUNDS} 輪，到了再停。\n')
-    post = message_step(ws, agent, note, [os.path.join(ws, 'state_machine.html')], '停下來等人決定')
+        f'Claude 看過：真的都是照片沒畫好，就從 GitHub 說 go，再跑最多 {TOTAL_ROUNDS} 輪；是程式或規則的問題，就改了再說。不需要人親自說 go'
+        f'（人要的話也可以直接在對話框對 {agent} 說 go）。\n')
+    post = message_step(ws, agent, note, [os.path.join(ws, 'state_machine.html')], '停下來等Claude看')
     first = state.get('stopped') != why
     state['stopped'] = why; state['stopped_kind'] = kind
     if first:
         state['stopped_at'] = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
-    return dict(state='STOP', why=why, steps=(
-        [post, '在對話框告訴人：停下來了，原因在上面；要繼續請說 go'] if first else ['（已經放過訊息：不用再放）'])
-        + [f'停下來。不要重畫、不要再跑 run_all。人在對話框對你說 go 或「繼續」之後，用 {me} --said "<人的原話，一字不改>" 登記：它會再給最多 {TOTAL_ROUNDS} 輪'])
+    # the user, 2026-11-30: "5 輪停下來，Claude 看一下狀況，真的都是畫沒畫好，就繼續要他 go，不要找人". The stop is a
+    # wait on Claude now: Claude writes `go` into the avatar's entry in body3d/orders.json (go_given)
+    return dict(state='STOP', why=why, claude=True, steps=(
+        [post] if first else ['（已經放過訊息：不用再放）'])
+        + ['先不要重畫、不要再跑 run_all',
+           f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘再問一次。Claude 每 {MESSAGE_WAIT} 分鐘看一次訊息，看過後從 GitHub 說 go 或改做法：'
+           f'這個指令印 UPDATE 就照做（git pull），再跑一次就會拿到下一步（go 之後最多再 {TOTAL_ROUNDS} 輪）',
+           f'還是 STOP：回到上一步繼續等，不要停下來問人。人直接在對話框對你說 go 或「繼續」也算：用 {me} --said "<人的原話，一字不改>" 登記；人沒說的不可以登記'])
 
 
 def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=None, avatar=None):
@@ -1001,7 +1007,7 @@ def decide(ws, avatar, agent, name, template, state):
             state.pop('stopped', None); state.pop('stopped_at', None)
     if out and cn in done and len(done) >= limit:
         return stop(ws, state, agent, avatar, f'從 v{state["rounds_from"]:03d} 起已經跑完 {len(done)} 輪（{"、".join(f"v{n:03d}" for n in done)}），'
-                                              f'還沒有可以交付的結果；上限是 {limit} 輪。再重畫或再改程式之前，要人看過、決定怎麼走。', me)
+                                              f'還沒有可以交付的結果；上限是 {limit} 輪。再重畫或再改程式之前，要 Claude 看過、決定怎麼走。', me)
     if state.get('stopped_kind') != 'front':
         state.pop('stopped', None)                     # the front photo's stop is ended in draw_step, by a go or a photo that fits
     # waiting on Claude: an issue or a PR
@@ -1229,6 +1235,7 @@ def main(argv=None):
         r['steps'] = r['steps'][:-1] + late + r['steps'][-1:]      # before the step that asks again
     q_me = f'{shlex.quote(sys.executable)} {shlex.quote(os.path.join(REPO, "body3d", "next_step.py"))} --workspace {shlex.quote(ws)}'
     page = record_way(ws, r, r.pop('trace', None), stopper=lambda why: stop(ws, state, a.agent, a.avatar, why, q_me))
+    on_claude = bool(r.pop('claude', on_claude))        # the stop for the same answer again and again waits on Claude too
     state['last'] = dict(r, at=datetime.datetime.now().astimezone().isoformat(timespec='seconds'))
     rt = state.get('report_to')                         # still shown on DONE (the last report), then cleared
     if rt and r['state'] == 'DONE':

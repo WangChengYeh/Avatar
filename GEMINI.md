@@ -9,7 +9,7 @@
 違反任何一條，那一版的結果就不算，要從被違反的那一步重做。`next_step` 每次印出的答案最後也有這十條。
 
 1. **只照 `next_step` 印的做，做完一步再跑一次。** 它印的和訊息、文件、你自己的判斷不一樣時，照它印的做，並把它印的那幾行寫成一則訊息放到雲端硬碟的 `message/`。
-2. **只有 DONE 和 STOP 可以停。** REVIEW 和 WAITING 是等 Claude：照它印的每 10 分鐘再問一次，不要停下來問人。其他答案都要接著做。
+2. **只有 DONE 可以停。** REVIEW、WAITING、STOP 都是等 Claude：照它印的每 10 分鐘再問一次，不要停下來問人。其他答案都要接著做。
 3. **正面照要 Claude 複核放行才往下畫（REVIEW）。** 放行之前（或人親自說可以之前），後面的照片一張都不畫。
 4. **放行的正面照不可以再改。** 後面的照片照它畫；不可以反過來拿別張照片去改它。
 5. **人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。
@@ -34,5 +34,5 @@ python body3d/next_step.py --workspace ~/avatar/gemini/<avatar_NNN>
 - 程式改動開 PR 給 Claude review（`.github/pull_request_template.md`），不直接推 main。
 - 標明是你做的（docs/Project-Loop.md#誰做的）：issue／PR 標題開頭 `[Gemini]`、加 label `agent:gemini`，內文與留言第一行「> 由 **Gemini** 發／回報」，分支 `gemini/…`，commit 結尾 `Agent: Gemini`。
 - **不要後製照片來過關**：照片要是生圖 AI 直接畫的樣子，不可以用自己的程式去陰影、改膚色、把頭貼到別張。過不了就照 next_step 重畫或求救。
-- **REVIEW 是等 Claude 複核正面照，STOP 是停下來等人**：REVIEW 放一則訊息後照它印的每 10 分鐘再問一次（Claude 複核後從 GitHub 放行或退回），不要畫後面的；STOP 放一則訊息、在對話框告訴人，然後停。人說的 ok、重畫、go 用 `--said` 登記原話，人沒說的不可以登記。
+- **REVIEW 是等 Claude 複核正面照，STOP 是等 Claude 看要不要繼續**：REVIEW 放一則訊息後照它印的每 10 分鐘再問一次（Claude 複核後從 GitHub 放行或退回），不要畫後面的；STOP 也是放一則訊息後每 10 分鐘再問一次（Claude 看過後從 GitHub 說 go 或改做法），先不要重畫；兩個都不要停下來問人。人說的 ok、重畫、go 用 `--said` 登記原話，人沒說的不可以登記。
 - 處理不掉的：next_step 會走到 ESCALATE、寫好內文，照它印的放一則訊息到雲端硬碟 `avatar/gemini/<avatar_NNN>/message/`（一則一個子資料夾 `NNNN_gemini`，文字 `message.md`，圖片放旁邊），不用發 GitHub issue。**開工先讀那裡編號最大的 `*_claude`。**

@@ -494,8 +494,11 @@ def test_an_avatar_stops_after_five_rounds_without_a_delivery(tmp_path):
         assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] != 'STOP'
     version(ws, ns.TOTAL_ROUNDS, gates=G1, fails=['又一種'])
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)
-    assert r['state'] == 'STOP' and '5 輪' in r['why'] and '/message/' in r['steps'][0] and 'NNNN_chatgpt' in r['steps'][0] and '停下來' in r['steps'][-1]
-    assert 'state_machine.html' in (ws / 'stop.md').read_text(encoding='utf-8')
+    assert r['state'] == 'STOP' and '5 輪' in r['why'] and '/message/' in r['steps'][0] and 'NNNN_chatgpt' in r['steps'][0]
+    # the user, 2026-11-30: Claude looks at a stop and says go when it is only photos that were not drawn well; no person
+    assert r['claude'] and any('--wait' in x for x in r['steps']) and '不要停下來問人' in r['steps'][-1]
+    note = (ws / 'stop.md').read_text(encoding='utf-8')
+    assert 'state_machine.html' in note and note.startswith('球在：Claude')
     import state_page                                  # on the page: the run ends in the stop node
     x = dict(r); ns.record_way(str(ws), x, None)
     assert state_page.visits(json.load(open(ws / 'trace.json')))[-1]['node'] == 'stop'
@@ -563,7 +566,7 @@ def test_the_same_answer_again_and_again_stops(tmp_path, capsys):
     trace = json.load(open(ws / 'trace.json'))
     assert trace[-1]['state'] == 'STOP' and state_page.visits(trace)[-1]['node'] == 'stop'
     page = (ws / 'state_machine.html').read_text(encoding='utf-8')
-    assert '要注意的' in page and f'同一個答案問了 {ns.SAME_ASKS} 次' in page and '停下來等人決定' in page
+    assert '要注意的' in page and f'同一個答案問了 {ns.SAME_ASKS} 次' in page and '停下來等 Claude 看' in page
 
 
 def test_a_skipped_stage_is_pointed_out():

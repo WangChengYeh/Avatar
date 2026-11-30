@@ -4,6 +4,17 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 5 輪停下來由 Claude 看，不找人
+
+人說：**「5 輪停下來，Claude 看一下狀況，真的都是畫沒畫好，就繼續要他 go，不要找人。」**
+
+- STOP 從「停下來等人」改成「等 Claude」：放一則訊息（第一行「球在：Claude」），先不重畫，每 10 分鐘用 `--wait 10` 再問一次，和 REVIEW 一樣。
+- Claude 看 FAIL 清單和前幾輪的變化。真的都是照片沒畫好：在 `body3d/orders.json` 那個 avatar 寫新的 `go`（原本就有的做法），最多再 5 輪。不是：改程式或做法；要動規格才能解的才問人。做法寫在 `CLAUDE.md`。
+- 一定要遵守的第 2 條改成「只有 DONE 可以停」（`next_step.MUST`、`docs/Agent-Runbook.md`、`AGENTS.md`、`GEMINI.md` 四處同文）。
+- 人在對話框說 go 還是算（`--said`）；執行者不可以替人說，這一條沒有變。
+- 正面照畫了 5 次的 STOP、同一個答案問 5 次的 STOP 也一樣等 Claude。
+- Gemini avatar_001：Claude 看過 v041–v045，寫了 go。
+
 ## 放行的正面照不會出現在修圖單上
 
 Gemini avatar_001 v041（訊息 0018）：第 1 關沒過，`next_step` 回答 RETOUCH，修圖單只列一張要重畫的照片：`01_000deg_front.jpg`，就是放行過的正面照。一定要遵守的第 4 條說放行的正面照不可以再改，Gemini 照規矩停下來問。它是對的，錯在程式。
