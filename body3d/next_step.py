@@ -376,9 +376,13 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
     if state.get('front_ok'):
         # released at the size it was drawn, enlarged since by photo_size.py: the same picture, still released
         before = state.get('front_ok_small')
-        drawn = os.path.join(vdir(ws, n), 'photos_as_drawn')
-        if not before and front_digest(drawn) == state['front_ok']:
-            before = front_small(drawn)
+        if not before:
+            # released before the small copy was kept, or enlarged into a new version (photo_size.py --to): the photo
+            # that was released is still where it was drawn
+            for _, d in reversed(versions(ws)):
+                for sub in ('photos_as_drawn', 'photos'):
+                    if front_digest(os.path.join(d, sub)) == state['front_ok']:
+                        before = before or front_small(os.path.join(d, sub))
         if same_picture(before, front_small(photos)):
             state['front_ok'] = digest; state['front_ok_small'] = before
             return None
@@ -1093,7 +1097,10 @@ def record_way(ws, r, measured, stopper=None):
                                                 load(os.path.join(out, 'gates.json'), {}), fail_items(out))
         measured = measured or dict(version=cn or None)
         trace = state_page.record(ws, r, measured)
-        if r['state'] == 'DRAW' and trace[-1].get('again', 1) >= SAME_ASKS and stopper:
+        if r['state'] == 'DRAW' and trace[-1].get('kind') == 'draw' and trace[-1].get('state') == 'DRAW' \
+                and trace[-1].get('again', 1) >= SAME_ASKS and stopper:
+            # (only a part of stage 1 asked for again: ChatGPT and Gemini, 2026-11-30, were stopped by the count of a
+            # finished run that had been asked about nine times while it waited, on the first DRAW after it)
             # the same answer SAME_ASKS times, the photos not changed in between (the same file put back, or none
             # put at all): asking again changes nothing, and nothing else ever ended it
             asked = trace[-1]['again']
