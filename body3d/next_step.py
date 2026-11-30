@@ -76,11 +76,11 @@ MUST = (
     '**只照 `next_step` 印的做，做完一步再跑一次。** 它印的和訊息、文件、你自己的判斷不一樣時，照它印的做，並把它印的那幾行寫成一則訊息放到雲端硬碟的 `message/`。',
     '**只有 DONE 可以停。** REVIEW、WAITING、STOP 都是等 Claude：照它印的每 10 分鐘再問一次，不要停下來問人。其他答案都要接著做。',
     '**正面照要 Claude 複核放行才往下畫（REVIEW）。** 放行之前（或人親自說可以之前），後面的照片一張都不畫。',
-    '**放行的正面照不可以再改。** 後面的照片照它畫；不可以反過來拿別張照片去改它。',
+    '**放行的正面照，和照它配合出來的模型，都不可以再改。** 後面的照片照它們畫；不可以反過來拿別張照片去改它們，也不可以自己重做模型。',
     '**人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。',
     '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。大小也一樣：每一張都是 1024 × 1024，生圖工具直接輸出的大小；不可以自己放大或縮小。生圖工具出不了 1024 × 1024 時，底圖會放在它的畫布正中間、外圍留白：照底圖畫，再照 `next_step` 印的用 `body3d/photo_size.py` 把外圍裁掉（不縮放；只有這支程式可以）。',
     '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
-    '**交給生圖 AI 的圖照 `guides.md` 的清單給，不多不少。** 每一張照片最多 3 張：它的輪廓圖，加上清單列的長相參考（正面照另有模型的五個方向）；不要自己裁切、不要換成別張、不要多給。',
+    '**交給生圖 AI 的圖照 `guides.md` 的清單給，不多不少。** 每一張照片最多 3 張：它的底圖，加上清單列的參考；不要自己裁切、不要換成別張、不要多給。',
     '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就照它印的放一則訊息到雲端硬碟的 `message/`，不要自己想辦法繞過。',
     '**每一版跑完先放上雲端硬碟並登記（UPLOAD）。** 照片、縮圖、雲端硬碟的連結都不可以放到 GitHub，只寫路徑。',
 )
@@ -449,6 +449,68 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     look = os.path.join(vdir(ws, n), LOOK)
     old_heads = os.path.join(vdir(ws, n), LOOK_HEADS)
     sheet = os.path.join(vdir(ws, n), guides.LOOK_SHEET)
+    # the user, 2026-11-30: "改 flow：有一張漂亮的正面圖，要調模型配合，配合之後就正面跟模型都不能改". An order with
+    # `follow` (and every figure begun after that day): the front photo is drawn in the frame of the spec without a
+    # model; once it is released the model is fitted to it, once, here; the fitted model is kept under the photo's
+    # digest, so a released photo and its model stay as they are
+    order_ = orders().get(f'{(agent or "").lower()}/{avatar}') or {}
+    follow = bool(order_.get('follow') or ((state or {}).get('staged') or {}).get('follow'))
+    fit_note = None; loop = {}; loop_say = ''
+    if follow:
+        # stage 1.1 is a loop (the user, 2026-11-30): "生正面照，之後改模型，再生正面照，之後改模型，每一個動作都要看有沒有
+        # match，ok 就把正面照跟模型 freeze。所以生正面照要用最新的模型". Three small steps at least: the 1st front photo
+        # without a model picture; the model fitted to it; the 2nd front photo on the new model picture. Then: a photo
+        # drawn on a model that matches the newest model goes to Claude and is locked with it; one that does not has
+        # the model fitted to it, and if that does not match either the next photo is drawn on that newest model
+        model = dict(model or {}, follow=True)
+        loop = state.setdefault('front_loop', {}) if state is not None else {}
+        if loop.get('model'):
+            model['fitted'] = loop['model']
+        front = os.path.join(photos, ALL33[0] + '.jpg'); cache = os.path.join(ws, 'model'); fd = front_digest(photos)
+        if state is not None and fd and not front_released(ws, n, photos, state):
+            P_ = guides.Photos(photos); guides.the_model(model, cache)
+            if not any(x['level'] == 'FAIL' for x in guides.check_stage(P_, 'front', False)):       # in the frame of the spec
+                seen = loop.setdefault('seen', {}); on = seen.setdefault(fd, loop.get('guide'))    # the model its guide showed; None: no model
+                left = lambda: [x for x in guides.check_front(P_, True) if x['item'].startswith('模板')]
+                try:
+                    import model_build
+                    def fit_to():
+                        _, rec = model_build.fit(front, {k: v for k, v in model.items() if k not in ('follow', 'fitted')} or None, cache, say=lambda *_: None)
+                        loop['model'] = model['fitted'] = fd; guides.the_model(model, cache)
+                        return rec
+                    if not loop.get('model'):
+                        fit_note = fit_to()
+                    res = left(); ok = not any(x['level'] == 'FAIL' for x in res)
+                    if on is not None and not ok and loop['model'] != fd:
+                        fit_note = fit_to(); res = left(); ok = not any(x['level'] == 'FAIL' for x in res)
+                except Exception:
+                    import traceback
+                    agent_ = agent or 'executor'; issue = os.path.join(ws, 'issue.md')
+                    open(issue, 'w', encoding='utf-8').write(
+                        f'球在：Claude（模型配合正面照的程式出錯）\n\n> 由 **{agent_}** 發（執行者，{avatar or os.path.basename(ws)}）\n\n'
+                        f'`model_build.fit` 在照 `{os.path.basename(vdir(ws, n))}` 的正面照（編號 {fd}）調模型時出錯。'
+                        '不是照片的問題，不要重畫。\n\n```\n' + traceback.format_exc()[-3000:] + '```\n')
+                    return dict(state='ESCALATE', why='模型配合正面照的程式出錯：這是程式的問題，不要重畫，放一則訊息給 Claude', steps=[
+                        message_step(ws, agent_, issue, title='求救_模型配合出錯'),
+                        f'{me} --waiting-message   # 登記等待；Claude 修好後 next_step 會叫你 pull、繼續'])
+                loop['left'] = [dict(item=x['item'], value=x['value'], limit=x['limit'], unit=x['unit'], level=x['level']) for x in res]
+                numbers = '；'.join(f'{x["item"]} {x["value"]:.1f} {x["unit"]}（門檻 {x["limit"]:g}）' for x in res)
+                if on is None or not ok:
+                    if not ok and on is not None and len(seen) >= FRONT_TRIES and not go_given(state, order_):
+                        return stop(ws, state, agent or '', avatar or os.path.basename(ws),
+                                    f'正面照畫了 {len(seen)} 張，模型也跟著調了，照片和最新的模型還是對不上（{numbers}）。', me, kind='front')
+                    # this photo is set aside (kept, not deleted) and the next one is drawn on the newest model
+                    tries_ = os.path.join(vdir(ws, n), 'front_tries'); os.makedirs(tries_, exist_ok=True)
+                    if not os.path.isfile(look):
+                        shutil.copyfile(front, look)   # the 1st front photo is how she looks: the next ones are drawn like her
+                    os.replace(front, os.path.join(tries_, f'{len(seen):02d}_{fd}.jpg'))
+                    loop['guide'] = loop['model']
+                    loop_say = (f'第 {len(seen)} 張正面照（沒有模型圖畫的）收下了，模型照它調好了（{numbers}）。' if on is None else
+                                f'第 {len(seen)} 張正面照和模型沒有對上，模型又照它調了一次，還是差（{numbers}）。') \
+                        + '下一張正面照拿最新的模型圖當底圖畫；這一張留在 front_tries/，沒有刪。'
+                else:
+                    loop['matched'] = fd
+                    loop_say = f'第 {len(seen)} 張正面照和最新的模型對上了（{numbers}）。'
     try:
         if os.path.isfile(look) and not os.path.isfile(sheet):
             guides.look_sheet(look, sheet)             # the look as pieces: the whole old photo gets copied (guides.look_sheet)
@@ -477,6 +539,9 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                          orders().get(f'{(agent or "").lower()}/{avatar}'), me, measured)
         if r:
             return r
+        if follow and loop.get('model') and state.get('model_fit') != loop['model'] and front_released(ws, n, photos, state):
+            state['model_fit'] = loop['model']         # released: this front photo and this model are locked from here on
+            loop_say = f'正面照（編號 {front_digest(photos)}）放行了：它和模型（照 {loop["model"]} 調的）從現在起都不可以再改。'
     if not st['stage']:
         return None
     tries = len((load(os.path.join(ws, 'stage_log.json'), {}) or {}).get(ALL33[0], []))
@@ -498,6 +563,16 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         return stop(ws, state, agent or '', avatar or os.path.basename(ws),
                     f'正面照畫了 {tries} 次都沒有照著模型（' + '；'.join(f'{x["item"]} {x["value"]:.1f} {x["unit"]}，門檻 {x["limit"]:g}'
                                                             for x in st['results'] if x['level'] == 'FAIL') + '）。正面照不放行，所以停下來。', me, kind='front')
+    fit_step = []
+    if follow and loop_say:
+        note = os.path.join(ws, 'model_fit.md')
+        open(note, 'w', encoding='utf-8').write(
+            f'球在：{(agent or "executor").lower()}（照 next_step 的下一步做）\n\n> 由 **{agent}** 回報（執行者，{avatar}）\n\n**階段 1.1：{loop_say}**\n\n'
+            + ('| 項目 | 照片和模型差 | 門檻 | |\n| --- | --- | --- | --- |\n'
+               + ''.join(f'| {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} | {x["level"]} |\n' for x in loop.get('left') or []) + '\n')
+            + (f'這一次模型調了：身體 {json.dumps(fit_note["weights"]["body"], ensure_ascii=False)}；臉 {json.dumps(fit_note["weights"]["face"], ensure_ascii=False)}\n'
+               if fit_note else ''))
+        fit_step = [message_step(ws, agent or 'executor', note, title='進度_階段1.1_正面照與模型')]
     trace = None
     try:                                               # what was measured, for the page of the way this avatar went
         import state_page
@@ -509,7 +584,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     for r in st['results']:
         if r['level'] == 'FAIL' and r['photo'] in redo:
             bad.setdefault(r['photo'], []).append(r['item'])
-    why = f'{guides.stage_name(st["stage"])}（階段 1 照片分 1.1–1.{len(guides.STAGES)} 畫）：{st["title"]}'
+    why = f'{guides.stage_name(st["stage"])}（階段 1 照片分 1.1–1.{len(guides.STAGES)} 畫）：{st["title"]}' + (('。' + loop_say) if loop_say else '')
     if redo:
         why += '。沒有照著線、要重畫的：' + '；'.join(f'{k}（{"、".join(v)}）' for k, v in sorted(bad.items()))
     if st['misnamed']:
@@ -558,7 +633,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
             [f'{guides.stage_name(st["stage"] - 1)}（{guides.STAGES[st["stage"] - 2][1]}）畫好、量過了。接著是 {guides.stage_name(st["stage"])}（{st["title"]}）。', ''] + rows,
             [os.path.join(photos, x + '.jpg') for x in done_names] + [os.path.join(ws, 'state_machine.html'), os.path.join(ws, 'next_step.md')],
             f'接著畫 {guides.stage_name(st["stage"])}')
-    return dict(state='DRAW', why=why, trace=trace, steps=[
+    return dict(state='DRAW', why=why, trace=trace, steps=fit_step + [
         give + f'畫這 {len(st["draw"])} 張：{"、".join(st["draw"])}',
         f'把畫好的照片（檔名 <名稱>.jpg，照片上不能留下輪廓圖的線）放進 {photos}' + ('（覆蓋沒照著線的那幾張）' if redo else '')]
         + told + [me])
@@ -919,7 +994,8 @@ def decide(ws, avatar, agent, name, template, state):
         # a new avatar is drawn in stages (guides.py): the front photo first, every later photo from the ones before
         # a new avatar is drawn on the template from the first photo (2026-11-29): its outlines are binding
         old = state.get('staged') or {}
-        state['staged'] = dict(order=old.get('order'), version=tn, stance=old.get('stance', True))
+        state['staged'] = dict(order=old.get('order'), version=tn, stance=old.get('stance', True),
+                               follow=old.get('follow', not old))        # a figure begun now: its model follows its front photo
         os.makedirs(os.path.join(target, 'photos'), exist_ok=True)
         return draw_step(ws, tn, os.path.join(target, 'photos'), me, stance=state['staged']['stance'],
                       model=(orders().get(f'{agent.lower()}/{avatar}') or {}).get('model'), state=state, agent=agent, avatar=avatar)
@@ -929,7 +1005,7 @@ def decide(ws, avatar, agent, name, template, state):
     sg = state.get('staged') or {}
     if order and order.get('do') == 'staged' and (sg.get('order') != order['id'] or sg.get('version', 0) > cn):
         new = vdir(ws, cn + 1)
-        state['staged'] = dict(order=order['id'], version=cn + 1, stance=bool(order.get('stance')))
+        state['staged'] = dict(order=order['id'], version=cn + 1, stance=bool(order.get('stance')), follow=bool(order.get('follow')))
         if order.get('keep') is not None and not order.get('keep'):
             # drawn again from the front photo: the tries of the photos drawn before are not this set's (Gemini's v038
             # front photo was let through on its first try: three tries were left in the log from v033)

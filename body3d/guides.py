@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.2.0'
+__version__ = '1.3.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -743,6 +743,15 @@ def guide_first(size=None):
         return None, None
 
 
+def guide_frame(size=None):
+    """what the front photo of a figure whose model follows it is drawn in: the frame of the spec and nothing of a
+    model (the user, 2026-11-30: "正面照應該不需要模型照"): where the head top and the soles are, the axis. Her build,
+    her face and how she stands are hers; the model is fitted to them afterwards"""
+    size = size or ct.FRAME_SPEC; im = _canvas((size, size)); top = size * (1 - FRONT_HEIGHT[0]) / 2
+    _hline(im, top, 'head top'); _hline(im, top + FRONT_HEIGHT[0] * size, 'soles of the feet'); _vline(im, size / 2, 'axis')
+    return im, 'frame'
+
+
 def guide_level(P, angle, L):
     """(image, what it is: 'exact' with the opposite photo's flipped outline, else 'lines', the lines to say)"""
     im = _canvas(L['shape'])
@@ -809,6 +818,11 @@ SAY = {
                '要和有線的地方連得起來。',
     'body': '**身體的形狀（接近，差約 1 cm）：** 青色線是把人體模板貼合到已經畫好的水平照片後，從這個角度看到的身體外形（肩膀以下）。'
             '它比綠線準：人物的身體大致落在青色線上。頭和頭髮沒有青色線：照淡灰色的模型和前面的照片畫。',
+    'frame': '**規格的框：正面照畫在這三條線上，沒有模型。** 這個人物的模型是照正面照配合出來的，所以這一張**先畫漂亮**：'
+             '臉、身材、髮型、衣服都照這個人物（有長相表就照長相表）。要守的只有規格：T 字姿勢（雙臂向兩側水平伸直、兩腿伸直略分開）、'
+             '正面平視、正交投影、白色背景、沒有方向性的光、赤腳；頭頂在上面那條線、腳底在下面那條線、身體的中線在直線上。線不要畫進照片。'
+             '**畫完會量**：人物的高度、上下左右置中、手臂水平。Claude 複核（漂不漂亮、像不像）放行之後，程式照這一張調模型的身體和臉；'
+             '**配合好之後，這張正面照和模型都不可以再改**，之後的 32 張都照它們畫。',
     'canvas': '**這張底圖是 {c} × {c}，照片的範圍是中間的 {f} × {f}：外圍四邊各 {m} px 是留白。** 你的生圖工具只出 {c} × {c}，'
               '所以底圖已經放在 {c} 的畫布正中間。畫的時候人物的位置和大小**完全照底圖**，外圍那一圈保持白色、不要把人物畫大去填滿畫面；'
               '畫好後程式會把外圍裁掉（不縮放），留下中間的 {f} × {f}。人物畫到外圍的部分會被裁掉。',
@@ -868,15 +882,24 @@ def misnamed(folder, names):
     return {n: have[n.lower()] for n in names if n.lower() in have and have[n.lower()] != n + '.jpg'}
 
 
-def the_model(build=None, cache=None):
-    """the model this figure is drawn on (model_build): the one in the repository, or the one of its own build, made
-    once in `cache`. Returns its record ({'build', 'measured', ...}) or None when it cannot be had"""
+def the_model(build=None, cache=None, front=None):
+    """the model this figure is drawn on (model_build): the one in the repository, the one of its own build (made
+    once in `cache`), or, for a figure whose model follows its front photo ({'follow': True} in the build), the model
+    fitted to that photo once it was made (model_build.fit, by next_step when the photo is released). Returns its
+    record ({'build', 'measured', ..., 'fitted_to' when it is the fitted one}) or None when it cannot be had"""
     try:
         import model_build
         import shape_guide
-        npz, record = model_build.ensure(build, cache)
-        if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE):
-            shape_guide.use_model(npz)
+        build = dict(build or {}); follow = bool(build.pop('follow', False)); fitted = build.pop('fitted', None)
+        npz, record = model_build.ensure(build or None, cache)
+        place = None
+        if follow and fitted and cache:               # the newest model of this figure: the one fitted to front photo `fitted`
+            d = os.path.join(cache, 'fitted_' + str(fitted))
+            if os.path.exists(os.path.join(d, 'mh_template.npz')) and os.path.exists(os.path.join(d, 'model.json')):
+                npz, record = os.path.join(d, 'mh_template.npz'), json.load(open(os.path.join(d, 'model.json'), encoding='utf-8'))
+                place = record.get('place')
+        if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE) or place != shape_guide.PLACE:
+            shape_guide.use_model(npz, place=place)
         return record
     except Exception:
         return None
@@ -886,12 +909,15 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
     """{'stage': 1..7 (階段 1.1-1.7) or None when all 33 are drawn and measured, 'key', 'title', 'draw': the photos to draw now,
     'results': this stage's measurements, 'waived': photos let through after MAX_TRIES}. log: {photo: [digests of
     the versions that failed]} from earlier calls, updated here"""
-    record = the_model(model, cache)                    # before anything is measured against it
     P = Photos(photos); log = log if log is not None else {}
+    record = the_model(model, cache, P.path(FULL[0]))   # before anything is measured against it
+    # the user, 2026-11-30: a pretty front photo comes first and the model is fitted to it; then neither changes. Until
+    # the model is fitted the front photo is measured against the spec alone (its frame and pose), not against a model
+    follow = bool(model and model.get('follow')); fitted = bool(record and record.get('fitted_to'))
     waived = []; before = []                           # before: what the stages already passed measured (state_page)
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
-        res = check_stage(P, key, stance)
+        res = check_stage(P, key, stance and (key != 'front' or not follow))
         # a released photo is not sent back: it was measured and looked at as it was drawn. Gemini, v040: its released
         # front photo, enlarged from 1024 to 2048 (an enlargement step tried and withdrawn on 2026-11-30), measured 8.2 mm where it had measured 7.7 (limit 8)
         bad = sorted({r['photo'] for r in res if r['level'] == 'FAIL' and (r['photo'] not in released or r['item'] == '大小')})
@@ -914,10 +940,10 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
                 if left:
                     draw = left; redo = [n for n in redo if n in left]; missing = [n for n in missing if n in left]
             return dict(stage=i + 1, key=key, title=title, draw=draw, redo=redo, results=res, waived=waived, P=P,
-                        misnamed=misnamed(photos, missing), model=record, before=before)
+                        misnamed=misnamed(photos, missing), model=record, before=before, follow=follow, fitted=fitted)
         before.append(dict(stage=i + 1, results=res))
     return dict(stage=None, key=None, title='33 張都畫好了', draw=[], redo=[], results=[], waived=waived, P=P, misnamed={},
-                model=record, before=before)
+                model=record, before=before, follow=follow, fitted=fitted)
 
 
 def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=(), canvas=None):
@@ -955,7 +981,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                       '人物高佔畫面 84.6%、上下左右置中、白色背景、沒有方向性的光。', '']
         for n in st['draw']:
             if st['key'] == 'front':
-                im, kind = guide_first()
+                im, kind = guide_frame() if st.get('follow') and not st.get('fitted') else guide_first()
             elif st['key'] in LEVEL_KEYS and L:
                 a = next(a for a in ANGLES if FULL[a] == n); im, kind = guide_level(P, a, L)
             elif st['key'] == 'heads':
@@ -1009,7 +1035,11 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # better used for a second photo she is drawn from
                 old_head = os.path.join(look['heads'], n + '.jpg') if look.get('heads') else None
                 more = []
-                if st['key'] == 'front':
+                if st['key'] == 'front' and st.get('follow') and not st.get('fitted'):
+                    if look.get('sheet'):
+                        more = [(look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情、眉毛、髮型髮色、膚色、'
+                                                 '衣服的款式和顏色照它；姿勢和在畫面裡的位置照底圖的線')]
+                elif st['key'] == 'front':
                     more = [(os.path.join(os.path.abspath(out), SHEET_FILE), '模型的五個方向：只當參考，讓它知道身體有多厚')]
                     if look.get('sheet'):
                         more += [(look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情、眉毛、髮型髮色、膚色、'
@@ -1022,7 +1052,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             more = [(old_head, '這個人原本同一個角度的頭部放大圖：長相、髮型、膚質、光影、寫實的程度照它')]
                     more += [(os.path.join(os.path.abspath(photos), r + '.jpg'),
                               '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣') for r in src]
-                hand[n] = [(os.path.join(os.path.abspath(out), f), '底圖：身體照它的模型，位置照它的線')] + more
+                hand[n] = [(os.path.join(os.path.abspath(out), f), '底圖：只有規格的線（頭頂、腳底、中線），人物站在線上' if kind == 'frame'
+                            else '底圖：身體照它的模型，位置照它的線')] + more
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
