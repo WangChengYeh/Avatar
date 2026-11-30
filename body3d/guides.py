@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.3.1'
+__version__ = '1.3.2'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -511,19 +511,39 @@ def check_tilted(P, name, L, hull):
     hr, hc = np.flatnonzero(h.any(1)), np.flatnonzero(h.any(0))
     if len(hr) < 50 or len(hc) < 50:
         return []
+    # the hand tips are not the hull's to give: two diagonal photos a few cm off the axis in opposite ways pass gate 1
+    # as a pair and carve a hand off the hull (Gemini avatar_001 v061: the green line 30-57 mm off the orange arms and
+    # 5-6 % narrower at 0 and 180 deg; drawn on either, a photo failed here or at gate 1). The arms the reconstruction
+    # builds from the released front photo and the top view (the orange of the guide) say where the hands are; the
+    # hull says it only where the arms point at the camera and the body is the widest thing. Neither is right every
+    # time (on the synthetic set the rebuilt arms sit 25 mm off at the diagonals and the hull is right), so a photo's
+    # width and middle are held against the one it is nearer to: a photo that is wrong is off both
+    arms = None
+    if P.has('top'):
+        try:
+            got = ct.rebuilt_arms(P.mask(FULL[0]), P.mask('top'))
+            arms = ct.arms_seen(got[0], got[1], a, ct.RING_TILT[ring], m.shape) > 0 if got else None
+        except Exception:
+            arms = None
+    sides = [hc]                                       # the photo is held against the one it is nearer to
+    if arms is not None and arms.any():
+        ac = np.flatnonzero(arms.any(0))
+        if ac[-1] - ac[0] >= 0.8 * (hc[-1] - hc[0]):
+            sides.append(ac)
+        h = h | arms
     k = 2 * max(1, round(4 * m.shape[1] / 2048)) + 1                      # 9 px at 2048, 5 at 1024
     bound = cv2.dilate(h.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
     mm = lambda px: 1000.0 * px / L['s']
     o = 100.0 * (m & ~bound).sum() / max(1, m.sum())
     top, low = mm(rows[0] - hr[0]), mm(rows[-1] - hr[-1])
-    w = 100.0 * ((cols[-1] - cols[0]) - (hc[-1] - hc[0])) / (hc[-1] - hc[0])
-    c = mm((cols[0] + cols[-1]) / 2 - (hc[0] + hc[-1]) / 2)
+    w = min((100.0 * ((cols[-1] - cols[0]) - (x[-1] - x[0])) / (x[-1] - x[0]) for x in sides), key=abs)
+    c = min((mm((cols[0] + cols[-1]) / 2 - (x[0] + x[-1]) / 2) for x in sides), key=abs)
     way = lambda v, up, down: up if v < 0 else down
-    return [_r(name, '在綠線裡面', o, TILT_OUT_FAIL, '%', f'人物有 {o:.1f}% 畫到綠線外面（綠線是上限：整個人要在裡面）'),
+    return [_r(name, '在綠線裡面', o, TILT_OUT_FAIL, '%', f'人物有 {o:.1f}% 畫到綠線和橘色手臂的外面（它們是上限：整個人要在裡面）'),
             _r(name, '頭頂的高度', top, TILT_ROW_FAIL, 'mm', f'頭頂比綠線的頂端{way(top, "高", "低")} {abs(top):.0f} mm（要一樣高：相機的俯仰角和對準的高度照規格）'),
             _r(name, '最低點的高度', low, TILT_ROW_FAIL, 'mm', f'人物的最低點比綠線的最低點{way(low, "高", "低")} {abs(low):.0f} mm（要一樣高）'),
-            _r(name, '寬度', w, TILT_SPAN_FAIL, '%', f'人物比綠線{way(w, "窄", "寬")} {abs(w):.1f}%（要一樣寬：相機的方向和距離照規格，不要把人畫大或畫小）'),
-            _r(name, '左右置中', c, TILT_CENTRE_FAIL, 'mm', f'人物的中間比綠線的中間偏{way(c, "左", "右")} {abs(c):.0f} mm（身體中心在畫面正中央）')]
+            _r(name, '寬度', w, TILT_SPAN_FAIL, '%', f'人物比底圖{way(w, "窄", "寬")} {abs(w):.1f}%（指尖到指尖照橘色的手臂，手臂朝鏡頭的角度照綠線：相機的方向和距離照規格，不要把人畫大或畫小）'),
+            _r(name, '左右置中', c, TILT_CENTRE_FAIL, 'mm', f'人物的中間比底圖的中間偏{way(c, "左", "右")} {abs(c):.0f} mm（左右照橘色的手臂；身體中心在畫面正中央）')]
 
 
 def check_stage(P, key, stance=False):
