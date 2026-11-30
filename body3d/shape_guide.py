@@ -601,7 +601,14 @@ class Shape:
     def __init__(self, photos, masks, L, cache=None, arms=None):
         self.L = L; self.full = masks[0].shape[0]; self.photos = photos; self.masks = masks; self._level = None
         self.front = masks.get(0); self.side = next(((masks[a], a) for a in (90, 270) if a in masks), None)
-        self.V, self.F = fit(masks, L, cache)
+        # the shape is the four photos that define her: the front, the back and the two sides. The diagonals add
+        # nothing to it (from the fourth photo on every point of her surface is seen within 45 degrees) and can only
+        # take away: the fit carves, so a diagonal drawn 25-30 px to the side cut the arms 21 % short (Gemini
+        # avatar_001 v067: hand tip to hand tip 654 px against the front photo's 829; with the four alone, 0.78 m to
+        # each side as in the front photo). Their colours are still laid on it (self.photos)
+        four = {a: m for a, m in masks.items() if a in (0, 90, 180, 270)}
+        shaped = four if {0, 180} & set(four) and {90, 270} & set(four) and len(four) >= MIN_SIDE else masks
+        self.V, self.F = fit(shaped, L, cache)
         if arms is not None:                          # where the top photo puts the arms (floor-based heights)
             self.V = arms_onto(self.V, np.unique(self.F), arms)
         self.V, self.F = finer(self.V, self.F)
