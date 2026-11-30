@@ -48,9 +48,9 @@ the same arm height, arm angle and hand orientation in the level, +30° and −2
 頭部放大圖每張加上：
 
 ```text
-head close-up at 4x the full-body zoom, same camera distance in every close-up,
+the head enlarged 4x from the full-body view of the same angle, same camera distance in every enlarged head,
 camera aimed at the centre of the head, head width about one third of the image width,
-head top at the same height in every close-up, orthographic projection, no perspective distortion
+head top at the same height in every enlarged head, orthographic projection, no perspective distortion
 ```
 
 ### 整個流程只有一套編號
@@ -94,7 +94,7 @@ head top at the same height in every close-up, orthographic projection, no persp
 
 **模型的身材（guides 1.1.5 起）。** 每個人物先選模型的身材，再出模型圖：預設 F 罩杯、45 公斤、165 公分（`body3d/orders.json` 的 `model` 可以為個別人物指定）。罩杯以一邊胸部的體積定（F 約 640 ml），體重以身體的體積定；`body3d/model_build.py` 把人體模板的拉桿找到量起來是這個數字。畫圖的一方在每階段的說明裡會看到這些數字（含模型的胸圍、下胸圍、腰圍、臀圍）。
 
-**模型圖（guides 1.1.3 起）。** 人在 2026-11-29 把流程定成：模型圖 → AI 正面照 → 背面輪廓圖 → AI 背面照 → ……。模型圖是人體模板（標準的 MakeHuman 女性身體，手臂平舉成 T 字、兩腿筆直）打光畫出來的灰色人像。正面照直接拿它當底圖生成；其餘每一張輪廓圖把它淡淡地墊在線的底下（從那張照片的相機看到的樣子），放大圖除外。模型管身體：姿勢、身材、手腳與五官的位置；有顏色的線管從照片算出來的東西：衣服的邊、翻轉的輪廓、外殼的上限。照模板畫的人物，正面照畫完要對著模型量三項：脖子以下的外形（8 mm）、兩條腿的中線（10 mm）、五官的位置（9 mm），側面照量肩膀以下的外形（8 mm）；都是初值。每個階段的輪廓圖旁邊另附一張 `model_views.png`：同一個模型從正面、左右、上下看的樣子排在一張圖上（像三視圖；每一格和照片一樣大，中間那格就是正面的模型圖），連同每一張輪廓圖一起交給生圖 AI 當參考，讓它知道身體有多厚（胸、腰、臀）；它不是底圖。頭髮畫在模型的頭外面，所以畫好的人物會比模型的光頭高一點。細節與量測見[技術報告第 11 篇](papers/11-guides-first.md)第五到第七顆雷。
+**模型圖（guides 1.1.3 起；正面照的部分在 guides 1.3.0 改了，見上表的 1.1）。** 人在 2026-11-29 把流程定成：模型圖 → AI 正面照 → 背面輪廓圖 → AI 背面照 → ……。模型圖是人體模板（標準的 MakeHuman 女性身體，手臂平舉成 T 字、兩腿筆直）打光畫出來的灰色人像。正面照直接拿它當底圖生成；其餘每一張輪廓圖把它淡淡地墊在線的底下（從那張照片的相機看到的樣子），放大圖除外。模型管身體：姿勢、身材、手腳與五官的位置；有顏色的線管從照片算出來的東西：衣服的邊、翻轉的輪廓、外殼的上限。照模板畫的人物，正面照畫完要對著模型量三項：脖子以下的外形（8 mm）、兩條腿的中線（10 mm）、五官的位置（9 mm），側面照量肩膀以下的外形（8 mm）；都是初值。每個階段的輪廓圖旁邊另附一張 `model_views.png`：同一個模型從正面、左右、上下看的樣子排在一張圖上（像三視圖；每一格和照片一樣大，中間那格就是正面的模型圖），連同每一張輪廓圖一起交給生圖 AI 當參考，讓它知道身體有多厚（胸、腰、臀）；它不是底圖。頭髮畫在模型的頭外面，所以畫好的人物會比模型的光頭高一點。細節與量測見[技術報告第 11 篇](papers/11-guides-first.md)第五到第七顆雷。
 
 階段 1.3、1.4 各分兩輪：左邊的先畫、量過，才拿來翻轉給右邊（沒量過的照片不能當來源）。階段 1.3 的左側面：一個人有多厚、怎麼站，正面照和背面照裡沒有。人的決定（2026-11-29）：照人體模板的站姿畫，程式給輪廓。青色線是模板原本直立的站姿從側面看的外形，每個高度的厚度依正面照的寬度調過；頭和頭髮沒有線。這條線要照著畫，而且會量：照模板畫的人物（新的人物、或 Claude 的指令帶 `stance`），左側面肩膀以下的外形離它平均超過 8 mm 就重畫。以前自己畫的側面照（離它 13–40 mm）只有在 Claude 下指令重畫時才量。
 

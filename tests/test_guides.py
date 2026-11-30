@@ -609,7 +609,7 @@ def test_every_photo_is_handed_over_with_the_photos_it_is_drawn_from(synth_set, 
     try:
         r = ns.decide(str(ws), 'avatar_005', 'Gemini', 'avatar_005', None, {})
     finally:
-        g.FRONT_SHAPE_FAIL, g.POSE_FAIL, g.FACE_FAIL, g.BAND_FAIL = 8.0, 10.0, 9.0, 12.0
+        g.FRONT_SHAPE_FAIL, g.POSE_FAIL, g.FACE_FAIL, g.BAND_FAIL, g.WIDTH_FAIL = 8.0, 10.0, 9.0, 12.0, 5.0
     assert '階段 1.2' in r['why'] and '這一張要交的是' in r['steps'][0] and os.path.join('photos', F[0] + '.jpg') in r['steps'][0]
 
 
@@ -849,6 +849,8 @@ def test_the_model_is_fitted_to_a_front_photo(synth_set, tmp_path):
         npz, rec = model_build.fit(photo, None, str(tmp_path / 'model'), say=lambda *_: None)
         assert rec['fitted_to'] == ns.front_digest(str(synth_set)) and set(rec['place']) == {'top', 'floor', 'cx'} and rec['targets']
         assert all(-1 <= v <= 1 for v in list(rec['weights']['body'].values()) + list(rec['weights']['face'].values()))
+        # the record says what the fitted model measures, not what it started from, and the executor is told that
+        assert rec['started_from']['kg'] and rec['measured']['kg'] and rec['measured']['cup'] is None and '調過的模型' in model_build.words(rec)
         P = g.Photos(str(synth_set)); before = {x['item']: abs(x['value']) for x in g.check_front(P, True)}
         shape_guide.use_model(npz, place=rec['place']); after = {x['item']: abs(x['value']) for x in g.check_front(P, True)}
         # the synthetic figure is no body of the template's kind: the model comes nearer (19 mm -> 14 mm), it does not reach it.
