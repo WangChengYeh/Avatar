@@ -113,17 +113,19 @@ def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
     some(synth_set, photos, [g.FULL[270]])
     st = g.make(photos, out)
     assert st['stage'] == 4 and set(st['draw']) == {g.FULL[45], g.FULL[135]}
-    # the 45 degree view: the hand tips at cos 45 of the front photo's, the arms' edges at the front photo's rows
+    # the 45 degree view (guides 1.4.1): the front, the back and the two side photos laid on the model and seen from
+    # there. A picture of her, not lines to stay between: no dashed lines, no outline of the body's shape, no borders
+    # of her garments drawn over it (they are in the picture)
     d45 = cv2.imread(os.path.join(out, st['files'][g.FULL[45]]))
     grey = np.abs(d45.astype(int) - g.GREY).sum(2) < 40
     col = int(round(L['cx'] + np.cos(np.radians(45)) * (L['tip_r'] - L['cx'])))
-    assert grey[:, col].sum() > 0.4 * grey.shape[0] and grey[int(round(L['arm_top']))].sum() > 0.4 * grey.shape[1]
-    assert not grey[:, int(L['tip_r'])].sum() > 0.4 * grey.shape[0]             # not the front photo's own tip
-    # ... and the body's shape from the fitted template, with the garments of the front and the back photo
-    assert (np.abs(d45.astype(int) - g.TEAL).sum(2) == 0).sum() > 1500
-    assert (np.abs(d45.astype(int) - g.PINK).sum(2) == 0).sum() + (np.abs(d45.astype(int) - g.DARK).sum(2) == 0).sum() > 300
+    assert grey[:, col].sum() < 0.1 * grey.shape[0] and (np.abs(d45.astype(int) - g.TEAL).sum(2) == 0).sum() < 50
+    figure = d45.min(2) < 235; cols_ = np.flatnonzero(figure.any(0))
+    # her hand tip is near where cos 45 puts it. Near: the arms of the picture are the model's, as long as the model's
+    # (here 72 px, 68 mm, from the synthetic figure's, which is no body of the model's kind)
+    assert figure.sum() > 0.03 * figure.size and abs(cols_[-1] - col) < 0.05 * figure.shape[1]
     text = open(st['guides'], encoding='utf-8').read()
-    assert '照著畫' in text and '不能留下任何線' in text and '衣服的邊線' in text and '身體的形狀' in text
+    assert '4 張水平全身照貼出來的' in text and '照它畫' in text and '灰色不可以留在照片上' in text
     some(synth_set, photos, [g.FULL[45], g.FULL[135]])
     st = g.make(photos, out)                                                      # the right diagonals: flips, and the garments
     assert st['stage'] == 4 and set(st['draw']) == {g.FULL[225], g.FULL[315]}
@@ -977,6 +979,8 @@ def test_from_four_photos_on_the_diagonals_are_drawn_on_the_photos_laid_on_the_m
     assert st['stage'] == 4 and st['draw'] == [g.FULL[45], g.FULL[135]]
     said = open(st['guides'], encoding='utf-8').read()
     assert '4 張水平全身照貼出來的' in said and '照它畫' in said
+    # told to the image tool in words (the user: "要用描述的：生圖工具不要把接縫和灰色"): what the grey and the seams are, and that none may stay
+    assert '原文交給生圖工具' in said and '成品上不可以留下任何灰色、接縫或模型的表面' in said and 'No grey, no seam and no model surface may remain' in said
     guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), g.FULL[45] + '_guide.png'))
     hers = np.abs(guide.astype(int) - (90, 110, 150)).sum(2) < 40          # the colour the four 'photos' were painted in
     assert hers.sum() > 20000                                             # a figure in her colours, not lines on white

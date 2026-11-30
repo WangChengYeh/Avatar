@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 
-__version__ = '1.4.1'
+__version__ = '1.4.2'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -907,6 +907,23 @@ SAY = {
               '**頭（脖子以上）在底圖上是灰色的模型**：臉、頭髮照一起交給你的那張照片畫，位置和大小照灰色的頭，頭髮長在頭的外面。'
               '**身體上還是灰色或有雜紋的地方，是那幾張照片都看不到的**（手臂的上緣、肩膀上面、腳背、遠的那條腿的內側）：照旁邊的膚色或衣服補上。'
               '底圖的顏色交界有接縫、有點糊，畫成乾淨的照片；灰色不可以留在照片上。',
+    # the user, 2026-12-01: "要用描述的：生圖工具不要把接縫和灰色" (told in words, to the image tool itself)
+    'pasted_prompt': '**把下面這一段原文交給生圖工具（中文或英文擇一，一字不改；可以再加你自己的話，不可以少）：**\n\n'
+                     '```text\n'
+                     '這張底圖不是照片，是把幾張照片投影到人體模型上算出來的草圖。請把它重畫成一張乾淨的照片：同一個人、同樣的位置、同樣的大小、同樣的姿勢。\n'
+                     '- 灰色的頭是沒有資料的地方：換成參考照片裡這個人的臉和頭髮，大小和位置照灰色的頭。\n'
+                     '- 身體上的灰色塊（手臂上緣、肩膀上面、腳背、腿的內側）也是沒有資料的地方：照旁邊的膚色或衣服補上。\n'
+                     '- 顏色交界的接縫、條紋、鋸齒、雜點都是計算留下的，不是衣服或皮膚的一部分：全部去掉。\n'
+                     '- 成品上不可以留下任何灰色、接縫或模型的表面。\n'
+                     '```\n\n'
+                     '```text\n'
+                     'This base image is not a photograph. It is a rough projection of several photos onto a body model. '
+                     'Redraw it as one clean photograph of the same person in exactly the same position, size and pose.\n'
+                     '- The grey head has no data: replace it with her face and hair from the reference photo, at the size and place of the grey head.\n'
+                     '- Grey patches on the body (tops of the arms, shoulders, insteps, inner legs) have no data: fill them with the skin or clothing around them.\n'
+                     '- Seams, streaks, jagged colour borders and speckles are artefacts of the projection, not part of her skin or clothes: remove them all.\n'
+                     '- No grey, no seam and no model surface may remain in the result.\n'
+                     '```',
     'pasted_seen': '（這張底圖是 {n} 張水平全身照貼出來的：脖子以下有 {seen}% 有它們的顏色，其餘是灰色的模型。）',
     'bound': '**輪廓的上限：不要照著填。** 綠線是水平那一圈照片雕出來的外殼，從這個角度看到的樣子：人物要在綠線裡面，'
              '而且比綠線瘦（外殼比真的人胖，手臂尤其是；照著綠線填滿，手臂會變成扁平的厚板）。'
@@ -1099,7 +1116,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 try:
                     a_, th_ = model_camera(n)
                     pic, _, share_ = shape.pasted(a_, th_, base=under[0])
-                    im, kind = pic, 'pasted'; extra = [SAY['pasted_seen'].format(seen=round(100 * share_), n=len(shape.photos))]
+                    im, kind = pic, 'pasted'; extra = [SAY['pasted_seen'].format(seen=round(100 * share_), n=len(shape.photos)), SAY['pasted_prompt']]
                 except Exception:
                     pass
             if im is not None:
