@@ -182,20 +182,25 @@ def test_wait_ends_when_the_fix_arrives(tmp_path, monkeypatch):
     assert r['state'] != 'WAITING' and state['report_to']['number'] == 65
 
 
-def test_escalate_without_gh_uses_the_github_connector(tmp_path, monkeypatch):
-    """everyone has GitHub (docs/Project-Loop.md): without gh the executor posts the issue with its GitHub
-    connector, with the title and body next_step wrote; it does not stop and wait for a person"""
+def test_escalate_is_a_message_on_the_drive(tmp_path, monkeypatch):
+    """the user, 2026-11-30: a GitHub issue for every word is a burden; the talk about an avatar is on the Drive, in
+    avatar/<agent>/<avatar>/message/NNNN_<who>/message.md. The executor posts what next_step wrote with its Drive
+    connector and registers the wait; it does not stop and wait for a person"""
     monkeypatch.setattr(ns, 'gh', lambda *a: None)
     ws = avatar(tmp_path); state = {}
     version(ws, 1, G1, ['0° 全視角外殼覆蓋']); ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
     version(ws, 2, G1, ['0° 全視角外殼覆蓋'])
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
     assert r['state'] == 'ESCALATE' and not r.get('stop')
-    assert any(s.startswith('gh issue create') for s in r['steps']) and any('GitHub 連結器' in s for s in r['steps'])
+    assert 'avatar/chatgpt/avatar_001/message/' in r['steps'][0] and 'NNNN_chatgpt' in r['steps'][0] and 'message.md' in r['steps'][0]
+    assert not any('gh issue' in s for s in r['steps']) and any('--waiting-message' in s for s in r['steps'])
     assert (ws / 'issue.md').exists() and (ws / 'issue_title.txt').exists()
     # who did it: title prefix, label and a first line in the body
     assert (ws / 'issue_title.txt').read_text(encoding='utf-8').startswith('[ChatGPT]')
-    assert any('agent:chatgpt' in s for s in r['steps']) and (ws / 'issue.md').read_text(encoding='utf-8').startswith('> 由 **ChatGPT**')
+    assert (ws / 'issue.md').read_text(encoding='utf-8').startswith('> 由 **ChatGPT**')
+    # the wait on a message ends as a wait on an issue does: when the code changes
+    waiting = dict(waiting=dict(kind='message', number=0, code='x'), runs=state.get('runs', []))
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', dict(waiting=dict(kind='message', number=0, code=ns.current_code())))['state'] == 'WAITING'
 
 
 def test_repeat_counts_only_runs_of_the_same_code(tmp_path):
@@ -488,13 +493,13 @@ def test_an_avatar_stops_after_five_rounds_without_a_delivery(tmp_path):
         assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] != 'STOP'
     version(ws, ns.TOTAL_ROUNDS, gates=G1, fails=['又一種'])
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)
-    assert r['state'] == 'STOP' and '5 輪' in r['why'] and 'gh issue create' in r['steps'][0] and '停下來' in r['steps'][-1]
+    assert r['state'] == 'STOP' and '5 輪' in r['why'] and '/message/' in r['steps'][0] and 'NNNN_chatgpt' in r['steps'][0] and '停下來' in r['steps'][-1]
     assert 'state_machine.html' in (ws / 'stop.md').read_text(encoding='utf-8')
     import state_page                                  # on the page: the run ends in the stop node
     x = dict(r); ns.record_way(str(ws), x, None)
     assert state_page.visits(json.load(open(ws / 'trace.json')))[-1]['node'] == 'stop'
     again = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)
-    assert again['state'] == 'STOP' and 'gh issue' not in again['steps'][0]          # the comment is posted once
+    assert again['state'] == 'STOP' and '/message/' not in again['steps'][0]          # the message is posted once
     # a delivery is never a stop; an avatar that was already far along starts counting where it is
     version(ws, ns.TOTAL_ROUNDS + 1, gates=G0, deliverable=True)
     assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] == 'DONE'
@@ -609,11 +614,11 @@ def test_the_front_photo_waits_for_the_person(tmp_path, monkeypatch):
     state = dict(report_to=dict(kind='issue', number=84))
     go = lambda order=None: ns.front_review(str(ws), 1, str(ph), state, 'Gemini', 'avatar_001', order, 'next_step')
     r = go()
-    assert r['state'] == 'REVIEW' and 'gh issue comment 84' in r['steps'][1] and 'front_review' in r['steps'][0] and ns.LOOK in r['steps'][0]
+    assert r['state'] == 'REVIEW' and 'avatar/gemini/avatar_001/message/' in r['steps'][0] and 'NNNN_gemini' in r['steps'][0] and '01_000deg_front.jpg' in r['steps'][0]
     note = (ws / 'front_review.md').read_text(encoding='utf-8')
     assert note.startswith('> 由 **Gemini**') and 'ok' in note and '重畫' in note
     again = go()
-    assert again['state'] == 'REVIEW' and 'gh issue' not in ' '.join(again['steps'])     # asked once
+    assert again['state'] == 'REVIEW' and '/message/' not in ' '.join(again['steps'])     # asked once
     said = []
     monkeypatch.setattr(ns, 'gh', lambda *a: '\n'.join('\t'.join(x) for x in said))
     monkeypatch.delenv('NEXT_STEP_OFFLINE')
@@ -628,7 +633,7 @@ def test_the_front_photo_waits_for_the_person(tmp_path, monkeypatch):
     (ph / '01_000deg_front.jpg').write_bytes(b'second')                 # drawn again: a new ask, the old words are about the old photo
     said.clear()
     r = go()
-    assert r['state'] == 'REVIEW' and 'gh issue comment 84' in r['steps'][1]
+    assert r['state'] == 'REVIEW' and '/message/' in r['steps'][0]
     said.append((ns.OWNER, '2099-01-03T00:00:00Z', 'OK，可以往下'))
     assert go() is None and state['front_ok'] == ns.front_digest(str(ph)) and 'front_note' not in state
     assert go() is None                                                   # passed: not asked again

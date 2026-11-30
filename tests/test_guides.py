@@ -315,7 +315,7 @@ def test_when_the_measuring_breaks_the_executor_is_told_to_ask_claude(synth_set,
     monkeypatch.setattr(g, 'make', lambda *a, **k: (_ for _ in ()).throw(ValueError('operands could not be broadcast')))
     r = ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', None, {})
     body = open(ws / 'issue.md', encoding='utf-8').read()
-    assert r['state'] == 'ESCALATE' and '不要重畫' in r['why'] and 'gh issue create' in r['steps'][0] and '--waiting-issue' in r['steps'][-1]
+    assert r['state'] == 'ESCALATE' and '不要重畫' in r['why'] and '/message/' in r['steps'][0] and 'NNNN_gemini' in r['steps'][0] and '--waiting-message' in r['steps'][-1]
     assert 'operands could not be broadcast' in body and '由 **Gemini** 發' in body and g.FULL[0] in body
 
 

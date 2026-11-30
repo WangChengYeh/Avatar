@@ -86,6 +86,26 @@ SOP 只有一份，在 main：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/W
 5. Claude 合併修正後：`git pull` main，**用新的輸出資料夾從頭重跑**，在 issue 回報結果（解決就請 Claude 關閉；沒解決就留言附新的診斷）。
 6. 四包都是好的 → 照 [SOP 的交付條件](SOP.md#可以交付了嗎)交付。
 
+### 溝通放在雲端硬碟的 `message/`（2026-11-30 起，取代 GitHub issue）
+
+人定的：為每一句話發 GitHub issue 太麻煩，照片也不能放 GitHub。一個 avatar 的溝通都放在雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/message/`：
+
+- **一則訊息一個子資料夾**，名字是流水編號＋發言者：`0001_claude`、`0002_gemini`、`0003_chatgpt`。
+- 文字寫在子資料夾裡的 `message.md`，圖片放在同一個子資料夾。
+- 新的一則用目前最大的編號加一（四位數）。只能用自己的名字開，不改別人的。
+- **開工先讀編號最大的 `*_claude`。**
+- 人的回答（ok、重畫、go）不走這裡：人直接在對話框說，執行者用 `--said` 登記。
+- 程式和指令（`orders.json`）照舊走 GitHub：`git pull` 就拿到。PR 也照舊。
+
+| 以前 | 現在 |
+| --- | --- |
+| ESCALATE：`gh issue create`，`--waiting-issue N` | 放一則訊息，`--waiting-message` |
+| REVIEW／STOP：在 issue 留言請人看 | 放一則訊息（連同照片），在對話框告訴人 |
+| 回報結果、Claude 要的數字：issue 留言 | 放一則訊息 |
+| Claude 回覆：issue 留言 | 放一則 `NNNN_claude`（要執行者照做的事仍然寫進程式或 `orders.json`） |
+
+舊的 issue 留著當紀錄，不再更新。**沒有人會被通知**：執行者放了求救訊息後照 `next_step` 等（程式一變就繼續）；Claude 每次開工先看各 avatar 的 `message/`。
+
 ### 什麼時候發 issue（任何一條就發）
 
 | 情況 | 例子 |

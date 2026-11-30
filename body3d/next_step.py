@@ -70,15 +70,15 @@ SAME_ASKS = 5                          # the same DRAW answer this many times in
 # script: none of it was asked for, and none of it was forbidden in so many words. The same ten lines are in
 # docs/Agent-Runbook.md, AGENTS.md and GEMINI.md (tests/test_next_step.py keeps them the same)
 MUST = (
-    '**只照 `next_step` 印的做，做完一步再跑一次。** 它印的和 issue 的留言、文件、你自己的判斷不一樣時，照它印的做，並把它印的那幾行貼到 issue。',
+    '**只照 `next_step` 印的做，做完一步再跑一次。** 它印的和訊息、文件、你自己的判斷不一樣時，照它印的做，並把它印的那幾行寫成一則訊息放到雲端硬碟的 `message/`。',
     '**只有四種答案可以停：DONE、STOP、REVIEW、WAITING**（WAITING 用它印的 `--wait` 等）。其他答案都要接著做，不可以停下來問人。',
     '**正面照要人看過才往下畫（REVIEW）。** 人說可以之前，後面的照片一張都不畫。',
     '**人說可以的正面照不可以再改。** 後面的照片照它畫；不可以反過來拿別張照片去改它。',
-    '**人的回答只有人可以給**（ok、重畫、go、繼續）：人在 issue 留言，或直接在對話框對你說。人在對話框說的，用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記，也不可以替人在 issue 留言（你的留言第一行一律是「> 由 **你的名字** …」）。',
+    '**人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。',
     '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。',
     '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
     '**交給生圖 AI 的圖照 `guides.md` 的清單給，不多不少。** 每一張照片最多 3 張：它的輪廓圖，加上清單列的長相參考（正面照另有模型的五個方向）；不要自己裁切、不要換成別張、不要多給。',
-    '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就發 issue，不要自己想辦法繞過。',
+    '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就照它印的放一則訊息到雲端硬碟的 `message/`，不要自己想辦法繞過。',
     '**每一版跑完先放上雲端硬碟並登記（UPLOAD）。** 照片、縮圖、雲端硬碟的連結都不可以放到 GitHub，只寫路徑。',
 )
 
@@ -370,32 +370,26 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
         away = os.path.join(v, 'rejected_' + digest)
         return dict(state='DRAW', why=f'人看過正面照，要重畫：「{said[2]}」。後面的照片都是照它畫的，所以這一版的照片整組移開，從正面照重新開始',
                     steps=[f'mkdir -p {q(away)} && mv {q(photos)}/*.jpg {q(away)}/   # 不是刪掉：移到旁邊留著', me])
-    front = os.path.join(photos, ALL33[0] + '.jpg'); look = os.path.join(v, LOOK)
+    front = os.path.join(photos, ALL33[0] + '.jpg'); look = os.path.join(v, LOOK); sheet_ = os.path.join(v, 'look_sheet.jpg')
     note = os.path.join(ws, 'front_review.md')
-    where = f'{drive_dir(ws, n)}/front_review/'
     open(note, 'w', encoding='utf-8').write(
         f'> 由 **{agent}** 回報（執行者，{avatar}）\n\n**正面照畫好了，請人看過再往下。** `{os.path.basename(v)}` 的正面照已經量過'
         f'（姿勢、身材、五官的位置都照模型），但漂不漂亮、像不像這個人，程式量不到。後面 32 張都照這一張畫，所以先停在這裡。\n\n'
         + (('量到的（都在門檻內才會送到這裡）：\n\n| 項目 | 量到 | 門檻 |\n| --- | --- | --- |\n'
             + ''.join(f'| {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} |\n' for x in measured) + '\n') if measured else '')
         + 
-        f'照片在雲端硬碟 `{where}`：`{ALL33[0]}.jpg`' + ('、`look_reference.jpg`（原本的長相）' if os.path.isfile(look) else '')
-        + f'（這一張的編號 {digest}）\n\n請 {OWNER} 在這個 issue 留言：\n\n'
+        f'照片和這一則訊息放在一起：`{ALL33[0]}.jpg`' + ('、`look_sheet.jpg`（原本的長相）' if os.path.isfile(sheet_) else '')
+        + f'（這一張的編號 {digest}）\n\n請直接在對話框對 {agent} 說：\n\n'
         f'- 第一個字寫 **ok**（或「可以」）：就照這一張往下畫；\n'
         f'- 第一個字寫 **重畫**，後面寫要改什麼（例如「重畫 眉毛太粗，要微笑」）：正面照重畫，畫好再請你看。\n\n'
-        f'也可以直接在對話框對 {agent} 說同樣的話，它會用 `--said` 把你的原話登記進來。\n')
-    rt = state.get('report_to') or state.get('waiting') or ({'kind': 'issue', 'number': order['issue']} if (order or {}).get('issue') else None)
-    title = f'[{agent}] [REVIEW] {avatar}：正面照請人看'
-    post = (f'gh issue comment {rt["number"]} --repo WangChengYeh/Avatar --body-file {q(note)}   # 或用 GitHub 連結器在 #{rt["number"]} 留言，內文是這個檔'
-            if rt and rt.get('kind') == 'issue' else
-            f'gh issue create --repo WangChengYeh/Avatar --title {q(title)} --body-file {q(note)} --label {q(agent_label(agent))}'
-            f'   # 或用 GitHub 連結器開 issue；記下編號 N，再跑 {me} --review-issue N')
-    files = front + (f'、{look}' if os.path.isfile(look) else '')
+        f'它會用 `--said` 把你的原話登記進來。\n')
+    files = [front] + ([sheet_] if os.path.isfile(sheet_) else [])
     return dict(state='REVIEW', why='正面照量過了，等人看：漂不漂亮、像不像這個人，要人說了才算。人說 ok 之前不畫後面的照片',
-                steps=([f'用 Google Drive 連結器把 {files} 放到雲端硬碟 `{where}`（只放雲端硬碟，不要貼到 GitHub）', post] if first
-                       else ['（已經留過言：不用再留）'])
-                + ['停下來等人。不要畫後面的照片，也不要自己替人回答（你的留言第一行一律是「> 由 **' + agent + '** …」）。'
-                   f'人在 issue 留言之後再跑這個指令：{me}；人直接在對話框對你說了（ok／可以／重畫 …），就用 {me} --said "<人的原話，一字不改>" 登記'])
+                steps=([message_step(ws, agent, note, files),
+                        f'在對話框告訴人：正面照畫好了，請看 {front}（原本的長相：{sheet_ if os.path.isfile(sheet_) else look}），可以就說 ok，要改就說「重畫＋要改什麼」'] if first
+                       else ['（已經放過訊息：不用再放）'])
+                + ['停下來等人。不要畫後面的照片，也不要自己替人回答。'
+                   f'人在對話框對你說了（ok／可以／重畫 …），用 {me} --said "<人的原話，一字不改>" 登記，它會給下一步'])
 
 
 def stop(ws, state, agent, avatar, why, me):
@@ -406,22 +400,15 @@ def stop(ws, state, agent, avatar, why, me):
     open(note, 'w', encoding='utf-8').write(
         f'> 由 **{agent}** 回報（執行者，{avatar}）\n\n**停下來了，等人決定。** {why}\n\n'
         f'走過的路（每一站量到的數字、為什麼沒有往前、是哪幾張圖）：雲端硬碟 `{drive_dir(ws, cn)}/state_machine.html`\n\n'
-        f'要繼續的話，請 {OWNER} 在這個 issue 留言，第一個字寫 **go**（或「繼續」）：會再跑最多 {TOTAL_ROUNDS} 輪，到了再停。'
-        '（也可以由 Claude 在 `body3d/orders.json` 這個 avatar 的項目寫一個新的 `go`。）\n')
-    rt = state.get('report_to') or state.get('waiting')
-    title = f'[{agent}] [STOP] {avatar}：停下來等人決定'
-    post = (f'gh issue comment {rt["number"]} --repo WangChengYeh/Avatar --body-file {q(note)}   # 或用 GitHub 連結器在 #{rt["number"]} 留言，內文是這個檔'
-            if rt and rt.get('kind') == 'issue' else
-            f'gh issue create --repo WangChengYeh/Avatar --title {q(title)} --body-file {q(note)} --label {q(agent_label(agent))} --label sop-escalation'
-            '   # 或用 GitHub 連結器開 issue，內文是這個檔')
+        f'要繼續的話，請直接在對話框對 {agent} 說 **go**（或「繼續」）：會再跑最多 {TOTAL_ROUNDS} 輪，到了再停。\n')
+    post = message_step(ws, agent, note, [os.path.join(ws, 'state_machine.html')])
     first = state.get('stopped') != why
     state['stopped'] = why
     if first:
         state['stopped_at'] = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
     return dict(state='STOP', why=why, steps=(
-        [post, f'把 {os.path.join(ws, "state_machine.html")} 放到雲端硬碟 {drive_dir(ws, cn)}/'] if first else ['（已經留過言：不用再留）'])
-        + [f'停下來。不要重畫、不要再跑 run_all。人說 go 之後（在 issue 留言，或 orders.json 有新的 go），再跑這個指令：它會再給最多 {TOTAL_ROUNDS} 輪。{me}；'
-           f'人直接在對話框對你說 go 或「繼續」，就用 {me} --said "<人的原話，一字不改>" 登記'])
+        [post, '在對話框告訴人：停下來了，原因在上面；要繼續請說 go'] if first else ['（已經放過訊息：不用再放）'])
+        + [f'停下來。不要重畫、不要再跑 run_all。人在對話框對你說 go 或「繼續」之後，用 {me} --said "<人的原話，一字不改>" 登記：它會再給最多 {TOTAL_ROUNDS} 輪'])
 
 
 def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=None, avatar=None):
@@ -449,9 +436,8 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
             '不是照片沒照著線，是程式停了。資料夾裡的照片：' + '、'.join(sorted(os.listdir(photos))) + '\n\n```\n' + traceback.format_exc() + '```\n')
         open(os.path.join(ws, 'issue_title.txt'), 'w', encoding='utf-8').write(title)
         return dict(state='ESCALATE', why='分段畫的檢查程式出錯：這是程式的問題，不要重畫，發 issue 給 Claude', steps=[
-            f'gh issue create --repo WangChengYeh/Avatar --title {q(title)} --body-file {q(issue)} --label {q(agent_label(agent))} --label sop-escalation   # 記下 issue 編號 N',
-            f'（沒有 gh 時用 GitHub 連結器在 WangChengYeh/Avatar 開 issue：標題是 {os.path.join(ws, "issue_title.txt")} 的內容，內文是 {issue}；記下編號 N）',
-            f'{me} --waiting-issue N   # 登記等待；Claude 修好後 next_step 會叫你 pull、繼續'])
+            message_step(ws, agent, issue),
+            f'{me} --waiting-message   # 登記等待；Claude 修好後 next_step 會叫你 pull、繼續'])
     if FRONT_REVIEW and state is not None and (not st['stage'] or st['stage'] > 1):
         # the front photo follows the model: now the person looks at it, before anything is drawn from it
         measured = [x for b in st.get('before') or [] if b.get('stage') == 1 for x in b['results']]
@@ -627,6 +613,22 @@ def wait_answered(w, state):
     return bool(since) and since != current_code()
 
 
+def message_dir(ws):
+    """where the people and the three agents talk about this avatar, on the Drive: avatar/<agent>/<avatar>/message
+    (the user, 2026-11-30: a GitHub issue for every word is a burden, and the photos may not go there anyway). One
+    message is one sub-folder, a running number and who speaks: 0001_claude, 0002_gemini; its text is message.md,
+    its pictures lie beside it"""
+    return os.path.dirname(drive_dir(ws, 1)) + '/message'
+
+
+def message_step(ws, agent, note, files=()):
+    """the step that posts a message: the program cannot reach the Drive, the executor's connector can"""
+    more = ('，把 ' + '、'.join(files) + ' 也放進同一個子資料夾') if files else ''
+    return (f'用 Google Drive 連結器在雲端硬碟 `{message_dir(ws)}/` 新增一則訊息：開子資料夾 `NNNN_{agent.lower()}`'
+            f'（NNNN 是那裡最大的編號加一，四位數，從 0001 起），把 {note} 存成裡面的 `message.md`{more}。'
+            '不用發 GitHub issue；照片只放雲端硬碟')
+
+
 def agent_label(agent):
     """the GitHub label that says which agent did it (docs/Project-Loop.md#誰做的)"""
     return 'agent:' + agent.lower()
@@ -750,7 +752,7 @@ def decide(ws, avatar, agent, name, template, state):
             state['update_check'] = f'查不到 GitHub 上的 main（{info}）：先用本機的版本繼續'
         elif n_behind > 0:
             w = state.get('waiting')
-            if w and gh(w['kind'], 'view', str(w['number']), '--json', 'state', '--jq', '.state') in ('CLOSED', 'MERGED'):
+            if w and w['kind'] != 'message' and gh(w['kind'], 'view', str(w['number']), '--json', 'state', '--jq', '.state') in ('CLOSED', 'MERGED'):
                 state['waiting'] = None                    # Claude's fix is in this update: one rerun covers both
             # pull, then ask again: whether the photos must be rerun is decided after the pull, from the code that
             # makes the results (run_all.code_hash). Every merge used to force a rerun in a new version, docs and
@@ -858,7 +860,7 @@ def decide(ws, avatar, agent, name, template, state):
     w = state.get('waiting')
     if w:
         kind, num = w['kind'], w['number']
-        st = gh(kind, 'view', str(num), '--json', 'state', '--jq', '.state')
+        st = gh(kind, 'view', str(num), '--json', 'state', '--jq', '.state') if kind != 'message' else None
         if st not in ('CLOSED', 'MERGED') and wait_answered(w, state):
             state['waiting'] = None                    # the fix is here: go on under it, report on the issue
             state['report_to'] = dict(kind=kind, number=num)
@@ -868,7 +870,8 @@ def decide(ws, avatar, agent, name, template, state):
             state['waiting'] = None
             return dict(state='RUN', why=f'{kind} #{num} 已解決（{st}）：拿新的 SOP／程式從頭重跑', steps=[
                 f'cd {shlex.quote(REPO)} && git pull origin main'] + next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
-        return dict(state='WAITING', why=f'等 Claude 處理 {kind} #{num}（目前 {st or "查不到狀態：檢查 gh 是否登入"}）', claude=True, steps=[
+        return dict(state='WAITING', why=(f'等 Claude 讀雲端硬碟 {message_dir(ws)}/ 的訊息並更新程式' if kind == 'message' else
+                                           f'等 Claude 處理 {kind} #{num}（目前 {st or "查不到狀態：檢查 gh 是否登入"}）'), claude=True, steps=[
             f'{me} --wait   # 程式自己等：每分鐘檢查一次 GitHub，Claude 的修正一合併就回來告訴你下一步；'
             '等不到也會在沙盒逾時之前回來，再跑一次同一個指令繼續等'])
     if not out or not (os.path.exists(os.path.join(out, 'gates.json')) or os.path.exists(os.path.join(out, 'progress.json'))):
@@ -963,10 +966,9 @@ def decide(ws, avatar, agent, name, template, state):
     # GitHub connector (R33-R47: no gh, the step could not run, the issue waited for a person)
     open(os.path.join(ws, 'issue_title.txt'), 'w', encoding='utf-8').write(title)
     return dict(state='ESCALATE', why=reason, steps=[
-        f'gh issue create --repo WangChengYeh/Avatar --title {q(title)} --body-file {q(issue)} --label {q(agent_label(agent))} --label sop-escalation   # 記下 issue 編號 N',
-        f'（沒有 gh 時用 GitHub 連結器在 WangChengYeh/Avatar 開 issue：標題是 {os.path.join(ws, "issue_title.txt")} 的內容，內文是 {issue}，加 label {agent_label(agent)}、sop-escalation；記下編號 N）',
-        f'確認這一版的結果包已在雲端硬碟 {drive_dir(ws, cn)}（issue 內文寫了路徑；照片不要附在公開的 issue）',
-        f'{me} --waiting-issue N   # 登記等待；Claude 關閉 issue 後 next_step 會叫你 pull、重跑'])
+        message_step(ws, agent, issue),
+        f'確認這一版的結果包已在雲端硬碟 {drive_dir(ws, cn)}',
+        f'{me} --waiting-message   # 登記等待；Claude 改好程式後 next_step 會叫你 pull、重跑'])
 
 
 def record_way(ws, r, measured, stopper=None):
@@ -1008,6 +1010,7 @@ def main(argv=None):
     ap.add_argument('--template', default=None, choices=['makehuman', 'hull', 'auto'],
                     help='不寫就是 run_all 的預設：MakeHuman 模板（沒有 MakeHuman 擴充時 run_all 會自動安裝，裝不了才退回外殼）')
     ap.add_argument('--waiting-issue', type=int); ap.add_argument('--waiting-pr', type=int)
+    ap.add_argument('--waiting-message', action='store_true', help='登記：求救的訊息已經放到雲端硬碟 message/，等 Claude')
     ap.add_argument('--said', metavar='人的原話', help='人直接在對話框對你說的話（ok／可以／重畫 …／go／繼續），一字不改地登記；人沒說的不可以登記')
     ap.add_argument('--review-issue', type=int, help='正面照請人看的 issue 編號（沒有 issue 時新開的那一個）')
     ap.add_argument('--uploaded', metavar='vNNN', help='登記這一版已經放到雲端硬碟（放好了才登記）')
@@ -1021,8 +1024,8 @@ def main(argv=None):
     a.name = a.name or a.avatar
     sp = os.path.join(ws, 'avatar_state.json')
     state = load(sp, {}) or {}
-    if a.waiting_issue or a.waiting_pr:
-        state['waiting'] = dict(kind='issue' if a.waiting_issue else 'pr', number=a.waiting_issue or a.waiting_pr,
+    if a.waiting_issue or a.waiting_pr or a.waiting_message:
+        state['waiting'] = dict(kind='message' if a.waiting_message else 'issue' if a.waiting_issue else 'pr', number=a.waiting_issue or a.waiting_pr or 0,
                                 code=current_code())   # the wait is over once the code changes (wait_answered)
         state.pop('report_to', None)
     if a.said:
@@ -1058,11 +1061,9 @@ def main(argv=None):
     may_stop = r['state'] in ('DONE', 'WAITING', 'STOP', 'REVIEW') and not on_claude
     text = [f'# 下一步：{r["state"]}', '', f'原因：{r["why"]}', ''] + [f'{i}. `{s}`' if s.startswith(('python', 'gh ', 'mkdir', 'cd ', '/', "'"))
                                                                    else f'{i}. {s}' for i, s in enumerate(r['steps'], 1)]
-    if rt:
-        text += ['', f'**回報**：Claude 已經針對 {rt["kind"]} #{rt["number"]} 更新了 SOP／程式（issue 可能還開著，'
-                     f'等你回報）。照上面繼續；這一輪跑完，把結果和 Claude 在 issue 留言要的數字回覆到 #{rt["number"]}：'
-                     f'`gh issue comment {rt["number"]} --repo WangChengYeh/Avatar --body-file <檔案>`（或用 GitHub 連結器留言）。'
-                     f'留言第一行寫「> 由 **{a.agent}** 回報」，讓人知道是誰。']
+    text += ['', f'**訊息**：雲端硬碟 `{message_dir(ws)}/`（一則一個子資料夾，流水編號＋發言者，例如 `0001_claude`、`0002_{a.agent.lower()}`；'
+                 '文字是裡面的 `message.md`，圖片放在旁邊）。**開工先讀編號最大的 `*_claude`**；要回報結果或 Claude 要的數字，'
+                 f'就新增一則 `NNNN_{a.agent.lower()}`。不用 GitHub issue。']
     vs_ = versions(ws)
     made = (load(os.path.join(vs_[-1][1], 'output', 'gates.json'), {}) or {}) if vs_ else {}
     if made.get('template'):                            # which template this version was built with, and why
