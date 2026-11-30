@@ -137,6 +137,8 @@ def test_photo_items_have_rules_and_name_their_photo():
         'top top.jpg 灰白雜點: 2.6%': ['top'],
         'top top.jpg 與主環一致性: 95%': ['top'],
         '0° 明暗方向: 15%': [],
+        '主環 135° / 315° 置中: 旋轉軸偏離畫面中央 -45 mm': ['04_135deg_back_left', '08_315deg_front_right'],
+        '仰角環 90° / 270° 置中: 旋轉軸偏離畫面中央 +26 mm': ['low20_090deg', 'low20_270deg'],
     }
     for line, photos in cases.items():
         (d,) = diagnose.diagnose_photo_fails([line])
