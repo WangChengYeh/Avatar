@@ -448,6 +448,16 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     if not st['stage']:
         return None
     tries = len((load(os.path.join(ws, 'stage_log.json'), {}) or {}).get(ALL33[0], []))
+    if st['stage'] == 1 and st['redo'] and tries >= FRONT_TRIES and state is not None and state.get('stopped'):
+        # the person said go after this stop (ChatGPT, v095: the go was registered and the answer stayed STOP: go_given
+        # was asked only at the round limit): FRONT_TRIES more tries, the old ones set aside in the log
+        go = go_given(state, orders().get(f'{(agent or "").lower()}/{avatar}'))
+        if go:
+            log_ = os.path.join(ws, 'stage_log.json'); kept = load(log_, {}) or {}
+            kept.setdefault('_before_go', []).append({ALL33[0]: kept.pop(ALL33[0], [])[:-1]})
+            json.dump(kept, open(log_, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+            state['go'] = go; state.pop('stopped', None); state.pop('stopped_at', None)
+            tries = 0                                  # the photo that is there counts again when it is measured next
     if st['stage'] == 1 and st['redo'] and tries >= FRONT_TRIES and state is not None:
         # the front photo is never let through (the model has to be met), so its tries need an end of their own
         return stop(ws, state, agent or '', avatar or os.path.basename(ws),
