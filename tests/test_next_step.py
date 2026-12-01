@@ -853,7 +853,7 @@ def test_the_rungs_are_taken_one_after_the_other(tmp_path, monkeypatch):
     assert state['rounds_from'] == 3                                       # the rounds of rung 2 are its own, from v003
     ran(3, 2)
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
-    assert r['state'] == 'RUN' and '--ease' not in ' '.join(r['steps']) and state['ease_i'] == 2      # 1 is not written
+    assert r['state'] == 'RUN' and '--ease 1 ' in ' '.join(r['steps']) + ' ' and state['ease_i'] == 2    # 1 is written too: run_all's own default is the first rung
     ran(4, 1)
     assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)['state'] == 'DONE'
     # one rung, 1: as it was before there were rungs
