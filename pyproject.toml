@@ -1,0 +1,19 @@
+[project]
+name = "avatar-body3d"
+version = "0"
+description = "33 張環繞照片 → 帶骨架與貼圖的 GLB（body3d）；版本看 body3d/run_all.py --version"
+requires-python = ">=3.14"
+dependencies = [
+    "numpy",
+    "opencv-python",
+    "scipy",
+    "scikit-image",
+    "trimesh",
+    "fast-simplification",
+    "Pillow",          # 客戶頁圖上的中文標籤
+    "mediapipe>=1.2",  # 必要：臉部特徵點（body3d/facemesh.py）；1.x 起只有 Tasks 介面，模型檔在 body3d/data/
+    "pytest",
+]
+
+[tool.uv]
+package = false
