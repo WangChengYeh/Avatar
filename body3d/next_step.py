@@ -957,10 +957,12 @@ def drive_files(ws, n=None):
 
 
 def ease_now(order, state):
-    """(the coefficient of the checks for this avatar now, its rungs): an order's "ease" is one number or the rungs to
-    take one after the other, each when the one before is passed ([4, 2, 1]; ease.py). No order, no "ease": 1"""
-    rungs = (order or {}).get('ease')
-    rungs = [float(x) for x in (rungs if isinstance(rungs, (list, tuple)) else [rungs] if rungs else [1.0])]
+    """(the coefficient of the checks for this avatar now, the rungs): body3d/checks.json has the rungs to take one
+    after the other, each when the one before is passed ("ease": [4, 2, 1], or one number; ease.py). One file for
+    every avatar; where an avatar is on the ladder is its own (state)"""
+    sys.path.insert(0, HERE)
+    import ease
+    rungs = ease.rungs()
     if state.get('ease_for') != rungs:                 # another ladder: from its first rung
         state['ease_for'] = rungs; state['ease_i'] = 0
     return rungs[min(state.get('ease_i', 0), len(rungs) - 1)], rungs

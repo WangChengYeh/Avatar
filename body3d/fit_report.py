@@ -62,7 +62,7 @@ def fit(work, mesh='body33s.ply', region='legs'):
 # final acceptance (run_all step 18, --accept): the finished mesh projected with the final cameras onto every
 # full-body photo, region body. Calibrated on perfect synthetic photos (cameras known): mean 5.6–6.6 %, worst view
 # 9.3 %; v1220 (photos failing the check): mean 15.5 %, worst 29.8 %.
-ACCEPT_PASS, ACCEPT_FAIL, VIEW_WARN = ease.le(0.08), ease.le(0.10), ease.le(0.12)
+ACCEPT_PASS, ACCEPT_FAIL, VIEW_WARN = ease.rule('gate4.ACCEPT_PASS', 0.08), ease.rule('gate4.ACCEPT_FAIL', 0.10), ease.rule('gate4.VIEW_WARN', 0.12)
 
 
 def acceptance(rows):

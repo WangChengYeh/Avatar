@@ -34,9 +34,9 @@ import part_compare
 sys.path.insert(0, HERE)
 import ease
 
-PLACE_PASS, PLACE_FAIL = ease.le(6.0), ease.le(9.0)            # mm: a feature's place against the photo
-SHAPE_PASS, SHAPE_FAIL = ease.le(2.2), ease.le(3.5)            # mm rms: its shape
-LINE_PASS, LINE_FAIL = ease.le(4.5), ease.le(7.0)              # mm: a band of the side outline of the face
+PLACE_PASS, PLACE_FAIL = ease.rule('gate4.PLACE_PASS', 6.0), ease.rule('gate4.PLACE_FAIL', 9.0)            # mm: a feature's place against the photo
+SHAPE_PASS, SHAPE_FAIL = ease.rule('gate4.SHAPE_PASS', 2.2), ease.rule('gate4.SHAPE_FAIL', 3.5)            # mm rms: its shape
+LINE_PASS, LINE_FAIL = ease.rule('gate4.LINE_PASS', 4.5), ease.rule('gate4.LINE_FAIL', 7.0)              # mm: a band of the side outline of the face
 PERFECT = {'place': 5.4, 'shape': 2.0, 'line': 4.3}
 FACE_VIEWS = ('head_000deg', 'head_045deg', 'head_315deg')
 SIDE_VIEWS = ('head_090deg', 'head_270deg')

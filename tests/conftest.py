@@ -10,7 +10,10 @@ sys.path.insert(0, PKG)
 def _checks_as_written(monkeypatch):
     """every test starts with the checks as they are written: the coefficient of the flow (body3d/ease.py) is read
     from the environment, and next_step.decide sets it from an avatar's order"""
-    monkeypatch.delenv('AVATAR_EASE', raising=False)
+    monkeypatch.setenv('AVATAR_EASE', '1')          # body3d/checks.json may stand on an easier rung
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d'))
+    import ease
+    monkeypatch.setattr(ease, 'rungs', lambda: [1.0])   # ... and next_step takes its rungs from that file
     yield
 
 

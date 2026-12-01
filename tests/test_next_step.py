@@ -1,6 +1,7 @@
 """next_step.py (docs/Agent-Runbook.md): one next action per state; the avatar folder is
 <Google Drive>/avatar/<chatgpt|gemini>/<avatar_NNN>/ with one version vNNN/{photos,output} per round"""
 import json
+import os
 
 import next_step as ns
 
@@ -784,12 +785,37 @@ def test_one_coefficient_makes_every_check_easier_or_harder(monkeypatch):
     assert ease.ge(0.95) == 0.0                                             # never below nothing
 
 
+def test_every_limit_is_in_the_one_file_and_can_be_changed_there(monkeypatch):
+    """the user, 2026-12-01: "每個check rule 都有一個變數名，系統有一個file 可以查，要4x 2x 1x 改file，某個測項要放寬也是改這個file" """
+    import re
+    import ease
+    here = os.path.join(os.path.dirname(os.path.abspath(ns.__file__)))
+    doc = json.load(open(os.path.join(here, 'checks.json'), encoding='utf-8')); rules = doc['rules']
+    used = {}
+    for f in ('guides.py', 'check_turnaround.py', 'fit_report.py', 'part_compare.py', 'feature_compare.py'):
+        for name, num in re.findall(r"ease\.rule\('([\w.]+)', ([0-9.]+)", open(os.path.join(here, f), encoding='utf-8').read()):
+            used[name] = float(num)
+    assert len(used) >= 100 and set(used) == set(rules), sorted(set(used) ^ set(rules))      # every rule of the code, and no other
+    for name, r in rules.items():
+        assert r['kind'] in ('最多', '至少') and r['unit'] and r['what'] and r['where'] and r['factor'] > 0, name
+    assert isinstance(doc['ease'], (list, int, float)) and '說明' in doc
+    # one rule made easier in the file, and the whole flow made easier in the file
+    monkeypatch.setattr(ease, '_doc', dict(ease=[2, 1], rules={'stage.FLIP_FAIL': dict(limit=10.0, factor=1.5), 'gate1.HULL_COVER_FAIL': dict(limit=0.95, factor=1)}))
+    assert ease.rule('stage.FLIP_FAIL', 10.0, scale=False) == 15.0 and ease.rule('stage.FLIP_FAIL', 10.0) == 15.0     # the rung in force: 1 (AVATAR_EASE)
+    monkeypatch.delenv('AVATAR_EASE'); monkeypatch.setattr(ease, 'rungs', lambda: [2.0, 1.0])   # nothing handed on: the file's first rung
+    assert ease.value() == 2 and ease.rule('stage.FLIP_FAIL', 10.0) == 30.0 and abs(ease.rule('gate1.HULL_COVER_FAIL', 0.95, kind='ge') - 0.90) < 1e-9
+    assert ease.rule('a.rule.the.file.does.not.have', 7.0) == 14.0
+    e = doc['ease'] if isinstance(doc['ease'], list) else [doc['ease']]        # the file as it is: its rungs end at 1 or below
+    assert e[-1] <= 1 and all(x > 0 for x in e)
+
+
 def test_the_rungs_are_taken_one_after_the_other(tmp_path, monkeypatch):
     """... "我們可以從4倍check 過了，換2倍check，再1倍check，甚至不夠要更嚴0.8". An order's "ease": [4, 2, 1]: the run is
     started with the rung's coefficient; a result measured with another is measured again; a rung that is passed
     gives way to the next; only the last one passed is DONE"""
     ws = avatar(tmp_path)
-    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(ease=[4, 2, 1])})
+    import ease
+    monkeypatch.setattr(ease, 'rungs', lambda: [4.0, 2.0, 1.0])            # body3d/checks.json: "ease": [4, 2, 1]
     four = {'1 照片檢查': dict(FAIL=0, WARN=3, PASS=9), '2 烘焙前檢查': dict(FAIL=0, WARN=0, PASS=9),
             '3 GLB 驗證': dict(FAIL=0, WARN=0, PASS=9), '4 最終驗收': dict(FAIL=0, WARN=0, PASS=9)}
     def ran(n, ease_, deliverable=True, gates=four):
@@ -810,8 +836,8 @@ def test_the_rungs_are_taken_one_after_the_other(tmp_path, monkeypatch):
     assert r['state'] == 'RUN' and '--ease' not in ' '.join(r['steps']) and state['ease_i'] == 2      # 1 is not written
     ran(4, 1)
     assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)['state'] == 'DONE'
-    # no "ease" in the order: as before
-    monkeypatch.setattr(ns, 'orders', lambda: {})
+    # one rung, 1: as it was before there were rungs
+    monkeypatch.setattr(ease, 'rungs', lambda: [1.0])
     ws2 = avatar(tmp_path / 'b'); version(ws2, 1, four, deliverable=True)
     assert ns.decide(str(ws2), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})['state'] == 'DONE'
 

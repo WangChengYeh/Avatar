@@ -1,22 +1,49 @@
-"""one coefficient for how hard every check of the flow is (the user, 2026-12-01: "整個flow要有一個check rule 容易 or 困難的
-係數，1就是原來的，2就是規格放寬2倍，0.5 就是更窄一倍，我們可以從4倍check 過了，換2倍check，再1倍check，甚至不夠要更嚴0.8").
+"""every limit of every check of the flow, in one file: body3d/checks.json (the user, 2026-12-01: "每個check rule 都有一個
+變數名，系統有一個file 可以查，要4x 2x 1x 改file，某個測項要放寬也是改這個file").
 
-1 is the limits as they are written. 2 lets everything be twice as far off; 0.5 half as far. It is read from the
-environment (AVATAR_EASE), so that the checkers run_all starts and the stage checks next_step runs share one value;
-next_step sets it from the avatar's order ({"ease": [4, 2, 1]}: the rungs, taken one after the other as each is passed).
+    the limit a check uses = the rule's "limit" x the rule's "factor" x the flow's coefficient ("ease")
 
-le(x): a limit of the kind "at most x" (mm, %, degrees off): x times the coefficient.
-ge(x): a limit of the kind "at least x of the whole" (an overlap of 0.95, a cover of 97 %): what may be missing, 1 - x,
-       times the coefficient, never below nothing."""
+"ease": 1 is the limits as they are written; 2 lets everything be twice as far off; 0.5 half as far. One number, or
+the rungs to take one after the other, each when the one before is passed ([4, 2, 1]; next_step.py). A rung in force
+is handed on in the environment (AVATAR_EASE), so that the checkers run_all starts and the stage checks of
+next_step share one value; with nothing there, the file's first rung holds.
+"factor": the same for one rule alone.
+"kind": 最多 = "at most this" (mm, %, degrees off): multiplied. 至少 = "at least this of the whole" (an overlap of
+0.95, a cover of 97 %): what may be missing, 1 - limit, is multiplied, never below nothing."""
+import json
 import os
+
+FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'checks.json')
+_doc = None
+
+
+def doc():
+    global _doc
+    if _doc is None:
+        try:
+            _doc = json.load(open(FILE, encoding='utf-8'))
+        except (OSError, ValueError):
+            _doc = {}
+    return _doc
+
+
+def rungs():
+    """the coefficients to take one after the other, as the file has them"""
+    e = doc().get('ease', 1)
+    try:
+        r = [float(x) for x in (e if isinstance(e, (list, tuple)) else [e])]
+    except (TypeError, ValueError):
+        r = [1.0]
+    return [x for x in r if x > 0] or [1.0]
 
 
 def value():
+    """the flow's coefficient now: the rung handed on in the environment, else the file's first"""
     try:
-        k = float(os.environ.get('AVATAR_EASE') or 1)
+        k = float(os.environ.get('AVATAR_EASE') or 0)
     except ValueError:
-        k = 1.0
-    return k if k > 0 else 1.0
+        k = 0.0
+    return k if k > 0 else rungs()[0]
 
 
 def le(x):
@@ -25,3 +52,16 @@ def le(x):
 
 def ge(x, full=1.0):
     return max(0.0, full - (full - x) * value())
+
+
+def rule(name, default, kind='le', scale=True):
+    """the limit of the rule `name` as the file has it (the number in the code is what it was when the file was made,
+    and holds for a rule the file does not have). scale=False: without the flow's coefficient, for a checker that
+    applies it when it measures (guides._r), so that one process can measure under another rung"""
+    r = (doc().get('rules') or {}).get(name) or {}
+    try:
+        v, f = float(r.get('limit', default)), float(r.get('factor', 1) or 1)
+    except (TypeError, ValueError):
+        v, f = float(default), 1.0
+    k = f * (value() if scale else 1.0)
+    return v * k if kind == 'le' else max(0.0, 1.0 - (1.0 - v) * k)
