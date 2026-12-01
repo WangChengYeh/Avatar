@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.7.0'
+__version__ = '1.7.1'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -992,6 +992,10 @@ SAY = {
                      '- Keep the brightness and colours of the photo-coloured parts of the base image: do not darken, brighten, or add shadows or new light.\n'
                      '- Do not add any accessory: no earbuds, earrings, necklace, watch or hair ornament.\n'
                      '```',
+    # the user, 2026-12-01 ("白色耳機 原圖有嗎？"): none in the front photo; ChatGPT's tool put a white earbud in the left ear
+    # of eight photos (v106: three level photos, four head close-ups, one low photo). Only the pasted guides said so
+    'plain': '**把這一句也交給生圖工具（一字不改）：** 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾；耳朵上什麼都沒有。'
+             '（Do not add any accessory: no earbuds, earrings, necklace, watch or hair ornament; nothing on the ears.）',
     'pasted_seen': '（這張底圖是 {n} 張水平全身照貼出來的：脖子以下有 {seen}% 有它們的顏色，其餘是灰色的模型。）',
     'bound': '**輪廓的上限：不要照著填。** 綠線是水平那一圈照片雕出來的外殼，從這個角度看到的樣子：人物要在綠線裡面，'
              '而且比綠線瘦（外殼比真的人胖，手臂尤其是；照著綠線填滿，手臂會變成扁平的厚板）。'
@@ -1271,6 +1275,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
+                lines += [SAY['plain'], '']
             elif n in fails:
                 lines += [f'## `{n}.jpg`', '']
             if n in fails:
