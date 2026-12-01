@@ -1,8 +1,8 @@
 """MakeHuman template (run_all.py --template makehuman): replaces the hull mesh after the camera / head steps with a
 fitted MakeHuman body (clean quad topology, Mixamo rig with fingers, MakeHuman skin weights; CC0 assets).
-    python mh33.py WORK_DIR BLENDER
+    python mh33.py WORK_DIR BLENDER [PHOTO_DIR]
 Measures the photo T-pose on body33s.ply (wrist, knee and ankle centres), then runs
-mh_prep.py (Blender) -> mh_fit.py -> mh_build.py (Blender). Needs the MPFB extension installed in Blender."""
+mh_prep.py (Blender) -> mh_fit.py -> headfuse.py (with PHOTO_DIR) -> mh_build.py (Blender). Needs the MPFB extension installed in Blender."""
 import json, os, subprocess, sys
 import numpy as np, trimesh
 D, BLENDER = sys.argv[1], sys.argv[2]
@@ -28,4 +28,6 @@ print('mh33: hull height %.3f m; wrist L %s R %s' % (height, np.round(T['Left'][
 bl = [BLENDER, '-b', '--python-exit-code', '1', '--python']
 subprocess.run(bl + [os.path.join(HERE, 'mh_prep.py'), '--', D], check=True)
 subprocess.run([sys.executable, os.path.join(HERE, 'mh_fit.py'), D], check=True)
+if len(sys.argv) > 3:          # the photos: the template's own head fitted to this face, the carved hair kept (headfuse.py)
+    subprocess.run([sys.executable, os.path.join(HERE, 'headfuse.py'), D, sys.argv[3]], check=True)
 subprocess.run(bl + [os.path.join(HERE, 'mh_build.py'), '--', D], check=True)
