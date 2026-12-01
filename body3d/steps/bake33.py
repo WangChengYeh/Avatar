@@ -156,44 +156,88 @@ def view_samples(n, c):
 #    says how much brighter one is; one factor per photo is solved from all the pairs, the front photo staying as it
 #    is (it is the one the person released). An image tool redraws a photo to the right shape and 20 / 255 too bright
 #    or too dark (Gemini avatar_001 v098, v101); where two photos meet on the surface that is a seam
-GAIN = {}
+#    2.46.0 (the user, 2026-12-02: "所以現況要整個重跑還是用程式修正？" - the program): one factor per photo does not
+#    undo a light that stands beside the camera. The image tool drew every level photo of Gemini avatar_001 with its
+#    right 9-14% brighter (the model picture it drew on was lit from the camera's upper right), so the surface two
+#    neighbouring photos share is 13 / 255 brighter in the first, all the way round, whatever the factors. What turns
+#    toward the camera's right is brighter: the photo's brightness is exp(a + s * (normal . camera right)) times the
+#    surface's own. a and s are solved for all photos at once from every surface two of them see; the front photo's a
+#    is 0 (it is the one the person released), its s is solved like the others'
+GAIN, SIDE = {}, {}
 BALANCE = (0.8, 1.25)        # a photo further off than this is not balanced further: the check sends it back (BALANCE_FAIL)
+SIDE_MAX = 0.40              # the most a light from the side is undone: 20% from the surface facing the camera to one facing its right
+RIGHT = {n: camera.axes(c['phi'], c['th'])[0] for n, c in cams.items()}
+
+
+def side_of(n, normals):
+    """how far each surface point is turned toward the right of photo n's camera, -1 .. 1"""
+    return normals @ RIGHT[n]
+
+
+def ring_balance(S, first, a_first=0.0):
+    """one ring of photos (S: name -> (weight, colour) on the sample points) balanced among itself: a and s of every
+    photo, solved from every surface two of them see. `first` keeps a = a_first"""
+    names = sorted(S); K = len(names); nr = {n: side_of(n, Ns_s) for n in names}; rows, rhs = [], []
+    for i, ni in enumerate(names):
+        for j in range(i + 1, K):
+            nj = names[j]; (wi, ci), (wj, cj) = S[ni], S[nj]
+            ov = np.nonzero((wi > 0.25) & (wj > 0.25) & (ci.min(1) > 30) & (cj.min(1) > 30))[0]
+            if len(ov) > 1500:
+                ov = rng.choice(ov, min(6000, len(ov)), replace=False)
+                d = np.log(ci[ov].sum(1) / cj[ov].sum(1)); keep = np.abs(d - np.median(d)) < 0.35      # not a strap against skin
+                r = np.zeros((int(keep.sum()), 2 * K))
+                r[:, i], r[:, j] = 1, -1; r[:, K + i], r[:, K + j] = nr[ni][ov][keep], -nr[nj][ov][keep]
+                rows.append(r); rhs.append(d[keep])
+    if not rows:
+        return {}
+    A = np.vstack(rows); b = np.concatenate(rhs); m = len(b)
+    anchor = np.zeros(2 * K); anchor[names.index(first)] = 100.0 * np.sqrt(m)
+    same = np.hstack([np.zeros((K, K)), np.eye(K) - 1.0 / K]) * np.sqrt(m)         # one light for the ring: the photos' s stay near their mean
+    small = 0.02 * np.sqrt(m / K) * np.eye(2 * K)
+    sol = np.linalg.lstsq(np.vstack([A, anchor, same, small]), np.r_[b, 100.0 * np.sqrt(m) * a_first, np.zeros(3 * K)], rcond=None)[0]
+    return {n: (float(sol[k]), float(sol[K + k])) for k, n in enumerate(names)}
+
+
 LEVEL = {n: view_samples(n, c) for n, c in cams.items() if c['kind'] == 'main'}
 names_ = sorted(LEVEL)
 front_ = min(names_, key=lambda n: abs((cams[n]['phi'] + 180) % 360 - 180)) if names_ else None
-rows_, rhs_ = [], []
-for i, ni in enumerate(names_):
-    for j in range(i + 1, len(names_)):
-        nj = names_[j]; (wi, ci), (wj, cj) = LEVEL[ni], LEVEL[nj]
-        ov = (wi > 0.25) & (wj > 0.25) & (ci.min(1) > 30) & (cj.min(1) > 30)
-        if ov.sum() > 1500:
-            r = np.zeros(len(names_)); r[i], r[j] = 1, -1
-            rows_.append(r); rhs_.append(-float(np.median(np.log(ci[ov].sum(1) / cj[ov].sum(1)))))
-if rows_:
-    anchor = np.zeros(len(names_)); anchor[names_.index(front_)] = 100.0
-    A_ = np.vstack(rows_ + [anchor] + [0.05 * np.eye(len(names_))]); b_ = np.array(rhs_ + [0.0] * (1 + len(names_)))
-    lg = np.linalg.lstsq(A_, b_, rcond=None)[0]
-    for n, v in zip(names_, lg):
-        GAIN[n] = np.full(3, float(np.clip(np.exp(v), *BALANCE)))
-        print(f'gain {n:22s} {GAIN[n][0]:.3f}  (level ring, front photo = 1)')
+NR = {n: side_of(n, Ns_s) for n in names_}
+for n, (a_, s_) in (ring_balance(LEVEL, front_) if names_ else {}).items():
+    GAIN[n] = np.full(3, float(np.clip(np.exp(-a_), *BALANCE))); SIDE[n] = float(np.clip(s_, -SIDE_MAX, SIDE_MAX))
+    print(f'gain {n:22s} {GAIN[n][0]:.3f}  side {SIDE[n]:+.3f} (solved {s_:+.3f})  (level ring, front photo = 1)')
 ref_acc = np.zeros((len(sub), 3)); ref_w = np.zeros(len(sub))
 for n, (w, colv) in LEVEL.items():
-    ref_acc += w[:, None] * colv * GAIN.get(n, np.ones(3))[None, :]; ref_w += w
+    ref_acc += w[:, None] * colv * (GAIN.get(n, np.ones(3))[None, :] * np.exp(-SIDE.get(n, 0.0) * NR[n])[:, None]); ref_w += w
 ref = ref_acc / np.maximum(ref_w, 1e-9)[:, None]
-del LEVEL
+del LEVEL, NR
 # 2. every other photo (the close-ups, the tilted rings, the top view) against the balanced level ring
 for n, c in cams.items():
     if c['kind'] == 'main':
         continue
     w, colv = view_samples(n, c)
     ov = (w > 0.5) & (ref_w > 0.5) & (colv.min(1) > 30) & (ref.min(1) > 30)
-    if ov.sum() > 2000:
+    if ov.sum() > 2000 and c['kind'] == 'top':
+        GAIN[n] = np.full(3, np.clip(np.median(ref[ov].sum(1) / colv[ov].sum(1)), *BALANCE))      # from above there is no side
+    elif ov.sum() > 2000:
         # brightness only, one factor for B, G and R: a per-channel gain measured on the few surfaces both see
         # (shoulders, hair) shifted the hue, and on a pale, nearly colourless top view (R52: B 1.09, G 0.94,
         # R 0.85) it turned the top of the arms grey-green, plain to see with the arms down
-        GAIN[n] = np.full(3, np.clip(np.median(ref[ov].sum(1) / colv[ov].sum(1)), *BALANCE))
-        print(f'gain {n:14s} BGR {np.round(GAIN[n], 3)}  overlap {ov.sum()}')
+        d = np.log(colv[ov].sum(1) / ref[ov].sum(1)); nr = side_of(n, Ns_s[ov]); keep = np.abs(d - np.median(d)) < 0.35
+        fit = np.linalg.lstsq(np.c_[np.ones(keep.sum()), nr[keep]], d[keep], rcond=None)[0] if np.ptp(nr[keep]) > 0.5 else (np.median(d), 0.0)
+        GAIN[n] = np.full(3, np.clip(np.exp(-fit[0]), *BALANCE)); SIDE[n] = float(np.clip(fit[1], -SIDE_MAX, SIDE_MAX))
+        print(f'gain {n:14s} {GAIN[n][0]:.3f}  side {SIDE[n]:+.3f}  overlap {ov.sum()}')
+# 3. the close-ups among themselves. Each was set against the level ring above, on the little they share with it
+#    (neck, shoulders): two close-ups that meet on the cheek then differ by whatever those two fits differ, a line down
+#    the cheek (Gemini avatar_001 v097, plainer with step 2 than without). The frontal close-up keeps its fit; the
+#    others are solved from the surface of the head two close-ups see
+HEADS = {n: view_samples(n, c) for n, c in cams.items() if c['kind'] == 'head'}
+if 'head_000deg' in HEADS and 'head_000deg' in GAIN:
+    for n, (a_, s_) in ring_balance(HEADS, 'head_000deg', -float(np.log(GAIN['head_000deg'][0]))).items():
+        GAIN[n] = np.full(3, float(np.clip(np.exp(-a_), *BALANCE))); SIDE[n] = float(np.clip(s_, -SIDE_MAX, SIDE_MAX))
+        print(f'gain {n:14s} {GAIN[n][0]:.3f}  side {SIDE[n]:+.3f}  (close-ups among themselves)')
+del HEADS
 json.dump({n: round(float(g[0]), 4) for n, g in sorted(GAIN.items())}, open(os.path.join(D, 'colour_gain.json'), 'w'), indent=1)
+json.dump({n: round(v, 4) for n, v in sorted(SIDE.items())}, open(os.path.join(D, 'colour_side.json'), 'w'), indent=1)
 
 acc = np.zeros((len(X), 3), np.float32); wsum = np.zeros(len(X)); wconf = np.zeros(len(X), np.float32)
 # the tilted rings and the top view are blended on their own and only fill in what the level ring cannot see
@@ -235,12 +279,13 @@ for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])
         # normals, so no side close-up can paste a second eye / mouth; its share falls smoothly to nothing at the
         # face outline (earrings hang just outside), over all the featureless skin in between
         fm = facemask.owner_mask(np.load(os.path.join(D, 'face_lm33.npy')), m.shape, facemask.PAD * c['s'])
-    gain = GAIN.get(n, np.ones(3))[None, :]
+    gain0 = GAIN.get(n, np.ones(3))[None, :]; side = SIDE.get(n, 0.0)
     used = 0
     for a0 in range(0, len(X), CHUNK):
         sl = slice(a0, a0 + CHUNK); Xc = X[sl]
         col, row = camera.project(Xc, c); depth = camera.depth(Xc, c)
         ndot = np.einsum('ij,ij->i', Ns[sl], camera.toward(Xc, c))
+        gain = (gain0 * np.exp(-side * side_of(n, Ns[sl]))[:, None]).astype(np.float32)       # the photo's own brightness and its light from the side, undone
         inb = (col >= 1) & (col < W_ - 2) & (row >= 1) & (row < H_ - 2)
         k = np.clip((row / cell).astype(int), 0, gh - 1) * gw + np.clip((col / cell).astype(int), 0, gw - 1)
         vis = depth >= zb[k] - 0.012
@@ -260,7 +305,7 @@ for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])
                 own = remap(fm, col, row) * (ndot > 0.2) * vis * inb
                 ko = np.nonzero(own > 1e-3)[0]
                 OWN_I.append(a0 + ko); OWN_W.append(own[ko].astype(np.float32))
-                OWN_C.append((remap(img, col[ko], row[ko]) * gain).astype(np.float32))
+                OWN_C.append((remap(img, col[ko], row[ko]) * gain[ko]).astype(np.float32))
         else:
             w *= 1 - headw                            # full-body views never paint the head (they would win on
                                                       # down-facing spots like under the lip and paste their own lips)
@@ -280,7 +325,7 @@ for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])
         wconf[sl] += wc
         sel = np.nonzero(w > 1e-12)[0]
         if len(sel):
-            (acc_t if fills else acc)[a0 + sel] += (w[sel, None] * remap(img, col[sel], row[sel]) * gain).astype(np.float32)
+            (acc_t if fills else acc)[a0 + sel] += (w[sel, None] * remap(img, col[sel], row[sel]) * gain[sel]).astype(np.float32)
         (wsum_t if fills else wsum)[sl] += w
         used += len(sel)
     print(f'{n:28s} kind {kind:5s} texels used {used:9d}', flush=True)

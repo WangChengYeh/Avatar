@@ -280,6 +280,11 @@ def test_makehuman_template_on_perfect_photos(request, synth_set, tmp_path):
     assert rep['level'] == 'PASS' and rep['mean'] < 0.08
     how = json.load(open(out / 'work' / 'headfuse.json'))                 # the template's head, fitted to this face (2.44.0)
     assert 0.85 < how['scale'] < 1.2 and how['new_l'] <= 1.02 * how['carved_l'] and (out / 'work' / 'hull_head_carved.npz').exists()
+    # photos lit the same from every camera are left as they are (2.46.0): no brightness of their own, no light from the side
+    gain = json.load(open(out / 'work' / 'colour_gain.json')); side = json.load(open(out / 'work' / 'colour_side.json'))
+    level = [n for n in gain if n[:2].isdigit()]
+    assert len(level) == 8 and all(abs(gain[n] - 1) < 0.03 for n in level), gain
+    assert all(abs(side[n]) < 0.04 for n in level), side
 
 
 def test_the_head_step_changes_nothing_without_a_face(tmp_path):
