@@ -50,6 +50,9 @@ TOLERANCE = 9                                # px at 1024: a part's edge may sit
 RIM = 12                                     # px at 1024 (6 mm in a close-up): the rim of a head, where hair mixes with the background
 GARMENT_PASS, GARMENT_FAIL = ease.rule('gate4.GARMENT_PASS', 8.0), ease.rule('gate4.GARMENT_FAIL', 12.0)       # mm: the mean distance between a garment's outline in the model and in the photo
 PERFECT_GARMENT = 6.9                        # mm: the largest on perfect photos (luna 5.3, synth1 3.5, synth2 6.9)
+END_ON = 0.9                                 # |sin(phi)| above this: the photo looks along the arms
+ARM_NEAR = 0.22                              # m around the model's arm in such a photo: the photo's own arm may lie there (the hand
+                                             # 15-20 cm down the chest in Gemini v092's side photos)
 PIECE, SPECK_FAR = 0.03, 40                  # a speck: a piece under this share of a garment and over this many px (8 cm) from the other picture's
 FIRST = 3                                    # the parts that differ most are the ones to fix this round
 HEAD_FLOOR = 1.40                            # m: a close-up is compared above the shoulders (1.65 m figure)
@@ -428,6 +431,14 @@ def compare(work, photos, glb, picture=None):
         # 2. split by the regions of the body the model's joints give
         full = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0).shape[0]
         R = region_map(V, F, region, cams[n], Lp > 0, shots[n][3], full)
+        # a photo that looks along the arms draws its arm across the chest where the model's arm is a small disc at the
+        # shoulder: what differs there is the arm's place, not the torso (the bake does not paint the torso right around the
+        # model's arm either: whopaints.py). Gemini v091 / v092: the trunk 4-8% off in every side view, all of it around the arm
+        if region is not None and not head and abs(np.sin(np.radians(cams[n]['phi']))) > END_ON:
+            arms = np.isin(R, [i + 1 for i, r_ in enumerate(REGIONS) if r_[0][-2:] in ('上臂', '前臂') or r_[0].endswith('手')])
+            rad = max(1, int(round(ARM_NEAR * cams[n]['s'] * Lp.shape[0] / full)))
+            near = cv2.dilate(arms.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * rad + 1, 2 * rad + 1))) > 0
+            bad &= ~near
         row = {}
         for r in range(1, int(R.max()) + 1):
             area = int((R == r).sum())
