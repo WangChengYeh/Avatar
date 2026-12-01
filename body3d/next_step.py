@@ -1218,6 +1218,9 @@ def decide(ws, avatar, agent, name, template, state):
             f'（階梯：{"、".join(f"{x:g}" for x in rungs)}；1 是原來的門檻）。\n\n'
             f'這一版的成品在雲端硬碟 `{drive_dir(ws, cn)}/`：它是放寬 {EASE:g} 倍通過的，還不是交付。\n')
         os.environ['AVATAR_EASE'] = str(nxt); EASE = nxt
+        # a passed rung is not a round that failed: the next rung's rounds are its own (Gemini v074, 2026-12-01: the first
+        # run at coefficient 2 was stopped as "5 rounds without a result", four of them from before coefficient 4 passed)
+        state['rounds_from'] = cn + 1
         return dict(state='RUN', why=f'{os.path.basename(cur)} 通過了檢查係數 {rungs[state["ease_i"] - 1]:g}：換下一級 {nxt:g}，同一組照片再量',
                     steps=[message_step(ws, agent, note, [os.path.join(out, 'gates.json')], title=f'係數{rungs[state["ease_i"] - 1]:g}全過')]
                     + next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])

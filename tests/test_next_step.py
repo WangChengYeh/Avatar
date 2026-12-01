@@ -850,6 +850,7 @@ def test_the_rungs_are_taken_one_after_the_other(tmp_path, monkeypatch):
     said = ' '.join(r['steps'])
     assert r['state'] == 'RUN' and '--ease 2' in said and '係數4全過' in said and state['ease_i'] == 1
     assert '還不是交付' in (ws / 'ease.md').read_text(encoding='utf-8')
+    assert state['rounds_from'] == 3                                       # the rounds of rung 2 are its own, from v003
     ran(3, 2)
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
     assert r['state'] == 'RUN' and '--ease' not in ' '.join(r['steps']) and state['ease_i'] == 2      # 1 is not written
