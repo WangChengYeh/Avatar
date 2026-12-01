@@ -112,22 +112,28 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 - 做不到 next_step 要求的事（例如沒有生圖工具）：這就是 ESCALATE 的理由，發 issue 說明，不要停在原地等人。你有 GitHub（`gh` 或 GitHub 連結器）和 Google Drive 連結器：issue、PR、留言、放檔都自己做。
 - 每次回報給人時，附上 avatar 資料夾裡 `next_step.md` 的內容：人只需要看狀態。
 
-## 啟動提示詞（第一次交給 agent 時貼上）
+## 啟動：一句 `/goal`（第一次交給 agent 時）
 
-ChatGPT／Gemini 用**聊天介面**時，每回覆一次就結束一輪，不會自動讀 `AGENTS.md`／`GEMINI.md`。開始時把下面整段貼給它一次（換掉 AGENT＝chatgpt 或 gemini、AVATAR＝avatar_NNN）：
+人定的（2026-12-02）：路徑寫相對於 agent 啟動的那個資料夾（base dir），不寫死某一台機器的絕對路徑。base dir 底下固定兩個資料夾：
 
 ```text
-你是這個 repo（https://github.com/WangChengYeh/Avatar）的執行者，負責開發 AVATAR，照 docs/Agent-Runbook.md 做。
-規則：
-1. 每做完一步就跑：python body3d/next_step.py --workspace ~/avatar/AGENT/AVATAR（它每次都會先檢查 GitHub 上有沒有新的 SOP，有就叫你 git pull、重跑）
-2. 照它印出的指令做，做完再跑一次。在同一個回覆裡一直做下去，不要做完一步就結束回覆。
-3. 只有狀態是 DONE 才可以結束回覆。WAITING（等 Claude）時照它印的 next_step.py … --wait 一直跑，程式會自己等；其他狀態（START、RUN、RETOUCH、CODE、ESCALATE）都不可以停，也不要問我要不要繼續。
-4. 每一版跑完，照 next_step.md 的「雲端硬碟」用 Google Drive 連結器把結果放到 avatar/AGENT/AVATAR/vNNN/。
-5. 每次結束回覆時，最後貼出 avatar 資料夾裡 next_step.md 的內容。
-6. 如果因為長度或工具限制必須中斷，最後一行寫「未完成：下一步是 <next_step.md 的狀態>」。我回「繼續」時，你直接從 next_step 接著做，不要重新規劃、不要問問題。
-7. 做不到 next_step 要求的事（例如沒有生圖工具），就照 ESCALATE 發 issue 說明，不要停下來等我。issue、PR、留言用 gh 或 GitHub 連結器自己做。
+<base dir>/
+├── Avatar/                                     ← git clone https://github.com/WangChengYeh/Avatar
+└── avatar-run/<chatgpt|gemini>/<avatar_NNN>/   ← 工作區（agent 與 avatar 的名字從這兩層來）
 ```
+
+在 base dir 裡啟動 agent，下這一句（換掉 AGENT＝chatgpt 或 gemini、AVATAR＝avatar_NNN；程式的資料夾不叫 `Avatar` 就換成它的名字）：
+
+```text
+/goal 照 Avatar/docs/Agent-Runbook.md 做 AVATAR：反覆跑 python Avatar/body3d/next_step.py --workspace avatar-run/AGENT/AVATAR，照它印的做，做完再跑一次。只有它印 DONE 才算完成。印 WAITING、REVIEW、STOP 時照它印的 --wait 10 繼續等，不要停下來問人。
+```
+
+全新的 agent 在下這一句之前先做三件事：在 base dir 裡 clone 程式並照 README 裝好環境；讀這一份 runbook；用 Google Drive 連結器讀 `avatar/AGENT/AVATAR/message/` 裡編號最大的 `NNNN_claude…`（有的話）。
+
+沒有 `/goal` 的聊天介面（每回覆一次就結束一輪）：把同一句話貼給它，後面加「在同一個回覆裡一直做下去；因為長度或工具限制必須中斷時，最後一行寫『未完成：下一步是 <next_step.md 的狀態>』，我回『繼續』就從 next_step 接著做，不要重新規劃、不要問問題」。
+
+**還沒有單機的走法**：REVIEW（正面照複核）、STOP（5 輪沒過）、一級係數過了之後的 `ease_to` 都是等 Claude 寫 `body3d/orders.json`，UPLOAD 要雲端硬碟。沒有 Claude 的人要自己扮這個角色（自己寫 `orders.json` 的 `front_ok`、`go`、`ease_to`）。
 
 用 **agent 模式**（Codex CLI／Codex 雲端、Gemini CLI、ChatGPT agent）時，它們會自動讀 `AGENTS.md`／`GEMINI.md`，通常不需要貼；不確定就照樣貼一次。
 
-人要做的事：一開始貼這段提示詞；agent 的回覆被截斷（「未完成」，或等 Claude 等到回合結束）時回一句「繼續」。
+人要做的事：一開始下這一句；agent 的回覆被截斷（「未完成」，或等 Claude 等到回合結束）時回一句「繼續」。
