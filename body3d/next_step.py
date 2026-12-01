@@ -323,6 +323,30 @@ def front_digest(photos, name=None):
     return hashlib.sha1(open(f, 'rb').read()).hexdigest()[:12] if os.path.isfile(f) else None
 
 
+def settled_photos(ws, n, photos):
+    """the photos of version n that are, byte for byte, the ones an earlier version passed gate 1 with at the
+    coefficient of now: the stage checks do not send them back. Gate 1 measured them with all 33 beside them; a stage
+    check measures one photo against the few before it and, at coefficient 1, is the stricter of the two in places
+    (the left side's outline against the model: 11.8 mm, limit 8). Gemini avatar_001, 2026-12-01 / 02: a workspace
+    moved without its last output, and a version put together from an earlier one's photos, were both sent to redraw
+    the left side photo that 30 versions had been built on"""
+    for m, d in reversed([v for v in versions(ws) if v[0] < n]):
+        g = load(os.path.join(d, 'output', 'gates.json'), None) or {}
+        g1 = next((v for k, v in (g.get('gates') or {}).items() if str(k).startswith('1')), None)
+        if not g1 or g1.get('FAIL') or abs(float(g.get('ease', 1) or 1) - EASE) > 1e-9:
+            continue
+        same = []
+        for name in ALL33:
+            a, b = os.path.join(photos, name + '.jpg'), os.path.join(d, 'photos', name + '.jpg')
+            try:
+                if os.path.getsize(a) == os.path.getsize(b) and open(a, 'rb').read() == open(b, 'rb').read():
+                    same.append(name)
+            except OSError:
+                pass
+        return same
+    return []
+
+
 def front_released(ws, n, photos, state):
     """is the front photo that is there the one that was released (by the person or by Claude's double check)? Only
     the same file is. "The same picture at another size" (32 x 32 grey, mean difference under 3) was taken for it
@@ -524,7 +548,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                          model=model, cache=os.path.join(ws, 'model'),
                          look=dict(sheet=sheet if os.path.isfile(sheet) else None,
                                    heads=old_heads if os.path.isdir(old_heads) else None),
-                         released=[ALL33[0]] if front_released(ws, n, photos, state) else [],
+                         released=sorted(set(([ALL33[0]] if front_released(ws, n, photos, state) else []) + settled_photos(ws, n, photos))),
                          canvas=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'))
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
         import traceback
@@ -1290,7 +1314,9 @@ def decide(ws, avatar, agent, name, template, state):
         new = vdir(ws, cn + 1)
         req = os.path.join(out, 'ai_fix_request')
         redo = sorted(os.listdir(os.path.join(req, 'photos')))
-        wide = sheet_on_canvas(req, (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'))
+        order_ = orders().get(f'{(agent or "").lower()}/{avatar}') or {}
+        sheet_pasted(req, photos, bool(order_.get('stance')))
+        wide = sheet_on_canvas(req, order_.get('canvas'))
         return dict(state='RETOUCH', why=f'照片的問題（{first["item"]}，信心{first["confidence"]}）', steps=[
             f'把 {os.path.join(req, "AI修圖單.md")} 與 {req}/photos、{req}/reference 交給生圖 AI，照單重畫：{"、".join(redo)}'
             + (f'。**交給生圖工具的圖用 {wide} 裡同檔名的那一張**（已經放在 {os.path.basename(wide).split("_")[-1]} 的畫布上，'
@@ -1320,6 +1346,39 @@ def decide(ws, avatar, agent, name, template, state):
         message_step(ws, agent, issue, title='求救'),
         f'確認這一版的結果包已在雲端硬碟 {drive_dir(ws, cn)}',
         f'{me} --waiting-message   # 登記等待；Claude 改好程式後 next_step 會叫你 pull、重跑'])
+
+
+def sheet_pasted(req, photos, stance=False):
+    """the pasted guide of every photo on a retouch sheet that was drawn from one (the diagonals, the top view, the
+    tilted rings) into its reference folder, and what to do with it written on the sheet; the photos it was made
+    for. A sheet used to say in words what to change, and the image tool drew something else (Gemini avatar_001
+    v096: the back of the top). The guide shows it: the level photos on the model, from this photo's camera"""
+    done = []
+    try:
+        sys.path.insert(0, HERE)
+        import cv2
+        import guides
+        md = os.path.join(req, 'AI修圖單.md'); mark = '## 貼圖底圖'
+        if not os.path.isfile(md) or mark in open(md, encoding='utf-8').read():
+            return done
+        for f in sorted(os.listdir(os.path.join(req, 'photos'))):
+            n = os.path.splitext(f)[0]
+            if not (n == 'top' or n.split('_')[0] in ('el30', 'low20') or (n in guides.FULL.values() and int(n[3:6]) % 90)):
+                continue
+            pic, share = guides.pasted_guide(photos, n, stance, os.path.join(req, 'shape_cache'))
+            if pic is None:
+                continue
+            os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
+            cv2.imwrite(os.path.join(req, 'reference', f'{n}_貼圖底圖.png'), pic); done.append(n)
+        if done:
+            open(md, 'a', encoding='utf-8').write(
+                f'\n\n{mark}\n\n' + '、'.join(f'`reference/{n}_貼圖底圖.png`' for n in done) + '：'
+                '已經畫好的水平照貼到模型上、從這張照片的相機看到的樣子（灰色是照片沒有顏色的地方）。**重畫時把它當底圖交給生圖工具**，'
+                '連同上一次畫的這張：身體的大小和位置、衣服的邊、皮膚露出的範圍都照底圖；「怎麼修」那幾句是在說底圖和上一次畫的差在哪裡。'
+                '交給生圖工具的話和階段 1.4／1.7 一樣：\n\n' + guides.SAY['pasted_prompt'] + '\n')
+    except Exception:
+        pass
+    return done
 
 
 def sheet_on_canvas(req, canvas):

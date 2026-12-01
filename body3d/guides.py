@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.7.1'
+__version__ = '1.7.2'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -757,6 +757,36 @@ def model_camera(name):
     if name.split('_')[0] in ct.RING_TILT:
         return float(int(name.split('_')[1][:3])), ct.RING_TILT[name.split('_')[0]]
     return float(next(a for a in ANGLES if FULL[a] == name)), 0.0
+
+
+def pasted_guide(photos, name, stance=False, cache=None):
+    """the pasted guide of one photo that is already drawn, for the retouch sheet: the level photos laid on the model
+    and seen from this photo's camera, as its stage would hand it (make). A diagonal's guide is pasted from the front,
+    the back and the two sides only (its own picture and the other diagonals' may be what is wrong); the top view's
+    and a tilted photo's from all eight. (image, share of the body that carries the photos' colour) or (None, why).
+    Gemini avatar_001 v093-v096, 2026-12-02: a diagonal whose top had a different back was to be redrawn from a
+    sentence ("a strap down the middle"); what came back was worse and four photos failed after it"""
+    try:
+        import shape_guide
+        P = Photos(photos)
+        if not P.has(FULL[0]) or P.mask(FULL[0]) is None:
+            return None, '沒有正面照'
+        L = front_lines(P.mask(FULL[0]))
+        level = name in FULL.values()
+        have = [a for a in ANGLES if P.has(FULL[a]) and P.image(FULL[a]) is not None and (not level or a % 90 == 0)]
+        if not L or any(a not in have for a in (0, 180)) or not {90, 270} & set(have):
+            return None, '要有正面照、背面照和一張側面照才算得出來'
+        arms = None
+        if not level and P.has('top') and P.image('top') is not None and name != 'top':
+            arms = ct.rebuilt_arms(P.mask(FULL[0]), P.mask('top'))
+        pts = None if not arms else arms[0] + [0.0, (L['floor'] - L['top']) / L['s'] / 2, 0.0]
+        shape = shape_guide.Shape({a: P.image(FULL[a]) for a in have}, {a: P.mask(FULL[a]) for a in have}, L, cache, arms=pts)
+        a_, th_ = model_camera(name)
+        under = shape_guide.model_picture(P.image(FULL[0]).shape[0], FRONT_HEIGHT[0], a_, th_, L=None if stance else L, parts=True)
+        pic, _, share = shape.pasted(a_, th_, base=under[0])
+        return pic, float(share)
+    except Exception as error:
+        return None, f'{type(error).__name__}: {error}'
 
 
 MAX_IMAGES = 3                   # images handed to the image AI for one photo: Gemini's tool takes three, no more
