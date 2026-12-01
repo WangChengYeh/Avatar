@@ -278,3 +278,18 @@ def test_makehuman_template_on_perfect_photos(request, synth_set, tmp_path):
     import json
     rep = json.load(open(out / 'fit_report.json'))
     assert rep['level'] == 'PASS' and rep['mean'] < 0.08
+    how = json.load(open(out / 'work' / 'headfuse.json'))                 # the template's head, fitted to this face (2.44.0)
+    assert 0.85 < how['scale'] < 1.2 and how['new_l'] <= 1.02 * how['carved_l'] and (out / 'work' / 'hull_head_carved.npz').exists()
+
+
+def test_the_head_step_changes_nothing_without_a_face(tmp_path):
+    """headfuse.py (2.44.0): the template's head is fitted by the landmarks of the frontal close-up. No landmarks,
+    no fit: the carved head stays as it is and the step says so"""
+    import numpy as np
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'body3d', 'steps'))
+    import headfuse
+    np.savez(tmp_path / 'hull_head.npz', v=np.zeros((3, 3)), f=np.array([[0, 1, 2]]), cut=1.4)
+    said = []
+    assert headfuse.fuse(str(tmp_path), str(tmp_path), say=said.append) is None
+    assert 'carved head is kept' in said[0]
+    assert np.load(tmp_path / 'hull_head.npz')['v'].shape == (3, 3) and not (tmp_path / 'hull_head_carved.npz').exists()

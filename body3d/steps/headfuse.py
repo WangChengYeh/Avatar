@@ -1,0 +1,189 @@
+"""MakeHuman template: the head is the template's own head fitted to this face, with the carved head kept where the
+photos show hair. Runs between mh_fit.py (which exports the carved head, hull_head.npz) and mh_build.py (which puts
+hull_head.npz on the body).
+    python headfuse.py WORK_DIR PHOTO_DIR
+
+Why (2026-12-01, Gemini avatar_001 v073 / v079): a head carved from silhouettes has no hollows. Between the cheek and
+the ear, under the jaw and behind the ear the carved surface is a flat fill, and the cheek's skin of the side photos is
+painted on it: seen from the front the face is wider, the jaw square, the ears gone. The outline of the head was right
+in every photo, so no check failed. The template has those hollows; it has no hair.
+
+What it does:
+  1. the template's head onto this face: the 468 landmarks of the frontal close-up (face_lm33.npy) against the same
+     468 on the template (data/mh_face.npz): one scale and a shift from x, y; depth from the carved profile down the
+     middle of the face; then a smooth warp that puts each landmark where the photo has it (x, y only, fading out
+     3-8 cm from the face). Before the fit the template's face sat 16-19 mm higher than the photo's and was 8% longer.
+  2. both heads as voxels (VS). Skin or hair is read on the carved surface from the head close-up that faces each
+     point most; inside the face (brow line to chin) and under the jaw in front of the ears it is skin whatever the
+     colour (eyes, brows, nostrils and shadows are dark too).
+  3. the new head = the template's, plus what the carved head has beyond it under hair; never outside the carved
+     head (so every outline stays the photo's). The neck joint keeps the carved cross-section.
+  4. the carved head is kept as hull_head_carved.npz; hull_head.npz is replaced.
+No frontal landmarks (no face found), or the fitted head comes out implausible: nothing is changed and it says so."""
+import glob, json, os, shutil, sys
+import cv2, numpy as np, trimesh
+from scipy import ndimage as ndi
+from scipy.interpolate import RBFInterpolator
+from scipy.spatial import cKDTree
+from skimage import measure
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import camera
+
+VS = 0.0025            # voxel, m
+FADE = (0.03, 0.08)    # the landmark warp is whole up to 3 cm from the nearest landmark and gone at 8 cm
+SKIN_Y, SKIN_CR = 105, (135, 180)      # luma and red-difference of skin in the close-ups (YCrCb)
+HAIR_VOTE = 120        # neighbours on the carved surface that vote on hair or skin (about 9 mm around a point)
+NECK_KEEP = 0.006      # the carved cross-section is kept this far above the neck cut (m)
+SCALE_OK = (0.85, 1.2)                 # a fitted scale outside this is not a fit: keep the carved head
+
+
+def project(P, c):
+    return np.c_[camera.project(P, c)][:, :2]
+
+
+def photo(folder, name):
+    for f in sorted(glob.glob(os.path.join(folder, name + '.*'))):
+        im = cv2.imread(f)
+        if im is not None:
+            return im
+    return None
+
+
+def fit_template(V, faces, body, fd, px, carved, ycut):
+    """the template's head (vertices V, pipeline frame) onto the face whose landmarks are px (m, frontal x, y)"""
+    tri = np.array([t for f in faces if body[f].all() for t in (f[[0, 1, 2]], f[[0, 2, 3]])])
+    T = trimesh.Trimesh(V, tri[(V[tri][:, :, 1] > ycut - 0.06).all(1)], process=False)
+    Tl = (V[fd['tri']] * fd['w'][..., None]).sum(1)
+    X, Y = Tl[:, :2], px
+    mx, my = X.mean(0), Y.mean(0)
+    sc = float(np.sqrt(((Y - my) ** 2).sum() / ((X - mx) ** 2).sum()))
+    tc, to = np.array([mx[0], mx[1], 0.0]), np.array([my[0], my[1], 0.0])
+    t0 = sc * (T.vertices - tc) + to
+    ys = np.linspace(px[152, 1] + 0.01, px[:, 1].max() - 0.03, 25)                    # chin to brow
+
+    def profile(v):
+        out = []
+        for y in ys:
+            z = v[(np.abs(v[:, 0] - my[0]) < 0.012) & (np.abs(v[:, 1] - y) < 0.004)][:, 2]
+            out.append(z.max() if len(z) else np.nan)
+        return np.array(out)
+    dz = float(np.nanmedian(profile(carved.vertices) - profile(t0)))
+    if not np.isfinite(dz):
+        return None, None
+    t0[:, 2] += dz
+    L = sc * (Tl - tc) + to + np.array([0, 0, dz])
+    res = np.c_[px - L[:, :2], np.zeros(len(px))]
+    d = RBFInterpolator(L, res, kernel='thin_plate_spline', smoothing=2e-5, degree=1)(t0)
+    far = cKDTree(L).query(t0)[0]
+    d *= np.clip(1 - (far - FADE[0]) / (FADE[1] - FADE[0]), 0, 1)[:, None]
+    return trimesh.Trimesh(t0 + d, T.faces, process=False), dict(
+        scale=sc, shift_mm=[round(1000 * float(v), 1) for v in (my[0] - mx[0], my[1] - mx[1], dz)],
+        landmarks_off_mm=round(1000 * float(np.median(np.linalg.norm(res[:, :2], axis=1))), 1), eyes=None)
+
+
+def solid(mesh, lo, n, samples=1500000):
+    """voxels inside a head mesh that is open at the neck (the floor of the box closes it)"""
+    P, _ = trimesh.sample.sample_surface(mesh, samples, seed=1)
+    ijk = np.round((P - lo) / VS).astype(int)
+    ok = ((ijk >= 0) & (ijk < n)).all(1)
+    S = np.zeros(n, bool); S[tuple(ijk[ok].T)] = True
+    S = ndi.binary_dilation(S, iterations=1)
+    wall = S.copy(); wall[:, 0, :] = True
+    lab, _ = ndi.label(~wall)
+    inside = ~(lab == lab[0, -1, 0]) & ~wall
+    return ndi.binary_dilation(inside, iterations=1) | (S & ndi.binary_dilation(inside, iterations=2))
+
+
+def fuse(work, photos, say=print):
+    need = [os.path.join(work, f) for f in ('face_lm33.npy', 'mh_prep.npz', 'hull_head.npz', 'cams33.json')]
+    if not all(os.path.exists(f) for f in need):
+        say('headfuse: no frontal landmarks or no template here: the carved head is kept'); return None
+    cams = json.load(open(need[3])); prep = np.load(need[1], allow_pickle=True)
+    keep_ = os.path.join(work, 'hull_head_carved.npz')
+    if not os.path.exists(keep_):
+        shutil.copyfile(need[2], keep_)
+    HH = np.load(keep_)
+    gl = lambda a: np.c_[a[:, 0], a[:, 2], -a[:, 1]]; bl = lambda a: np.c_[a[:, 0], -a[:, 2], a[:, 1]]
+    ycut = float(HH['cut'])
+    H = trimesh.Trimesh(gl(HH['v']), HH['f'], process=False)
+    fd = np.load(os.path.join(HERE, '..', 'data', 'mh_face.npz'))
+    lm = np.load(need[0]); c0 = cams['head_000deg']
+    px = np.c_[(lm[:, 0] - c0['cu']) / c0['s'], (c0['cv'] - lm[:, 1]) / c0['s']]
+    Ta, how = fit_template(gl(prep['posed']), prep['faces'], prep['body'], fd, px, H, ycut)
+    if Ta is None or not SCALE_OK[0] < how['scale'] < SCALE_OK[1]:
+        say(f'headfuse: the template does not fit this face ({how}): the carved head is kept')
+        shutil.copyfile(keep_, need[2]); return None
+    lo = np.array([-0.135, ycut, -0.20]); hi = np.array([0.135, H.vertices[:, 1].max() + 0.012, 0.15])
+    n = np.ceil((hi - lo) / VS).astype(int) + 1
+    OH, OT = solid(H, lo, n), solid(Ta, lo, n)
+    OT = ndi.binary_closing(np.pad(OT, 4), iterations=2)[4:-4, 4:-4, 4:-4]
+    # the eye sockets (the template's eyeballs are not part of its skin): the front of the face as a height map, closed
+    zi = np.where(OT.any(2), n[2] - 1 - OT[:, :, ::-1].argmax(2), 0).astype(np.float32)
+    k = int(0.03 / VS); zc = ndi.gaussian_filter(ndi.grey_closing(zi, size=(k, k)), 1.5)
+    xs, ys = np.arange(n[0]) * VS + lo[0], np.arange(n[1]) * VS + lo[1]
+    eyes = px[np.unique(np.r_[fd['eye_l'].ravel(), fd['eye_r'].ravel()])]
+    band = ((ys[None, :] > eyes[:, 1].min() - 0.012) & (ys[None, :] < eyes[:, 1].max() + 0.012)
+            & (xs[:, None] > eyes[:, 0].min() - 0.008) & (xs[:, None] < eyes[:, 0].max() + 0.008))
+    kk = np.arange(n[2])[None, None, :]
+    OT |= (band & (zc > zi + 0.5))[:, :, None] & (kk <= zc[:, :, None]) & (kk >= zi[:, :, None] - 6)
+    # hair or skin on the carved surface
+    hp, hf = trimesh.sample.sample_surface(H, 300000, seed=2); hn = H.face_normals[hf]
+    best = np.full(len(hp), -1.0); col = np.zeros((len(hp), 3)); seen = 0
+    for a in range(0, 360, 45):
+        name = f'head_{a:03d}deg'; im = photo(photos, name)
+        if im is None or name not in cams:
+            continue
+        seen += 1
+        im = cv2.GaussianBlur(im, (0, 0), 2)
+        f_ = hn @ np.array([np.sin(np.radians(a)), 0, np.cos(np.radians(a))])
+        uv = project(hp, cams[name])
+        u = np.clip(uv[:, 0].round().astype(int), 0, im.shape[1] - 1); v = np.clip(uv[:, 1].round().astype(int), 0, im.shape[0] - 1)
+        take = f_ > best; best[take] = f_[take]; col[take] = im[v[take], u[take]]
+    if seen < 4:
+        say(f'headfuse: only {seen} head close-ups to tell hair from skin: the carved head is kept')
+        shutil.copyfile(keep_, need[2]); return None
+    ycc = cv2.cvtColor(col.reshape(-1, 1, 3).astype(np.uint8), cv2.COLOR_BGR2YCrCb).reshape(-1, 3)
+    skin = (ycc[:, 0] > SKIN_Y) & (ycc[:, 1] > SKIN_CR[0]) & (ycc[:, 1] < SKIN_CR[1])
+    brow_y = px[np.unique(np.r_[fd['brow_l'].ravel(), fd['brow_r'].ravel()]), 1].max()
+    poly = cv2.convexHull((px[px[:, 1] < brow_y + 0.004] * 10000).astype(np.int32))
+    inface = np.array([cv2.pointPolygonTest(poly, (float(q[0] * 10000), float(q[1] * 10000)), False) >= 0 for q in hp[:, :2]]) & (hn[:, 2] > 0.1)
+    side = np.abs(Ta.vertices[:, 0] - px[:, 0].mean())
+    zear = float(np.median(Ta.vertices[side > 0.9 * side.max(), 2]))
+    inface |= (hp[:, 1] < px[152, 1] + 0.015) & (hp[:, 2] > zear - 0.01)
+    skin |= inface
+    tr = cKDTree(hp)
+    hair = ((~skin)[tr.query(hp, k=HAIR_VOTE)[1]].mean(1) > 0.5) & ~inface
+    # the new head
+    g = np.argwhere(OH & ~OT)
+    hv = np.zeros(n, bool); hv[tuple(g[hair[tr.query(g * VS + lo)[1]]].T)] = True
+    new = (OT & ndi.binary_dilation(OH, iterations=1)) | ndi.binary_opening(hv, iterations=1)
+    low = ys < ycut + NECK_KEEP
+    new[:, low, :] = OH[:, low, :]
+    new = ndi.binary_closing(new, iterations=1)
+    lab, k = ndi.label(new)
+    if k > 1:
+        new = lab == (np.bincount(lab.ravel())[1:].argmax() + 1)
+    vol = ndi.gaussian_filter(np.pad(new, 1).astype(np.float32), 1.1)
+    vol[:, :2, :] = vol[:, 2:3, :]                                   # open at the neck
+    mv, mf, _, _ = measure.marching_cubes(vol, 0.5)
+    M = trimesh.Trimesh((mv - 1) * VS + lo, mf[:, ::-1], process=True)
+    M.update_faces(~(M.vertices[M.faces][:, :, 1] < ycut + VS * 0.6).all(1)); M.remove_unreferenced_vertices()
+    M.vertices[:, 1] = np.maximum(M.vertices[:, 1], ycut)
+    trimesh.smoothing.filter_taubin(M, iterations=20)
+    litre = lambda o: float(o.sum() * VS ** 3 * 1000)
+    how.update(carved_l=round(litre(OH), 2), template_l=round(litre(OT), 2), new_l=round(litre(new), 2),
+               taken_off_l=round(litre(OH & ~new), 2), hair_share=round(float(hair.mean()), 2), vertices=len(M.vertices))
+    if not 0.5 * litre(OH) < litre(new) <= 1.02 * litre(OH) or len(M.vertices) < 2000:
+        say(f'headfuse: the fused head is not plausible ({how}): the carved head is kept')
+        shutil.copyfile(keep_, need[2]); return None
+    np.savez(need[2], v=bl(np.asarray(M.vertices)), f=np.asarray(M.faces), cut=HH['cut'])
+    json.dump(how, open(os.path.join(work, 'headfuse.json'), 'w'), indent=1)
+    say('headfuse: template head on the face: scale %.3f, shift mm %s, landmarks off %.1f mm before the warp; carved %.2f L -> %.2f L '
+        '(%.2f L taken off; hair on %.0f%% of the carved surface); %d vertices' % (
+            how['scale'], how['shift_mm'], how['landmarks_off_mm'], how['carved_l'], how['new_l'], how['taken_off_l'], 100 * how['hair_share'], how['vertices']))
+    return how
+
+
+if __name__ == '__main__':
+    fuse(sys.argv[1], sys.argv[2])
