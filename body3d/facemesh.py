@@ -9,6 +9,7 @@ The two models are not the same network: a landmark may lie a little elsewhere (
 find(image)  -> (468, 3) x, y, z as fractions of the image's width / height / width, or None without a face
 available()  -> None when landmarks can be found, else the reason as words
 EDGES[name]  -> the pairs of landmarks that outline a feature; POINTS[name] -> its landmarks, sorted"""
+import atexit
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -16,6 +17,18 @@ MODEL = os.path.join(HERE, 'data', 'face_landmarker.task')
 N = 468
 INSTALL = 'uv sync（或 pip install mediapipe）'
 _finders = {}
+
+
+@atexit.register
+def _close():
+    """the finders are closed before the interpreter takes its modules apart: left to their own __del__, mediapipe 1.x
+    prints a traceback at exit (TypeError: 'NoneType' object is not callable), and run_all counted that as a failed item"""
+    for f in list(_finders.values()):
+        try:
+            f.close()
+        except Exception:
+            pass
+    _finders.clear()
 
 EDGES = {
     'LEFT_EYE': [(249, 390), (263, 249), (263, 466), (373, 374), (374, 380), (380, 381), (381, 382), (382, 362), (384, 398), (385, 384), (386, 385), (387, 386), (388, 387), (390, 373), (398, 362), (466, 388)],
