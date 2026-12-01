@@ -41,7 +41,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.6.1'
+__version__ = '1.7.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -78,7 +78,14 @@ LEFT_OF = {FULL[a]: a < 180 for a in ANGLES}          # the photos of her left s
 # against a limit of 3 %; ChatGPT avatar_001 v100: 7.4 % and 27.4 %, let through after three tries, and the 315 deg
 # photo then spoilt a dozen items of gate 1). They are drawn like the left ones, on the level photos laid on the model
 FLIPS = (180, 270)
-MAX_TRIES = 3                    # a photo that fails its stage this many times in a row is let through
+ITEMS = '#items'                  # in the tries log: per photo and item, the versions that missed the item
+MAX_TRIES = 3                    # tries of a photo at an item as it is written; after them the item grows easier
+# the user, 2026-12-01: "放行是3次之後這項規格 每多一次就new factor = factor * 1.2". Until then a photo that failed
+# three times was let through as it was, and the photos after it were drawn from it (ChatGPT avatar_001 v100: a
+# 315 deg photo 27 % off its outline went through, and a dozen items of gate 1 followed it). Now no photo goes
+# through unmet: from the fourth try on, the item it keeps missing is 1.2 times easier with every try, for this
+# photo only, until it is met; how far it had to grow is written with the result
+GROW = 1.2
 
 # what "followed the line" means. Calibrated on the two perfect sets (renders of known models with the spec cameras:
 # luna-v1, synth) and on what the AI drew without guides (Gemini avatar_001 v015, ChatGPT avatar_001 R83):
@@ -1067,6 +1074,22 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
         res = check_stage(P, key, stance and (key != 'front' or not follow))
         # a released photo is not sent back: it was measured and looked at as it was drawn. Gemini, v040: its released
         # front photo, enlarged from 1024 to 2048 (an enlargement step tried and withdrawn on 2026-11-30), measured 8.2 mm where it had measured 7.7 (limit 8)
+        if key != 'front':             # never the front photo: every photo is drawn from it, and the model has to be met
+            items = log.setdefault(ITEMS, {})           # {photo: {item: [the versions that missed it]}}
+            for r in res:
+                n = r['photo']
+                if r['level'] != 'FAIL' or n in released or not r.get('limit'):
+                    continue
+                d = P.digest(n)
+                seen = items.setdefault(n, {}).setdefault(r['item'], list(log.get(n, [])))   # a log from before: the photo's tries
+                k = max(0, len([x for x in seen if x != d]) - (MAX_TRIES - 1))
+                if k:
+                    r['grown'] = round(GROW ** k, 2); r['limit'] = round(r['limit'] * GROW ** k, 2)
+                    r['msg'] += f'（這一項重畫 {len([x for x in seen if x != d])} 次都沒過，對這張放寬到 {r["grown"]:g} 倍：{r["limit"]:g} {r["unit"]}）'
+                    if abs(r['value']) <= r['limit']:
+                        r['level'] = 'PASS'
+                if r['level'] == 'FAIL' and d not in seen:
+                    seen.append(d)
         bad = sorted({r['photo'] for r in res if r['level'] == 'FAIL' and (r['photo'] not in released or r['item'] == '大小')})
         redo = []
         for n in bad:
@@ -1074,10 +1097,7 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
             d = P.digest(n)
             if d not in tries:
                 tries.append(d)
-            if len(tries) >= MAX_TRIES and key != 'front':
-                waived.append(n)       # never the front photo: every photo is drawn from it, and the model has to be met
-            else:
-                redo.append(n)
+            redo.append(n)             # no photo is let through unmet (GROW)
         if missing or redo:
             draw = missing + redo
             if key == 'sides':

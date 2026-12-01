@@ -663,7 +663,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         # one part is drawn and measured: its photos go to the Drive now, and a message says where the avatar is
         last = [b for b in st.get('before') or [] if b.get('stage') == st['stage'] - 1]
         rows = ['| 照片 | 量什麼 | 量到 | 門檻 | 結果 |', '| --- | --- | --- | --- | --- |'] + [
-            f'| {x["photo"]} | {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} | {"過" if x["level"] == "PASS" else "沒過（已放行）"} |'
+            f'| {x["photo"]} | {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} | {("過（這一項放寬到 " + format(x["grown"], "g") + " 倍）" if x.get("grown") else "過") if x["level"] == "PASS" else "沒過"} |'
             for b in last for x in b['results']]
         done_names = list(guides.STAGES[st['stage'] - 2][2])
         told = progress_steps(
@@ -1072,7 +1072,11 @@ def decide(ws, avatar, agent, name, template, state):
             if os.path.exists(log_):
                 old_ = load(log_, {}) or {}
                 shutil.copyfile(log_, os.path.join(ws, f'stage_log_before_v{cn + 1:03d}.json'))
-                json.dump({k: v for k, v in old_.items() if k in (order.get('keep') or [])}, open(log_, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+                keep_ = order.get('keep') or []
+                new_ = {k: v for k, v in old_.items() if k in keep_}
+                if isinstance(old_.get('#items'), dict):          # per item, what each kept photo missed (guides.ITEMS)
+                    new_['#items'] = {k: v for k, v in old_['#items'].items() if k in keep_}
+                json.dump(new_, open(log_, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
             # ... and a part Claude was told of (all of it let through unmet) that is kept whole is not told again
             import guides as guides_
             for key_, _, names_ in guides_.STAGES:
