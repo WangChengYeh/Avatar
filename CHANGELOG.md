@@ -4,6 +4,12 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 剛抓下來的 repo：Claude 帶人把流程建起來（2026-12-02）
+
+- `CLAUDE.md`：多一條「這個 repo 剛被抓下來、還沒建置過」：怎麼判斷（`gh` 的帳號不是 `OWNER`、雲端硬碟沒有 `avatar/`、`origin` 不是這個人的 repo），是的話不照原專案的交接清單做，改照建置說明書帶人：自己能做的先做、要改 repo 的開 PR、只有人能做的一次給一步並自己驗證。
+- `docs/Agent-Setup.md`：開頭多一段「最短的走法」（接上 Claude Code、GitHub、Google Drive，fork，說 go）。
+- 還沒有在一個全新的 fork 上實際走過。
+
 ## 文件：執行者用的工具寫對；需要人動手的事由 Claude 先講（2026-12-02）
 
 - 執行者的工具：Gemini 用 Antigravity，ChatGPT 用 ChatGPT 的「工作」，兩個都有 `/goal`（人更正的；原本寫成 Codex 和 Gemini CLI）。改了建置說明書、runbook、SOP、AGENTS.md。
