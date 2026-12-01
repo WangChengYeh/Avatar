@@ -105,7 +105,10 @@ def test_dark_image_flagged(broken):
     cv2.imwrite(str(f), im.clip(0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
     rc, out = check(broken)
     assert any('90' in l and '曝光' in l for l in lines(out, 'WARN'))
-    assert any('el30 90° / 主環 90° 表面亮度' in l for l in lines(out, 'FAIL'))   # 1.37.0: median > 6/255 is FAIL
+    # 1.53.0: one brightness per photo is balanced by the program, so a photo that is darker all over no longer fails
+    # as a pair; one that is too far off to balance (more than BALANCE_FAIL) is sent back by its own item
+    assert any('el30 90° 整張亮度' in l and '暗' in l for l in lines(out, 'FAIL')), lines(out, 'FAIL')
+    assert not any('el30 90° / 主環 90° 表面亮度' in l for l in lines(out, 'FAIL'))
 
 
 def test_silhouette_sheet_and_perspective_pass_on_orthographic(synth_set, tmp_path):
@@ -338,6 +341,9 @@ def test_lighting_fixed_to_the_person(broken):
     assert not any('明暗方向' in l or ' 曝光:' in l for l in fails), fails
     # light following the camera: the same surface differs in brightness between views (10f, FAIL when large)
     assert any('主環 90°' in l and '表面亮度' in l for l in warnings + fails), warnings + fails
+    # 1.53.0: what no brightness per photo can take out has its own item: the same all the way round the level ring
+    turn = [l for l in warnings if '光線跟著相機轉' in l]
+    assert turn and '光是跟著相機的' in turn[0], warnings
 
 
 def test_region_luma_only_warns_and_compares_like_with_like(monkeypatch, tmp_path):

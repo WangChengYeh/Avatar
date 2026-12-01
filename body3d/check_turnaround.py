@@ -4,6 +4,9 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
 版本 1.52.0（2026-11-30）
 
 版本紀錄:
+  1.53.0 第 10f 項（同一表面亮度）：每張照片整張的亮度由程式調（steps/bake33.py），判的是調回之後剩下的差；
+         新項目「<照片> 整張亮度」（比正面照亮或暗超過 25／255 就不調、退回）、「光線跟著相機轉」（相鄰水平照共同表面的
+         亮度差裡整圈都一樣的那一部分，Gemini avatar_001 是 13，完美照片 0；> 6 提醒）。
   1.52.0 規格是 1024 × 1024（生圖工具直接輸出的大小，33 張一樣大；不放大也不縮小），2048 × 2048 也收。
          規則本來多半是公尺或畫面的比例，跟著大小走；「解析度 ≥ 2000」改成認這兩種大小，
          「全身／頭部一致性」的五官偏移門檻改用那張照片自己的邊長（烘焙前檢查原本固定用 2048）。
@@ -317,7 +320,7 @@ import argparse, csv, hashlib, json, os, re, sys
 from itertools import combinations
 from pathlib import Path
 
-__version__ = '1.52.3'
+__version__ = '1.53.0'
 import numpy as np
 import cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
