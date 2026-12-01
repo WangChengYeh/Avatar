@@ -769,6 +769,18 @@ def test_a_retouch_sheet_for_a_tool_with_a_wider_canvas_holds_its_pictures_on_th
     assert ns.sheet_on_canvas(str(req), None) is None
 
 
+def test_an_item_of_two_photos_names_the_one_drawn_later():
+    """Gemini avatar_001 v094 / v098 / v099: items that measure two photos against each other came on the retouch
+    sheet as （未指定照片）; the photo just redrawn was never asked for again and the five rounds ran out"""
+    import ai_request
+    of = lambda item: ai_request.photos_of(dict(item=item, action='重畫差最多的那一張'))
+    assert of('主環 225° / 主環 270° 表面亮度') == ['06_225deg_back_right']           # the right diagonal is drawn after the right side
+    assert of('腳間距 45° vs 225°') == ['06_225deg_back_right'] and of('45° vs 225°') == ['06_225deg_back_right']
+    assert of('el30 0° / 主環 0° 表面亮度') == ['el30_000deg']                        # a tilted photo is drawn from the level one
+    assert of('主環 0° / 主環 45° 表面亮度') == ['02_045deg_front_left']
+    assert of('腳間距 正面 vs 背面') == []                                             # no angles in it: as before
+
+
 def test_photos_gate_1_passed_are_not_sent_back_by_a_stage_check(tmp_path):
     """Gemini avatar_001 (2026-12-01 / 02): a version made of the photos an earlier version passed gate 1 with had no
     output yet, so every stage was measured again at coefficient 1 and the left side photo was to be redrawn. The

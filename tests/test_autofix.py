@@ -128,7 +128,7 @@ def test_photo_items_have_rules_and_name_their_photo():
         'el30 0° 對準高度: +37 mm': ['el30_000deg'],
         '45°: 推算約 38°': ['02_045deg_front_left'],
         'el30 45° 角度: 推算約 37°': ['el30_045deg'],
-        '45° vs 225°: 鏡像重合度 0.80': [],
+        '45° vs 225°: 鏡像重合度 0.80': ['06_225deg_back_right'],        # a pair names the photo drawn later (2026-12-02; it named none)
         '左側 vs 右側 厚度: 6%': [],
         'el30 大小一致: 5.9%': [],
         '人物高度: 差異 3.2%': [],
