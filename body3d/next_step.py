@@ -242,6 +242,8 @@ def orders():
     "stance": true: drawn on the template (the left side photo is measured against the template's side outline)
     "model": {"cup": "F", "kg": 45, "cm": 165}: the build of the model this figure is drawn on (model_build.py); left
     out, the default build, whose model is in the repository
+    "ease_to": K: the avatar may go down the ladder of check coefficients as far as K (2026-12-02; without it a passed
+        rung waits for Claude, who looks at the result beside the photos first)
     "hold": "<why>": the avatar waits (WAITING, asking again every few minutes) until Claude takes this away
     "through": "<any word>": once per word, a run that stopped at a gate is run again with --force to the end, into
     <version>/output_through, and its four gates are sent to Claude (the whole picture); then the work goes on"""
@@ -1233,8 +1235,27 @@ def decide(ws, avatar, agent, name, template, state):
                                       '（1 是原來的門檻，2 放寬兩倍）：同一組照片用現在的係數重量、重跑',
                     steps=next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
     if gates.get('deliverable') and state.get('ease_i', 0) < len(rungs) - 1:
-        # this rung is passed: the next, harder one, with the same photos (the user, 2026-12-01: "從4倍check 過了，換2倍
-        # check，再1倍check"). What it makes at this rung stays in its version, to be looked at
+        # this rung is passed. The next, harder one is not taken by itself (the user, 2026-12-02: "x4 完成的時候Claude
+        # 就應該判斷這些問題是不是x2 x1 修的掉，修不掉不能進x2 x1"): Gemini avatar_001 went from 4 to 2 to 1 in some thirty
+        # versions and its head was as unlike the photos at 2 as at 4; every defect the person listed was the
+        # program's, none a photo's to redraw. Claude looks at the result beside the photos and writes, in orders.json,
+        # how far down this avatar may go ("ease_to": 2, or 1). Until then the avatar waits
+        allowed = (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('ease_to')
+        if allowed is None or rungs[state.get('ease_i', 0) + 1] < float(allowed) - 1e-9:
+            note = os.path.join(ws, 'ease.md')
+            open(note, 'w', encoding='utf-8').write(
+                f'球在：Claude（把成品和照片並排看：剩下的毛病收緊檢查修不修得掉；修得掉才在 orders.json 寫 ease_to）\n\n'
+                f'> 由 **{agent}** 回報（執行者，{avatar}）\n\n'
+                f'**{os.path.basename(cur)}：檢查係數 {EASE:g} 的四道關卡全部 0 FAIL。** 下一級是係數 {rungs[state.get("ease_i", 0) + 1]:g}'
+                f'（階梯：{"、".join(f"{x:g}" for x in rungs)}；1 是原來的門檻），要 Claude 看過成品才往下收。\n\n'
+                f'這一版的成品在雲端硬碟 `{drive_dir(ws, cn)}/`：它是放寬 {EASE:g} 倍通過的，還不是交付。\n')
+            told = state.get('rung_told') == cn; state['rung_told'] = cn
+            return dict(state='WAITING', why=f'{os.path.basename(cur)} 通過了檢查係數 {EASE:g}。要不要收到下一級由 Claude 看過成品決定（不是自動往下）：'
+                                             '成品剩下的毛病如果不是照片畫得更準就能好的，收緊只是白畫',
+                        steps=([] if told else [message_step(ws, agent, note, [os.path.join(out, 'gates.json')], title=f'係數{EASE:g}全過_等Claude看成品')])
+                        + [f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘再問一次；Claude 決定之後它會印下一步'])
+        # allowed: the next rung, with the same photos (the user, 2026-12-01: "從4倍check 過了，換2倍check，再1倍check").
+        # What it makes at this rung stays in its version, to be looked at
         state['ease_i'] = state.get('ease_i', 0) + 1
         nxt = rungs[state['ease_i']]
         note = os.path.join(ws, 'ease.md')

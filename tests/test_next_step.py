@@ -893,6 +893,7 @@ def test_the_rungs_are_taken_one_after_the_other(tmp_path, monkeypatch):
         v = version(ws, n, gates, deliverable=deliverable)
         g = json.load(open(v / 'output' / 'gates.json')); g['ease'] = ease_; json.dump(g, open(v / 'output' / 'gates.json', 'w'))
         return v
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(ease_to=1)})      # Claude has let it go all the way down
     state = {}
     ran(1, 1, deliverable=False, gates=G1)                                 # measured as written: not this rung's result
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
@@ -931,6 +932,34 @@ def test_every_gate_passed_at_a_loose_coefficient_is_not_called_a_delivery(monke
     assert '係數 4 四道關卡全過，還不是交付' in page and '全過，可以交付' not in page
     page = state_page.page('/x/avatar/gemini/avatar_001', [dict(state_page.run_event(1, gates(1), [], 'DONE', ''), at='2026-12-01T10:00:00+08:00')])
     assert '四道關卡全過，可以交付' in page
+
+
+def test_a_passed_rung_waits_for_claude_before_the_next(tmp_path, monkeypatch):
+    """the user, 2026-12-02: "x4 完成的時候Claude 就應該判斷這些問題是不是x2 x1 修的掉，修不掉不能進x2 x1". A rung that
+    is passed is not followed by the next one by itself: the avatar says so once and waits, until orders.json says how
+    far down it may go"""
+    ws = avatar(tmp_path)
+    import ease
+    monkeypatch.setattr(ease, 'rungs', lambda: [4.0, 2.0, 1.0])
+    four = {'1 照片檢查': dict(FAIL=0, WARN=3, PASS=9), '2 烘焙前檢查': dict(FAIL=0, WARN=0, PASS=9),
+            '3 GLB 驗證': dict(FAIL=0, WARN=0, PASS=9), '4 最終驗收': dict(FAIL=0, WARN=0, PASS=9)}
+    v = version(ws, 1, four, deliverable=True)
+    g = json.load(open(v / 'output' / 'gates.json')); g['ease'] = 4; json.dump(g, open(v / 'output' / 'gates.json', 'w'))
+    monkeypatch.setattr(ns, 'orders', lambda: {})
+    state = {}
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    said = ' '.join(r['steps'])
+    assert r['state'] == 'WAITING' and '等Claude看成品' in said and '--wait' in said and state.get('ease_i', 0) == 0
+    assert (ws / 'ease.md').read_text(encoding='utf-8').startswith('球在：Claude')
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)          # asked again: the message is not put twice
+    assert r['state'] == 'WAITING' and '等Claude看成品' not in ' '.join(r['steps'])
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(ease_to=2)})   # Claude: as far as 2
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    assert r['state'] == 'RUN' and '--ease 2' in ' '.join(r['steps']) and state['ease_i'] == 1
+    v2 = version(ws, 2, four, deliverable=True)
+    g = json.load(open(v2 / 'output' / 'gates.json')); g['ease'] = 2; json.dump(g, open(v2 / 'output' / 'gates.json', 'w'))
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)          # 2 passed: 1 was not allowed
+    assert r['state'] == 'WAITING' and state['ease_i'] == 1
 
 
 def test_once_a_stopped_run_is_run_to_the_end_for_the_whole_picture(tmp_path, monkeypatch):

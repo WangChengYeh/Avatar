@@ -94,7 +94,7 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 **門檻不是你調的。** 每一條檢查的門檻在 `body3d/checks.json`，整個流程的係數（`ease`，例如 `[4, 2, 1]`）也在那裡，都由 Claude 改。你會看到的是：
 
 - `next_step` 印的 `run_all` 指令後面可能多 `--ease 4`：照印的跑，不要拿掉、不要自己改數字。
-- 某一級四道關卡全過時，`next_step` 會叫你發一則「係數 4 全過」的訊息，再用下一級把同一組照片重跑。這不是交付；只有 `next_step` 印 DONE 才是。
+- 某一級四道關卡全過時，`next_step` 會叫你放一則「係數 4 全過_等 Claude 看成品」的訊息，然後是 WAITING：Claude 把成品和照片並排看過，決定要不要收到下一級（2026-12-02 起不是自動往下）。照它印的每幾分鐘再問一次；Claude 放行後它會叫你用下一級把同一組照片重跑。這不是交付；只有 `next_step` 印 DONE 才是。
 - 第 1 關沒過時，`next_step` 可能先叫你加 `--force` 跑到最後一次（「Claude 要看全局」），結果放在 `output_through/`。照做，再繼續。
 - 畫照片時同一張的同一項，第 4 次起每次放寬 1.2 倍，量過才往下。進度訊息的表會寫放寬到幾倍。沒有「放行」了。
 - `next_step` 印 WAITING「Claude 請這個 avatar 先停在這裡」：Claude 在改東西。不要畫、不要跑，照印的每 10 分鐘再問一次。
