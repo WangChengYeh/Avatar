@@ -151,15 +151,39 @@ def view_samples(n, c):
     return w, remap(img, col, row)
 
 
+# 1. the level ring among itself (2.45.0; the user, 2026-12-02: brightness is for the program to set, and the marks on
+#    the face may well be one photo's cast against the next). Each pair of level photos that sees the same surface
+#    says how much brighter one is; one factor per photo is solved from all the pairs, the front photo staying as it
+#    is (it is the one the person released). An image tool redraws a photo to the right shape and 20 / 255 too bright
+#    or too dark (Gemini avatar_001 v098, v101); where two photos meet on the surface that is a seam
+GAIN = {}
+BALANCE = (0.8, 1.25)        # a photo further off than this is not balanced further: the check sends it back (BALANCE_FAIL)
+LEVEL = {n: view_samples(n, c) for n, c in cams.items() if c['kind'] == 'main'}
+names_ = sorted(LEVEL)
+front_ = min(names_, key=lambda n: abs((cams[n]['phi'] + 180) % 360 - 180)) if names_ else None
+rows_, rhs_ = [], []
+for i, ni in enumerate(names_):
+    for j in range(i + 1, len(names_)):
+        nj = names_[j]; (wi, ci), (wj, cj) = LEVEL[ni], LEVEL[nj]
+        ov = (wi > 0.25) & (wj > 0.25) & (ci.min(1) > 30) & (cj.min(1) > 30)
+        if ov.sum() > 1500:
+            r = np.zeros(len(names_)); r[i], r[j] = 1, -1
+            rows_.append(r); rhs_.append(-float(np.median(np.log(ci[ov].sum(1) / cj[ov].sum(1)))))
+if rows_:
+    anchor = np.zeros(len(names_)); anchor[names_.index(front_)] = 100.0
+    A_ = np.vstack(rows_ + [anchor] + [0.05 * np.eye(len(names_))]); b_ = np.array(rhs_ + [0.0] * (1 + len(names_)))
+    lg = np.linalg.lstsq(A_, b_, rcond=None)[0]
+    for n, v in zip(names_, lg):
+        GAIN[n] = np.full(3, float(np.clip(np.exp(v), *BALANCE)))
+        print(f'gain {n:22s} {GAIN[n][0]:.3f}  (level ring, front photo = 1)')
 ref_acc = np.zeros((len(sub), 3)); ref_w = np.zeros(len(sub))
+for n, (w, colv) in LEVEL.items():
+    ref_acc += w[:, None] * colv * GAIN.get(n, np.ones(3))[None, :]; ref_w += w
+ref = ref_acc / np.maximum(ref_w, 1e-9)[:, None]
+del LEVEL
+# 2. every other photo (the close-ups, the tilted rings, the top view) against the balanced level ring
 for n, c in cams.items():
     if c['kind'] == 'main':
-        w, colv = view_samples(n, c)
-        ref_acc += w[:, None] * colv; ref_w += w
-ref = ref_acc / np.maximum(ref_w, 1e-9)[:, None]
-GAIN = {}
-for n, c in cams.items():
-    if c['kind'] in ('main', 'head'):
         continue
     w, colv = view_samples(n, c)
     ov = (w > 0.5) & (ref_w > 0.5) & (colv.min(1) > 30) & (ref.min(1) > 30)
@@ -167,8 +191,9 @@ for n, c in cams.items():
         # brightness only, one factor for B, G and R: a per-channel gain measured on the few surfaces both see
         # (shoulders, hair) shifted the hue, and on a pale, nearly colourless top view (R52: B 1.09, G 0.94,
         # R 0.85) it turned the top of the arms grey-green, plain to see with the arms down
-        GAIN[n] = np.full(3, np.clip(np.median(ref[ov].sum(1) / colv[ov].sum(1)), 0.8, 1.25))
+        GAIN[n] = np.full(3, np.clip(np.median(ref[ov].sum(1) / colv[ov].sum(1)), *BALANCE))
         print(f'gain {n:14s} BGR {np.round(GAIN[n], 3)}  overlap {ov.sum()}')
+json.dump({n: round(float(g[0]), 4) for n, g in sorted(GAIN.items())}, open(os.path.join(D, 'colour_gain.json'), 'w'), indent=1)
 
 acc = np.zeros((len(X), 3), np.float32); wsum = np.zeros(len(X)); wconf = np.zeros(len(X), np.float32)
 # the tilted rings and the top view are blended on their own and only fill in what the level ring cannot see
