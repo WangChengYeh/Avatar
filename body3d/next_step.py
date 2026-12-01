@@ -948,6 +948,18 @@ def ease_now(order, state):
     return rungs[min(state.get('ease_i', 0), len(rungs) - 1)], rungs
 
 
+def passed_words(gates, rungs):
+    """the end of the progress message of a finished run. Every gate passed at a coefficient that is not the ladder's
+    last is not a delivery: the same photos are measured again at the next one (2026-12-01: both executors' messages
+    said 可以交付 at coefficient 4)"""
+    if not gates.get('deliverable'):
+        return '。還不能交付'
+    k, last = float(gates.get('ease', 1) or 1), rungs[-1]
+    if abs(k - last) > 1e-9:
+        return f'。係數 {k:g} 四道關卡全過；**還不是交付**（要到係數 {last:g} 全過）'
+    return '。**可以交付**'
+
+
 def decide(ws, avatar, agent, name, template, state):
     global EASE
     EASE, rungs = ease_now(orders().get(f'{(agent or "").lower()}/{avatar}'), state)
@@ -1002,7 +1014,7 @@ def decide(ws, avatar, agent, name, template, state):
                                ws, n_, agent, state, f'v{n_}:done', '跑完',
                                ['`run_all` 跑完了：' + '；'.join(f'{k} 沒過 {v.get("FAIL", 0)}' for k, v in
                                                          ((load(os.path.join(vdir(ws, n_), 'output', 'gates.json'), {}) or {}).get('gates') or {}).items())
-                                + ('。**可以交付**' if (load(os.path.join(vdir(ws, n_), 'output', 'gates.json'), {}) or {}).get('deliverable') else '。還不能交付'),
+                                + passed_words(load(os.path.join(vdir(ws, n_), 'output', 'gates.json'), {}) or {}, rungs),
                                 f'結果在雲端硬碟 `{where}/`。'], [], '照 next_step 的下一步做') + [
                            f'{me} --uploaded v{n_:03d}   # 放好了才登記：登記之後才會給下一步'])
     if photos:

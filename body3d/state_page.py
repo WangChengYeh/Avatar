@@ -81,6 +81,13 @@ def backfill(ws):
     return out
 
 
+def _last_rung():
+    """the last coefficient of the ladder in body3d/checks.json: only a run passed at this one is a delivery"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import ease
+    return ease.rungs()[-1]
+
+
 def run_event(version, gates, fail, state, why, diagnosis=None, redo=None, pics=None):
     g = {}
     for k, v in (gates or {}).get('gates', {}).items():
@@ -93,6 +100,7 @@ def run_event(version, gates, fail, state, why, diagnosis=None, redo=None, pics=
                    photos=list((d.get('evidence') or {}).get('photos') or []))
               for d in sorted(diagnosis or [], key=lambda d: d.get('order', 99))]
     return dict(kind='run', version=version, gates=g, fail=list(fail or []), deliverable=bool((gates or {}).get('deliverable')),
+                ease=float((gates or {}).get('ease', 1) or 1),
                 state=state, why=why, causes=causes, redo=list(redo or []), pics=dict(pics or {}))
 
 
@@ -116,7 +124,7 @@ def record(ws, r, extra=None):
     last = trace[-1] if trace else None
     if last and last['kind'] == e['kind'] == 'run' and last['version'] == e['version']:
         # a version is run once: the same run asked about again (or backfilled without its FAIL items)
-        last.update(gates=e['gates'], fail=e['fail'], deliverable=e['deliverable'], causes=e['causes'], redo=e['redo'], pics=e['pics'])
+        last.update(gates=e['gates'], fail=e['fail'], deliverable=e['deliverable'], ease=e['ease'], causes=e['causes'], redo=e['redo'], pics=e['pics'])
     if last and same(last) == same(e) and (e['kind'] != 'note' or last.get('state') == e['state']):
         if e['kind'] == 'run' and not last.get('state'):
             last['state'], last['why'] = e['state'], e['why']       # a backfilled run: the first time it is decided
@@ -438,7 +446,7 @@ def card(i, e, nxt, used):
         ns = sorted(int(k) for k in e['gates'])
         stop = ns[-1] if ns else None
         failed = bool(e['fail']) or any(g['FAIL'] for g in e['gates'].values())
-        verdict, cls = ('四道關卡全過，可以交付', 'pass') if e.get('deliverable') else \
+        verdict, cls = (('四道關卡全過，可以交付' if abs(e.get('ease', 1) - _last_rung()) < 1e-9 else f'係數 {e["ease"]:g} 四道關卡全過，還不是交付'), 'pass') if e.get('deliverable') else \
             ((f'停在第 {stop} 關' if stop else '沒跑完'), 'fail') if failed else ('沒有 FAIL，但沒跑完四關', 'todo')
         gates = ''.join(f'<span class="gate {"fail" if g["FAIL"] else "pass"}">{dict(RUN_NODES)["g" + k]}　'
                         f'過 {g["PASS"]}・看 {g["WARN"]}・沒過 {g["FAIL"]}</span>' for k, g in sorted(e['gates'].items()))

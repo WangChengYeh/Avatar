@@ -861,6 +861,25 @@ def test_the_rungs_are_taken_one_after_the_other(tmp_path, monkeypatch):
     assert ns.decide(str(ws2), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})['state'] == 'DONE'
 
 
+def test_every_gate_passed_at_a_loose_coefficient_is_not_called_a_delivery(monkeypatch):
+    """2026-12-01: both executors' progress messages said 可以交付 when every gate passed at coefficient 4, and the
+    result's page and the state page said the same. Only the ladder's last rung is a delivery"""
+    import ease, state_page
+    monkeypatch.setattr(ease, 'rungs', lambda: [4.0, 2.0, 1.0])
+    said = ns.passed_words(dict(deliverable=True, ease=4), [4.0, 2.0, 1.0])
+    assert '可以交付' not in said and '還不是交付' in said and '係數 4' in said and '係數 1' in said
+    assert ns.passed_words(dict(deliverable=True, ease=1), [4.0, 2.0, 1.0]) == '。**可以交付**'
+    assert ns.passed_words(dict(deliverable=True), [1.0]) == '。**可以交付**'            # a result from before there were rungs
+    assert ns.passed_words(dict(deliverable=False, ease=4), [4.0, 2.0, 1.0]) == '。還不能交付'
+    four = {str(k): dict(PASS=9, WARN=0, FAIL=0) for k in (1, 2, 3, 4)}
+    gates = lambda k: dict(gates={f'{n} x': v for n, v in four.items()}, deliverable=True, ease=k)
+    loose = state_page.run_event(1, gates(4), [], 'RUN', '')
+    page = state_page.page('/x/avatar/gemini/avatar_001', [dict(loose, at='2026-12-01T10:00:00+08:00')])
+    assert '係數 4 四道關卡全過，還不是交付' in page and '全過，可以交付' not in page
+    page = state_page.page('/x/avatar/gemini/avatar_001', [dict(state_page.run_event(1, gates(1), [], 'DONE', ''), at='2026-12-01T10:00:00+08:00')])
+    assert '四道關卡全過，可以交付' in page
+
+
 def test_once_a_stopped_run_is_run_to_the_end_for_the_whole_picture(tmp_path, monkeypatch):
     """the user, 2026-12-01: "放寬之後，整個可以跑完，我們可以有全局，知道整個問題是卡在哪裡". A run that stopped at gate 1
     says nothing of the three gates after it. An order's "through": the same photos again with --force, into their own
