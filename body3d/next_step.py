@@ -665,7 +665,9 @@ def run_cmd(photos, out, name, template, reuse=None):
     q = shlex.quote
     # the same photos under changed code: the steps of the last version whose code did not change are reused
     r = f' --reuse {q(reuse)}' if reuse and os.path.exists(os.path.join(reuse, 'work', 'checkpoint.json')) else ''
-    e = f' --ease {EASE:g}' if EASE != 1 else ''      # the coefficient of every check (ease.py); 1 is not written
+    # the coefficient of every check (ease.py). Always written: without it run_all takes the first rung of checks.json
+    # (Gemini v080, 2026-12-01: coefficient 2 passed, the run meant for 1 was measured at 4 and "passed")
+    e = f' --ease {EASE:g}'
     return f'{q(sys.executable)} {q(os.path.join(REPO, "body3d", "run_all.py"))} {q(photos)} {q(out)} --name {q(name)}{t}{r}{e}'
 
 
