@@ -323,6 +323,30 @@ def front_digest(photos, name=None):
     return hashlib.sha1(open(f, 'rb').read()).hexdigest()[:12] if os.path.isfile(f) else None
 
 
+def settled_photos(ws, n, photos):
+    """the photos of version n that are, byte for byte, the ones an earlier version passed gate 1 with at the
+    coefficient of now: the stage checks do not send them back. Gate 1 measured them with all 33 beside them; a stage
+    check measures one photo against the few before it and, at coefficient 1, is the stricter of the two in places
+    (the left side's outline against the model: 11.8 mm, limit 8). Gemini avatar_001, 2026-12-01 / 02: a workspace
+    moved without its last output, and a version put together from an earlier one's photos, were both sent to redraw
+    the left side photo that 30 versions had been built on"""
+    for m, d in reversed([v for v in versions(ws) if v[0] < n]):
+        g = load(os.path.join(d, 'output', 'gates.json'), None) or {}
+        g1 = next((v for k, v in (g.get('gates') or {}).items() if str(k).startswith('1')), None)
+        if not g1 or g1.get('FAIL') or abs(float(g.get('ease', 1) or 1) - EASE) > 1e-9:
+            continue
+        same = []
+        for name in ALL33:
+            a, b = os.path.join(photos, name + '.jpg'), os.path.join(d, 'photos', name + '.jpg')
+            try:
+                if os.path.getsize(a) == os.path.getsize(b) and open(a, 'rb').read() == open(b, 'rb').read():
+                    same.append(name)
+            except OSError:
+                pass
+        return same
+    return []
+
+
 def front_released(ws, n, photos, state):
     """is the front photo that is there the one that was released (by the person or by Claude's double check)? Only
     the same file is. "The same picture at another size" (32 x 32 grey, mean difference under 3) was taken for it
@@ -524,7 +548,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                          model=model, cache=os.path.join(ws, 'model'),
                          look=dict(sheet=sheet if os.path.isfile(sheet) else None,
                                    heads=old_heads if os.path.isdir(old_heads) else None),
-                         released=[ALL33[0]] if front_released(ws, n, photos, state) else [],
+                         released=sorted(set(([ALL33[0]] if front_released(ws, n, photos, state) else []) + settled_photos(ws, n, photos))),
                          canvas=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'))
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
         import traceback
