@@ -76,6 +76,14 @@
    "where": "第 1 關",
    "what": "俯角仰角環的角度誤差：通過"
   },
+  "gate1.ANKLE_FAIL": {
+   "limit": 0.05,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "相差 180° 的兩張腳踝寬度差：不合格"
+  },
   "gate1.ARM_CUT_FAIL": {
    "limit": 0.45,
    "unit": "比例",
@@ -148,6 +156,22 @@
    "where": "第 1 關",
    "what": "剪影藍色：超過不合格（水平照）"
   },
+  "gate1.BUILD_FAIL": {
+   "limit": 0.05,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "身材比例：不合格"
+  },
+  "gate1.BUILD_PASS": {
+   "limit": 0.03,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "正面和背面的寬度、左右側面的厚度差：通過"
+  },
   "gate1.CENTRE_FAIL": {
    "limit": 0.01,
    "unit": "m",
@@ -204,6 +228,14 @@
    "where": "第 1 關",
    "what": "人物邊緣的過渡寬度：通過"
   },
+  "gate1.EXPOSURE_WARN": {
+   "limit": 0.07,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "膚色亮度和水平照差多少：提醒"
+  },
   "gate1.FACEPOS_FAIL": {
    "limit": 6.0,
    "unit": "mm",
@@ -235,6 +267,30 @@
    "factor": 1,
    "where": "第 1 關",
    "what": "五官比例、髮高比和正面差多少：通過"
+  },
+  "gate1.FEET_GAP_DIAG_FAIL": {
+   "limit": 0.015,
+   "unit": "身高的比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "斜角的一對照片腳間距差：不合格"
+  },
+  "gate1.FEET_GAP_FAIL": {
+   "limit": 0.025,
+   "unit": "身高的比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "腳間距（正面對背面）：不合格"
+  },
+  "gate1.FEET_GAP_PASS": {
+   "limit": 0.012,
+   "unit": "身高的比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "正面和背面的腳間距差：通過"
   },
   "gate1.FILL_FAIL": {
    "limit": 0.08,
@@ -268,6 +324,22 @@
    "where": "第 1 關",
    "what": "這張的腳超出參考位置：提醒"
   },
+  "gate1.HANDS_FAIL": {
+   "limit": 0.03,
+   "unit": "身高的比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "左右手對稱：不合格"
+  },
+  "gate1.HANDS_PASS": {
+   "limit": 0.015,
+   "unit": "身高的比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "左右手的高度差：通過"
+  },
   "gate1.HEAD_LUMA_PASS": {
    "limit": 3.0,
    "unit": "亮度（滿分 255）",
@@ -275,6 +347,38 @@
    "factor": 1,
    "where": "第 1 關",
    "what": "頭部放大圖和全身照的頭亮度差：通過（超過只提醒）"
+  },
+  "gate1.HEAD_SIZE_FAIL": {
+   "limit": 0.03,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "頭部放大圖大小一致：不合格"
+  },
+  "gate1.HEAD_SIZE_PASS": {
+   "limit": 0.015,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "各張頭部放大圖的頭高度差：通過"
+  },
+  "gate1.HEIGHT_FAIL": {
+   "limit": 0.02,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "人物高度：不合格"
+  },
+  "gate1.HEIGHT_PASS": {
+   "limit": 0.01,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "各張人物高度的差異：通過"
   },
   "gate1.HULL_COVER_FAIL": {
    "limit": 0.95,
@@ -307,6 +411,30 @@
    "factor": 1,
    "where": "第 1 關",
    "what": "一張俯角仰角照切掉身體的比例：通過"
+  },
+  "gate1.MIRROR_BAND": {
+   "limit": 0.05,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "鏡像重合比通過線低多少以內只提醒，再低不合格"
+  },
+  "gate1.MIRROR_PASS": {
+   "limit": 0.95,
+   "unit": "比例，至少",
+   "kind": "至少",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "對面的兩張輪廓鏡像重合：通過"
+  },
+  "gate1.MIRROR_SYM_PASS": {
+   "limit": 0.85,
+   "unit": "比例，至少",
+   "kind": "至少",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "左右對稱的兩張輪廓重合：通過"
   },
   "gate1.PERSP_PASS": {
    "limit": 0.02,
@@ -356,6 +484,86 @@
    "where": "第 1 關",
    "what": "俯角仰角的頭寬比差多少：提醒"
   },
+  "gate1.RING_SIZE_FAIL": {
+   "limit": 0.08,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "各環大小一致：不合格"
+  },
+  "gate1.RING_SIZE_PASS": {
+   "limit": 0.06,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "俯角、仰角環相差 180° 的兩張人物高度差：通過"
+  },
+  "gate1.ROWS_FAIL": {
+   "limit": 0.02,
+   "unit": "圖高的比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "頭頂 / 腳底位置：不合格"
+  },
+  "gate1.ROWS_PASS": {
+   "limit": 0.01,
+   "unit": "圖高的比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "各張頭頂、腳底位置的差異：通過"
+  },
+  "gate1.SHADE_WARN": {
+   "limit": 0.06,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "畫面左右的亮度差：提醒"
+  },
+  "gate1.SHADOW_FAIL": {
+   "limit": 0.01,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "腳邊的地面陰影佔底部區域：不合格"
+  },
+  "gate1.SIDE_LEGS_FAIL": {
+   "limit": 0.4,
+   "unit": "倍",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "側面小腿寬超過單腿寬多少倍（兩腿要重疊）：超過不合格"
+  },
+  "gate1.SIDE_SPAN_FAIL": {
+   "limit": 0.4,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "側面照雙手展開的寬度比（真正的側面很窄）：超過不合格"
+  },
+  "gate1.SPECK_FAIL": {
+   "limit": 0.02,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "灰白雜點：不合格"
+  },
+  "gate1.SPECK_WARN": {
+   "limit": 0.008,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "身體邊緣的灰白雜點佔人物：提醒"
+  },
   "gate1.SURF_MED_FAIL": {
    "limit": 6.0,
    "unit": "亮度（滿分 255）",
@@ -395,6 +603,22 @@
    "factor": 1,
    "where": "第 1 關",
    "what": "俯仰角誤差：通過"
+  },
+  "gate1.TOP_COVER_FAIL": {
+   "limit": 0.98,
+   "unit": "比例，至少",
+   "kind": "至少",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "俯視與主環一致性：低於這個不合格"
+  },
+  "gate1.TOP_COVER_PASS": {
+   "limit": 0.99,
+   "unit": "比例，至少",
+   "kind": "至少",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "俯視的身體中段落在水平照雕出的形狀裡：通過"
   },
   "gate1.WIDTH_FAIL": {
    "limit": 0.02,

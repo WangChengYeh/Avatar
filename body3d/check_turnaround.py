@@ -317,11 +317,29 @@ import argparse, csv, hashlib, json, os, re, sys
 from itertools import combinations
 from pathlib import Path
 
-__version__ = '1.52.2'
+__version__ = '1.52.3'
 import numpy as np
 import cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ease
+
+# limits that used to be written in the line that uses them (2026-12-01: every rule has a name and is in checks.json)
+SPECK_WARN, SPECK_FAIL = ease.rule('gate1.SPECK_WARN', 0.008), ease.rule('gate1.SPECK_FAIL', 0.02)
+SHADOW_FAIL = ease.rule('gate1.SHADOW_FAIL', 0.01)
+HEIGHT_PASS, HEIGHT_FAIL = ease.rule('gate1.HEIGHT_PASS', 0.01), ease.rule('gate1.HEIGHT_FAIL', 0.02)
+ROWS_PASS, ROWS_FAIL = ease.rule('gate1.ROWS_PASS', 0.01), ease.rule('gate1.ROWS_FAIL', 0.02)
+HANDS_PASS, HANDS_FAIL = ease.rule('gate1.HANDS_PASS', 0.015), ease.rule('gate1.HANDS_FAIL', 0.03)
+SIDE_SPAN_FAIL = ease.rule('gate1.SIDE_SPAN_FAIL', 0.4)
+SIDE_LEGS_FAIL = ease.rule('gate1.SIDE_LEGS_FAIL', 0.4)
+MIRROR_PASS, MIRROR_SYM_PASS = ease.rule('gate1.MIRROR_PASS', 0.95, kind='ge'), ease.rule('gate1.MIRROR_SYM_PASS', 0.85, kind='ge')
+MIRROR_BAND = ease.rule('gate1.MIRROR_BAND', 0.05)
+BUILD_PASS, BUILD_FAIL = ease.rule('gate1.BUILD_PASS', 0.03), ease.rule('gate1.BUILD_FAIL', 0.05)
+FEET_GAP_PASS, FEET_GAP_FAIL = ease.rule('gate1.FEET_GAP_PASS', 0.012), ease.rule('gate1.FEET_GAP_FAIL', 0.025)
+FEET_GAP_DIAG_FAIL = ease.rule('gate1.FEET_GAP_DIAG_FAIL', 0.015)
+ANKLE_FAIL = ease.rule('gate1.ANKLE_FAIL', 0.05)
+TOP_COVER_PASS, TOP_COVER_FAIL = ease.rule('gate1.TOP_COVER_PASS', 0.99, kind='ge'), ease.rule('gate1.TOP_COVER_FAIL', 0.98, kind='ge')
+RING_SIZE_PASS, RING_SIZE_FAIL = ease.rule('gate1.RING_SIZE_PASS', 0.06), ease.rule('gate1.RING_SIZE_FAIL', 0.08)
+HEAD_SIZE_PASS, HEAD_SIZE_FAIL = ease.rule('gate1.HEAD_SIZE_PASS', 0.015), ease.rule('gate1.HEAD_SIZE_FAIL', 0.03)
 
 PASS, WARN, FAIL, INFO = 'PASS', 'WARN', 'FAIL', 'INFO'
 results = []
@@ -935,7 +953,7 @@ HEAD_FRAME = BODY_FRAME / HEAD_ZOOM            # 0.4875 m across a close-up
 WIDTH_PASS, WIDTH_FAIL = ease.rule('gate1.WIDTH_PASS', 0.01), ease.rule('gate1.WIDTH_FAIL', 0.02)            # |ring width / level width - 1|
 WIDTH_TILTED_FAIL = ease.rule('gate1.WIDTH_TILTED_FAIL', 0.02)                       # perfect photos <= 0.1 % (was 2.5 %, tuned to AI photos)
 ZOOM_PASS, ZOOM_FAIL = ease.rule('gate1.ZOOM_PASS', 0.02), ease.rule('gate1.ZOOM_FAIL', 0.03)            # perfect photos -0.2 to -0.6 %
-SHADE_REVIEW = 0.06                            # section 6c: image-side lighting heuristic
+SHADE_REVIEW = ease.rule('gate1.SHADE_WARN', 0.06)                            # section 6c: image-side lighting heuristic
 
 
 def silhouette_width(m):
@@ -1938,8 +1956,8 @@ def report_region_lightness(views, extra, output_dir=None):
 
 def report_blob(tag, im, m):
     fr, box = grey_blob(im, m)
-    if fr >= 0.008:
-        report(FAIL if fr >= 0.02 else WARN, tag + ' 灰白雜點',
+    if fr >= SPECK_WARN:
+        report(FAIL if fr >= SPECK_FAIL else WARN, tag + ' 灰白雜點',
                f'身體輪廓上有一塊偏白、沒有顏色的色塊，佔身體 {100 * fr:.1f}%（位置 x={box[0]}, y={box[1]}, '
                f'{box[2]}x{box[3]} 像素）；看起來是 AI 留下的雜點，重建時會被當成身體並貼到皮膚上，請清除後重新生成')
 
@@ -2002,7 +2020,7 @@ MIN_SAMPLES = 60
 # calibrated on perfect photos (flat render, lighting perfectly consistent): mean skin brightness per view differs
 # up to 6 % (each view shows different skin), the cheek quantiles up to 11 / 255. The same-surface comparison of
 # section 10f measures lighting directly.
-EXPOSURE_MAX_DIFF = 0.07
+EXPOSURE_MAX_DIFF = ease.rule('gate1.EXPOSURE_WARN', 0.07)
 PHOTO_CHEEK_MAX_DIFF = 12.0
 # lightness P90 through the reconstructed head (#28, perfect photos): cheeks 13–16, full-body head vs close-up 20–30
 # (mostly hair edges and mesh error, not light); lighting itself is measured on the photos (10f / 10g)
@@ -3474,7 +3492,7 @@ def main():
         Lb = lab[band, :, 0]; mb = m[band]
         dark = (Lb < np.median(bg[band, :, 0]) - 12) & ~cv2.dilate(mb.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
         frac = dark.sum() / max(1, dark.size)
-        if frac > 0.01:
+        if frac > SHADOW_FAIL:
             report(FAIL, tag, f'腳邊有地面陰影（{100 * frac:.1f}% 的底部區域），去背會受影響')
 
     good = {a: v for a, v in views.items() if v.get('m') is not None}
@@ -3485,13 +3503,13 @@ def main():
     print('\n2. 構圖一致性（每張人物高度、頭頂與腳底位置）')
     hs = np.array([v['fig_h'] for v in good.values()])
     spread = (hs.max() - hs.min()) / hs.mean()
-    report(PASS if spread < 0.01 else WARN if spread < 0.02 else FAIL, '人物高度',
-           f'差異 {100 * spread:.1f}%（應 < 2%：相機距離與焦距需相同）')
+    report(PASS if spread < HEIGHT_PASS else WARN if spread < HEIGHT_FAIL else FAIL, '人物高度',
+           f'差異 {100 * spread:.1f}%（應 < {100 * HEIGHT_FAIL:g}%：相機距離與焦距需相同）')
     tops = np.array([v['top'] / v['im'].shape[0] for v in good.values()])
     bots = np.array([v['bot'] / v['im'].shape[0] for v in good.values()])
     d = max(np.ptp(tops), np.ptp(bots))
-    report(PASS if d < 0.01 else FAIL if d >= 0.02 else WARN, '頭頂 / 腳底位置',
-           f'差異 {100 * d:.1f}% 圖高（應 < {100 * 0.01:.0f}%：相機高度需固定）')
+    report(PASS if d < ROWS_PASS else FAIL if d >= ROWS_FAIL else WARN, '頭頂 / 腳底位置',
+           f'差異 {100 * d:.1f}% 圖高（應 < {100 * ROWS_PASS:g}%：相機高度需固定）')
     # absolute framing (spec, section 九): the level views are BODY_FRAME wide, so a SPEC_HEIGHT figure fills
     # SPEC_HEIGHT / BODY_FRAME of the height; perfect photos 84.2 % (1.64 m model) and 86.1 % (luna-v1, 1.68 m)
     fill = float(np.median(hs)) / good[0]['im'].shape[0]
@@ -3516,8 +3534,8 @@ def main():
         ok = 0.35 < yl < 0.60 and 0.35 < yr < 0.60
         report(PASS if ok else WARN, 'A-pose（正面）', f'手尖高度 {100 * yl:.0f}% / {100 * yr:.0f}%')
     sym = abs(yl - yr)
-    report(PASS if sym < 0.015 else WARN if sym < 0.03 else FAIL, '左右手對稱',
-           f'兩手高度差 {100 * sym:.1f}% 身高（應 < {100 * 0.015:.1f}%）')
+    report(PASS if sym < HANDS_PASS else WARN if sym < HANDS_FAIL else FAIL, '左右手對稱',
+           f'兩手高度差 {100 * sym:.1f}% 身高（應 < {100 * HANDS_PASS:g}%）')
 
     # ---- 4. real angle of each view (from the hand span; arms lie in the body plane, span ∝ |cos θ|)
     print(f'\n4. 實際角度估計（由雙手展開寬度推算，誤差 ≤ {ANGLE_PASS}° 通過，> {ANGLE_FAIL}° 判 FAIL）')
@@ -3530,7 +3548,7 @@ def main():
         expect = min(a % 180, 180 - a % 180)                  # 45 -> 45, 90 -> 90, 135 -> 45
         if expect == 90:
             # at a true profile the T-pose arms point at the camera: span ~ shoulder depth only
-            ok_ = r_ < 0.40
+            ok_ = r_ < SIDE_SPAN_FAIL
             report(PASS if ok_ else FAIL, f'{a:3d}°',
                    f'展開寬比例 {r_:.2f}（真側面時手臂朝鏡頭，應接近軀幹厚度；目前推算約 {est:.0f}° 而非 90°）'
                    if not ok_ else f'展開寬比例 {r_:.2f}，像真正側面')
@@ -3550,17 +3568,17 @@ def main():
         single = np.median(w0[cnt0 == 2] / 2) if (cnt0 == 2).any() else np.median(w0 / 2)
         cnt, w = leg_runs(good[a]['m'])
         rat = np.median(w) / single
-        report(PASS if rat < 1.4 else FAIL, f'{a}° 腿部',
-               f'側面小腿寬 = 正面單腿寬的 {rat:.2f} 倍（真側面兩腿重疊，應 < 1.4；'
+        report(PASS if rat < 1 + SIDE_LEGS_FAIL else FAIL, f'{a}° 腿部',
+               f'側面小腿寬 = 正面單腿寬的 {rat:.2f} 倍（真側面兩腿重疊，應 < {1 + SIDE_LEGS_FAIL:g}；'
                f'越大代表兩條腿並排、角度不到 90°）')
 
     # ---- 6. consistency between opposite / mirrored views
     print('\n6. 一致性（鏡像對應的兩張輪廓應幾乎相同，代表同一個身體、同一個姿勢）')
     # 相差 180° 的兩張從正反兩面拍同一個身體，輪廓必定互為鏡像（最嚴格的檢查）
     # 左右對稱的兩張（45/315、135/225）只在身體左右對稱時才相同，標準放寬
-    pairs = [(0, 180, '0° vs 180°（正 / 背）', 0.95), (90, 270, '90° vs 270°（左 / 右側）', 0.95),
-             (45, 225, '45° vs 225°', 0.95), (135, 315, '135° vs 315°', 0.95),
-             (45, 315, '45° vs 315°（左右對稱）', 0.85), (135, 225, '135° vs 225°（左右對稱）', 0.85)]
+    pairs = [(0, 180, '0° vs 180°（正 / 背）', MIRROR_PASS), (90, 270, '90° vs 270°（左 / 右側）', MIRROR_PASS),
+             (45, 225, '45° vs 225°', MIRROR_PASS), (135, 315, '135° vs 315°', MIRROR_PASS),
+             (45, 315, '45° vs 315°（左右對稱）', MIRROR_SYM_PASS), (135, 225, '135° vs 225°（左右對稱）', MIRROR_SYM_PASS)]
     for a, b, label, thr in pairs:
         if a in good and b in good:
             na, nb = normalise(good[a]['m']), normalise(good[b]['m'])[:, ::-1]
@@ -3571,11 +3589,11 @@ def main():
                 h_ = na.shape[0]; cut = int(0.30 * h_)
                 na2, nb2 = na.copy(), nb.copy(); na2[:cut] = 0; nb2[:cut] = 0
                 sb = best_iou_shift(na2, nb2)
-                report(PASS if sb > thr else WARN if sb > thr - 0.05 else FAIL, label,
+                report(PASS if sb > thr else WARN if sb > thr - MIRROR_BAND else FAIL, label,
                        f'身體（手臂以下）鏡像重合度 {sb:.2f}（應 > {thr:.2f}）；含手臂 {s:.2f}'
                        + ('（手臂差異來自透視，正常）' if s < sb - 0.03 else ''))
             else:
-                report(PASS if s > thr else WARN if s > thr - 0.05 else FAIL, label,
+                report(PASS if s > thr else WARN if s > thr - MIRROR_BAND else FAIL, label,
                        f'鏡像重合度 {s:.2f}（應 > {thr:.2f}）')
 
     # ---- 6b. mirrored duplicates: a view that is just a horizontal flip of another view
@@ -3670,9 +3688,9 @@ def main():
             wa, wb = widths(good[a]['m']), widths(good[b]['m'])
             devs = np.abs(wa / wb - 1); k_ = int(np.argmax(devs)); dev = devs[k_]
             lv = ['胸', '腰', '臀', '大腿', '小腿'][k_]
-            report(PASS if dev < 0.03 else WARN if dev < 0.05 else FAIL, label,
-                   f'胸/腰/臀/大腿/小腿最大差異 {100 * dev:.0f}%，在「{lv}」（應 < {100 * 0.03:.0f}%，'
-                   f'≥ {100 * 0.05:.0f}% FAIL；腳踝見 7c）')
+            report(PASS if dev < BUILD_PASS else WARN if dev < BUILD_FAIL else FAIL, label,
+                   f'胸/腰/臀/大腿/小腿最大差異 {100 * dev:.0f}%，在「{lv}」（應 < {100 * BUILD_PASS:g}%，'
+                   f'≥ {100 * BUILD_FAIL:g}% FAIL；腳踝見 7c）')
 
     # ---- 7b. feet: same stance in every view (front/back: gap between the feet; mirrored pairs agree)
     print('\n7b. 腳的位置一致性（每張雙腳要站在同一個位置）')
@@ -3691,8 +3709,8 @@ def main():
     g180 = feet_gap(good[180]['m']) if 180 in good else None
     if g0 is not None and g180 is not None:
         dg = abs(g0 - g180)
-        report(PASS if dg < 0.012 else WARN if dg < 0.025 else FAIL, '腳間距 正面 vs 背面',
-               f'{100 * g0:.1f}% vs {100 * g180:.1f}% 身高（差 {100 * dg:.1f}%，應 < 1.2%）')
+        report(PASS if dg < FEET_GAP_PASS else WARN if dg < FEET_GAP_FAIL else FAIL, '腳間距 正面 vs 背面',
+               f'{100 * g0:.1f}% vs {100 * g180:.1f}% 身高（差 {100 * dg:.1f}%，應 < {100 * FEET_GAP_PASS:g}%）')
     elif g0 is None:
         report(WARN, '腳間距', '正面圖看不出兩隻腳（腳併攏或去背黏在一起），建議雙腳與肩同寬')
     for a in (45, 315):
@@ -3700,8 +3718,8 @@ def main():
             ga, gb = feet_gap(good[a]['m']), feet_gap(good[(180 + a) % 360]['m'])
             if ga is not None and gb is not None:
                 dg = abs(ga - gb)
-                report(PASS if dg < 0.015 else FAIL, f'腳間距 {a}° vs {(180 + a) % 360}°',
-                       f'{100 * ga:.1f}% vs {100 * gb:.1f}% 身高（差 {100 * dg:.1f}%，應 < 1.5%）')
+                report(PASS if dg < FEET_GAP_DIAG_FAIL else FAIL, f'腳間距 {a}° vs {(180 + a) % 360}°',
+                       f'{100 * ga:.1f}% vs {100 * gb:.1f}% 身高（差 {100 * dg:.1f}%，應 < {100 * FEET_GAP_DIAG_FAIL:g}%）')
 
     # ---- 7c. ankles / feet: same width in mirrored pairs (a mismatch makes the reconstruction shave an ankle off)
     print('\n7c. 腳踝一致性（相差 180° 的兩張，腳踝寬度要相同）')
@@ -3719,7 +3737,7 @@ def main():
         md = lambda v_: float(np.median(v_)) / h_ if len(v_) else None
         return md(L_), md(R_), md(S_)
     an = {a: ankles(v['m']) for a, v in good.items()}
-    TH = 0.05
+    TH = ANKLE_FAIL
     if 0 in an and 180 in an and None not in an[0][:2] and None not in an[180][:2]:
         # front image-left = her right leg = back image-right
         for leg, fa, fb in (('她的右腳', an[0][0], an[180][1]), ('她的左腳', an[0][1], an[180][0])):
@@ -3767,7 +3785,7 @@ def main():
                     cs, fs, sr, cov, hshare, ov_, where_ = top_consistency(hull_, m)
                     ovp = os.path.splitext(args.out)[0] + '_top_check.png'
                     cv2.imwrite(ovp, ov_)
-                    lvl = PASS if cov >= 0.99 else WARN if cov >= 0.98 else FAIL
+                    lvl = PASS if cov >= TOP_COVER_PASS else WARN if cov >= TOP_COVER_FAIL else FAIL
                     why = '' if lvl == PASS else (
                         '；超出的部分主要在頭部（%d%%）→ 俯視相機太近、透視太強（頭被拍得太大），請用長焦距 / 正交投影、相機拉遠重新生成' % (100 * hshare)
                         if hshare > 0.5 else
@@ -3775,7 +3793,7 @@ def main():
                         ' → 這些部位在俯視圖和主環裡的位置 / 大小不一致（或相機不在正上方），請重新生成 top.jpg，'
                         '讓髮髻、腳的位置和主環相同（對照圖紅色 = 只有俯視圖有，綠色 = 只有主環有，手臂的綠色正常）')
                     report(lvl, tag + ' 與主環一致性',
-                           f'俯視圖身體中段有 {100 * cov:.1f}% 落在主環重建形狀之內（應 ≥ {100 * 0.99:.0f}%）；'
+                           f'俯視圖身體中段有 {100 * cov:.1f}% 落在主環重建形狀之內（應 ≥ {100 * TOP_COVER_PASS:g}%）；'
                            f'重合度 {cs:.2f}（含手臂 {fs:.2f}，主環看不到手臂上下厚度，只供參考）；對照圖 {ovp}' + why)
             if cat == 'head':
                 hfrac = (b - t) / H_
@@ -3792,8 +3810,8 @@ def main():
                 sp = max((abs(x - y) / ((x + y) / 2) for x, y in prs), default=0.0); what = '相差 180° 的兩張人物高度差'
             # perfect photos: head 0 %, el30 / low20 pairs up to 2.3 % (front and back are not exact mirrors from above)
             # perfect photos of luna-v1: el30 pairs 4.8 % (feet forward, bun back: not mirror images from above)
-            sp_pass = 0.015 if cat == 'head' else 0.06
-            sp_fail = 0.03 if cat == 'head' else 0.08
+            sp_pass = HEAD_SIZE_PASS if cat == 'head' else RING_SIZE_PASS
+            sp_fail = HEAD_SIZE_FAIL if cat == 'head' else RING_SIZE_FAIL
             report(PASS if sp < sp_pass else WARN if sp < sp_fail else FAIL, f'{cat} 大小一致',
                    f'{what} {100 * sp:.1f}%（應 < {100 * sp_pass:.1f}%）')
         if cat not in ('el30', 'head', 'low20'):
@@ -3809,7 +3827,7 @@ def main():
                 r_ = min(1.0, (sp_ / hh_) / (sp0 / h0_))
                 exp_ = min(a % 180, 180 - a % 180)
                 if exp_ == 90:
-                    report(PASS if r_ < 0.40 else FAIL, f'{cat} {a}° 角度',
+                    report(PASS if r_ < SIDE_SPAN_FAIL else FAIL, f'{cat} {a}° 角度',
                            f'展開寬比例 {r_:.2f}（真側面應 < 0.40）' + ('' if r_ < 0.40 else '，角度不到 90°'))
                 else:
                     est_ = np.degrees(np.arccos(r_))
