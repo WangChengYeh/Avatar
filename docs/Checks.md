@@ -149,9 +149,9 @@
 | `gate4.ACCEPT_PASS` | 成品輪廓對 24 張全身照，平均不一致：通過 | 0.08 | 比例 | 1 |
 | `gate4.GARMENT_FAIL` | 衣服的邊界：不合格 | 12 | mm | 1 |
 | `gate4.GARMENT_PASS` | 衣服的邊界離照片裡的邊界：通過 | 8 | mm | 1 |
-| `gate4.HEAD_FAIL` | 頭部分區差異：不合格 | 0.09 | 比例 | 1 |
+| `gate4.HEAD_FAIL` | 頭部分區差異：不合格 | 0.09 | 比例 | 1.25 |
 | `gate4.HEAD_PASS` | 頭部放大圖的頭對不上的面積：通過 | 0.06 | 比例 | 1 |
-| `gate4.LEVEL_FAIL` | 水平照分區差異：不合格 | 0.025 | 比例 | 1 |
+| `gate4.LEVEL_FAIL` | 水平照分區差異：不合格 | 0.025 | 比例 | 2.2 |
 | `gate4.LEVEL_PASS` | 水平照每一區對不上的面積佔人物：通過 | 0.015 | 比例 | 1 |
 | `gate4.LINE_FAIL` | 側臉的線：不合格 | 7 | mm | 1 |
 | `gate4.LINE_PASS` | 側臉的線：通過 | 4.5 | mm | 1 |
