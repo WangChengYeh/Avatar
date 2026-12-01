@@ -69,6 +69,19 @@ def photos_of(leaf):
     if m:
         for a in (int(m.group(2)), int(m.group(3))):
             names.add(FULL[a] if m.group(1) == '主環' else f'{"el30" if m.group(1) == "俯角環" else "low20"}_{a:03d}deg')
+    if not names:
+        # an item that measures two photos against each other and names neither: the one drawn later is the one to
+        # mend (it was drawn from the other; guides.STAGES), both when they are of one stage. Gemini avatar_001
+        # v094 / v098 / v099: "腳間距 45° vs 225°" and "主環 225° / 主環 270° 表面亮度" came on the sheet as
+        # "（未指定照片）", the 225° photo that had just been redrawn was never asked for again, and the rounds ran out
+        cand = [FULL[int(a)] if ring == '主環' else f'{ring}_{int(a):03d}deg'
+                for ring, a in re.findall(r'(主環|el30|low20) ?(\d+)°', leaf['item']) if ring != '主環' or int(a) in FULL]
+        if not cand:
+            m = re.match(r'(?:腳間距 |腳踝 )?(\d+)° vs (\d+)°', leaf['item'])
+            cand = [FULL[int(a)] for a in m.groups() if int(a) in FULL] if m else []
+        if cand:
+            last = max(upstream_rank(p) for p in cand)
+            names.update(p for p in cand if upstream_rank(p) == last)
     return sorted(names)
 
 
