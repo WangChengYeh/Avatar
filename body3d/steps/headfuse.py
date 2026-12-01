@@ -18,6 +18,8 @@ What it does:
      colour (eyes, brows, nostrils and shadows are dark too).
   3. the new head = the template's, plus what the carved head has beyond it under hair; never outside the carved
      head (so every outline stays the photo's). The neck joint keeps the carved cross-section.
+     The middle of the face (the landmarks without the face's outline) stays the carved face with its relief:
+     the features are this person's there; the template gives the sides, the ears, under the jaw and the neck.
   4. the carved head is kept as hull_head_carved.npz; hull_head.npz is replaced.
 No frontal landmarks (no face found), or the fitted head comes out implausible: nothing is changed and it says so."""
 import glob, json, os, shutil, sys
@@ -34,6 +36,7 @@ VS = 0.0025            # voxel, m
 FADE = (0.03, 0.08)    # the landmark warp is whole up to 3 cm from the nearest landmark and gone at 8 cm
 SKIN_Y, SKIN_CR = 105, (135, 180)      # luma and red-difference of skin in the close-ups (YCrCb)
 HAIR_VOTE = 120        # neighbours on the carved surface that vote on hair or skin (about 9 mm around a point)
+CORE_BLEND = 0.012     # the carved middle of the face gives way to the template over this width (m)
 NECK_KEEP = 0.006      # the carved cross-section is kept this far above the neck cut (m)
 SCALE_OK = (0.85, 1.2)                 # a fitted scale outside this is not a fit: keep the carved head
 
@@ -158,6 +161,20 @@ def fuse(work, photos, say=print):
     g = np.argwhere(OH & ~OT)
     hv = np.zeros(n, bool); hv[tuple(g[hair[tr.query(g * VS + lo)[1]]].T)] = True
     new = (OT & ndi.binary_dilation(OH, iterations=1)) | ndi.binary_opening(hv, iterations=1)
+    # the middle of the face stays the carved one (with its relief): eyes, nose and mouth are measured against the
+    # photos there, and the template's are another person's (Gemini v092 with the template's face everywhere: the nose
+    # 7.5 mm flatter than the side photo, the eyes 8-9 mm off in the 3/4 close-up). The template gives what carving
+    # cannot: the sides of the face, the ears, under the jaw, the neck
+    oval = np.unique(fd['oval']); inner = np.setdiff1d(np.arange(len(px)), oval)
+    core = cv2.convexHull((px[inner] * 10000).astype(np.int32))
+    gx, gy = np.meshgrid(xs, ys, indexing='ij')
+    dcore = np.array([cv2.pointPolygonTest(core, (float(a * 10000), float(b * 10000)), True) for a, b in zip(gx.ravel(), gy.ravel())]).reshape(gx.shape) / 10000
+    wcore = np.clip(dcore / CORE_BLEND + 0.5, 0, 1)                    # 1 inside the core, 0 outside, over CORE_BLEND
+    zs = np.arange(n[2]) * VS + lo[2]
+    front = (zs > zear + 0.02)[None, None, :]
+    fh = ndi.gaussian_filter(OH.astype(np.float32), 0.8); ft = ndi.gaussian_filter(new.astype(np.float32), 0.8)
+    mix = wcore[:, :, None] * fh + (1 - wcore[:, :, None]) * ft
+    new = np.where(front, mix > 0.5, new)
     low = ys < ycut + NECK_KEEP
     new[:, low, :] = OH[:, low, :]
     new = ndi.binary_closing(new, iterations=1)
