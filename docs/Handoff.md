@@ -17,7 +17,7 @@
 - **ChatGPT avatar_001**（人的 Mac 上，工作資料夾在 `~/Documents/Codex/2026-11-28/google-drive-plugin-google-drive-openai-5/work/avatar-run/chatgpt/avatar_001`，Claude 讀得到、只讀；是 ChatGPT 的 task，不確定是不是 Codex）：v106 係數 2 第 1 關剩 2 項。人說拿掉白色耳機：新指令 `no-earbuds-2026-12-01`，重畫 9 張；v107 停在重畫左側面，生圖額度用完，已 go，等額度恢復。
 - **Gemini avatar_001**（人的 Mac，工作資料夾 `~/Documents/Claude/avatar-run/gemini/avatar_001`，Claude 只讀）：v093（2.44.1，係數 1）前三關 0 FAIL，第 4 關 3 項：`06_225deg_back_right` 軀幹 4.9%（上衣背後和 180° 那張不同）、`08_315deg_front_right` 2.8%、`head_180deg` 11%（耳朵）。v094–v096 是 Claude 指示錯誤造成的退步；v097 的照片已換回 v093 的。`orders.json` 有 `hold`。
 - **頭**：兩個人物的成品外輪廓對、臉卻比照片寬（凹處雕不出來）。2026-12-01 起臉、耳朵、下顎改用模板的形狀（`steps/headfuse.py`，body3d 2.44.0）；還沒在兩個執行者那邊跑過。
-- **門檻**都在 `body3d/checks.json`（135 條），整體係數的階梯 `[4, 2, 1]` 也在那裡；清單頁 `docs/Checks.md`。
+- **門檻**都在 `body3d/checks.json`（135 條），整體係數的階梯 `[4, 2, 1]` 也在那裡；清單頁 `docs/Checks.md`。 **一級過了不自動往下收**（2026-12-02）：等 Claude 看成品，`orders.json` 的 `ease_to` 才放行，做法在 `CLAUDE.md`。
 - **下一步**：① 拿掉 Gemini 的 `hold`，看修圖單附了貼圖底圖之後 225° 重畫得對不對；② `head_180deg` 的耳朵（模板的耳朵比照片貼）；③ 側胸腋下那塊深色的貼圖；④ 瀏海邊緣、脖子、髮髻（第 8 篇「還沒解決的」）；⑤ 成對的項目修圖單不指名照片；⑥ 第 4 關沒過被判成照片的問題；⑦ 分段的檢查在係數 1 比第 1 關嚴。
 - **等人決定**：結果包自動附小檔；照片上殘留灰色的檢查；程式造成的重跑算不算輪數；成品的身體要不要和鎖住的模型完全一樣。
 
