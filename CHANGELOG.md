@@ -4,6 +4,11 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 文件：執行者用的工具寫對；需要人動手的事由 Claude 先講（2026-12-02）
+
+- 執行者的工具：Gemini 用 Antigravity，ChatGPT 用 ChatGPT 的「工作」，兩個都有 `/goal`（人更正的；原本寫成 Codex 和 Gemini CLI）。改了建置說明書、runbook、SOP、AGENTS.md。
+- `CLAUDE.md`、建置說明書第 4 步：需要人動手的事（執行者那一輪結束了要再下 `/goal`、合併後要在人的機器上做的事）由 Claude 先講，給編號的步驟和要貼的那一句；沒有就說不用動。
+
 ## AI agent 建置說明書；runbook 用一句 `/goal` 啟動（2026-12-02）
 
 - `docs/Agent-Setup.md`（新）：給從 GitHub 抓下來的人。三個角色和三條線（程式走 GitHub、照片和訊息走雲端硬碟、人的回答走對話框）、要準備的東西、fork 之後要改的三個地方（`next_step.OWNER`、clone 網址、`orders.json`）、負責人和執行者各自的建置步驟與 `/goal`、確認清單、還沒有的東西（沒有單機的走法、新 avatar 的輸入沒有固定格式、還沒有一個 avatar 是人驗收通過的）。

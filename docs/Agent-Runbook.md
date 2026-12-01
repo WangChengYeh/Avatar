@@ -122,7 +122,7 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 └── avatar-run/<chatgpt|gemini>/<avatar_NNN>/   ← 工作區（agent 與 avatar 的名字從這兩層來）
 ```
 
-在 base dir 裡啟動 agent，下這一句（換掉 AGENT＝chatgpt 或 gemini、AVATAR＝avatar_NNN；程式的資料夾不叫 `Avatar` 就換成它的名字）：
+在 base dir 裡啟動 agent（原專案：Gemini 用 Antigravity，ChatGPT 用 ChatGPT 的「工作」，兩個都有 `/goal` 指令），下這一句（換掉 AGENT＝chatgpt 或 gemini、AVATAR＝avatar_NNN；程式的資料夾不叫 `Avatar` 就換成它的名字）：
 
 ```text
 /goal 照 Avatar/docs/Agent-Runbook.md 做 AVATAR：反覆跑 python Avatar/body3d/next_step.py --workspace avatar-run/AGENT/AVATAR，照它印的做，做完再跑一次。只有它印 DONE 才算完成。印 WAITING、REVIEW、STOP 時照它印的 --wait 10 繼續等，不要停下來問人。
@@ -130,10 +130,10 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 
 全新的 agent 在下這一句之前先做三件事：在 base dir 裡 clone 程式並照 README 裝好環境；讀這一份 runbook；用 Google Drive 連結器讀 `avatar/AGENT/AVATAR/message/` 裡編號最大的 `NNNN_claude…`（有的話）。
 
-沒有 `/goal` 的聊天介面（每回覆一次就結束一輪）：把同一句話貼給它，後面加「在同一個回覆裡一直做下去；因為長度或工具限制必須中斷時，最後一行寫『未完成：下一步是 <next_step.md 的狀態>』，我回『繼續』就從 next_step 接著做，不要重新規劃、不要問問題」。
+用的工具沒有 `/goal`、每回覆一次就結束一輪時：把同一句話貼給它，後面加「在同一個回覆裡一直做下去；因為長度或工具限制必須中斷時，最後一行寫『未完成：下一步是 <next_step.md 的狀態>』，我回『繼續』就從 next_step 接著做，不要重新規劃、不要問問題」。
 
 **還沒有單機的走法**：REVIEW（正面照複核）、STOP（5 輪沒過）、一級係數過了之後的 `ease_to` 都是等 Claude 寫 `body3d/orders.json`，UPLOAD 要雲端硬碟。沒有 Claude 的人要自己扮這個角色（自己寫 `orders.json` 的 `front_ok`、`go`、`ease_to`）。
 
-用 **agent 模式**（Codex CLI／Codex 雲端、Gemini CLI、ChatGPT agent）時，它們會自動讀 `AGENTS.md`／`GEMINI.md`，通常不需要貼；不確定就照樣貼一次。
+agent 進到 repo 會自己讀 `AGENTS.md`（ChatGPT）或 `GEMINI.md`（Gemini）；`/goal` 還是要下，它才會一直做到 DONE。
 
-人要做的事：一開始下這一句；agent 的回覆被截斷（「未完成」，或等 Claude 等到回合結束）時回一句「繼續」。
+人要做的事：一開始下這一句；agent 那一輪結束了（超過半小時沒有進度訊息）就再下一次。什麼時候要下、在哪裡下，Claude 會先告訴人。
