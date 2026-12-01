@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.7.2'
+__version__ = '1.7.3'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -1024,8 +1024,17 @@ SAY = {
                      '```',
     # the user, 2026-12-01 ("白色耳機 原圖有嗎？"): none in the front photo; ChatGPT's tool put a white earbud in the left ear
     # of eight photos (v106: three level photos, four head close-ups, one low photo). Only the pasted guides said so
-    'plain': '**把這一句也交給生圖工具（一字不改）：** 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾；耳朵上什麼都沒有。'
+    'plain': '**把這兩句也交給生圖工具（一字不改）：**\n\n'
+             '1. 光線固定在人身上，不跟著相機轉：全方位均勻的柔光，沒有方向性的明暗、沒有陰影和高光；同一塊皮膚、同一件衣服'
+             '從每個角度看都一樣亮，畫面的左邊和右邊一樣亮。'
+             '（Even all-round soft light fixed to the subject, not to the camera: no directional shading, no shadows or '
+             'highlights; the same skin and clothing brightness from every angle, the left and the right of the picture equally bright.）\n'
+             '2. 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾；耳朵上什麼都沒有。'
              '（Do not add any accessory: no earbuds, earrings, necklace, watch or hair ornament; nothing on the ears.）',
+    # the light, 2026-12-02 (the user: "這個有講嗎？畫圖的指令有嗎？"): the spec has had it since 2026-11 (docs/Workflow-and-
+    # Validation.md, with the words for the image tool); guides.md, the one thing an executor hands on, said "no
+    # directional light" for the front photo only. Gemini avatar_001: in every level photo the same side of the picture
+    # is the brighter one, 13 / 255 between neighbours all the way round (check_turnaround 光線跟著相機轉)
     'pasted_seen': '（這張底圖是 {n} 張水平全身照貼出來的：脖子以下有 {seen}% 有它們的顏色，其餘是灰色的模型。）',
     'bound': '**輪廓的上限：不要照著填。** 綠線是水平那一圈照片雕出來的外殼，從這個角度看到的樣子：人物要在綠線裡面，'
              '而且比綠線瘦（外殼比真的人胖，手臂尤其是；照著綠線填滿，手臂會變成扁平的厚板）。'
