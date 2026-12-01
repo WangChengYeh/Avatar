@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.7.3'
+__version__ = '1.8.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -1024,13 +1024,42 @@ SAY = {
                      '```',
     # the user, 2026-12-01 ("白色耳機 原圖有嗎？"): none in the front photo; ChatGPT's tool put a white earbud in the left ear
     # of eight photos (v106: three level photos, four head close-ups, one low photo). Only the pasted guides said so
-    'plain': '**把這兩句也交給生圖工具（一字不改）：**\n\n'
-             '1. 光線固定在人身上，不跟著相機轉：全方位均勻的柔光，沒有方向性的明暗、沒有陰影和高光；同一塊皮膚、同一件衣服'
-             '從每個角度看都一樣亮，畫面的左邊和右邊一樣亮。'
-             '（Even all-round soft light fixed to the subject, not to the camera: no directional shading, no shadows or '
-             'highlights; the same skin and clothing brightness from every angle, the left and the right of the picture equally bright.）\n'
-             '2. 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾；耳朵上什麼都沒有。'
-             '（Do not add any accessory: no earbuds, earrings, necklace, watch or hair ornament; nothing on the ears.）',
+    # the scene, 2026-12-02 (the user: "所以要把人，光，相機，位置都交代清楚", "是不是光要弱一點，看的清楚？"): the image tool
+    # sees one photo's instructions at a time and does not know the 33 are one shoot, so it set up its own light for
+    # each (Gemini avatar_001: the light followed the camera, 13 / 255 between neighbours all the way round). One
+    # sentence about the light (1.7.3) said what the light is not; this says where everything is and what moves.
+    # {camera}: this photo's camera, from scene_words
+    'plain': '**場景（把這一段也交給生圖工具，一字不改）：**\n\n'
+             '這是同一個攝影棚裡拍的 33 張照片中的一張。棚裡的東西都不動，只有相機換位置：\n\n'
+             '1. 人：站在棚正中央的轉軸上，T 字站姿（雙臂向兩側平舉），整組照片都不動。\n'
+             '2. 光：棚的四面、上方和地面都是固定不動的柔光，從每個方向均勻地照。沒有哪一邊比較亮，沒有高光，沒有投下來的影子；'
+             '只有凹進去的地方（下巴下面、腋下、衣服的皺褶）自然地稍微暗一點。同一塊皮膚、同一件衣服，從哪個方向拍亮度都一樣。'
+             '畫面裡看不到燈。\n'
+             '3. 亮度：{bright}\n'
+             '4. 相機：在離人固定距離的圓上繞著人走，遠到沒有透視變形（正交投影）。動的只有相機，光不跟著相機轉。\n'
+             '5. 這一張：{camera}\n'
+             '6. 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾；耳朵上什麼都沒有。\n\n'
+             '（One of 33 photos of the same studio shoot. Nothing in the studio moves except the camera. The person stands '
+             'still in a T-pose on the turntable axis at the centre. The studio walls, ceiling and floor are fixed soft '
+             'lights, lighting evenly from every direction: no side brighter than the other, no highlights, no cast '
+             'shadows, only recesses (under the chin, armpits, folds) naturally a little darker; the same skin and '
+             'clothing brightness from every direction; no lamp in the picture. Brightness: {bright_en} The camera '
+             'circles the person at a fixed distance, orthographic, no perspective; the light does not follow the '
+             'camera. This photo: {camera_en} Do not add any accessory: no earbuds, earrings, necklace, watch or hair '
+             'ornament; nothing on the ears.）',
+    # the brightness as numbers (the user, 2026-12-02: "亮度要定義！"): "medium, soft" is not a definition. The front
+    # photo has nothing to be compared with, so it is told the ends of the scale and the two halves; every later photo
+    # is told the front photo is the measure, by the number the program checks it with (gate1.BALANCE_FAIL, 25 / 255)
+    'bright_first': ('背景是純白（255）。人身上不過曝也不死黑：最亮的地方（皮膚、淺色衣服）不到純白，大約 240 以下；'
+                     '皮膚和淺色衣服最暗的凹處不低於 60。畫面左半和右半的人，平均亮度差不超過 5%。',
+                     'the background is pure white (255). No overexposure and no crushed blacks on the person: the brightest '
+                     'skin and light clothing stay below about 240, the darkest recess of skin or light clothing not below 60. '
+                     'The left and right halves of the figure differ by no more than 5% in mean brightness.'),
+    'bright_next': ('以正面照為準：背景是純白（255）；同一塊皮膚、同一件衣服、同一處頭髮，亮度和正面照上的一樣，'
+                    '差不超過 10%（0–255 的刻度上 25）。畫面左半和右半的人，同樣的材質一樣亮。',
+                    'the front photo is the measure: pure white background (255); the same skin, the same clothing and the '
+                    'same hair as bright as in the front photo, within 10% (25 on the 0-255 scale). The same material equally '
+                    'bright in the left and right halves of the figure.'),
     # the light, 2026-12-02 (the user: "這個有講嗎？畫圖的指令有嗎？"): the spec has had it since 2026-11 (docs/Workflow-and-
     # Validation.md, with the words for the image tool); guides.md, the one thing an executor hands on, said "no
     # directional light" for the front photo only. Gemini avatar_001: in every level photo the same side of the picture
@@ -1040,6 +1069,35 @@ SAY = {
              '而且比綠線瘦（外殼比真的人胖，手臂尤其是；照著綠線填滿，手臂會變成扁平的厚板）。'
              '橘色（俯角、仰角才有）：手臂要在的位置，由正面照定高度、俯視圖定前後。',
 }
+
+
+SIDE_WORD = {0: ('正前方', 'directly in front of'), 45: ('左前方（她的左手那一側）', 'front left of (her left-hand side)'),
+             90: ('正左方（她的左手那一側）', 'directly left of (her left-hand side)'), 135: ('左後方', 'back left of'),
+             180: ('正後方', 'directly behind'), 225: ('右後方', 'back right of'),
+             270: ('正右方（她的右手那一側）', 'directly right of (her right-hand side)'), 315: ('右前方（她的右手那一側）', 'front right of (her right-hand side)')}
+
+
+def scene_words(n):
+    """the words that go to the image tool with photo `n`: the one studio (person, light, camera, where each is and
+    which of them moves) and where this photo's camera stands in it"""
+    if n == 'top':
+        zh, en = '相機在人的正上方，垂直往下拍。', 'the camera is directly above the person, looking straight down.'
+    else:
+        angle = int(n.split('_')[1][:3]); side, side_en = SIDE_WORD[angle]
+        if n.startswith('head_'):
+            zh = f'相機在人的{side} {angle}°，和頭同高，平視；只是拉近到頭佔滿畫面，光和全身照完全一樣。'
+            en = f'the camera is {side_en} the person, at head height, level; only moved in until the head fills the frame, the light exactly as in the full-body photos.'
+        elif n.startswith('el30_'):
+            zh = f'相機在人的{side} {angle}°，升高到比頭還高，往下 30° 看著人。'
+            en = f'the camera is {side_en} the person, raised above the head, looking 30 degrees down at the person.'
+        elif n.startswith('low20_'):
+            zh = f'相機在人的{side} {angle}°，降到接近地面，往上 20° 看著人。'
+            en = f'the camera is {side_en} the person, lowered near the floor, looking 20 degrees up at the person.'
+        else:
+            zh = f'相機在人的{side} {angle}°，和身體的一半同高，平視。'
+            en = f'the camera is {side_en} the person, at half her height, level.'
+    bz, be = SAY['bright_first'] if n == FULL[0] else SAY['bright_next']
+    return SAY['plain'].format(camera=zh, camera_en=en, bright=bz, bright_en=be)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -1258,7 +1316,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas)); files[n] = f
                 if canvas and canvas > im.shape[0]:
                     extra = extra + [SAY['canvas'].format(c=canvas, f=im.shape[0], m=(canvas - im.shape[0]) // 2)]
-                lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', SAY[kind], ''] + [x for e in extra for x in (e, '')]
+                lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', scene_words(n), '', SAY[kind], ''] + [x for e in extra for x in (e, '')]
                 refs[n] = references(n, P)
                 # what is handed to the image AI for this photo, MAX_IMAGES at most (Gemini's tool takes three): its
                 # guide, the model from five sides (the user, 2026-11-30: "模型圖很重要"), and one picture for the look:
@@ -1314,7 +1372,6 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
-                lines += [SAY['plain'], '']
             elif n in fails:
                 lines += [f'## `{n}.jpg`', '']
             if n in fails:
