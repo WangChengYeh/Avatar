@@ -1,4 +1,4 @@
-# AGENTS.md（給 ChatGPT／Codex 等 agent）
+# AGENTS.md（給 ChatGPT 等 agent）
 
 這個 repo 的工作照 SOP 做，你是**執行者**，負責一個 avatar：照 [docs/Agent-Runbook.md](docs/Agent-Runbook.md) 做。
 
