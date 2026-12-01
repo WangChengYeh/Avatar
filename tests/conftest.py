@@ -1,9 +1,24 @@
 import os, shutil, subprocess, sys
 import pytest
 
+# the tests measure with the limits as they are written: body3d/checks.json may stand on an easier rung, and the
+# checkers read their limits when they are imported (before any fixture runs)
+os.environ['AVATAR_EASE'] = '1'
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PKG = os.path.join(os.path.dirname(HERE), 'body3d')
 sys.path.insert(0, PKG)
+
+
+@pytest.fixture(autouse=True)
+def _checks_as_written(monkeypatch):
+    """every test starts with the checks as they are written: the coefficient of the flow (body3d/ease.py) is read
+    from the environment, and next_step.decide sets it from an avatar's order"""
+    monkeypatch.setenv('AVATAR_EASE', '1')          # body3d/checks.json may stand on an easier rung
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d'))
+    import ease
+    monkeypatch.setattr(ease, 'rungs', lambda: [1.0])   # ... and next_step takes its rungs from that file
+    yield
 
 
 def find_blender():

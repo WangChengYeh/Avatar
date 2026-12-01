@@ -1,5 +1,6 @@
 """guides.py（先給輪廓再畫，docs/papers/11-guides-first.md）: the outlines a stage is drawn on come from the photos
 already drawn, perfect photos follow every one of them, and a photo that does not is named"""
+import json
 import os
 import pytest
 import shutil
@@ -183,17 +184,43 @@ def test_a_closeup_framed_elsewhere_or_of_another_head_is_named(synth_set, tmp_p
     assert g.differ((g.ct.segment(base)[0] > 0)[r], good[r]) < 3.0
 
 
-def test_three_tries_then_the_photo_is_let_through(synth_set, tmp_path):
+def test_the_front_photo_is_measured_as_written_on_any_rung(synth_set, tmp_path, monkeypatch):
+    """the flow's coefficient (checks.json "ease") makes every check easier, but not the front photo's: once released
+    it is locked with its model, and a front photo let through four times as loosely would be locked for good"""
+    photos = some(synth_set, tmp_path / 'photos', [g.FULL[0], g.FULL[180]])
+    monkeypatch.setenv('AVATAR_EASE', '4')
+    st = g.status(photos)
+    rows = {(r['photo'], r['item']): r['limit'] for part in st['before'] for r in part['results']}
+    rows.update({(r['photo'], r['item']): r['limit'] for r in st['results']})
+    assert rows[(g.FULL[0], '左右置中')] == g.FRONT_CENTRE_FAIL                       # the front photo: as written
+    assert rows[(g.FULL[180], '頭頂的高度')] == 4 * g.ROW_FAIL                        # the back photo: on the rung
+    assert os.environ['AVATAR_EASE'] == '4'                                           # and the rung is left as it was
+
+
+def test_after_three_tries_the_item_grows_easier_and_no_photo_goes_through_unmet(synth_set, tmp_path):
+    """the user, 2026-12-01: "放行是3次之後這項規格 每多一次就new factor = factor * 1.2". A photo that missed an item
+    three times used to be let through as it was, and the photos after it were drawn from it. Now it is asked for
+    again, and from the fourth try on that item is 1.2 times easier each try, for this photo, until it is met"""
     photos = some(synth_set, tmp_path / 'photos'); out = str(tmp_path / 'guides')
     p = os.path.join(photos, g.FULL[225] + '.jpg')
-    for i, dx in enumerate((45, 50, 55)):                                           # drawn too low each time
-        shutil.copyfile(os.path.join(str(synth_set), g.FULL[225] + '.jpg'), p); moved(p, dx=dx, dy=dx)
+    def drawn(dy):                                                                  # the 225 deg photo drawn `dy` px too low
+        shutil.copyfile(os.path.join(str(synth_set), g.FULL[225] + '.jpg'), p); moved(p, dy=dy)
         st = g.make(photos, out)
-        if i < g.MAX_TRIES - 1:
-            assert st['stage'] == 4 and g.make(photos, out)['stage'] == 4          # asking again is not another try
-    # let through: gate 1 is the judge from here. The next stage goes on from the photo as it is (its close-up is
-    # measured against it)
-    assert st['stage'] == 5 and st['waived'] == [g.FULL[225]] and st['redo'] == ['head_225deg']
+        res = st['results'] if st['stage'] == 4 else st['before'][3]['results']    # met: the part is behind it
+        return st, {r['item']: r for r in res if r['photo'] == g.FULL[225]}
+    for dy in (45, 50, 55):
+        st, rows = drawn(dy)
+        assert st['stage'] == 4 and st['redo'] == [g.FULL[225]] and not st['waived'] and rows['頭頂的高度']['limit'] == g.ROW_FAIL
+        assert g.make(photos, out)['stage'] == 4                                    # asking again is not another try
+    st, rows = drawn(60)                                                            # the fourth try: 1.2 times, still far off
+    assert st['stage'] == 4 and rows['頭頂的高度']['limit'] == round(g.ROW_FAIL * 1.2, 2) and rows['頭頂的高度']['grown'] == 1.2
+    assert '放寬到 1.2 倍' in rows['頭頂的高度']['msg']
+    px = g.front_lines(g.Photos(photos).mask(g.FULL[0]))['s'] / 1000                # px in a mm of these photos
+    st, rows = drawn(int(13.5 * px))                # the fifth: 1.44 times. 13.5 mm low: over every limit as written (12, 10), inside 1.44 times
+    assert rows['頭頂的高度']['level'] == 'PASS' and rows['頭頂的高度']['grown'] == 1.44 and rows['手臂上緣的高度']['level'] == 'PASS'
+    assert st['stage'] != 4 and not st['waived']                                    # met: the next part
+    log = json.load(open(os.path.join(out, 'stage_log.json')))
+    assert len(log[g.ITEMS][g.FULL[225]]['頭頂的高度']) == 4                          # the four versions that missed it
 
 
 def test_a_new_avatar_is_drawn_stage_by_stage(synth_set, tmp_path):
@@ -254,16 +281,20 @@ def test_an_empty_newest_version_is_filled_from_the_last_one_never_started_over(
     assert '階段 1.1' not in r['why'] and '01_000deg_front' not in r['steps'][0]
 
 
-def test_a_photo_let_through_stays_let_through_in_the_next_version(synth_set, tmp_path):
-    """a retouch round opens a new version with the photos copied: the three tries do not start again"""
+def test_what_was_tried_on_a_photo_carries_into_the_next_version(synth_set, tmp_path):
+    """a retouch round opens a new version with the photos copied: the tries do not start again. The fourth try of
+    an item is the fourth in the next version too, and is measured 1.2 times easier"""
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'
     p1 = some(synth_set, str(ws / 'v001' / 'photos')); bad = os.path.join(p1, g.FULL[225] + '.jpg')
-    for dx in (45, 50, 55):
-        shutil.copyfile(os.path.join(str(synth_set), g.FULL[225] + '.jpg'), bad); moved(bad, dy=dx)
+    for dy in (45, 50, 55):
+        shutil.copyfile(os.path.join(str(synth_set), g.FULL[225] + '.jpg'), bad); moved(bad, dy=dy)
         ns.draw_step(str(ws), 1, p1, 'me')
-    p2 = some(p1, str(ws / 'v002' / 'photos'))
+    p2 = some(p1, str(ws / 'v002' / 'photos')); again = os.path.join(p2, g.FULL[225] + '.jpg')
+    shutil.copyfile(os.path.join(str(synth_set), g.FULL[225] + '.jpg'), again); moved(again, dy=60)
     r = ns.draw_step(str(ws), 2, p2, 'me')
-    assert r is None or g.FULL[225] not in r['steps'][0].split('畫這')[-1], r       # not asked for again (it may be named as a reference)
+    st = json.load(open(ws / 'v002' / 'guides' / 'stage.json'))
+    row = [x for x in st['results'] if x['photo'] == g.FULL[225] and x['item'] == '頭頂的高度'][0]
+    assert r['state'] == 'DRAW' and row['grown'] == 1.2 and row['level'] == 'FAIL'
     assert os.path.exists(ws / 'stage_log.json') and not os.path.exists(ws / 'v002' / 'guides' / 'stage_log.json')
 
 
@@ -971,31 +1002,19 @@ def test_on_a_wider_canvas_the_photos_handed_over_lie_on_that_canvas_too(tmp_pat
     assert st['hand'][g.FULL[180]][1] == os.path.join(os.path.abspath(ph), g.FULL[0] + '.jpg')
 
 
-def test_a_whole_part_let_through_unmet_is_told_to_claude(tmp_path):
+def test_no_part_is_let_through_unmet(tmp_path):
     """ChatGPT avatar_001 v098: the back, both sides, the four diagonals, the top view and the 16 tilted photos each
-    failed their part three times and were let through; the run that followed had 104 items at gate 1. One photo
-    the tool cannot get right is left to gate 1; a part of which no photo was met goes to Claude, once"""
+    failed their part three times and were let through; the run that followed had 104 items at gate 1. Then a whole
+    part let through was told to Claude. Since 2026-12-01 nothing is let through: a photo is asked for again, its
+    item growing easier from the fourth try"""
     import json
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_007'; ph = str(ws / 'v001' / 'photos')
     _model_photo(ph, g.FULL[0], 0); _model_photo(ph, g.FULL[180], 180, dy=-60)           # the back drawn 60 px too high
     json.dump({g.FULL[180]: ['an earlier try', 'another']}, open(ws / 'stage_log.json', 'w'))
     state = dict(staged=dict(order=None, version=1, stance=False, follow=False), front_ok=ns.front_digest(ph))
     r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', None, state)
-    assert r['state'] == 'ESCALATE' and '整段' in r['why'] and 'back' in r['why'] and '--waiting-message' in r['steps'][-1]
-    assert (ws / 'issue.md').read_text(encoding='utf-8').startswith('球在：Claude')
-    r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', None, dict(state, waiting=None))
-    assert r['state'] == 'DRAW' and '階段 1.3' in r['why']                                # told once; then it goes on
-    # a part the order keeps whole is not being drawn: its let-through is an old one, and no reason to stop
-    # (Gemini avatar_001 v069: the kept top view stopped the 16 tilted photos)
-    import next_step
-    old = next_step.orders
-    try:
-        next_step.orders = lambda: {'gemini/avatar_007': dict(id='k1', keep=[g.FULL[0], g.FULL[180]])}
-        state2 = dict(staged=dict(order='k1', version=1, stance=False, follow=False), front_ok=ns.front_digest(ph))
-        r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', None, state2)
-        assert r['state'] == 'DRAW' and '階段 1.3' in r['why'], r
-    finally:
-        next_step.orders = old
+    assert r['state'] == 'DRAW' and '階段 1.2' in r['why'] and g.FULL[180] in r['steps'][0]
+    assert json.load(open(ws / 'v001' / 'guides' / 'stage.json'))['waived'] == []
 
 
 def test_a_diagonal_photo_drawn_to_the_side_does_not_shorten_the_arms_of_the_shape(tmp_path):

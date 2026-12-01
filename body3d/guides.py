@@ -24,8 +24,10 @@
 階段 1.3 分兩輪：先畫左側面，量過了才畫右側面（右邊照左邊翻轉，左邊沒量過就不能當來源）。階段 1.4 的四張斜角一起畫：
 右邊的斜角不再照左邊翻轉（2026-12-01，人定的：生圖工具照不準翻轉的斜角輪廓），和左邊一樣照貼圖底圖。
 
-每一段畫完就量那一段（check）：沒照著線的照片點名重畫。同一張連續 MAX_TRIES 次沒過就先放行（記在 stage_log.json），
-最後仍由 run_all 的四道關卡判定：這裡的量只是提早說，不是另一道關卡。
+每一段畫完就量那一段（check）：沒照著線的照片點名重畫，量過才往下。同一張的同一項，前 MAX_TRIES 次用原本的門檻；
+之後每多畫一次，那一項對這一張放寬 GROW 倍（次數記在 stage_log.json）。正面照不放寬。
+每一條門檻的名字和數字在 checks.json（ease.py）；整個流程的係數也在那裡。
+最後仍由 run_all 的四道關卡判定：這裡的量是提早說，不是另一道關卡。
 """
 import argparse
 import hashlib
@@ -39,8 +41,9 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
+import ease                            # noqa: E402
 
-__version__ = '1.6.1'
+__version__ = '1.7.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -77,7 +80,14 @@ LEFT_OF = {FULL[a]: a < 180 for a in ANGLES}          # the photos of her left s
 # against a limit of 3 %; ChatGPT avatar_001 v100: 7.4 % and 27.4 %, let through after three tries, and the 315 deg
 # photo then spoilt a dozen items of gate 1). They are drawn like the left ones, on the level photos laid on the model
 FLIPS = (180, 270)
-MAX_TRIES = 3                    # a photo that fails its stage this many times in a row is let through
+ITEMS = '#items'                  # in the tries log: per photo and item, the versions that missed the item
+MAX_TRIES = 3                    # tries of a photo at an item as it is written; after them the item grows easier
+# the user, 2026-12-01: "放行是3次之後這項規格 每多一次就new factor = factor * 1.2". Until then a photo that failed
+# three times was let through as it was, and the photos after it were drawn from it (ChatGPT avatar_001 v100: a
+# 315 deg photo 27 % off its outline went through, and a dozen items of gate 1 followed it). Now no photo goes
+# through unmet: from the fourth try on, the item it keeps missing is 1.2 times easier with every try, for this
+# photo only, until it is met; how far it had to grow is written with the result
+GROW = 1.2
 
 # what "followed the line" means. Calibrated on the two perfect sets (renders of known models with the spec cameras:
 # luna-v1, synth) and on what the AI drew without guides (Gemini avatar_001 v015, ChatGPT avatar_001 R83):
@@ -89,35 +99,35 @@ MAX_TRIES = 3                    # a photo that fails its stage this many times 
 #   close-up vs 4x head   0.8-2.5 %    1.3-2.8 and 7.7-12.8 %  16-31 % (all eight)
 #   top view outside      <= 0.1 %     1.0 %                   1.6 %
 # FAIL = clearly not the same outline.
-ROW_FAIL = 12.0                  # mm: head top / floor of a level photo against the front photo
-ARM_ROW_FAIL = 10.0              # mm: upper / lower edge of the arms of a level photo against the front photo
-SPAN_FAIL = 8.0                  # %: hand tip to hand tip against the front photo's times |cos angle| (5 deg at 45 deg)
-FACE_FAIL = 9.0                  # mm: a feature of the face in the front photo against the template's in its guide (gate 4's limit for a feature's place)
-BAND_FAIL = 12.0                 # mm: the part of the body (calf, thigh, hip, waist, chest) furthest from the model's, front or side (an initial value)
-WIDTH_FAIL = 5.0                 # %: the front photo's width at chest, waist, hip, thigh, calf against the model's (gate 1 fails two photos 5 % apart there)
-FRONT_SHAPE_FAIL = 8.0           # mm: the front photo's outline below the neck against the template's in its guide (an initial value)
-POSE_FAIL = 10.0                 # mm: the middle of each leg in the front photo against the template's in its guide (an initial value)
-DIAG_CENTRE_FAIL = 15.0          # mm: the middle of a diagonal photo (hand tip to hand tip) against the model's seen from that angle
-STANCE_FAIL = 8.0                # mm: the left side photo's outline below the shoulders against the template's side outline
+ROW_FAIL = ease.rule('stage.ROW_FAIL', 12.0, scale=False)                  # mm: head top / floor of a level photo against the front photo
+ARM_ROW_FAIL = ease.rule('stage.ARM_ROW_FAIL', 10.0, scale=False)              # mm: upper / lower edge of the arms of a level photo against the front photo
+SPAN_FAIL = ease.rule('stage.SPAN_FAIL', 8.0, scale=False)                  # %: hand tip to hand tip against the front photo's times |cos angle| (5 deg at 45 deg)
+FACE_FAIL = ease.rule('stage.FACE_FAIL', 9.0, scale=False)                  # mm: a feature of the face in the front photo against the template's in its guide (gate 4's limit for a feature's place)
+BAND_FAIL = ease.rule('stage.BAND_FAIL', 12.0, scale=False)                 # mm: the part of the body (calf, thigh, hip, waist, chest) furthest from the model's, front or side (an initial value)
+WIDTH_FAIL = ease.rule('stage.WIDTH_FAIL', 5.0, scale=False)                 # %: the front photo's width at chest, waist, hip, thigh, calf against the model's (gate 1 fails two photos 5 % apart there)
+FRONT_SHAPE_FAIL = ease.rule('stage.FRONT_SHAPE_FAIL', 8.0, scale=False)           # mm: the front photo's outline below the neck against the template's in its guide (an initial value)
+POSE_FAIL = ease.rule('stage.POSE_FAIL', 10.0, scale=False)                 # mm: the middle of each leg in the front photo against the template's in its guide (an initial value)
+DIAG_CENTRE_FAIL = ease.rule('stage.DIAG_CENTRE_FAIL', 15.0, scale=False)          # mm: the middle of a diagonal photo (hand tip to hand tip) against the model's seen from that angle
+STANCE_FAIL = ease.rule('stage.STANCE_FAIL', 8.0, scale=False)                # mm: the left side photo's outline below the shoulders against the template's side outline
                                  # (photos not drawn on it: 13-40 mm; no photo was drawn on it yet, so the limit is a first guess)
 # the user, 2026-12-01: "都ok" (from 3 to 6). The image tools reach 3.5-14 %; at 3 % the back and the right side were let
 # through after three tries every time (Gemini avatar_001: 4.85 % and 5.23 %, photos that pass gate 1; ChatGPT: 8.5 %)
 # ... and to 10 the same day (the user: "修很多次圖修不出來的規格，Claude 這邊要放寬"): ChatGPT avatar_001's right side stood at
 # 8.5 % over three versions and more than six drawings; gate 1 holds the same pair by the body below the arms and passes it
-FLIP_FAIL = 10.0                 # %: outline against the opposite photo flipped (not shared / union)
-HEAD_FAIL = 5.0                  # %: close-up outline above the shoulders against the full-body head enlarged 4x
-HEAD_AIM_FAIL = 10.0             # mm: where the head sits in a close-up against the full-body head enlarged 4x
-TOP_SPAN_FAIL = 3.0              # %: the top view's width against the front view's
+FLIP_FAIL = ease.rule('stage.FLIP_FAIL', 10.0, scale=False)                 # %: outline against the opposite photo flipped (not shared / union)
+HEAD_FAIL = ease.rule('stage.HEAD_FAIL', 5.0, scale=False)                  # %: close-up outline above the shoulders against the full-body head enlarged 4x
+HEAD_AIM_FAIL = ease.rule('stage.HEAD_AIM_FAIL', 10.0, scale=False)             # mm: where the head sits in a close-up against the full-body head enlarged 4x
+TOP_SPAN_FAIL = ease.rule('stage.TOP_SPAN_FAIL', 3.0, scale=False)              # %: the top view's width against the front view's
 # 3 until 2026-12-01: Gemini avatar_001's top view read 3.15 % after three tries, a photo gate 1 passes (same rule as above)
-TOP_OUT_FAIL = 4.0               # %: of the top view's figure outside the level ring's hull seen from above
-TOP_ARM_FAIL = 15.0              # mm: how far before or behind the trunk the arms lie in the top view, against the model's
-TILT_OUT_FAIL = 3.0               # %: of a tilted photo's figure outside the level ring's hull seen from its camera
-TILT_ROW_FAIL = 25.0              # mm: head top / lowest point of a tilted photo against the hull's (gate 1: the aim height)
-TILT_SPAN_FAIL = 3.0              # %: a tilted photo's width against the hull's (the camera's distance and its angle)
-TILT_CENTRE_FAIL = 12.0           # mm: the middle of a tilted photo's width against the hull's (gate 1: the pair's centre)
+TOP_OUT_FAIL = ease.rule('stage.TOP_OUT_FAIL', 4.0, scale=False)               # %: of the top view's figure outside the level ring's hull seen from above
+TOP_ARM_FAIL = ease.rule('stage.TOP_ARM_FAIL', 15.0, scale=False)              # mm: how far before or behind the trunk the arms lie in the top view, against the model's
+TILT_OUT_FAIL = ease.rule('stage.TILT_OUT_FAIL', 3.0, scale=False)               # %: of a tilted photo's figure outside the level ring's hull seen from its camera
+TILT_ROW_FAIL = ease.rule('stage.TILT_ROW_FAIL', 25.0, scale=False)              # mm: head top / lowest point of a tilted photo against the hull's (gate 1: the aim height)
+TILT_SPAN_FAIL = ease.rule('stage.TILT_SPAN_FAIL', 3.0, scale=False)              # %: a tilted photo's width against the hull's (the camera's distance and its angle)
+TILT_CENTRE_FAIL = ease.rule('stage.TILT_CENTRE_FAIL', 12.0, scale=False)           # mm: the middle of a tilted photo's width against the hull's (gate 1: the pair's centre)
 FRONT_HEIGHT = (0.846, 0.03)     # the figure fills this share of the frame height, +- this much
-FRONT_CENTRE_FAIL = 25.0         # mm: the figure's axis off the image centre
-FRONT_ARM_FAIL = 25.0            # mm: an arm's height at 30 cm from the axis against 55 cm (arms level)
+FRONT_CENTRE_FAIL = ease.rule('stage.FRONT_CENTRE_FAIL', 25.0, scale=False)         # mm: the figure's axis off the image centre
+FRONT_ARM_FAIL = ease.rule('stage.FRONT_ARM_FAIL', 25.0, scale=False)            # mm: an arm's height at 30 cm from the axis against 55 cm (arms level)
 
 GREEN, ORANGE, BLUE, GREY = (0, 170, 0), (0, 140, 255), (200, 110, 30), (150, 150, 150)
 PINK, DARK, TEAL = (150, 60, 220), (70, 70, 70), (160, 150, 0)      # the top's edge, the trousers' edge, the body shape
@@ -266,6 +276,7 @@ def head_rows(mm):
 # measuring: did the photo follow its lines
 
 def _r(photo, item, value, limit, unit, msg):
+    limit = round(ease.le(limit), 2)                # the flow's one coefficient (ease.py): 1 is the limit as written
     return dict(photo=photo, item=item, value=round(float(value), 2), limit=limit, unit=unit,
                 level='FAIL' if abs(value) > limit else 'PASS', msg=msg)
 
@@ -1062,9 +1073,32 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
     waived = []; before = []                           # before: what the stages already passed measured (state_page)
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
-        res = check_stage(P, key, stance and (key != 'front' or not follow))
+        if key == 'front':             # locked with its model once released: measured as written, on whatever rung the flow is
+            was = os.environ.get('AVATAR_EASE'); os.environ['AVATAR_EASE'] = '1'
+            try:
+                res = check_stage(P, key, stance and not follow)
+            finally:
+                os.environ.pop('AVATAR_EASE') if was is None else os.environ.__setitem__('AVATAR_EASE', was)
+        else:
+            res = check_stage(P, key, stance)
         # a released photo is not sent back: it was measured and looked at as it was drawn. Gemini, v040: its released
         # front photo, enlarged from 1024 to 2048 (an enlargement step tried and withdrawn on 2026-11-30), measured 8.2 mm where it had measured 7.7 (limit 8)
+        if key != 'front':             # never the front photo: every photo is drawn from it, and the model has to be met
+            items = log.setdefault(ITEMS, {})           # {photo: {item: [the versions that missed it]}}
+            for r in res:
+                n = r['photo']
+                if r['level'] != 'FAIL' or n in released or not r.get('limit'):
+                    continue
+                d = P.digest(n)
+                seen = items.setdefault(n, {}).setdefault(r['item'], list(log.get(n, [])))   # a log from before: the photo's tries
+                k = max(0, len([x for x in seen if x != d]) - (MAX_TRIES - 1))
+                if k:
+                    r['grown'] = round(GROW ** k, 2); r['limit'] = round(r['limit'] * GROW ** k, 2)
+                    r['msg'] += f'（這一項重畫 {len([x for x in seen if x != d])} 次都沒過，對這張放寬到 {r["grown"]:g} 倍：{r["limit"]:g} {r["unit"]}）'
+                    if abs(r['value']) <= r['limit']:
+                        r['level'] = 'PASS'
+                if r['level'] == 'FAIL' and d not in seen:
+                    seen.append(d)
         bad = sorted({r['photo'] for r in res if r['level'] == 'FAIL' and (r['photo'] not in released or r['item'] == '大小')})
         redo = []
         for n in bad:
@@ -1072,10 +1106,7 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
             d = P.digest(n)
             if d not in tries:
                 tries.append(d)
-            if len(tries) >= MAX_TRIES and key != 'front':
-                waived.append(n)       # never the front photo: every photo is drawn from it, and the model has to be met
-            else:
-                redo.append(n)
+            redo.append(n)             # no photo is let through unmet (GROW)
         if missing or redo:
             draw = missing + redo
             if key == 'sides':
@@ -1274,8 +1305,6 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     if st['misnamed']:
         lines += ['**檔名不對的照片（已經畫了，改檔名就好，不用重畫）：**'] + [f'- `{f}` 要改成 `{n}.jpg`（JPEG 格式、小寫 .jpg）'
                                                                     for n, f in sorted(st['misnamed'].items())] + ['']
-    if st['waived']:
-        lines += ['連續 {} 次沒照著線、先放行的照片（最後由四道關卡判定）：{}'.format(MAX_TRIES, '、'.join(st['waived'])), '']
     open(os.path.join(out, 'guides.md'), 'w', encoding='utf-8').write('\n'.join(lines))
     st['files'] = files; st['guides'] = os.path.join(out, 'guides.md'); st['references'] = refs
     st['hand'] = {n: [path for path, _ in v] for n, v in hand.items()}

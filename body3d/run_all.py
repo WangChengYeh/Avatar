@@ -136,6 +136,9 @@ def find_blender(given):
     return None
 
 
+EASE = 1.0                       # set in main (--ease / AVATAR_EASE)
+
+
 def run(cmd, cwd, log, ok_codes=(0,), show_output=False):
     print('   $', ' '.join(os.path.basename(c) if i < 2 else c for i, c in enumerate(cmd)), flush=True)
     t = time.time()
@@ -345,6 +348,8 @@ def main(argv=None):
     ap.add_argument('--name', default='body')
     ap.add_argument('--blender')
     ap.add_argument('--force', action='store_true', help='關卡有 FAIL 也繼續做完（診斷用，之後的成果都標 _FAIL）')
+    ap.add_argument('--ease', type=float, default=None,
+                    help='整個流程的檢查係數（ease.py）：1 是原來的門檻，2 放寬兩倍，0.5 嚴一倍；沒給就用環境變數 AVATAR_EASE，再沒有就是 1')
     ap.add_argument('--no-autofix', action='store_true', help='照片檢查未通過時不自動修正')
     ap.add_argument('--from', dest='start', choices=STEPS, default='check')
     ap.add_argument('--only', choices=STEPS)
@@ -359,6 +364,11 @@ def main(argv=None):
     ap.add_argument('--model', metavar='model_lock.json', help='這個人物鎖住的模型（預設找 avatar 資料夾裡的 model_lock.json）')
     ap.add_argument('--version', action='version', version=f'body3d {__version__}')
     a = ap.parse_args(argv)
+    import ease as ease_
+    if a.ease:                                       # one coefficient for every checker this run starts (they read the environment)
+        os.environ['AVATAR_EASE'] = str(a.ease)
+    global EASE
+    EASE = ease_.value()
 
     img = os.path.abspath(a.img_dir); out = os.path.abspath(a.out_dir)
     photos0 = img                                    # the photos as given: what the fingerprints are of
@@ -367,8 +377,8 @@ def main(argv=None):
         prev = os.path.abspath(a.reuse)
         po = (load_checkpoint(prev) or {}).get('opts') or {}
         same = (po and not (os.path.isdir(out) and os.listdir(out))            # a new, empty output folder
-                and (po.get('name'), po.get('pose'), po.get('force'), po.get('no_autofix'))
-                == (a.name, a.pose, bool(a.force), bool(a.no_autofix))
+                and (po.get('name'), po.get('pose'), po.get('force'), po.get('no_autofix'), float(po.get('ease') or 1))
+                == (a.name, a.pose, bool(a.force), bool(a.no_autofix), EASE)   # another coefficient: every gate is measured again
                 and a.template in (None, 'auto', po.get('template')))
         at = resume_point(prev, photos0) if same else 'check'
         if at != 'check':
@@ -421,7 +431,7 @@ def main(argv=None):
     diagnosis = []                 # leaves of the diagnosis tree for the FAILs (diagnose.py, docs/Diagnosis-Tree.md)
 
     # --- one record per step (work/checkpoint.json): its fingerprint, what it left, where the log stood -----------
-    opts = dict(name=a.name, pose=a.pose, template=a.template, force=bool(a.force), no_autofix=bool(a.no_autofix))
+    opts = dict(name=a.name, pose=a.pose, template=a.template, force=bool(a.force), no_autofix=bool(a.no_autofix), ease=EASE)
     # the model this figure is locked with (the user, 2026-12-01: "重建成品時要改用鎖住的模型"): next_step keeps it beside
     # the versions as model_lock.json ({'sliders', 'targets'}); the MakeHuman body of the result starts from it, not
     # from the sliders mh_prep.py had of its own. No such file (photos run by hand): as before
@@ -585,7 +595,7 @@ def main(argv=None):
         print(f'  可交付: {"是" if deliverable else "否"}' + ('' if deliverable else
               '（有 FAIL）' if any(f for f, _, _ in gates.values()) else '（沒有從頭跑完四道關卡）'))
         json.dump(dict(gates={g: dict(FAIL=f, WARN=w, PASS=p_, TOTAL=f + w + p_) for g, (f, w, p_) in gates.items()},
-                       deliverable=deliverable, code=code, **made_with),
+                       deliverable=deliverable, code=code, ease=EASE, **made_with),
                   open(os.path.join(out, 'gates.json'), 'w'), ensure_ascii=False, indent=1)
 
     def client_report(quick=False):

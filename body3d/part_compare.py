@@ -27,6 +27,8 @@ import sys
 
 import cv2
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ease
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'steps'))
@@ -35,9 +37,9 @@ import camera
 # What differs inside one region of the body. Full-body photo: as a share of the whole figure, so a hand (1 % of
 # the figure) that is half wrong does not outweigh a torso that is a tenth wrong. Head close-up: the head region
 # alone, as a share of the head (the sliver of shoulders in the frame is not judged).
-LEVEL_PASS, LEVEL_FAIL = 0.015, 0.025
-HEAD_PASS, HEAD_FAIL = 0.06, 0.09
-TILT_PASS, TILT_FAIL = 0.03, 0.045           # the two tilted rings (from above, from below): as the level ring, a share of the figure
+LEVEL_PASS, LEVEL_FAIL = ease.rule('gate4.LEVEL_PASS', 0.015), ease.rule('gate4.LEVEL_FAIL', 0.025)
+HEAD_PASS, HEAD_FAIL = ease.rule('gate4.HEAD_PASS', 0.06), ease.rule('gate4.HEAD_FAIL', 0.09)
+TILT_PASS, TILT_FAIL = ease.rule('gate4.TILT_PASS', 0.03), ease.rule('gate4.TILT_FAIL', 0.045)           # the two tilted rings (from above, from below): as the level ring, a share of the figure
 TILT_KINDS = ('el30', 'low20')
 PERFECT = {'main': 0.9, 'head': 4.0, 'tilt': 2.0}         # the largest value on perfect photos, both templates (%), for the report
 COLOURS = 7                                  # colour clusters before shades are joined
@@ -46,7 +48,7 @@ MIN_PART = 0.02                              # smaller than this share of the fi
 MIN_REGION = 0.008                           # a region of the body smaller than this share of the figure: not judged
 TOLERANCE = 9                                # px at 1024: a part's edge may sit 4 px off
 RIM = 12                                     # px at 1024 (6 mm in a close-up): the rim of a head, where hair mixes with the background
-GARMENT_PASS, GARMENT_FAIL = 8.0, 12.0       # mm: the mean distance between a garment's outline in the model and in the photo
+GARMENT_PASS, GARMENT_FAIL = ease.rule('gate4.GARMENT_PASS', 8.0), ease.rule('gate4.GARMENT_FAIL', 12.0)       # mm: the mean distance between a garment's outline in the model and in the photo
 PERFECT_GARMENT = 6.9                        # mm: the largest on perfect photos (luna 5.3, synth1 3.5, synth2 6.9)
 PIECE, SPECK_FAR = 0.03, 40                  # a speck: a piece under this share of a garment and over this many px (8 cm) from the other picture's
 FIRST = 3                                    # the parts that differ most are the ones to fix this round

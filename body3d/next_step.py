@@ -579,28 +579,6 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         return stop(ws, state, agent or '', avatar or os.path.basename(ws),
                     f'正面照畫了 {tries} 次都沒有照著模型（' + '；'.join(f'{x["item"]} {x["value"]:.1f} {x["unit"]}，門檻 {x["limit"]:g}'
                                                             for x in st['results'] if x['level'] == 'FAIL') + '）。正面照不放行，所以停下來。', me, kind='front')
-    # a whole part let through unmet is no part done (ChatGPT avatar_001 v098: every photo after the front one failed
-    # its part three times and was let through, 24 of them; the run ended with 104 items at gate 1). One photo that
-    # the tool cannot get right is left to gate 1; a part of which not one photo was met is told to Claude
-    if state is not None and st['waived']:
-        # ... not a part Claude's order keeps whole: those photos are not being drawn, their let-through is an old one
-        # (Gemini avatar_001 v069: the kept top view, 3.15 % against 3.0 %, stopped the 16 tilted photos)
-        kept_ = set(order_.get('keep') or [])
-        parts_ = [key for key, _, names in guides.STAGES if key != 'front' and all(n_ in st['waived'] for n_ in names)
-                  and not all(n_ in kept_ for n_ in names)]
-        told = state.setdefault('waived_told', [])
-        new_parts = [k for k in parts_ if f'{order_.get("id")}:{k}' not in told]
-        if new_parts:
-            told += [f'{order_.get("id")}:{k}' for k in new_parts]
-            issue = os.path.join(ws, 'issue.md'); agent_ = agent or 'executor'
-            open(issue, 'w', encoding='utf-8').write(
-                f'球在：Claude（一整段的照片都沒有照著底圖，全部是 {guides.MAX_TRIES} 次後放行的）\n\n> 由 **{agent_}** 發（執行者，{avatar or os.path.basename(ws)}）\n\n'
-                f'`{os.path.basename(vdir(ws, n))}`：這幾段的照片每一張都試了 {guides.MAX_TRIES} 次沒過：' + '、'.join(new_parts) + '。'
-                '一張過不了可以留給第 1 關；一整段都過不了，多半是底圖、交給生圖工具的圖或檢查有問題，再畫下去也是白畫。\n\n'
-                '請附上這幾段每一張量到的數字（`guides/stage.json`）和一張底圖、一張畫出來的照片。\n')
-            return dict(state='ESCALATE', why=f'一整段的照片都是 {guides.MAX_TRIES} 次沒過被放行的（{"、".join(new_parts)}）：不要再往下畫，放一則訊息給 Claude', steps=[
-                message_step(ws, agent_, issue, [os.path.join(gdir, 'stage.json')], title='求救_整段都沒過'),
-                f'{me} --waiting-message   # 登記等待；Claude 看過後 next_step 會給下一步'])
     fit_step = []
     if follow and loop_say:
         note = os.path.join(ws, 'model_fit.md')
@@ -627,8 +605,6 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         why += '。沒有照著線、要重畫的：' + '；'.join(f'{k}（{"、".join(v)}）' for k, v in sorted(bad.items()))
     if st['misnamed']:
         why += '。檔名不對（改檔名就好，不用重畫）：' + '、'.join(f'{f} → {k}.jpg' for k, f in sorted(st['misnamed'].items()))
-    if st['waived']:
-        why += f'。連續 {guides.MAX_TRIES} 次沒照著線、先放行的：{"、".join(st["waived"])}'
     # what goes to the image AI is listed per photo in guides.md, three images at most (guides.MAX_IMAGES): Gemini's tool
     # takes no more, and four were asked for. The user, 2026-11-30: what is not needed is left out; the model picture is
     give = (f'照 {st["guides"]} 畫：每一張照片底下列了要交給生圖 AI 的圖（最多 {guides.MAX_IMAGES} 張：它的輪廓圖，'
@@ -663,7 +639,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         # one part is drawn and measured: its photos go to the Drive now, and a message says where the avatar is
         last = [b for b in st.get('before') or [] if b.get('stage') == st['stage'] - 1]
         rows = ['| 照片 | 量什麼 | 量到 | 門檻 | 結果 |', '| --- | --- | --- | --- | --- |'] + [
-            f'| {x["photo"]} | {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} | {"過" if x["level"] == "PASS" else "沒過（已放行）"} |'
+            f'| {x["photo"]} | {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} | {("過（這一項放寬到 " + format(x["grown"], "g") + " 倍）" if x.get("grown") else "過") if x["level"] == "PASS" else "沒過"} |'
             for b in last for x in b['results']]
         done_names = list(guides.STAGES[st['stage'] - 2][2])
         told = progress_steps(
@@ -677,12 +653,16 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         + told + [me])
 
 
+EASE = 1.0                            # this avatar's coefficient now (set by decide)
+
+
 def run_cmd(photos, out, name, template, reuse=None):
     t = f' --template {template}' if template not in (None, 'auto') else ''
     q = shlex.quote
     # the same photos under changed code: the steps of the last version whose code did not change are reused
     r = f' --reuse {q(reuse)}' if reuse and os.path.exists(os.path.join(reuse, 'work', 'checkpoint.json')) else ''
-    return f'{q(sys.executable)} {q(os.path.join(REPO, "body3d", "run_all.py"))} {q(photos)} {q(out)} --name {q(name)}{t}{r}'
+    e = f' --ease {EASE:g}' if EASE != 1 else ''      # the coefficient of every check (ease.py); 1 is not written
+    return f'{q(sys.executable)} {q(os.path.join(REPO, "body3d", "run_all.py"))} {q(photos)} {q(out)} --name {q(name)}{t}{r}{e}'
 
 
 def next_version_steps(ws, n, photos, name, template, why='', reuse=None):
@@ -952,7 +932,22 @@ def drive_files(ws, n=None):
     return drive_dir(ws, n), files + glb + ['gates.json', 'next_step.md'] + review
 
 
+def ease_now(order, state):
+    """(the coefficient of the checks for this avatar now, the rungs): body3d/checks.json has the rungs to take one
+    after the other, each when the one before is passed ("ease": [4, 2, 1], or one number; ease.py). One file for
+    every avatar; where an avatar is on the ladder is its own (state)"""
+    sys.path.insert(0, HERE)
+    import ease
+    rungs = ease.rungs()
+    if state.get('ease_for') != rungs:                 # another ladder: from its first rung
+        state['ease_for'] = rungs; state['ease_i'] = 0
+    return rungs[min(state.get('ease_i', 0), len(rungs) - 1)], rungs
+
+
 def decide(ws, avatar, agent, name, template, state):
+    global EASE
+    EASE, rungs = ease_now(orders().get(f'{(agent or "").lower()}/{avatar}'), state)
+    os.environ['AVATAR_EASE'] = str(EASE)              # the stage checks of this call (guides.py) and the runs it starts
     vs = versions(ws)
     cn, cur = vs[-1] if vs else (0, None)
     photos = os.path.join(cur, 'photos') if cur and has_photos(os.path.join(cur, 'photos')) else None
@@ -1055,12 +1050,11 @@ def decide(ws, avatar, agent, name, template, state):
             if os.path.exists(log_):
                 old_ = load(log_, {}) or {}
                 shutil.copyfile(log_, os.path.join(ws, f'stage_log_before_v{cn + 1:03d}.json'))
-                json.dump({k: v for k, v in old_.items() if k in (order.get('keep') or [])}, open(log_, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-            # ... and a part Claude was told of (all of it let through unmet) that is kept whole is not told again
-            import guides as guides_
-            for key_, _, names_ in guides_.STAGES:
-                if all(n_ in (order.get('keep') or []) for n_ in names_) and any(t.endswith(':' + key_) for t in state.get('waived_told', [])):
-                    state.setdefault('waived_told', []).append(f'{order["id"]}:{key_}')
+                keep_ = order.get('keep') or []
+                new_ = {k: v for k, v in old_.items() if k in keep_}
+                if isinstance(old_.get('#items'), dict):          # per item, what each kept photo missed (guides.ITEMS)
+                    new_['#items'] = {k: v for k, v in old_['#items'].items() if k in keep_}
+                json.dump(new_, open(log_, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         state['rounds_from'] = cn + 1                  # a new order from Claude: its rounds are counted from here
         if order.get('issue'):
             state['waiting'] = None
@@ -1184,6 +1178,25 @@ def decide(ws, avatar, agent, name, template, state):
                if changed else f'{os.path.basename(cur)} 沒有記錄是哪一版程式跑的')
         return dict(state='RUN', why=why + '：用目前的程式、同一組照片重跑（程式沒有變的步驟會沿用上一版的，從第一個有變的步驟開始）',
                     steps=next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
+    if abs(float(gates.get('ease') or 1) - EASE) > 1e-9:
+        return dict(state='RUN', why=f'{os.path.basename(cur)} 是用檢查係數 {float(gates.get("ease") or 1):g} 量的，現在是 {EASE:g}'
+                                      '（1 是原來的門檻，2 放寬兩倍）：同一組照片用現在的係數重量、重跑',
+                    steps=next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
+    if gates.get('deliverable') and state.get('ease_i', 0) < len(rungs) - 1:
+        # this rung is passed: the next, harder one, with the same photos (the user, 2026-12-01: "從4倍check 過了，換2倍
+        # check，再1倍check"). What it makes at this rung stays in its version, to be looked at
+        state['ease_i'] = state.get('ease_i', 0) + 1
+        nxt = rungs[state['ease_i']]
+        note = os.path.join(ws, 'ease.md')
+        open(note, 'w', encoding='utf-8').write(
+            f'球在：{agent}（照 next_step 的下一步做）\n\n> 由 **{agent}** 回報（執行者，{avatar}）\n\n'
+            f'**{os.path.basename(cur)}：檢查係數 {EASE:g} 的四道關卡全部 0 FAIL。** 接著用係數 {nxt:g} 再量同一組照片'
+            f'（階梯：{"、".join(f"{x:g}" for x in rungs)}；1 是原來的門檻）。\n\n'
+            f'這一版的成品在雲端硬碟 `{drive_dir(ws, cn)}/`：它是放寬 {EASE:g} 倍通過的，還不是交付。\n')
+        os.environ['AVATAR_EASE'] = str(nxt); EASE = nxt
+        return dict(state='RUN', why=f'{os.path.basename(cur)} 通過了檢查係數 {rungs[state["ease_i"] - 1]:g}：換下一級 {nxt:g}，同一組照片再量',
+                    steps=[message_step(ws, agent, note, [os.path.join(out, 'gates.json')], title=f'係數{rungs[state["ease_i"] - 1]:g}全過')]
+                    + next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
     if gates.get('deliverable'):
         return dict(state='DONE', why=f'{os.path.basename(cur)}：四道關卡全部 0 FAIL，四包都是好的', steps=[
             '照 docs/SOP.md#可以交付了嗎 做交付檢查：逐項看需複核（WARN）記在 Issue；在 Yoga2 匯入 GLB 截圖（站姿、抬手）',

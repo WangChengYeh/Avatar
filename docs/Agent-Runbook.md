@@ -61,7 +61,7 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 │       │   └── output/           ← run_all 的輸出（deliver/、client/…）
 │       ├── v002/ …               ← 重畫或重跑都開下一個版本，複製上一版的照片，不覆蓋舊的
 │       ├── avatar_state.json     ← next_step 的記錄（每一輪的 FAIL、等待中的 issue／PR）
-│       ├── stage_log.json        ← 分段畫：每張照片沒照著線的次數（連續 3 次就先放行；跨版本保留）
+│       ├── stage_log.json        ← 分段畫：每張照片、每一項沒過的次數（前 3 次用原本的門檻；第 4 次起那一項每次放寬 1.2 倍，量過才往下；跨版本保留）
 │       ├── next_step.md          ← 下一步（人只要看這個）
 │       ├── state_machine.html    ← 走過的路：狀態圖、每一站量到的數字和照片小圖（next_step 每跑一次更新；不用自己做）
 │       ├── trace.json、trace/    ← 上面那一頁的原始記錄和小圖（不要刪）
@@ -90,6 +90,13 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 | DONE | 做交付檢查（看 WARN 記在 Issue、Yoga2 匯入截圖），交付 | **可以** |
 
 ## 規則
+
+**門檻不是你調的。** 每一條檢查的門檻在 `body3d/checks.json`，整個流程的係數（`ease`，例如 `[4, 2, 1]`）也在那裡，都由 Claude 改。你會看到的是：
+
+- `next_step` 印的 `run_all` 指令後面可能多 `--ease 4`：照印的跑，不要拿掉、不要自己改數字。
+- 某一級四道關卡全過時，`next_step` 會叫你發一則「係數 4 全過」的訊息，再用下一級把同一組照片重跑。這不是交付；只有 `next_step` 印 DONE 才是。
+- 第 1 關沒過時，`next_step` 可能先叫你加 `--force` 跑到最後一次（「Claude 要看全局」），結果放在 `output_through/`。照做，再繼續。
+- 畫照片時同一張的同一項，第 4 次起每次放寬 1.2 倍，量過才往下。進度訊息的表會寫放寬到幾倍。沒有「放行」了。
 
 - **程式更新了就一定重跑**：每份結果都記錄是哪一版程式跑的（程式內容的指紋，加上 git commit）。最新的結果如果是舊程式跑的（之後 `body3d/` 改過，不管是 next_step 的 UPDATE、你手動 pull、還是別的工具更新的），next_step 一律給 RUN：同一組照片用新程式重跑。只改文件、或只改決定下一步的程式（`next_step.py`、`escalate.py`、`data_repo.py`：不產生任何結果）不會重跑。
 - **不用自己記得去 GitHub 抓新的**：next_step 每次都先 `git fetch`，main 比本機新就給 UPDATE（pull，再跑一次 next_step）。Claude 合併的修正（不管是不是為你的 avatar），你下一次跑 next_step 就會拿到。抓不到 GitHub（沒網路）時它照本機的版本繼續，並在 `avatar_state.json` 的 `update_check` 寫原因。
