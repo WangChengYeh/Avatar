@@ -137,7 +137,7 @@
 | `gate2.FLOOR_PASS` | 網格最低點離地面：通過 | 0.015 | m | 1 |
 | `gate2.HEAD_AIM_FAIL` | 頭部相機對準點：不合格 | 0.005 | m | 1 |
 | `gate2.HEAD_AIM_PASS` | 頭部相機對準旋轉軸：通過 | 0.003 | m | 1 |
-| `gate2.HEAD_PAIR_FAIL` | 相鄰放大圖：不合格 | 8 | 亮度（滿分 255） | 1 |
+| `gate2.HEAD_PAIR_FAIL` | 相鄰放大圖：不合格 | 8 | 亮度（滿分 255） | 1.25 |
 | `gate2.HEAD_PAIR_PASS` | 相鄰兩張放大圖同一塊皮膚的亮度差：通過 | 6 | 亮度（滿分 255） | 1 |
 | `gate2.PROJECTED_LUMA_PASS` | 左右臉頰亮度差的第 90 百分位：通過 | 20 | 亮度（滿分 255） | 1 |
 
