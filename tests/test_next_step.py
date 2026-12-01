@@ -769,6 +769,26 @@ def test_a_retouch_sheet_for_a_tool_with_a_wider_canvas_holds_its_pictures_on_th
     assert ns.sheet_on_canvas(str(req), None) is None
 
 
+def test_a_retouch_sheet_hands_the_pasted_guide_of_a_diagonal(tmp_path, monkeypatch):
+    """Gemini avatar_001 v093-v096 (2026-12-02): a diagonal was to be redrawn from a sentence about the back of the top;
+    what came back was worse and four more photos failed. The sheet now carries the photo's pasted guide (the level
+    photos on the model, from its camera), for the diagonals, the top view and the tilted rings; not for the rest"""
+    import guides
+    req = tmp_path / 'ai_fix_request'; (req / 'photos').mkdir(parents=True)
+    for n in ('06_225deg_back_right', '03_090deg_left', 'el30_045deg', 'head_045deg'):
+        cv2.imwrite(str(req / 'photos' / (n + '.jpg')), np.full((64, 64, 3), 255, np.uint8))
+    (req / 'AI修圖單.md').write_text('# AI 修圖單\n', encoding='utf-8')
+    asked = []
+    def fake(photos, name, stance=False, cache=None):
+        asked.append((name, stance)); return (np.full((64, 64, 3), 200, np.uint8), 0.8) if name != 'el30_045deg' else (None, '沒有正面照')
+    monkeypatch.setattr(guides, 'pasted_guide', fake)
+    assert ns.sheet_pasted(str(req), str(tmp_path), True) == ['06_225deg_back_right']
+    assert asked == [('06_225deg_back_right', True), ('el30_045deg', True)]            # the side photo and the close-up have no pasted guide
+    sheet = (req / 'AI修圖單.md').read_text(encoding='utf-8')
+    assert (req / 'reference' / '06_225deg_back_right_貼圖底圖.png').exists() and '## 貼圖底圖' in sheet and 'No grey' in sheet
+    assert ns.sheet_pasted(str(req), str(tmp_path), True) == [] and (req / 'AI修圖單.md').read_text(encoding='utf-8') == sheet   # said once
+
+
 def test_one_coefficient_makes_every_check_easier_or_harder(monkeypatch):
     """the user, 2026-12-01: "整個flow要有一個check rule 容易 or 困難的係數，1就是原來的，2就是規格放寬2倍，0.5 就是更窄一倍" """
     import ease
