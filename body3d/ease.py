@@ -65,3 +65,28 @@ def rule(name, default, kind='le', scale=True):
         v, f = float(default), 1.0
     k = f * (value() if scale else 1.0)
     return v * k if kind == 'le' else max(0.0, 1.0 - (1.0 - v) * k)
+
+
+def table():
+    """every rule of the file as a page for people (docs/Checks.md; tests hold the page to the file)"""
+    d = doc(); rules = d.get('rules') or {}
+    title = {'stage': '畫照片時（7 段）', 'gate1': '第 1 關　照片檢查', 'gate2': '第 2 關　烘焙前檢查', 'gate4': '第 4 關　最終驗收'}
+    e = d.get('ease', 1)
+    out = ['# 每一條檢查規則', '',
+           '這一頁是 `body3d/checks.json` 的內容，由 `python body3d/ease.py > docs/Checks.md` 產生；要改門檻改那個檔，再重新產生這一頁。',
+           '白話的說明和圖在[技術報告第 12 篇](https://wangchengyeh.github.io/Avatar/papers/12-every-check.html)。', '',
+           '- 實際用的門檻 = 門檻 × 這一條的倍數 × 整體係數。',
+           f'- 整體係數（`ease`）現在是 `{json.dumps(e)}`。1 是原來的門檻；2 是每一條放寬兩倍；寫成階梯時，一級全過就換下一級。',
+           '- 「至少」的規則（重合、覆蓋）放寬的是可以少掉的那一段：0.95 在係數 2 時是 0.90。',
+           f'- 共 {len(rules)} 條。「是或不是」的檢查（少了哪一張、背景不是白的、人物碰到邊緣）沒有門檻，不在這裡。', '']
+    for pre in ('stage', 'gate1', 'gate2', 'gate4'):
+        rows = sorted((r.get('where', ''), k, r) for k, r in rules.items() if k.startswith(pre + '.'))
+        out += [f'## {title[pre]}（{len(rows)} 條）', '', '| 名字 | 在量什麼 | 門檻 | 單位 | 倍數 |', '| --- | --- | --- | --- | --- |']
+        out += [f"| `{k}` | {r.get('what', '')}{'（' + r['where'] + '）' if pre == 'stage' else ''} | {'至少 ' if r.get('kind') == '至少' else ''}{r.get('limit'):g} | {r.get('unit', '')} | {r.get('factor', 1):g} |"
+                for _, k, r in rows]
+        out.append('')
+    return '\n'.join(out)
+
+
+if __name__ == '__main__':
+    print(table())

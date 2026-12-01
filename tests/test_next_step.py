@@ -809,6 +809,25 @@ def test_every_limit_is_in_the_one_file_and_can_be_changed_there(monkeypatch):
     assert e[-1] <= 1 and all(x > 0 for x in e)
 
 
+def test_the_page_of_rules_is_the_file(monkeypatch):
+    """docs/Checks.md lists every rule for people; it is made from checks.json and may not drift from it"""
+    import ease
+    monkeypatch.undo()                                   # the file as it is, its own rungs
+    page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(ns.__file__))), 'docs', 'Checks.md'), encoding='utf-8').read()
+    assert page.strip() == ease.table().strip(), 'docs/Checks.md 和 body3d/checks.json 不一致：python body3d/ease.py > docs/Checks.md'
+
+
+def test_claude_can_hold_an_avatar(tmp_path, monkeypatch):
+    """a message cannot stop an executor (it does what next_step prints): ChatGPT avatar_001 v102 drew 16 photos Claude
+    had asked it to wait with. An order's "hold" makes next_step say WAITING until it is taken away"""
+    ws = avatar(tmp_path); version(ws, 1, G1, ['主環 45° 剪影'])
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(hold='右邊兩張斜角的底圖在改')})
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+    assert r['state'] == 'WAITING' and '右邊兩張斜角的底圖在改' in r['why'] and '--wait' in r['steps'][0]
+    monkeypatch.setattr(ns, 'orders', lambda: {})
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})['state'] != 'WAITING'
+
+
 def test_the_rungs_are_taken_one_after_the_other(tmp_path, monkeypatch):
     """... "我們可以從4倍check 過了，換2倍check，再1倍check，甚至不夠要更嚴0.8". An order's "ease": [4, 2, 1]: the run is
     started with the rung's coefficient; a result measured with another is measured again; a rung that is passed

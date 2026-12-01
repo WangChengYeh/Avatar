@@ -3828,7 +3828,7 @@ def main():
                 exp_ = min(a % 180, 180 - a % 180)
                 if exp_ == 90:
                     report(PASS if r_ < SIDE_SPAN_FAIL else FAIL, f'{cat} {a}° 角度',
-                           f'展開寬比例 {r_:.2f}（真側面應 < 0.40）' + ('' if r_ < 0.40 else '，角度不到 90°'))
+                           f'展開寬比例 {r_:.2f}（真側面應 < {SIDE_SPAN_FAIL:g}）' + ('' if r_ < SIDE_SPAN_FAIL else '，角度不到 90°'))
                 else:
                     est_ = np.degrees(np.arccos(r_))
                     e_ = abs(est_ - exp_)

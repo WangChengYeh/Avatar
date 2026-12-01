@@ -239,6 +239,7 @@ def orders():
     "stance": true: drawn on the template (the left side photo is measured against the template's side outline)
     "model": {"cup": "F", "kg": 45, "cm": 165}: the build of the model this figure is drawn on (model_build.py); left
     out, the default build, whose model is in the repository
+    "hold": "<why>": the avatar waits (WAITING, asking again every few minutes) until Claude takes this away
     "through": "<any word>": once per word, a run that stopped at a gate is run again with --force to the end, into
     <version>/output_through, and its four gates are sent to Claude (the whole picture); then the work goes on"""
     return load(os.path.join(HERE, 'orders.json'), {}) or {}
@@ -971,6 +972,14 @@ def decide(ws, avatar, agent, name, template, state):
             return dict(state='UPDATE', why=f'GitHub 上的 main 比本機新 {n_behind} 個 commit（Claude 合併了新的 SOP／程式）：'
                                             '先 pull，再跑一次 next_step；重建或檢查的程式有變才需要重跑',
                         steps=steps)
+    # Claude holds this avatar (orders.json "hold": the reason). A message cannot stop an executor: it does what
+    # next_step prints (rule 1), so a request to wait before a part went unheard (ChatGPT avatar_001 v102 drew its 16
+    # tilted photos on two diagonals that were about to be drawn again). After the update above, so that taking the
+    # hold away reaches it
+    hold = (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('hold')
+    if hold:
+        return dict(state='WAITING', why=f'Claude 請這個 avatar 先停在這裡：{hold}。不要畫、不要跑；Claude 改好之後會從 GitHub 解除',
+                    steps=[f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘再問一次；解除之後它會印下一步'])
     # a finished version is on the Drive before anything else is done (the user, 2026-11-29): a new round used to be
     # started with the last one never uploaded, and the reminder (the latest version's files) was gone with the new
     # version. The program cannot see the Drive: the executor registers the upload with --uploaded
