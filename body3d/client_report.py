@@ -27,6 +27,9 @@ import sys
 import cv2
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ease
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'steps'))
 MAIN = ['01_000deg_front', '02_045deg_front_left', '03_090deg_left', '04_135deg_back_left', '05_180deg_back',
@@ -277,7 +280,9 @@ def write_html(cdir, a, made, gates, fit, issues, prog):
     body += prog_html
     if not running and gates:
         ok = gates.get('deliverable')
-        word = '可以交付' if ok else '不能交付（有未通過；做出來的東西都已打包，標 _FAIL）'
+        k = float(gates.get('ease', 1) or 1)        # the coefficient of the checks of this run (ease.py)
+        word = ('可以交付' if abs(k - ease.rungs()[-1]) < 1e-9 else f'係數 {k:g} 全過，還不是交付（要到係數 {ease.rungs()[-1]:g} 全過）') \
+            if ok else '不能交付（有未通過；做出來的東西都已打包，標 _FAIL）'
         body.append(f'<p class="status {"ok" if ok else "bad"}">{e(word)}</p>')
     todo = [(k, t) for k, lst in issues.items() for l, t in lst if l == 'FAIL']
     dpath = os.path.join(a.out, 'diagnosis.json')

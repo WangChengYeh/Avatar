@@ -18,6 +18,7 @@ next_step 看最新的版本，讀它的驗收結果、診斷、工作單與過�
     CODE      程式的問題：照 AI 改 code 單改程式 → 開 PR 給 Claude → 等合併
     ESCALATE  處理不掉：發 GitHub issue 給 Claude（內文已寫好）→ 等
     WAITING   issue 或 PR 還沒解決：等；Claude 合併了修正（程式變了）或 issue／PR 關閉，就繼續（issue 開著也一樣，跑完回報到 issue）
+              也用在 Claude 請這個 avatar 先停（orders.json 的 "hold"）：等到 Claude 拿掉
     STOP      停下來等 Claude 看（2026-11-30 起不找人；Claude 在 orders.json 寫 go）：跑完 TOTAL_ROUNDS（5）輪還沒交付，或同一個 DRAW 的答案連問 SAME_ASKS（5）次都沒有變。
               照它寫的在 issue 留一次言，然後停；不要再重畫、不要再跑。人說 go 才會再動，而且每一次 go 最多再跑 5 輪：
               repo 的擁有者在這個 avatar 的 issue 留言、第一個字寫 go（或「繼續」），或 body3d/orders.json 有新的 go
@@ -28,6 +29,8 @@ next_step 看最新的版本，讀它的驗收結果、診斷、工作單與過�
 每個有結果的版本，執行者用 Google Drive 連結器放到雲端硬碟 avatar/<agent>/<avatar>/vNNN/（next_step.md 會寫要放哪些檔、
 放到哪裡），issue 內文寫雲端硬碟的路徑。GitHub repo 是公開的：照片不上傳到 GitHub（資料 repo 的 Release 只在
 AVATAR_DATA_PUBLISH=1 時上傳）。
+檢查有多嚴由 body3d/checks.json 的 "ease" 決定（1 是原來的門檻；[4, 2, 1] 是階梯）：run_all 的指令帶 --ease K；
+一級四道關卡全過就換下一級、同一組照片再量，只有最後一級全過才是 DONE。
 只有 DONE 可以停下來（WAITING、REVIEW、STOP 是等 Claude，照印的再問）。其他狀態照指令做完，再跑一次 next_step，不要問人要不要繼續。
 結果也寫在 WS/next_step.md 與 WS/avatar_state.json。
 """
@@ -239,6 +242,7 @@ def orders():
     "stance": true: drawn on the template (the left side photo is measured against the template's side outline)
     "model": {"cup": "F", "kg": 45, "cm": 165}: the build of the model this figure is drawn on (model_build.py); left
     out, the default build, whose model is in the repository
+    "hold": "<why>": the avatar waits (WAITING, asking again every few minutes) until Claude takes this away
     "through": "<any word>": once per word, a run that stopped at a gate is run again with --force to the end, into
     <version>/output_through, and its four gates are sent to Claude (the whole picture); then the work goes on"""
     return load(os.path.join(HERE, 'orders.json'), {}) or {}
@@ -944,6 +948,18 @@ def ease_now(order, state):
     return rungs[min(state.get('ease_i', 0), len(rungs) - 1)], rungs
 
 
+def passed_words(gates, rungs):
+    """the end of the progress message of a finished run. Every gate passed at a coefficient that is not the ladder's
+    last is not a delivery: the same photos are measured again at the next one (2026-12-01: both executors' messages
+    said 可以交付 at coefficient 4)"""
+    if not gates.get('deliverable'):
+        return '。還不能交付'
+    k, last = float(gates.get('ease', 1) or 1), rungs[-1]
+    if abs(k - last) > 1e-9:
+        return f'。係數 {k:g} 四道關卡全過；**還不是交付**（要到係數 {last:g} 全過）'
+    return '。**可以交付**'
+
+
 def decide(ws, avatar, agent, name, template, state):
     global EASE
     EASE, rungs = ease_now(orders().get(f'{(agent or "").lower()}/{avatar}'), state)
@@ -971,6 +987,14 @@ def decide(ws, avatar, agent, name, template, state):
             return dict(state='UPDATE', why=f'GitHub 上的 main 比本機新 {n_behind} 個 commit（Claude 合併了新的 SOP／程式）：'
                                             '先 pull，再跑一次 next_step；重建或檢查的程式有變才需要重跑',
                         steps=steps)
+    # Claude holds this avatar (orders.json "hold": the reason). A message cannot stop an executor: it does what
+    # next_step prints (rule 1), so a request to wait before a part went unheard (ChatGPT avatar_001 v102 drew its 16
+    # tilted photos on two diagonals that were about to be drawn again). After the update above, so that taking the
+    # hold away reaches it
+    hold = (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('hold')
+    if hold:
+        return dict(state='WAITING', why=f'Claude 請這個 avatar 先停在這裡：{hold}。不要畫、不要跑；Claude 改好之後會從 GitHub 解除',
+                    steps=[f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘再問一次；解除之後它會印下一步'])
     # a finished version is on the Drive before anything else is done (the user, 2026-11-29): a new round used to be
     # started with the last one never uploaded, and the reminder (the latest version's files) was gone with the new
     # version. The program cannot see the Drive: the executor registers the upload with --uploaded
@@ -990,7 +1014,7 @@ def decide(ws, avatar, agent, name, template, state):
                                ws, n_, agent, state, f'v{n_}:done', '跑完',
                                ['`run_all` 跑完了：' + '；'.join(f'{k} 沒過 {v.get("FAIL", 0)}' for k, v in
                                                          ((load(os.path.join(vdir(ws, n_), 'output', 'gates.json'), {}) or {}).get('gates') or {}).items())
-                                + ('。**可以交付**' if (load(os.path.join(vdir(ws, n_), 'output', 'gates.json'), {}) or {}).get('deliverable') else '。還不能交付'),
+                                + passed_words(load(os.path.join(vdir(ws, n_), 'output', 'gates.json'), {}) or {}, rungs),
                                 f'結果在雲端硬碟 `{where}/`。'], [], '照 next_step 的下一步做') + [
                            f'{me} --uploaded v{n_:03d}   # 放好了才登記：登記之後才會給下一步'])
     if photos:
@@ -1194,6 +1218,9 @@ def decide(ws, avatar, agent, name, template, state):
             f'（階梯：{"、".join(f"{x:g}" for x in rungs)}；1 是原來的門檻）。\n\n'
             f'這一版的成品在雲端硬碟 `{drive_dir(ws, cn)}/`：它是放寬 {EASE:g} 倍通過的，還不是交付。\n')
         os.environ['AVATAR_EASE'] = str(nxt); EASE = nxt
+        # a passed rung is not a round that failed: the next rung's rounds are its own (Gemini v074, 2026-12-01: the first
+        # run at coefficient 2 was stopped as "5 rounds without a result", four of them from before coefficient 4 passed)
+        state['rounds_from'] = cn + 1
         return dict(state='RUN', why=f'{os.path.basename(cur)} 通過了檢查係數 {rungs[state["ease_i"] - 1]:g}：換下一級 {nxt:g}，同一組照片再量',
                     steps=[message_step(ws, agent, note, [os.path.join(out, 'gates.json')], title=f'係數{rungs[state["ease_i"] - 1]:g}全過')]
                     + next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])

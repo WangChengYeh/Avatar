@@ -18,8 +18,8 @@
     1.4   左前、左後、右後、右前          四張一起畫：正面、背面、兩張側面貼到模型上、從那個角度看的樣子      照它畫（會量）
                                           （貼圖底圖），加衣服的邊線、高度與指尖的線
     1.5   頭部放大圖 8 張                   同角度全身照的頭放大 4 倍（當底圖，只補細節）               準確
-    1.6   俯視                            水平圈外殼從上面看（綠線）＋手臂的左右範圍；墊模型圖        上限
-    1.7   俯角、仰角 16 張                外殼投影（綠線）、手臂（橘）、模板的身體外形與衣服邊線；墊模型圖  上限＋接近
+    1.6   俯視                            8 張水平照貼到模型上、從正上方看（貼圖底圖）；量的是外殼（綠線）  照它畫（會量）
+    1.7   俯角、仰角 16 張                8 張水平照貼到模型上、從那個角度看（貼圖底圖）；附同角度的頭部放大圖  照它畫（會量）
 
 階段 1.3 分兩輪：先畫左側面，量過了才畫右側面（右邊照左邊翻轉，左邊沒量過就不能當來源）。階段 1.4 的四張斜角一起畫：
 右邊的斜角不再照左邊翻轉（2026-12-01，人定的：生圖工具照不準翻轉的斜角輪廓），和左邊一樣照貼圖底圖。
@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.7.0'
+__version__ = '1.7.1'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -992,6 +992,10 @@ SAY = {
                      '- Keep the brightness and colours of the photo-coloured parts of the base image: do not darken, brighten, or add shadows or new light.\n'
                      '- Do not add any accessory: no earbuds, earrings, necklace, watch or hair ornament.\n'
                      '```',
+    # the user, 2026-12-01 ("白色耳機 原圖有嗎？"): none in the front photo; ChatGPT's tool put a white earbud in the left ear
+    # of eight photos (v106: three level photos, four head close-ups, one low photo). Only the pasted guides said so
+    'plain': '**把這一句也交給生圖工具（一字不改）：** 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾；耳朵上什麼都沒有。'
+             '（Do not add any accessory: no earbuds, earrings, necklace, watch or hair ornament; nothing on the ears.）',
     'pasted_seen': '（這張底圖是 {n} 張水平全身照貼出來的：脖子以下有 {seen}% 有它們的顏色，其餘是灰色的模型。）',
     'bound': '**輪廓的上限：不要照著填。** 綠線是水平那一圈照片雕出來的外殼，從這個角度看到的樣子：人物要在綠線裡面，'
              '而且比綠線瘦（外殼比真的人胖，手臂尤其是；照著綠線填滿，手臂會變成扁平的厚板）。'
@@ -1271,6 +1275,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
+                lines += [SAY['plain'], '']
             elif n in fails:
                 lines += [f'## `{n}.jpg`', '']
             if n in fails:

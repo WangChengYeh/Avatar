@@ -97,6 +97,7 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 - 某一級四道關卡全過時，`next_step` 會叫你發一則「係數 4 全過」的訊息，再用下一級把同一組照片重跑。這不是交付；只有 `next_step` 印 DONE 才是。
 - 第 1 關沒過時，`next_step` 可能先叫你加 `--force` 跑到最後一次（「Claude 要看全局」），結果放在 `output_through/`。照做，再繼續。
 - 畫照片時同一張的同一項，第 4 次起每次放寬 1.2 倍，量過才往下。進度訊息的表會寫放寬到幾倍。沒有「放行」了。
+- `next_step` 印 WAITING「Claude 請這個 avatar 先停在這裡」：Claude 在改東西。不要畫、不要跑，照印的每 10 分鐘再問一次。
 
 - **程式更新了就一定重跑**：每份結果都記錄是哪一版程式跑的（程式內容的指紋，加上 git commit）。最新的結果如果是舊程式跑的（之後 `body3d/` 改過，不管是 next_step 的 UPDATE、你手動 pull、還是別的工具更新的），next_step 一律給 RUN：同一組照片用新程式重跑。只改文件、或只改決定下一步的程式（`next_step.py`、`escalate.py`、`data_repo.py`：不產生任何結果）不會重跑。
 - **不用自己記得去 GitHub 抓新的**：next_step 每次都先 `git fetch`，main 比本機新就給 UPDATE（pull，再跑一次 next_step）。Claude 合併的修正（不管是不是為你的 avatar），你下一次跑 next_step 就會拿到。抓不到 GitHub（沒網路）時它照本機的版本繼續，並在 `avatar_state.json` 的 `update_check` 寫原因。

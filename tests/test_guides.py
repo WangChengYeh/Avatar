@@ -666,6 +666,7 @@ def test_three_images_for_a_photo_and_the_front_photo_is_never_let_through(synth
     assert len(hand) == g.MAX_IMAGES and hand[0].endswith('_guide.png') and hand[1].endswith(g.SHEET_FILE) and hand[2] == sheet
     text = (out / 'guides.md').read_text(encoding='utf-8')
     assert '不多不少' in text and '長相表' in text
+    assert text.count('不要加任何配件') >= 1 and 'no earbuds' in text       # every photo, not only the pasted guides (2026-12-01)
     some(synth_set, str(ph), [g.FULL[0], g.FULL[180]])
     st = g.make(str(ph), str(out))
     left = st['hand'][g.FULL[90]]                  # after the front photo: the guide and the photos it comes from, no model sheet
