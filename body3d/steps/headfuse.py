@@ -37,6 +37,7 @@ FADE = (0.03, 0.08)    # the landmark warp is whole up to 3 cm from the nearest 
 SKIN_Y, SKIN_CR = 105, (135, 180)      # luma and red-difference of skin in the close-ups (YCrCb)
 HAIR_VOTE = 120        # neighbours on the carved surface that vote on hair or skin (about 9 mm around a point)
 CORE_BLEND = 0.012     # the carved middle of the face gives way to the template over this width (m)
+BEHIND_EAR = 0.005     # from this far behind the ears' middle backward the carved head is kept whole (m)
 NECK_KEEP = 0.006      # the carved cross-section is kept this far above the neck cut (m)
 SCALE_OK = (0.85, 1.2)                 # a fitted scale outside this is not a fit: keep the carved head
 
@@ -151,8 +152,12 @@ def fuse(work, photos, say=print):
     brow_y = px[np.unique(np.r_[fd['brow_l'].ravel(), fd['brow_r'].ravel()]), 1].max()
     poly = cv2.convexHull((px[px[:, 1] < brow_y + 0.004] * 10000).astype(np.int32))
     inface = np.array([cv2.pointPolygonTest(poly, (float(q[0] * 10000), float(q[1] * 10000)), False) >= 0 for q in hp[:, :2]]) & (hn[:, 2] > 0.1)
-    side = np.abs(Ta.vertices[:, 0] - px[:, 0].mean())
-    zear = float(np.median(Ta.vertices[side > 0.9 * side.max(), 2]))
+    # where the ears are, front to back: the template's widest points at the height of the eyes (the whole head mesh's
+    # widest points are at the base of the neck, which is what this took until 2.44.2)
+    eye_y = px[np.unique(np.r_[fd['eye_l'].ravel(), fd['eye_r'].ravel()]), 1]
+    band = Ta.vertices[(Ta.vertices[:, 1] > eye_y.min() - 0.03) & (Ta.vertices[:, 1] < eye_y.max() + 0.02)]
+    side = np.abs(band[:, 0] - px[:, 0].mean())
+    zear = float(np.median(band[side > 0.9 * side.max(), 2]))
     inface |= (hp[:, 1] < px[152, 1] + 0.015) & (hp[:, 2] > zear - 0.01)
     skin |= inface
     tr = cKDTree(hp)
@@ -171,10 +176,14 @@ def fuse(work, photos, say=print):
     dcore = np.array([cv2.pointPolygonTest(core, (float(a * 10000), float(b * 10000)), True) for a, b in zip(gx.ravel(), gy.ravel())]).reshape(gx.shape) / 10000
     wcore = np.clip(dcore / CORE_BLEND + 0.5, 0, 1)                    # 1 inside the core, 0 outside, over CORE_BLEND
     zs = np.arange(n[2]) * VS + lo[2]
-    front = (zs > zear + 0.02)[None, None, :]
+    front = (zs > zear - 0.02)[None, None, :]                       # from 2 cm behind the ears' middle forward
     fh = ndi.gaussian_filter(OH.astype(np.float32), 0.8); ft = ndi.gaussian_filter(new.astype(np.float32), 0.8)
     mix = wcore[:, :, None] * fh + (1 - wcore[:, :, None]) * ft
     new = np.where(front, mix > 0.5, new)
+    # behind the ears the carved head stays as well: the back and the sides of the neck and the backs of the ears are
+    # convex, carving has them right, and the template's are thinner and flatter (Gemini v093-v097, the back close-up:
+    # the photo's ears stand out and its neck is wider than the result's, the head 11% off against a limit of 9)
+    new |= OH & (zs < zear - BEHIND_EAR)[None, None, :]
     low = ys < ycut + NECK_KEEP
     new[:, low, :] = OH[:, low, :]
     new = ndi.binary_closing(new, iterations=1)
@@ -189,6 +198,7 @@ def fuse(work, photos, say=print):
     M.vertices[:, 1] = np.maximum(M.vertices[:, 1], ycut)
     trimesh.smoothing.filter_taubin(M, iterations=20)
     litre = lambda o: float(o.sum() * VS ** 3 * 1000)
+    how['ear_z_mm'] = round(1000 * zear, 1)
     how.update(carved_l=round(litre(OH), 2), template_l=round(litre(OT), 2), new_l=round(litre(new), 2),
                taken_off_l=round(litre(OH & ~new), 2), hair_share=round(float(hair.mean()), 2), vertices=len(M.vertices))
     if not 0.5 * litre(OH) < litre(new) <= 1.02 * litre(OH) or len(M.vertices) < 2000:
