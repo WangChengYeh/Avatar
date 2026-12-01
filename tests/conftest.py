@@ -1,6 +1,10 @@
 import os, shutil, subprocess, sys
 import pytest
 
+# the tests measure with the limits as they are written: body3d/checks.json may stand on an easier rung, and the
+# checkers read their limits when they are imported (before any fixture runs)
+os.environ['AVATAR_EASE'] = '1'
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PKG = os.path.join(os.path.dirname(HERE), 'body3d')
 sys.path.insert(0, PKG)

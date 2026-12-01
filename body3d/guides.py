@@ -24,8 +24,10 @@
 階段 1.3 分兩輪：先畫左側面，量過了才畫右側面（右邊照左邊翻轉，左邊沒量過就不能當來源）。階段 1.4 的四張斜角一起畫：
 右邊的斜角不再照左邊翻轉（2026-12-01，人定的：生圖工具照不準翻轉的斜角輪廓），和左邊一樣照貼圖底圖。
 
-每一段畫完就量那一段（check）：沒照著線的照片點名重畫。同一張連續 MAX_TRIES 次沒過就先放行（記在 stage_log.json），
-最後仍由 run_all 的四道關卡判定：這裡的量只是提早說，不是另一道關卡。
+每一段畫完就量那一段（check）：沒照著線的照片點名重畫，量過才往下。同一張的同一項，前 MAX_TRIES 次用原本的門檻；
+之後每多畫一次，那一項對這一張放寬 GROW 倍（次數記在 stage_log.json）。正面照不放寬。
+每一條門檻的名字和數字在 checks.json（ease.py）；整個流程的係數也在那裡。
+最後仍由 run_all 的四道關卡判定：這裡的量是提早說，不是另一道關卡。
 """
 import argparse
 import hashlib
@@ -1071,7 +1073,14 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
     waived = []; before = []                           # before: what the stages already passed measured (state_page)
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
-        res = check_stage(P, key, stance and (key != 'front' or not follow))
+        if key == 'front':             # locked with its model once released: measured as written, on whatever rung the flow is
+            was = os.environ.get('AVATAR_EASE'); os.environ['AVATAR_EASE'] = '1'
+            try:
+                res = check_stage(P, key, stance and not follow)
+            finally:
+                os.environ.pop('AVATAR_EASE') if was is None else os.environ.__setitem__('AVATAR_EASE', was)
+        else:
+            res = check_stage(P, key, stance)
         # a released photo is not sent back: it was measured and looked at as it was drawn. Gemini, v040: its released
         # front photo, enlarged from 1024 to 2048 (an enlargement step tried and withdrawn on 2026-11-30), measured 8.2 mm where it had measured 7.7 (limit 8)
         if key != 'front':             # never the front photo: every photo is drawn from it, and the model has to be met
@@ -1296,8 +1305,6 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     if st['misnamed']:
         lines += ['**檔名不對的照片（已經畫了，改檔名就好，不用重畫）：**'] + [f'- `{f}` 要改成 `{n}.jpg`（JPEG 格式、小寫 .jpg）'
                                                                     for n, f in sorted(st['misnamed'].items())] + ['']
-    if st['waived']:
-        lines += ['連續 {} 次沒照著線、先放行的照片（最後由四道關卡判定）：{}'.format(MAX_TRIES, '、'.join(st['waived'])), '']
     open(os.path.join(out, 'guides.md'), 'w', encoding='utf-8').write('\n'.join(lines))
     st['files'] = files; st['guides'] = os.path.join(out, 'guides.md'); st['references'] = refs
     st['hand'] = {n: [path for path, _ in v] for n, v in hand.items()}

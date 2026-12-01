@@ -579,28 +579,6 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         return stop(ws, state, agent or '', avatar or os.path.basename(ws),
                     f'正面照畫了 {tries} 次都沒有照著模型（' + '；'.join(f'{x["item"]} {x["value"]:.1f} {x["unit"]}，門檻 {x["limit"]:g}'
                                                             for x in st['results'] if x['level'] == 'FAIL') + '）。正面照不放行，所以停下來。', me, kind='front')
-    # a whole part let through unmet is no part done (ChatGPT avatar_001 v098: every photo after the front one failed
-    # its part three times and was let through, 24 of them; the run ended with 104 items at gate 1). One photo that
-    # the tool cannot get right is left to gate 1; a part of which not one photo was met is told to Claude
-    if state is not None and st['waived']:
-        # ... not a part Claude's order keeps whole: those photos are not being drawn, their let-through is an old one
-        # (Gemini avatar_001 v069: the kept top view, 3.15 % against 3.0 %, stopped the 16 tilted photos)
-        kept_ = set(order_.get('keep') or [])
-        parts_ = [key for key, _, names in guides.STAGES if key != 'front' and all(n_ in st['waived'] for n_ in names)
-                  and not all(n_ in kept_ for n_ in names)]
-        told = state.setdefault('waived_told', [])
-        new_parts = [k for k in parts_ if f'{order_.get("id")}:{k}' not in told]
-        if new_parts:
-            told += [f'{order_.get("id")}:{k}' for k in new_parts]
-            issue = os.path.join(ws, 'issue.md'); agent_ = agent or 'executor'
-            open(issue, 'w', encoding='utf-8').write(
-                f'球在：Claude（一整段的照片都沒有照著底圖，全部是 {guides.MAX_TRIES} 次後放行的）\n\n> 由 **{agent_}** 發（執行者，{avatar or os.path.basename(ws)}）\n\n'
-                f'`{os.path.basename(vdir(ws, n))}`：這幾段的照片每一張都試了 {guides.MAX_TRIES} 次沒過：' + '、'.join(new_parts) + '。'
-                '一張過不了可以留給第 1 關；一整段都過不了，多半是底圖、交給生圖工具的圖或檢查有問題，再畫下去也是白畫。\n\n'
-                '請附上這幾段每一張量到的數字（`guides/stage.json`）和一張底圖、一張畫出來的照片。\n')
-            return dict(state='ESCALATE', why=f'一整段的照片都是 {guides.MAX_TRIES} 次沒過被放行的（{"、".join(new_parts)}）：不要再往下畫，放一則訊息給 Claude', steps=[
-                message_step(ws, agent_, issue, [os.path.join(gdir, 'stage.json')], title='求救_整段都沒過'),
-                f'{me} --waiting-message   # 登記等待；Claude 看過後 next_step 會給下一步'])
     fit_step = []
     if follow and loop_say:
         note = os.path.join(ws, 'model_fit.md')
@@ -627,8 +605,6 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         why += '。沒有照著線、要重畫的：' + '；'.join(f'{k}（{"、".join(v)}）' for k, v in sorted(bad.items()))
     if st['misnamed']:
         why += '。檔名不對（改檔名就好，不用重畫）：' + '、'.join(f'{f} → {k}.jpg' for k, f in sorted(st['misnamed'].items()))
-    if st['waived']:
-        why += f'。連續 {guides.MAX_TRIES} 次沒照著線、先放行的：{"、".join(st["waived"])}'
     # what goes to the image AI is listed per photo in guides.md, three images at most (guides.MAX_IMAGES): Gemini's tool
     # takes no more, and four were asked for. The user, 2026-11-30: what is not needed is left out; the model picture is
     give = (f'照 {st["guides"]} 畫：每一張照片底下列了要交給生圖 AI 的圖（最多 {guides.MAX_IMAGES} 張：它的輪廓圖，'
@@ -1079,11 +1055,6 @@ def decide(ws, avatar, agent, name, template, state):
                 if isinstance(old_.get('#items'), dict):          # per item, what each kept photo missed (guides.ITEMS)
                     new_['#items'] = {k: v for k, v in old_['#items'].items() if k in keep_}
                 json.dump(new_, open(log_, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-            # ... and a part Claude was told of (all of it let through unmet) that is kept whole is not told again
-            import guides as guides_
-            for key_, _, names_ in guides_.STAGES:
-                if all(n_ in (order.get('keep') or []) for n_ in names_) and any(t.endswith(':' + key_) for t in state.get('waived_told', [])):
-                    state.setdefault('waived_told', []).append(f'{order["id"]}:{key_}')
         state['rounds_from'] = cn + 1                  # a new order from Claude: its rounds are counted from here
         if order.get('issue'):
             state['waiting'] = None

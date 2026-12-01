@@ -33,6 +33,13 @@
 | `body3d/state_page.py` | 走過的路（guides 1.1.7）：`next_step` 每次決定記一筆到 `<avatar>/trace.json`，畫成 `<avatar>/state_machine.html`；`--workspace` 可以只重畫那一頁。只記錄，不產生結果 |
 | `body3d/model_build.py`、`body3d/data/mh_model.build` | 模型的身材（guides 1.1.5）：把人體模板的拉桿找到量起來是指定的罩杯（胸部體積）、體重、身高；`--measure` 量一個模型。預設 F、45 公斤、165 公分的模型就是 repo 裡的 `mh_template.npz`，它的紀錄在 `mh_model.build`（JSON；不叫 `.json` 是因為 `run_all.code_hash` 會把 `body3d/` 下的 `.json` 都當成會改變結果的程式）。別的身材要 Blender |
 | `body3d/orders.json` | Claude 對個別 avatar 的指令（`agent/avatar` → 做什麼）。執行者只照 next_step 做，不照 issue 留言做，所以要某個 avatar 做的事寫在這裡；next_step 每次 pull 之後讀 |
+| `body3d/checks.json`、`body3d/ease.py` | 每一條檢查的門檻（名字、`limit`、單位、`factor`、白話說明）和整個流程的係數 `ease`（一個數字或 `[4, 2, 1]` 的階梯）。程式不寫數字，從這裡讀；要放寬或收緊改這個檔 |
+| `body3d/fit_report.py`、`body3d/part_compare.py`、`body3d/feature_compare.py` | 第 4 關：成品用照片的相機再畫一次，和照片比（輪廓、依關節分區的差異、衣服的邊界、五官） |
+| `body3d/verify_glb.py <glb>` | 第 3 關：成品檔的格式、骨架、蒙皮、貼圖 |
+| `body3d/ai_request.py`、`body3d/autofix.py` | 第 1 關沒過時的修圖單（`ai_fix_request/`）；能由程式修的小問題（放大圖平移） |
+| `body3d/photo_size.py` | 生圖工具出不了 1024 × 1024 時，把外圍裁掉（不縮放）；只有這支程式可以動照片的大小 |
+| `body3d/deliver.py`、`body3d/client_report.py` | 把結果包成四個階段的成果（`deliver/`）和給客戶看的頁面（`client/`） |
+| `body3d/camera_benchmark.py` | 量相機估計的誤差（技術報告第 3 篇用） |
 | `body3d/escalate.py <output> --agent … --avatar …` | 整理發給 Claude 的 issue 內文 |
 | `body3d/data_repo.py publish／fetch／list` | GitHub 資料 repo `WangChengYeh/avatar_data` 的 Release（備用，預設不用：repo 是公開的；只在 `AVATAR_DATA_PUBLISH=1` 時上傳） |
 | `body3d/diagnose.py photos|prebake …` | 單獨看一次診斷樹 |

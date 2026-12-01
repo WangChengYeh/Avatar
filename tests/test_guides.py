@@ -184,6 +184,19 @@ def test_a_closeup_framed_elsewhere_or_of_another_head_is_named(synth_set, tmp_p
     assert g.differ((g.ct.segment(base)[0] > 0)[r], good[r]) < 3.0
 
 
+def test_the_front_photo_is_measured_as_written_on_any_rung(synth_set, tmp_path, monkeypatch):
+    """the flow's coefficient (checks.json "ease") makes every check easier, but not the front photo's: once released
+    it is locked with its model, and a front photo let through four times as loosely would be locked for good"""
+    photos = some(synth_set, tmp_path / 'photos', [g.FULL[0], g.FULL[180]])
+    monkeypatch.setenv('AVATAR_EASE', '4')
+    st = g.status(photos)
+    rows = {(r['photo'], r['item']): r['limit'] for part in st['before'] for r in part['results']}
+    rows.update({(r['photo'], r['item']): r['limit'] for r in st['results']})
+    assert rows[(g.FULL[0], '左右置中')] == g.FRONT_CENTRE_FAIL                       # the front photo: as written
+    assert rows[(g.FULL[180], '頭頂的高度')] == 4 * g.ROW_FAIL                        # the back photo: on the rung
+    assert os.environ['AVATAR_EASE'] == '4'                                           # and the rung is left as it was
+
+
 def test_after_three_tries_the_item_grows_easier_and_no_photo_goes_through_unmet(synth_set, tmp_path):
     """the user, 2026-12-01: "放行是3次之後這項規格 每多一次就new factor = factor * 1.2". A photo that missed an item
     three times used to be let through as it was, and the photos after it were drawn from it. Now it is asked for

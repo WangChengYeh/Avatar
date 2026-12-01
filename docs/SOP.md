@@ -249,6 +249,10 @@ python body3d/deliver.py stage1 ./photos ./output-0601
 
 每道關卡最後都印：`總結: N 個 FAIL, N 個 WARN, N 個 PASS，共 N 項`。各項門檻見[流程與驗收](Workflow-and-Validation.md)。
 
+### 門檻在哪裡
+
+每一條檢查的門檻、名字和白話說明都在 `body3d/checks.json`。檔案最上面的 `ease` 是整個流程的係數：1 是原來的門檻，2 是放寬兩倍；寫成 `[4, 2, 1]` 時，一級全過就自己換下一級。要單獨放寬某一條，改它的 `factor`。細節見[流程與驗證](Workflow-and-Validation.md#門檻在哪裡看在哪裡改)和[技術報告第 12 篇](https://wangchengyeh.github.io/Avatar/papers/12-every-check.html)。
+
 ### PASS / WARN / FAIL
 
 | 結果 | 客戶頁寫法 | 意思 | 處理 |
