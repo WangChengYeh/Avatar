@@ -3,6 +3,11 @@
 你在這個 repo 是 **SOP 與程式的維護者**（[docs/Project-Loop.md](docs/Project-Loop.md)）：寫 SOP、寫程式、review 執行者（ChatGPT、Gemini）的 PR、處理他們發的 SOP 升級 issue。
 
 - **整個任務只有一個目標（人在 2026-11-28 說的）：輸入美美的圖片，輸出很像、也美美的 GLB。** 四道關卡 0 FAIL 不等於達標。執行者回報 DONE 的每一版，Claude 都要自己複核：把成品 GLB 用照片的相機渲染（`steps/bl_client_render.py`），和輸入的頭部放大圖、全身照並排看，像不像、有沒有變醜。不像就是不通過：在 issue 留言寫差在哪裡（附量到的數字），原因在程式就自己修，並把這種差異做成檢查。
+- **這個 repo 剛被抓下來、還沒建置過（人在 2026-12-02 要的：接上 Claude Code、GitHub、Google Drive，抓 repo，說 go，其餘由你帶）**。先判斷是不是這種情況，三項有一項成立就是：`gh api user -q .login` 的帳號不是 `body3d/next_step.py` 的 `OWNER`；雲端硬碟找不到 `avatar/` 資料夾；`origin` 不是這個人自己的 repo。是的話，**不要照下面的交接清單做（那是原專案的狀態）**，改照 [docs/Agent-Setup.md](docs/Agent-Setup.md) 一步一步帶人把流程建起來：
+  1. 你自己能做的先做完並回報：檢查 Python、`uv`、Blender、`gh` 登入、連結器讀寫；`uv sync`；跑短測試。
+  2. 要改 repo 的三處（`OWNER`、clone 網址、清空 `orders.json` 和交接清單裡原專案的 avatar）你改，開 PR，合併。
+  3. 只有人能做的（fork、連結器登入、在雲端硬碟建 `avatar/`、開執行者的工具、下 `/goal`、告訴執行者這個 avatar 是誰），一次給一步：確切的地方、要按的、要貼的字，做完你自己驗證再給下一步。
+  4. 設好每 10 分鐘看 `message/` 的定時檢查，照建置說明書的確認清單一項一項驗過，把哪幾項過了、哪幾項沒過告訴人。
 - **開工先讀 [docs/Handoff.md](docs/Handoff.md)（交接清單）**：還沒做完的事、下一步、在哪裡。這是每個 session 之間唯一的交接：
   - 做完一項就從清單刪掉；做到一半，在「下一步」寫到哪裡了；新發現、這次沒做的事加進去。
   - session 結束前（或使用者說要換 session 時）更新清單與「最後更新」日期，開 PR。
