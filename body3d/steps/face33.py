@@ -40,10 +40,10 @@ FIT_ERR = 0.008                     # a landmark the 3/4 close-ups place farther
 FADE = 0.015                        # fade-in width inside the landmark outline: no movement on the outline (m)
 if not os.path.exists('face_lm33.npy'):
     print('face33: no face_lm33.npy (no face in head_000deg; run the face step)', file=sys.stderr); sys.exit(2)
-try:
-    import mediapipe as mp
-except ImportError:
-    sys.exit('face33: mediapipe is required (pip install "mediapipe==0.10.14")')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import facemesh
+if facemesh.available():
+    sys.exit('face33: ' + facemesh.available())
 
 cams = json.load(open('cams33.json'))
 # always start from the head cameras as headreg33 left them (kept in 'pre_face'; headreg33 writes fresh dicts),
@@ -60,7 +60,6 @@ V = np.asarray(mesh.vertices, float); F = np.asarray(mesh.faces)
 L0 = np.load('face_lm33.npy')[:, :2]
 c0 = cams['head_000deg']; r0, u0, f0 = camera.axes(c0['phi'], c0['th'])
 
-fm = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, refine_landmarks=False, min_detection_confidence=0.3)
 
 
 def detect(n):
@@ -68,8 +67,8 @@ def detect(n):
     if im is None:
         return None
     h, w = im.shape[:2]
-    r = fm.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB))
-    return None if not r.multi_face_landmarks else np.array([[l.x * w, l.y * h] for l in r.multi_face_landmarks[0].landmark])
+    L = facemesh.find(im)
+    return None if L is None else L[:, :2] * [w, h]
 
 
 def raycast(px, c):
@@ -172,7 +171,7 @@ print(f'  depth corrections: median {1000 * np.median(t):+.1f} mm, range {1000 *
 # ---- spread the depth corrections over the face and move the vertices along f0. Only interior landmarks
 # (eyes, brows, nose, mouth, cheeks) that fit well: the face-outline points sit on the silhouette in the 3/4 views
 # and triangulate badly; the outline itself is pinned (t = 0) so the face blends into the head without a step.
-oval = sorted({i for e in mp.solutions.face_mesh.FACEMESH_FACE_OVAL for i in e})
+oval = facemesh.POINTS['FACE_OVAL']
 fit_err = np.zeros(nL)
 for n in names:
     L, vis = obs[n]; m = vis[idx]

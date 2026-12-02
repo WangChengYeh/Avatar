@@ -4,6 +4,18 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## Python 3.14 和 uv；找臉的程式收成一個模組（body3d 2.47.0，2026-12-02）
+
+人定的（2026-12-02）：「Python 使用uv and Python 3.14」「搬，照片先不要重畫，對不上的誤差可以再放寬」。
+
+- `pyproject.toml`、`.python-version`、`uv.lock`：環境用 `uv sync --python 3.14` 建。`requirements.txt` 留著給不用 uv 的人，不再釘住 mediapipe 的版本。
+- `body3d/facemesh.py`（新）：找臉部特徵點的唯一一處。原本 8 個地方各自呼叫 `mp.solutions.face_mesh`，而 mediapipe 0.10.14 沒有 Python 3.14 的版本，3.14 能裝的 1.x 把 `mp.solutions` 拿掉了。新模組兩種都會用：1.x 走 Tasks 的 FaceLandmarker（模型檔 `body3d/data/face_landmarker.task`，3,758,596 bytes，SHA-256 `64184e22…0bc9ff`，取自 Google 的 MediaPipe 模型庫），0.10.14 照舊。特徵點分組的索引表也搬進來。
+- 新舊特徵點差多少（兩個 avatar 凍結的頭部放大圖，同一張圖各找一次）：正面中位數 1.4–1.5 mm、最大 4 mm；45° 中位數 1.7 mm、最大 8 mm；315° 中位數 2.2 mm、最大 10.6 mm。
+- 門檻放寬一處：頭部朝向，通過 8° → 10°、不合格 12° → 15°（`checks.json` 係數 1.25）。完美照片 315° 的放大圖新版量到 37°（差 8° 多），剛好壓在舊門檻上。
+- `next_step`：這個 Python 比 3.14 舊，就印 UPDATE 和 `uv sync --python 3.14`，再用新環境跑。執行者拉到新程式後自己換環境，不用人通知。
+- mediapipe 1.x 在程式結束時會印一段 Traceback，`run_all` 把它當成步驟當掉（第 2 關多 1 個 FAIL）：結束前先把找臉的物件關掉。
+- 測試：完整測試在 3.14 上 276 過、1 不過（就是上面那一項，放寬後過）；兩個 avatar 凍結的照片在 3.14 上重跑，沒有新的 FAIL（那兩次沒有帶鎖住的模型，是在預設身體上比的）。
+
 ## 側面來的光由程式消掉；頭部放大圖彼此對齊亮度（body3d 2.46.0，2026-12-02）
 
 人決定的（2026-12-02）：已凍結的 avatar_001 不重畫，亮度用程式修正。

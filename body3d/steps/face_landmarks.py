@@ -7,20 +7,21 @@ import sys
 import cv2
 import numpy as np
 
+import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import facemesh
+
 src, out = sys.argv[1], sys.argv[2]
-try:
-    import mediapipe as mp
-except ImportError:
-    sys.exit('face_landmarks: mediapipe is required (pip install "mediapipe==0.10.14")')
+if facemesh.available():
+    sys.exit('face_landmarks: ' + facemesh.available())
 im = cv2.imread(src)
 if im is None:
     sys.exit(f'face_landmarks: cannot read {src}')
 h, w = im.shape[:2]
-with mp.solutions.face_mesh.FaceMesh(static_image_mode=True, refine_landmarks=False, min_detection_confidence=0.3) as fm:
-    r = fm.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB))
-if not r.multi_face_landmarks:
+L = facemesh.find(im)
+if L is None:
     print(f'face_landmarks: no face found in {src}', file=sys.stderr)
     sys.exit(2)
-pts = np.array([[l.x * w, l.y * h, l.z * w] for l in r.multi_face_landmarks[0].landmark])
+pts = L * [w, h, w]
 np.save(out, pts)
 print(f'face_landmarks: {len(pts)} points -> {out}')

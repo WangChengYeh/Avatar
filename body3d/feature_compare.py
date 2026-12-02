@@ -33,6 +33,7 @@ import camera
 import part_compare
 sys.path.insert(0, HERE)
 import ease
+import facemesh
 
 PLACE_PASS, PLACE_FAIL = ease.rule('gate4.PLACE_PASS', 6.0), ease.rule('gate4.PLACE_FAIL', 9.0)            # mm: a feature's place against the photo
 SHAPE_PASS, SHAPE_FAIL = ease.rule('gate4.SHAPE_PASS', 2.2), ease.rule('gate4.SHAPE_FAIL', 3.5)            # mm rms: its shape
@@ -47,11 +48,8 @@ NOSE = [1, 2, 4, 5, 6, 19, 94, 97, 98, 168, 195, 197, 326, 327, 48, 64, 278, 294
 
 def features():
     """name -> landmark indices (MediaPipe face mesh)"""
-    import mediapipe as mp
-    fm = mp.solutions.face_mesh
-    ids = lambda conn: sorted({i for e in conn for i in e})
-    return {'左眼': ids(fm.FACEMESH_LEFT_EYE), '右眼': ids(fm.FACEMESH_RIGHT_EYE), '左眉': ids(fm.FACEMESH_LEFT_EYEBROW),
-            '右眉': ids(fm.FACEMESH_RIGHT_EYEBROW), '鼻': NOSE, '嘴': ids(fm.FACEMESH_LIPS)}
+    P = facemesh.POINTS
+    return {'左眼': P['LEFT_EYE'], '右眼': P['RIGHT_EYE'], '左眉': P['LEFT_EYEBROW'], '右眉': P['RIGHT_EYEBROW'], '鼻': NOSE, '嘴': P['LIPS']}
 
 
 def place_and_shape(photo_lm, model_lm, px_per_mm, groups):
@@ -88,16 +86,16 @@ def _worse(a, b):
 
 def compare(work, photos, glb):
     """{'views': [{view, kind: 'face' | 'side', level, features | bands, worst, ...}], 'level'}"""
-    import mediapipe as mp
+    if facemesh.available():
+        raise RuntimeError(facemesh.available())
     cams = json.load(open(os.path.join(work, 'cams33.json')))
     V, F, _, skin = part_compare.load_glb(glb, textured=True)
     height = float(V[:, 1].max() - V[:, 1].min()); floor = float(V[:, 1].min())
     groups = features()
-    finder = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, refine_landmarks=False, min_detection_confidence=0.3)
 
     def landmarks(im):
-        r = finder.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB)); h, w = im.shape[:2]
-        return None if not r.multi_face_landmarks else np.array([[p.x * w, p.y * h] for p in r.multi_face_landmarks[0].landmark])
+        L = facemesh.find(im); h, w = im.shape[:2]
+        return None if L is None else L[:, :2] * [w, h]
 
     rows = []
     for n in FACE_VIEWS:

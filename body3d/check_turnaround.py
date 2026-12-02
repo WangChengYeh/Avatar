@@ -325,6 +325,7 @@ import numpy as np
 import cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ease
+import facemesh
 
 # limits that used to be written in the line that uses them (2026-12-01: every rule has a name and is in checks.json)
 SPECK_WARN, SPECK_FAIL = ease.rule('gate1.SPECK_WARN', 0.008), ease.rule('gate1.SPECK_FAIL', 0.02)
@@ -1446,17 +1447,10 @@ FACE_PASS, FACE_FAIL = ease.rule('gate1.FACE_PASS', 0.045), ease.rule('gate1.FAC
 
 
 def detect_face_landmarks(im):
-    try:
-        import mediapipe as mp
-        face_mesh = mp.solutions.face_mesh.FaceMesh
-    except (ImportError, AttributeError):
+    if facemesh.available():
         return 'nomp'
-    h, w = im.shape[:2]
-    with face_mesh(static_image_mode=True, min_detection_confidence=0.3) as fm:
-        r = fm.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB))
-    if not r.multi_face_landmarks:
-        return None
-    return np.array([[l.x * w, l.y * h] for l in r.multi_face_landmarks[0].landmark])
+    h, w = im.shape[:2]; L = facemesh.find(im)
+    return None if L is None else L[:, :2] * [w, h]
 
 
 def face_measures(im, m):
@@ -1488,18 +1482,12 @@ YAW_VIEWS = {0: '01_000deg_front', 45: '02_045deg_front_left', 315: '08_315deg_f
 
 def face_yaw(im):
     """|yaw| of the face in degrees (0 = facing the camera), from MediaPipe's 3D landmarks; None without a face"""
-    try:
-        import mediapipe as mp
-        face_mesh = mp.solutions.face_mesh.FaceMesh
-    except (ImportError, AttributeError):
+    if facemesh.available():
         return 'nomp'
-    h, w = im.shape[:2]
-    with face_mesh(static_image_mode=True, min_detection_confidence=0.3) as fm:
-        r = fm.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB))
-    if not r.multi_face_landmarks:
+    h, w = im.shape[:2]; L = facemesh.find(im)
+    if L is None:
         return None
-    L = r.multi_face_landmarks[0].landmark
-    v = np.array([L[454].x - L[234].x, 0.0, L[454].z - L[234].z]) * w
+    v = np.array([L[454, 0] - L[234, 0], 0.0, L[454, 2] - L[234, 2]]) * w
     return float(abs(np.degrees(np.arctan2(v[2], v[0]))))
 
 
@@ -1549,7 +1537,7 @@ def face_position_check(views, extra):
         if a in views and a in heads and views[a].get('m') is not None and heads[a].get('im') is not None:
             off[a] = face_offset(views[a]['im'], views[a]['m'], heads[a]['im'])
     if 'nomp' in [o for o in off.values() if isinstance(o, str)]:
-        return [(FAIL, '放大圖臉部位置', '沒有安裝 mediapipe，第 11c 項無法檢查（必裝：pip install "mediapipe==0.10.14"）')]
+        return [(FAIL, '放大圖臉部位置', f'找不了臉，第 11c 項無法檢查（{facemesh.available()}）')]
     ref = off.get(0)
     if ref is None:
         return [(WARN, '放大圖臉部位置', '0° 的放大圖或全身圖找不到臉，第 11c 項無法比較（第 11 / 11b 項會說明）')]
@@ -1596,7 +1584,7 @@ def head_yaw_check(views, extra):
             crop = body_head_crop(views[a]['im'], views[a]['m'])
             body = face_yaw(crop) if crop is not None else None
         if 'nomp' in (close, body):
-            return [(FAIL, '頭部朝向', '沒有安裝 mediapipe，第 11b 項無法檢查（必裝：pip install "mediapipe==0.10.14"）')]
+            return [(FAIL, '頭部朝向', f'找不了臉，第 11b 項無法檢查（{facemesh.available()}）')]
         for what, y in (('head', close), ('全身', body)):
             if y is None:
                 continue
@@ -1630,7 +1618,7 @@ def face_check(extra):
             continue
         r = face_measures(v['im'], v['m'])
         if r == 'nomp':
-            return [(FAIL, '臉部一致性', '沒有安裝 mediapipe，第 11 項無法檢查（必裝：pip install "mediapipe==0.10.14"）')]
+            return [(FAIL, '臉部一致性', f'找不了臉，第 11 項無法檢查（{facemesh.available()}）')]
         if r is None:
             out.append((FAIL, f'head {a}° 臉部', '找不到臉（MediaPipe）：正面 / 3/4 頭部放大圖要清楚看到五官，'
                                                    '不要被頭髮遮住，也不要轉超過 45°'))

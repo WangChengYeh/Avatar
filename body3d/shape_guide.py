@@ -214,7 +214,7 @@ def build_face(path=FACE, size=1024):
     The template has a face: drawn shaded from the front, the face-landmark finder the pipeline already uses reads
     its eyes, brows, nose, lips and the oval of the face with the chin. Each landmark is kept as a triangle of the
     template and three weights, so it moves with the template wherever that is fitted or looked at from"""
-    import mediapipe as mp
+    import facemesh
     d = np.load(TEMPLATE); F0 = template_faces(d); p = d['posed'].astype(float); V0 = np.c_[p[:, 0], p[:, 2], -p[:, 1]]
     V, F = finer(*finer(V0, F0)); top = V[:, 1].max(); s = size / 0.34; cx = (V[:, 0].min() + V[:, 0].max()) / 2
     tri = V[F]; n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
@@ -226,12 +226,10 @@ def build_face(path=FACE, size=1024):
     for i in np.argsort(tri.mean(1)[:, 2]):
         if tri[i, :, 1].mean() > top - 0.30 and n[i, 2] > -0.2:
             cv2.fillConvexPoly(im, P[i], tuple(int(v) for v in np.array([150, 175, 225.0]) * (0.35 + 0.65 * shade[i])), shift=2)
-    fm = mp.solutions.face_mesh
-    with fm.FaceMesh(static_image_mode=True, refine_landmarks=False, min_detection_confidence=0.2) as finder:
-        r = finder.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB))
-    if not r.multi_face_landmarks:
+    L = facemesh.find(im, 0.2)
+    if L is None:
         raise RuntimeError('no face found on the template')
-    xy = np.array([[(q.x * size - size / 2) / s + cx, top - (q.y * size - 0.06 * size) / s] for q in r.multi_face_landmarks[0].landmark])
+    xy = np.c_[(L[:, 0] * size - size / 2) / s + cx, top - (L[:, 1] * size - 0.06 * size) / s]
     # each landmark onto the front of the template as it is stored (not the finer copy): triangle + weights
     T = V0[F0]; a, b, c = T[:, 0, :2], T[:, 1, :2], T[:, 2, :2]; v0, v1 = b - a, c - a
     den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]; den = np.where(np.abs(den) < 1e-12, 1e-12, den)
@@ -246,8 +244,9 @@ def build_face(path=FACE, size=1024):
             continue
         z = (1 - l1[inside] - l2[inside]) * T[inside, 0, 2] + l1[inside] * T[inside, 1, 2] + l2[inside] * T[inside, 2, 2]
         j = inside[np.argmax(z)]; idx[k] = j; w[k] = 1 - l1[j] - l2[j], l1[j], l2[j]
-    sets = dict(eye_l=fm.FACEMESH_LEFT_EYE, eye_r=fm.FACEMESH_RIGHT_EYE, brow_l=fm.FACEMESH_LEFT_EYEBROW,
-                brow_r=fm.FACEMESH_RIGHT_EYEBROW, nose=fm.FACEMESH_NOSE, lips=fm.FACEMESH_LIPS, oval=fm.FACEMESH_FACE_OVAL)
+    E = facemesh.EDGES
+    sets = dict(eye_l=E['LEFT_EYE'], eye_r=E['RIGHT_EYE'], brow_l=E['LEFT_EYEBROW'], brow_r=E['RIGHT_EYEBROW'], nose=E['NOSE'],
+                lips=E['LIPS'], oval=E['FACE_OVAL'])
     np.savez_compressed(path, tri=F0[idx].astype(np.int32), w=w.astype(np.float32),
                         **{k: np.array(sorted(v), np.int16) for k, v in sets.items()})
     return path
