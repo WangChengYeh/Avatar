@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '2'                # a set found by an older way of finding it is found again
+VERSION = '11'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -35,7 +35,6 @@ SEEN = 0.02              # of her height: a vertex this far from what a photo se
 NEAR = 0.025             # of her height: a point of a curve this far from what the camera sees there is in front
 FACING = 0.30            # cos: a photo says what a vertex wears only where it looks at it this squarely
 MIN_PIECE = 0.012        # of her height: a piece of border shorter than this is noise
-OFF = 0.008              # of her height: a key point further than this from the curve counts less
 KEY = 0.015              # of her height: the distance between the key points an edge is fitted through (2.5 cm)
 UP = 0.6                 # a point of the top's border with the garment this much straight above it is on the lower edge
 SIDEWAYS = 0.3           # ... this much away from her axis: the neckline; towards it: an armhole
@@ -47,9 +46,14 @@ JOIN_MAX = 0.15          # of her height: two ends further apart than this are n
 LEGS = 0.68              # of her height: the trousers are below this
 LIFT = 0.004             # of her height: how far a garment stands off the body (7 mm at 165 cm)
 OUTLINE_SIGMA = 0.0015   # of her height: how far a garment's fitted outline may leave its pixel outline (1.3 px)
-OUTSIDE = 0.012          # of her height: how far outside the garment the model's body is looked for (2 cm)
+KEYS = {('top', 0): 5, ('top', 1): 5, ('top', 2): 4, ('bot', 0): 5, ('bot', 1): 3}   # key points per edge, per picture
+MERGE = 0.008            # of her height: two key points closer than this are one (1.3 cm)
+FIT = 0.002              # of her height: how far the 3D curve may pass a key point by (rms, 3 mm)
+MIN_EDGE = 0.01          # of her height: an edge in a picture shorter than this is a speck
+OUTSIDE = 0.025          # of her height: how far outside the garment the model's body is looked for (4 cm: the model
+                         # stands within 1-2 cm of the photo, and a garment's side looked at 2 cm out found the model's body)
 EDGE_SIGMA = 0.002       # of her height: how far an edge's fitted curve may leave the garment's outline (rms, 3 mm)
-GRAZE = 0.35             # cos: a key point the picture's camera sees more edge-on than this is where the garment goes round her
+GRAZE = 0.55             # cos: a key point the picture's camera sees more edge-on than this is where the garment goes round her
 TRUNK = (0.58, 0.20)     # the top is the trunk's: above this height, within this of the axis; below the neck
 
 
@@ -244,42 +248,96 @@ def _which(kind, piece, VN_at):
     return runs
 
 
-HARMONICS = dict(hem=3, waist=3, neck=5, arm_r=3, arm_l=3, leg_r=1, leg_l=1)      # how many waves round an edge its curve may have
+
+
+def _leg_ring(edge, pts, V, F):
+    """a trouser hem: where the plane through its key points cuts her leg (a hem goes once round the leg, and the two
+    ends of it that the pictures see edge-on give no key points: an ankle is 6 cm across). With fewer than 3 key points
+    the plane is level, at their height. Returns (points, length, how many key points) or (None, 0, n)"""
+    if not len(pts):
+        return None, 0.0, 0
+    side = 1.0 if edge == 'leg_l' else -1.0; c = pts.mean(0)
+    n = np.array([0.0, 1.0, 0.0])
+    if len(pts) >= 3:
+        _, _, vt = np.linalg.svd(pts - c); n = vt[2] * np.sign(vt[2][1] or 1.0)
+        if n[1] < 0.8:                                 # a hem is near level: a plane tipped further is a bad fit
+            n = np.array([0.0, 1.0, 0.0])
+    leg = (np.sign(V[:, 0]) == side) & (V[:, 1] - V[:, 1].min() < 0.3)
+    x = np.where(leg, ((V - c) @ n > 0).astype(float), 1.0)
+    loops = [(ch, whole) for ch, whole in _loops(x, V, F) if whole]
+    if not loops:
+        return None, 0.0, len(pts)
+    ch = min(loops, key=lambda t: np.linalg.norm(t[0].mean(0) - c))[0]
+    length = float(np.linalg.norm(np.diff(ch, axis=0), axis=1).sum())
+    k = max(40, int(length / STEP)); idx = np.linspace(0, len(ch) - 1, k, endpoint=False).astype(int)
+    return ch[idx], length, len(pts)
+
+
+_GRAPH = {}
+
+
+def _over(a, b, V, F):
+    """the model's surface from point a to point b, the short way: the vertices of the shortest path over its edges,
+    starting at a and ending at b"""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    from scipy.spatial import cKDTree
+    k = (id(V), len(F))
+    if k not in _GRAPH:
+        e = np.unique(np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1), axis=0)
+        w = np.linalg.norm(V[e[:, 0]] - V[e[:, 1]], axis=1)
+        _GRAPH.clear(); _GRAPH[k] = (coo_matrix((np.r_[w, w], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(len(V),) * 2).tocsr(), cKDTree(V))
+    g, tree = _GRAPH[k]; i, j = int(tree.query(a)[1]), int(tree.query(b)[1])
+    if i == j:
+        return np.array([a, b])
+    _, pred = dijkstra(g, indices=i, return_predecessors=True, limit=float(np.linalg.norm(a - b)) * 4 + 0.05)
+    p = [j]
+    while p[-1] != i and pred[p[-1]] >= 0:
+        p.append(int(pred[p[-1]]))
+    mid = V[p[::-1]][1:-1] if p[-1] == i else np.zeros((0, 3))
+    return np.r_[[a], mid, [b]][:-1]
 
 
 def _closed_curve(edge, pts, V, F, tree):
-    """ONE closed smooth curve in space through the points of an edge found in the front and in the back photo (the
-    person, 2026-12-03: 「找幾個正面背面圖上的衣服關鍵點，對應在模型的 3D 位置，使用 3D curve fitting」).
-    An edge goes once round something: the trunk or a leg (round the vertical), an arm (round her side-to-side axis).
-    Each point is where it is on the way round (an angle), how far from the axis, and how far along it; the curve is
-    those two as smooth periodic functions of the angle with a few waves (HARMONICS), fitted to the key points KEY
-    apart by least squares, a point far off counting less each round. A curve of this kind is closed by what it is,
-    cannot cross itself, and runs on through what no photo sees (her flank, the top of her shoulder, under her arm)
-    from the key points of the front to those of the back. It is then laid on the model's surface.
-    Returns (points, its length, how many key points)"""
+    """ONE closed smooth curve in space through the key points of an edge, those of the front picture and those of the
+    back together (the person, 2026-12-03: 「找幾個衣服正面背面圖上的衣服關鍵點，對應在模型的 3D 位置，使用 3D curve
+    fitting」). The key points are put in their order round the edge (an angle: round the vertical for the lower edge,
+    the neckline, the waist and a hem; round her side-to-side axis for an armhole), two closer than MERGE are one, and a
+    closed cubic spline is fitted through them in space. What neither picture sees (her flank, the top of her
+    shoulder, under her arm) is where the spline runs from the front key points to the back ones. Every point of the
+    spline is then laid on the model's surface (the nearest point of its triangles).
+    Returns (points, its length, how many key points), or (None, 0, n) with fewer than 4 key points"""
     from scipy.interpolate import splev, splprep
-    reach = np.linalg.norm(pts.max(0) - pts.min(0)); apart = min(KEY, reach / 6)        # an ankle is 6 cm across: its key points are nearer
-    order = np.lexsort((pts[:, 2], pts[:, 1], pts[:, 0])); keep = []; 
-    from scipy.spatial import cKDTree
-    own = cKDTree(pts); taken = np.zeros(len(pts), bool)
-    for i in order:                                    # key points: no two nearer than this
-        if not taken[i]:
-            keep.append(i); taken[own.query_ball_point(pts[i], apart)] = True
-    key = pts[keep]; c = (pts.max(0) + pts.min(0)) / 2; K = HARMONICS[edge]
-    if len(key) < 2 * K + 1:
+    # the chains end to end: from the longest on, the next is the one with an end nearest to where the loop has got to
+    # (turned round if need be); the front one and the back one are joined at both ends (the person, 2026-12-03: 「要
+    # 兩個 3D curve 接上，變成完整的 curve」). Their order along the edge is kept as the pictures have it: an order read
+    # off an angle round the edge went wrong where a racer back's armhole bends deep in towards her spine
+    chains = [np.asarray(c) for c in pts if len(c)]
+    chains.sort(key=len, reverse=True); loop = [chains.pop(0)]
+    while chains:
+        end = loop[-1][-1]
+        d = [(min(np.linalg.norm(c[0] - end), np.linalg.norm(c[-1] - end)), i) for i, c in enumerate(chains)]
+        _, i = min(d); c = chains.pop(i)
+        loop.append(c if np.linalg.norm(c[0] - end) <= np.linalg.norm(c[-1] - end) else c[::-1])
+    key = np.concatenate(loop); keep = [0]
+    for i in range(1, len(key)):
+        if np.linalg.norm(key[i] - key[keep[-1]]) >= MERGE:
+            keep.append(i)
+    key = key[keep]
+    if len(key) > 2 and np.linalg.norm(key[0] - key[-1]) < MERGE:
+        key = key[:-1]
+    if len(key) < 4:
         return None, 0.0, len(key)
-    ax = (1, 2, 0) if edge.startswith('arm') else (2, 0, 1)                # (the two across, the one along)
-    turn = lambda p: (np.arctan2(p[:, ax[0]] - c[ax[0]], p[:, ax[1]] - c[ax[1]]), np.hypot(p[:, ax[0]] - c[ax[0]], p[:, ax[1]] - c[ax[1]]), p[:, ax[2]])
-    waves = lambda th: np.stack([np.ones_like(th)] + [f(k * th) for k in range(1, K + 1) for f in (np.cos, np.sin)], 1)
-    th, r, along = turn(key); A = waves(th); w = np.ones(len(key))
-    stiff = np.diag([0.0] + [1e-4 * k ** 4 for k in range(1, K + 1) for _ in (0, 1)])       # the more waves, the dearer
-    for _ in range(4):
-        W = A * w[:, None]; cr = np.linalg.solve(A.T @ W + stiff, W.T @ r); ca = np.linalg.solve(A.T @ W + stiff, W.T @ along)
-        off = np.hypot(A @ cr - r, A @ ca - along); w = 1 / np.maximum(1.0, off / OFF)
-    t = np.linspace(-np.pi, np.pi, 400, endpoint=False); B = waves(t); rr, aa = B @ cr, B @ ca
-    curve = np.zeros((400, 3)); curve[:, ax[0]] = c[ax[0]] + rr * np.sin(t); curve[:, ax[1]] = c[ax[1]] + rr * np.cos(t); curve[:, ax[2]] = aa
-    # on the surface: the nearest point of the model's triangles (not its nearest vertex: vertices 6 mm apart made
-    # the line shiver)
+    # from each key point to the next over the model's surface, the short way: a curve fitted to the key points alone
+    # cut through her body between the front ones and the back ones, and laid back on the surface it had corners
+    path = []
+    for i in range(len(key)):
+        path.append(_over(key[i], key[(i + 1) % len(key)], V, F))
+    dense = np.concatenate(path); dense = dense[np.r_[True, np.linalg.norm(np.diff(dense, axis=0), axis=1) > 1e-6]]
+    if np.linalg.norm(dense[0] - dense[-1]) < 1e-6:
+        dense = dense[:-1]
+    tck, _ = splprep(dense.T, per=True, s=len(dense) * FIT ** 2, k=3)
+    curve = np.array(splev(np.linspace(0, 1, 400, endpoint=False), tck)).T
     face, bary = _fix(curve, V, F); curve = (bary[:, :, None] * V[F[face]]).sum(1)
     length = float(np.linalg.norm(np.diff(np.r_[curve, curve[:1]], axis=0), axis=1).sum())
     k = max(60, int(length / STEP)); idx = np.linspace(0, len(curve), k, endpoint=False).astype(int)
@@ -450,15 +508,17 @@ def key_points(drawn, L, V, F, size, say=lambda *a: None):
         edges, outline = edges_2d(pic, L, body, size); keys = []
         for kind, k_, c in edges:
             d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
-            step = KEY * s / (4 if (kind, k_) == ('bot', 1) else 1)        # a trouser hem is 6 cm across: its key points nearer
-            at = np.interp(np.arange(0, d[-1] + 1e-6, max(step, 1.0)), d, np.arange(len(c)))
-            pts = np.stack([np.interp(at, np.arange(len(c)), c[:, j]) for j in (0, 1)], 1)
+            if d[-1] < MIN_EDGE * s:                   # a speck of outline, no edge
+                continue
+            n_ = KEYS[(kind, k_)]                      # a few key points: evenly along the fitted edge, its two ends included
+            pts = np.stack([np.interp(np.linspace(0, d[-1], n_), d, c[:, j]) for j in (0, 1)], 1)
             q = np.round(pts).astype(int); q[:, 0] = q[:, 0].clip(0, size - 1); q[:, 1] = q[:, 1].clip(0, size - 1)
             P3 = X[q[:, 1], q[:, 0]]; ok = ~np.isnan(P3[:, 0]) & (np.abs(cosv[q[:, 1], q[:, 0]]) > GRAZE)
             keys.append(pts[ok])
-            for pt in P3[ok]:
-                edge = ('hem', 'neck', 'arm_l' if pt[0] > 0 else 'arm_r')[k_] if kind == 'top' else ('waist' if k_ == 0 else ('leg_l' if pt[0] > 0 else 'leg_r'))
-                got[kind][edge].append(pt)
+            if ok.sum():
+                mx = float(np.median(P3[ok][:, 0]))
+                edge = ('hem', 'neck', 'arm_l' if mx > 0 else 'arm_r')[k_] if kind == 'top' else ('waist' if k_ == 0 else ('leg_l' if mx > 0 else 'leg_r'))
+                got[kind][edge].append(P3[ok])        # one chain: the key points of this edge in this picture, in order along it
         shown[a] = (outline, edges, keys)
     return got, shown
 
@@ -490,8 +550,8 @@ def fit(P, L, say=lambda *a: None):
     for kind in KINDS:
         line = []
         for edge in EDGES[kind]:
-            pts = np.array(got[kind][edge]) if got[kind][edge] else np.zeros((0, 3))
-            c, length, keys = _closed_curve(edge, pts, V, F, tree) if len(pts) else (None, 0.0, 0)
+            chains = got[kind][edge]; pts = np.concatenate(chains) if chains else np.zeros((0, 3))
+            c, length, keys = _leg_ring(edge, pts, V, F) if edge.startswith('leg') else (_closed_curve(edge, chains, V, F, tree) if len(pts) else (None, 0.0, 0))
             if c is None:
                 missing.append(edge); line.append(f'{EDGE_WORD[edge]} 找不到（{len(pts)} 個關鍵點）'); continue
             face, bary = _fix(c, V, F)
