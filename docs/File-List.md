@@ -14,6 +14,7 @@
 | [docs/papers/](papers/)（[網站](https://wangchengyeh.github.io/Avatar/)） | 所有人 | 技術報告：每個難題一篇，理論與量測 |
 | [docs/SOP.md](SOP.md) | 所有人 | 四個階段、四道關卡、可以交付了嗎 |
 | [docs/Agent-Runbook.md](Agent-Runbook.md) | ChatGPT、Gemini | 反覆跑 next_step、每個狀態怎麼做、什麼時候可以停 |
+| [docs/Release-Quality.md](Release-Quality.md) | Claude、人 | release 的品質分數怎麼算（滿分 100，0.1／0.2／0.3 的門檻 60／70／80）、已發的分數 |
 | [docs/Agent-Setup.md](Agent-Setup.md) | 從 GitHub 抓下來想重現整套流程的人 | 角色、要準備的東西、fork 後要改的三個地方、每個 agent 的 `/goal`、確認清單、還沒有的東西 |
 | [AGENTS.md](../AGENTS.md)／[GEMINI.md](../GEMINI.md) | ChatGPT／Gemini | 自動讀到的入口，指向 runbook |
 | [docs/Project-Loop.md](Project-Loop.md) | 所有人 | 誰負責什麼、什麼時候放訊息給 Claude（雲端硬碟的 `message/`）、Claude 怎麼處理 |
