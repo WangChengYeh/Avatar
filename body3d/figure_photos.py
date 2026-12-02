@@ -111,9 +111,11 @@ def write(photos, work, mesh=None, say=print):
         f, near = _turned_right(V, F, c, im.shape[0], mk.shape[0])
         k = lt['gain'] * np.exp(-lt['side'] * f)
         out = np.clip(im.astype(np.float32) * k[..., None], 0, 255)
+        # the background stays as drawn, and so does the rim where figure and background mix: a factor below 1 on
+        # the white next to her drew a grey line round the darkened side (Gemini avatar_001, 04_135deg_back_left)
         person = cv2.resize(mk, (im.shape[1], im.shape[0]), interpolation=cv2.INTER_NEAREST) > 0
-        keep = ~(cv2.dilate(person.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0)      # the background stays as drawn
-        out[keep] = im[keep]
+        a_ = cv2.GaussianBlur(cv2.erode(person.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32), (0, 0), 1.0)[..., None]
+        out = a_ * out + (1 - a_) * im
         cv2.imwrite(os.path.join(dst, n + '.jpg'), out.astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 97]); done.append(n)
     say(f'figure_photos: {len(done)} 張照片的光修正好了，放在 {dst}（原圖沒有動）')
     return done
