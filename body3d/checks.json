@@ -1227,6 +1227,38 @@
    "factor": 1,
    "where": "第 4 關",
    "what": "照片的光：修正之後還剩這麼多，不合格"
+  },
+  "garment.OUT_FAIL": {
+   "limit": 0.03,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "衣服圖",
+   "what": "衣服畫到照片的人物外面的部分"
+  },
+  "garment.AREA_MIN": {
+   "limit": 0.08,
+   "unit": "比例，至少",
+   "kind": "至少",
+   "factor": 1,
+   "where": "衣服圖",
+   "what": "衣服至少佔人物這麼多（少於就是沒畫出衣服）"
+  },
+  "garment.AREA_MAX": {
+   "limit": 0.85,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "衣服圖",
+   "what": "不是白色的地方最多佔人物這麼多（超過就是人沒有去掉）"
+  },
+  "garment.COLOUR_FAIL": {
+   "limit": 30.0,
+   "unit": "／255",
+   "kind": "最多",
+   "factor": 1,
+   "where": "衣服圖",
+   "what": "衣服的顏色和照片同一個地方差多少"
   }
  }
 }

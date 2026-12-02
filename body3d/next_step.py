@@ -245,6 +245,9 @@ def orders():
     out, the default build, whose model is in the repository
     "ease_to": K: the avatar may go down the ladder of check coefficients as far as K (2026-12-02; without it a passed
         rung waits for Claude, who looks at the result beside the photos first)
+    "garments": "vNNN": the image tool draws the two garment pictures (her clothes alone, from the front and the back
+    photo of that version; garment_pictures.py) into <workspace>/garments/. Asked for even under a hold; the 33 photos
+    are not touched. Once both are there and pass their check, this asks for nothing more
     "hold": "<why>": the avatar waits (WAITING, asking again every few minutes) until Claude takes this away
     "through": "<any word>": once per word, a run that stopped at a gate is run again with --force to the end, into
     <version>/output_through, and its four gates are sent to Claude (the whole picture); then the work goes on"""
@@ -1030,7 +1033,22 @@ def decide(ws, avatar, agent, name, template, state):
     # next_step prints (rule 1), so a request to wait before a part went unheard (ChatGPT avatar_001 v102 drew its 16
     # tilted photos on two diagonals that were about to be drawn again). After the update above, so that taking the
     # hold away reaches it
-    hold = (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('hold')
+    order_ = orders().get(f'{(agent or "").lower()}/{avatar}') or {}
+    hold = order_.get('hold')
+    # Claude asks for the garment pictures (orders.json "garments": the version whose front and back photo they are
+    # drawn from): her clothes alone, drawn by the image tool. Asked for even while the avatar is held: they are not
+    # among the 33 photos and change none of them
+    if order_.get('garments'):
+        import garment_pictures
+        src = os.path.join(ws, str(order_['garments']), 'photos')
+        st_ = garment_pictures.status(ws, src) if os.path.isdir(src) else {}
+        todo = {k: v for k, v in st_.items() if v is None or v}
+        if todo:
+            sheet_ = garment_pictures.request(ws, src, wrong=todo)
+            what = '、'.join(garment_pictures.NAMES[k][2] + ('（還沒畫）' if v is None else '（要重畫：' + '；'.join(v) + '）') for k, v in todo.items())
+            return dict(state='DRAW', why=f'Claude 請影像工具畫「衣服圖」：只留下衣服、人去掉，根據 {order_["garments"]} 的正面照和背面照各一張。要畫的：{what}。'
+                                          '這兩張不是 33 張照片，33 張都不要動',
+                        steps=[f'讀 {q(sheet_)}，照它把圖交給影像工具，畫好存到它寫的檔名', me])
     if hold:
         return dict(state='WAITING', why=f'Claude 請這個 avatar 先停在這裡：{hold}。不要畫、不要跑；Claude 改好之後會從 GitHub 解除',
                     steps=[f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘再問一次；解除之後它會印下一步'])
