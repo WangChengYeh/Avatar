@@ -97,9 +97,11 @@ def compare(work, photos, glb):
         L = facemesh.find(im); h, w = im.shape[:2]
         return None if L is None else L[:, :2] * [w, h]
 
+    import figure_photos
+    P_ = figure_photos.Photos(photos, work)
     rows = []
     for n in FACE_VIEWS:
-        im = cv2.imread(os.path.join(photos, n + '.jpg'))
+        im = P_.to_compare(n)                          # the photo with its light undone (figure_photos)
         if im is None or n not in cams:
             continue
         full = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0).shape[0]

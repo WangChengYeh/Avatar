@@ -393,6 +393,13 @@ def main(argv=None):
                 a.start = at
     if (a.start != 'check' or a.only) and a.only != 'check' and os.path.exists(os.path.join(out, 'autofix.json')):
         img = json.load(open(os.path.join(out, 'autofix.json')))['photos']     # resume with the fixed photos
+    # the photos the run works on are the corrected ones, from the first step (the person, 2026-12-03: 「原圖只是記錄AI
+    # 給的，實際用的都是修正過的」): the photo check, the outlines, the cameras, the texture, every comparison. The photos
+    # as given stay what the fingerprints are of
+    if img == photos0:
+        import figure_photos
+        os.makedirs(out, exist_ok=True)
+        img = figure_photos.prepare(photos0, os.path.join(out, figure_photos.USED))
     work = os.path.join(out, 'work'); os.makedirs(work, exist_ok=True)
     log = os.path.join(out, 'run_all.log')
     py = sys.executable

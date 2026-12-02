@@ -137,11 +137,17 @@ PINK, DARK, TEAL = (150, 60, 220), (70, 70, 70), (160, 150, 0)      # the top's 
 # reading
 
 class Photos:
-    """the photos of a folder and their outlines, read once"""
+    """the photos of a folder and their outlines, read once.
+    original(name): the photo as the image tool drew it, a record and no more (the person, 2026-12-03: 「原圖只是記錄AI
+    給的，實際用的都是修正過的」). image(name): the picture that is used, by everything that is drawn or measured: a level photo with its light undone
+    (figure_photos; the light is read off the photos already there and the model, from the front photo on), any other
+    photo as drawn. The outline (mask) is cut from the photo as drawn: the light does not move it (0.1-0.5 % of the
+    figure on Gemini avatar_001), and the light is found from the outline"""
 
     def __init__(self, folder):
         self.folder = folder
-        self._im, self._m = {}, {}
+        self._raw, self._im, self._m = {}, {}, {}
+        self._light = None
 
     def path(self, name):
         return os.path.join(self.folder, name + '.jpg')
@@ -149,14 +155,45 @@ class Photos:
     def has(self, name):
         return os.path.isfile(self.path(name))
 
+    def original(self, name):
+        if name not in self._raw:
+            self._raw[name] = cv2.imread(self.path(name)) if self.has(name) else None
+        return self._raw[name]
+
+    def light(self):
+        """{photo: {'side', 'by'}} of the level photos that are there, and how far each pixel's surface is turned to
+        the camera's right; ({}, {}) while there is no front photo to stand the model by"""
+        if self._light is None:
+            self._light = ({}, {})
+            try:
+                import figure_photos
+                import shape_guide
+                m0 = self.mask(FULL[0]); L = front_lines(m0) if m0 is not None else None
+                have = {a: self.original(FULL[a]) for a in ANGLES if self.has(FULL[a]) and self.original(FULL[a]) is not None}
+                have = {a: im for a, im in have.items() if im.shape[:2] == m0.shape[:2]} if L else {}
+                if L and have:
+                    V, F, Lm = shape_guide.model_surface(L)
+                    cam = lambda a: dict(shape_guide.spec_camera(a, 0.0, Lm), size=m0.shape[0])
+                    got, turned = figure_photos.stage_light(have, {a: self.mask(FULL[a]) for a in have}, V, F, cam, L['cx'])
+                    self._light = ({FULL[a]: v for a, v in got.items()}, {FULL[a]: t for a, t in turned.items()})
+            except Exception:                          # no model to stand under the photos: the photos as drawn
+                self._light = ({}, {})
+        return self._light
+
     def image(self, name):
         if name not in self._im:
-            self._im[name] = cv2.imread(self.path(name)) if self.has(name) else None
+            im = self.original(name)
+            if im is not None and name in FULL.values():
+                import figure_photos
+                got, turned = self.light(); lt = got.get(name)
+                if lt and abs(lt['side']) >= figure_photos.NO_LIGHT:           # a photo lit as the spec asks is the same picture
+                    im = figure_photos.undo(im, self.mask(name), turned[name], 1.0, lt['side'])
+            self._im[name] = im
         return self._im[name]
 
     def mask(self, name):
         if name not in self._m:
-            im = self.image(name)
+            im = self.original(name)
             self._m[name] = None if im is None else (ct.segment(im)[0] > 0)
         return self._m[name]
 

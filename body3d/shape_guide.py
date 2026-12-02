@@ -222,6 +222,17 @@ def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 20
     return im, mask, np.c_[fc, fr], near
 
 
+def model_surface(L):
+    """the model as model_picture stands it where a photo has the figure: (vertices, faces, the lines L in the model's
+    units) so that spec_camera(angle, tilt, L') sees it as that photo's camera does. For what needs the model's surface
+    under a photo before any shape is fitted to the photos (figure_photos: the light of a photo, from the first one on)"""
+    d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
+    V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; body = np.unique(F)
+    move = np.array([(V[body, 0].min() + V[body, 0].max()) / 2, V[body, 1].min(), 0]); V = (V - move) / np.ptp(V[body, 1])
+    trunk = V[body][np.abs(V[body, 0]) < 0.06][:, 2]; V[:, 2] -= (trunk.min() + trunk.max()) / 2
+    return V, F, dict(L, s=float(L['floor'] - L['top']))
+
+
 SHEET = (('from above', 0.0, 90.0, 0, 1), ('her right side', 270.0, 0.0, 1, 0), ('front', 0.0, 0.0, 1, 1),
          ('her left side', 90.0, 0.0, 1, 2), ('from below', 0.0, -90.0, 2, 1))
 

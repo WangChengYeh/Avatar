@@ -380,9 +380,14 @@ def compare(work, photos, glb, picture=None):
     cams = json.load(open(os.path.join(work, 'cams33.json')))
     views = [n for n, c in sorted(cams.items()) if c.get('kind') in ('main', 'head') + TILT_KINDS]
     V, F, C, skin = load_glb(glb, textured=True)
+    import figure_photos
+    P_ = figure_photos.Photos(photos, work)
     shots = {}
     for n in views:
-        im = cv2.imread(os.path.join(photos, n + '.jpg')); m = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0)
+        # the photo with its light undone (figure_photos, 2.57.0): the result's texture has the light undone, and the
+        # colours were grouped wrongly on the photo as drawn (a pink top lit from the side: its bright half went with
+        # the skin, its dark half with the hair, and what was compared was where the shade fell, not where the top ends)
+        im = P_.to_compare(n); m = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0)
         if im is None or m is None:
             continue
         full = m.shape[0]
