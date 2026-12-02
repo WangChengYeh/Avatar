@@ -1,0 +1,4 @@
+# 帶人物貼圖的檔案和錄出來的畫面不進 GitHub（repo 是公開的）
+assets/*.glb
+frames/
+out/
