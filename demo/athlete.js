@@ -1,5 +1,5 @@
-// Avatar 體操表演：three.js 的國際賽場館裡，rigged GLB 用自己的骨架做 60 秒的地板動作。
-// 開啟：index.html?avatar=gemini|chatgpt      錄影：頁面上的按鈕，或 window.__sync(a, b)（一格一格算，送到 server.py 存成 JPEG）
+// 運動選手 demo：three.js 的國際賽場館裡，rigged GLB 用自己的骨架做 60 秒的地板動作。
+// 開啟：athlete.html?avatar=gemini|chatgpt      錄影：頁面上的按鈕，或 window.__sync(a, b)（一格一格算，送到 server.py 存成 JPEG）
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -309,7 +309,7 @@ let clock0 = performance.now(), playing = false;
 function loop() { if (!playing) return; const t = ((performance.now() - clock0) / 1000) % SECONDS; draw(t); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
 function play() { clock0 = performance.now(); if (!playing) { playing = true; loop(); } }
 // 一格一格算、同步送出去：頁面在背景時瀏覽器會把非同步的工作放慢，同步的不會
-window.__sync = (a, b, run = WHO + '_arena') => {
+window.__sync = (a, b, run = WHO + '_athlete') => {
   playing = false; const t0 = performance.now();
   for (let i = a; i < b; i++) {
     draw(i / FPS);
