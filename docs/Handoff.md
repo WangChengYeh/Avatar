@@ -37,7 +37,7 @@
 - **2.53.0 和重畫（2026-12-02 深夜）**：人說「把它修到0.3 release」。程式這邊再修了擺姿勢才露出來的三處（胯下、手臂下面、胸側的深色塊），兩個人物是 Gemini 72、ChatGPT 69，離 80 還差；最對不上的是畫錯角度的照片，人說「可重畫」。訂單 `redraw-for-release-0.3-2026-12-02`：Gemini 7 張、ChatGPT 9 張，模型圖換成四面八方打光（guides 1.8.0）。Gemini 重畫的 7 張有 6 張比舊的貼近模型（對輪廓圖的差 13–20% → 2.5–6.4%），225° 沒變好；跟著它們畫的照片（同角度的頭部放大圖、俯視、俯角仰角）沒有列進訂單，要靠修圖單一輪一輪往下游修（Claude 的訂單開太小）。ChatGPT 執行者從 2026-12-02 09:08 停著，要人重下 /goal。**新照片回來之後**：用 main 重建、跑 `runs/tools/yoga.py` 九個姿勢、`release_score.py` 重算，到 80 才發 Release 0.3（檔名帶 `release_0.3`）。
 - **Release 的狀況（2026-12-02 傍晚）**：Release 0.2 兩個人物都沒有到 70 分（Gemini 更正後 69、ChatGPT 69）。人說換，2.50.0 重建的成品（Gemini 72、ChatGPT 69）已經換進兩個人物的 `Release 0.2/`，多一張 `arms_down.jpg`；原本 2.49.0 的檔案在裡面的 `舊的 2.49.0/`。ChatGPT 要過 70 得把檢查係數從 2 收到 1，或修掉 `low20_135deg` 那一個 FAIL。
 - **2.54.0（2026-12-02 深夜）**：人定的「60分70分就是可能會破圖，80分就不允許」。九個瑜伽姿勢進了第 4 關（`pose_view.tears`、`poses.jpg`），`release_score.py` 多一行「破圖」：0.3 以上分數夠也要沒有破圖。Release 0.1、0.2 會破圖，照規則不換。
-- **2.55.0（2026-12-02 深夜）：兩個執行者都卡住，查到是照片檢查。** 對準高度、俯仰角、側面距離三條規則量錯（CHANGELOG 有數字）；Gemini v110 第 1 關 5 項 → 0 項，照片沒動。先前猜的 ring lock 對照實驗後不成立。Gemini 的 `hold` 拿掉了；ChatGPT 的還在，等 Claude 看 `low20_135deg`。
+- **2.55.0（2026-12-02 深夜）：兩個執行者都卡住，查到是照片檢查。** 對準高度、俯仰角、側面距離三條規則量錯（CHANGELOG 有數字）；Gemini v110 第 1 關 5 項 → 0 項，照片沒動。先前猜的 ring lock 對照實驗後不成立。兩個 `hold` 都留著：Gemini 重畫過的照片建出來比凍結的 v097 差，0.3 用凍結的照片改程式；ChatGPT 等 Claude 看 `low20_135deg`。
 - **Release 0.2.1（Gemini，2026-12-02）**：新的 GLB（2.54.0）＋ `body3d/release.py` 一個指令組出來，73 分、九個姿勢沒有破圖，在雲端硬碟 `avatar/gemini/avatar_001/Release 0.2.1/`。影片有頭部的鏡頭（人：「我要有頭部特寫」）。
 - **demo**：實景版瑜伽教練（`yoga_gym.html`，要先放全景照，見 `demo/assets/env/README.md`）、跟練課（`yoga_class.html`）、運動選手。GLB、影片、全景照都不進 repo。
 
