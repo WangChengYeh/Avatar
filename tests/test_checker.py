@@ -277,6 +277,44 @@ def test_a_photo_drawn_a_little_large_is_not_told_its_aim_is_wrong(broken):
     assert mm <= 12, e                                   # the aim point did not move
 
 
+def test_feet_drawn_differently_are_not_an_aim_error(broken):
+    """2.55.0: the aim height reads the lowest row of the person, 上下對準 the whole outline. A tilted photo whose feet reach
+    lower (toes drawn pointing down) with the body where it should be was failed by the first and passed by the second:
+    Gemini avatar_001 redrew three such photos for five rounds. The outline is believed: a note, not a redraw"""
+    f = broken / 'el30_045deg.jpg'
+    im = cv2.imread(str(f)); m = im.min(2) < 235; rows = np.flatnonzero(m.any(1)); top, feet = rows[0], rows[-1]
+    n = int(round(0.02 * (feet - top))); band = 14                       # the lowest rows of the feet drawn 2 % of the height longer
+    out = im.copy(); out[feet - band + 1:feet + n + 1] = cv2.resize(im[feet - band + 1:feet + 1], (im.shape[1], band + n), interpolation=cv2.INTER_LINEAR)
+    cv2.imwrite(str(f), out, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    rc, text = check(broken)
+    e = [l for l in text.splitlines() if 'el30 45° 對準高度:' in l]
+    v = [l for l in text.splitlines() if '俯角環 45° 上下對準:' in l]
+    assert v and '[PASS]' in v[0], v
+    assert e and '[FAIL]' not in e[0], e
+    mm = abs(int(re.search(r'共同位置 ([+-]\d+) mm', e[0]).group(1)))
+    assert mm > 25, e                                                     # read as off by the feet ...
+    assert '[WARN]' in e[0] and '不用為這一項重畫' in e[0], e                # ... told so, not sent back
+
+
+def test_what_a_photo_cannot_hold_is_not_a_redraw(broken):
+    """2.55.0, the two items Gemini avatar_001 v110 was left with. A low20 view 1 % taller reads as some 5° of tilt (one
+    degree is 0.18 % of the height there): told, not failed. A side view whose arm, pointing at the camera, is drawn 1.5 cm
+    further out with the body the right size reads as 4-5 % of a width that is only the depth of the body: told, not failed"""
+    _shift(broken / 'low20_045deg.jpg', sy=1.02)
+    f = broken / 'el30_090deg.jpg'
+    im = cv2.imread(str(f)); m = im.min(2) < 235; rows = np.flatnonzero(m.any(1)); top, feet = rows[0], rows[-1]
+    y = int(top + 0.20 * (feet - top)); xs = np.flatnonzero(m[y]); far = np.flatnonzero(m.any(0))[-1]         # at the shoulders,
+    im[y - 6:y + 6, xs[-1]:far + int(round(0.009 * (feet - top)))] = im[y, xs[-1] - 3]                       # past the widest row
+    cv2.imwrite(str(f), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    rc, text = check(broken)
+    t = [l for l in text.splitlines() if 'low20 45° 俯仰角:' in l]
+    d = [l for l in text.splitlines() if 'el30 90° 距離:' in l]
+    assert t and abs(float(re.search(r'差 ([+-][\d.]+)°', t[0]).group(1))) > 4, t          # past the limit in degrees ...
+    assert '[WARN]' in t[0] and '不用為這一項重畫' in t[0], t                              # ... on a height 1.5 % or less off
+    assert d and abs(float(re.search(r'差 ([+-][\d.]+)%', d[0]).group(1))) > 2, d
+    assert '[WARN]' in d[0] and '不用為這一項重畫' in d[0], d
+
+
 def test_aim_point_and_tilt(broken):
     """10e: the clean set passes; a low20 view shifted sideways, or an el30 pair framed off the image centre, fails centring, an el30 view moved up fails the aim
     height, and a low20 view drawn without the −20° foreshortening (4 % taller) fails the tilt"""
