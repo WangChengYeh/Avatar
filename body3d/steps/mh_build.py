@@ -58,7 +58,7 @@ HH = np.load(os.path.join(D, 'hull_head.npz'))
 zcut = float(HH['cut'])                                     # pipeline y = Blender z
 src = h.copy(); src.data = h.data.copy(); bpy.context.collection.objects.link(src)
 bm = bmesh.new(); bm.from_mesh(h.data)
-# the template's neck is drawn onto the carved neck below the cut (2.47.0): all the way at the cut, not at all one band
+# the template's neck is drawn onto the carved neck below the cut (2.48.0): all the way at the cut, not at all one band
 # lower, so the two meet in one outline and the bridge is a strip, not a ledge (see mh_fit: neck_r)
 moved = 0
 NK = np.load(os.path.join(D, 'hull_neck.npz')) if os.path.exists(os.path.join(D, 'hull_neck.npz')) else None
@@ -91,10 +91,6 @@ for f in HH['f']:
 bm.normal_update()
 loop = [e for e in bm.edges if e.is_boundary and all(abs(v.co.z - zcut) < 0.03 for v in e.verts)]
 r = bmesh.ops.bridge_loops(bm, edges=loop)
-# the join is drawn smooth: the carved head ends in a ragged row of triangles and the bridge is one strip of long ones
-bm.verts.ensure_lookup_table()
-for _ in range(4):
-    bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if abs(v.co.z - zcut) < 0.012], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
 bm.to_mesh(h.data); bm.free(); h.data.update()
 g = h.vertex_groups.new(name='hull_head'); g.add(list(range(nb, nb + len(HH['v']))), 1.0, 'REPLACE')
 dt = h.modifiers.new('heads', 'DATA_TRANSFER'); dt.object = src

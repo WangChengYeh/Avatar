@@ -120,6 +120,7 @@ def load_view(n):
 
 VW = {'main': 6.0, 'el30': 1.0, 'low20': 1.0, 'top': 0.5, 'head': 1.0}   # main ring is the best-aligned: it wins where it sees
 HEAD_PRI = {'head_000deg': 6.0, 'head_180deg': 3.0}                       # front and back close-ups win where they see
+GLANCE = (0.20, 0.40)       # the cosine to the best photo below which a texel is filled in from around it, and from which it is its own
 PW = 12.0                    # sharp: the most frontal view dominates (blending misaligned AI views ghosts)
 
 
@@ -242,6 +243,7 @@ json.dump({n: round(v, 4) for n, v in sorted(SIDE.items())}, open(os.path.join(D
 acc = np.zeros((len(X), 3), np.float32); wsum = np.zeros(len(X)); wconf = np.zeros(len(X), np.float32)
 # the tilted rings and the top view are blended on their own and only fill in what the level ring cannot see
 acc_t = np.zeros((len(X), 3), np.float32); wsum_t = np.zeros(len(X)); level_best = np.zeros(len(X), np.float32)
+best_nd = np.zeros(len(X), np.float32)     # how squarely the photo that faces a texel most looks at it (2.48.0)
 OWN_I, OWN_W, OWN_C = [], [], []      # texels the frontal close-up owns: index, its share (0-1), its colour
 # the hands (T-pose: past the wrists): a view that looks along the arm sees the hand end-on, in front of the head
 # and body, and a hand that is not exactly where the photo's is (the MakeHuman template hand) takes the hair or the
@@ -323,6 +325,8 @@ for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])
         if kind == 'head':
             wc *= headw
         wconf[sl] += wc
+        best_nd[sl] = np.maximum(best_nd[sl], (np.clip(ndot, 0, 1) * vis * inb * (edf > 0) * ((headw > 0) if kind == 'head' else (headw < 1))
+                                               * (allowed if end_on else 1)).astype(np.float32))
         sel = np.nonzero(w > 1e-12)[0]
         if len(sel):
             (acc_t if fills else acc)[a0 + sel] += (w[sel, None] * remap(img, col[sel], row[sel]) * gain[sel]).astype(np.float32)
@@ -345,6 +349,21 @@ if OWN_I:
     print('frontal close-up owns %d texels (share > 0.5: %d)' % (len(oi), int((ow > 0.5).sum())), flush=True)
     del OWN_I, OWN_W, OWN_C, oi, ow, oc
 conf = (np.clip(wconf / 0.15, 0, 1) * (wsum > 1e-30)).astype(np.float32); del wconf
+# seen by several photos, and by every one of them at a glancing angle, is not seen: the underside of the jaw, turned
+# to the floor, got the chin and the lower lip of the close-ups smeared across it (ChatGPT avatar_001 v109: the ragged
+# reddish line under her chin; the user, 2026-12-02: "脖子破碎"). Such texels take the colour of what lies around them
+# Only what is turned to the floor: at the hairline beside the eye the same rule let the hair's colour flow onto the
+# temple (Gemini avatar_001 v097, a brown patch between eye and ear), where a glancing photo was right all along
+under = smoothstep(0.25, 0.45, -Ns[:, 1]).astype(np.float32)
+# and only under the jaw, from the neck cut to a little above the chin: the underside of the fringe is turned to the
+# floor as well, and there the rule put hair on the temple just the same
+if os.path.exists(os.path.join(D, 'hull_head.npz')):
+    cut_ = float(np.load(os.path.join(D, 'hull_head.npz'))['cut'])
+    under *= (smoothstep(cut_ - 0.03, cut_ - 0.01, X[:, 1]) * (1 - smoothstep(cut_ + 0.05, cut_ + 0.07, X[:, 1]))).astype(np.float32)
+else:
+    under[:] = 0
+conf *= 1 - under * (1 - smoothstep(GLANCE[0], GLANCE[1], best_nd).astype(np.float32))
+print('turned to the floor and looked at only at a glance: %.1f%%' % (100 * ((best_nd < GLANCE[0]) & (under > 0.5)).mean()), flush=True)
 print('low-confidence texels: %.1f%%' % (100 * (conf < 0.5).mean()), flush=True)
 
 # ---------- fill weak texels by diffusion on a 6 mm voxel grid

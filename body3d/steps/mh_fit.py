@@ -228,7 +228,7 @@ np.savez(OUT, rest=R, posed=Pb)
 HEAD_CUT = 1.40 / 1.65
 hv, hf = np.asarray(hull.vertices), np.asarray(hull.faces)
 ycut = float(H[:, 1].min() + HEAD_CUT * (H[:, 1].max() - H[:, 1].min()))
-# the cut belongs in the neck itself, between the top of the shoulders and the underside of the chin (2.47.0). At a
+# the cut belongs in the neck itself, between the top of the shoulders and the underside of the chin (2.48.0). At a
 # fixed share of the height it went through the chin of ChatGPT avatar_001 (chin at 1.40 m, cut at 1.408): the carved
 # head then began with the slab of the chin, the template under it has no underside of a jaw, and the two were joined
 # by a flat ledge, the broken line under her chin. Her neck proper is 3 cm tall (1.37-1.39), Gemini's 1.39-1.41
@@ -256,7 +256,7 @@ ycut, found_ = neck_cut(hv, ycut)
 print('neck cut %.3f m%s' % (ycut, '' if found_ is None else ' (shoulders to %.3f, chin from %.3f)' % found_))
 keepf = (hv[hf][:, :, 1] > ycut).all(1)
 used = np.unique(hf[keepf]); remap_ = -np.ones(len(hv), int); remap_[used] = np.arange(len(used))
-# the neck under the cut, as the photos carved it (2.47.0): how far the surface is from the neck's own middle, at 13
+# the neck under the cut, as the photos carved it (2.48.0): how far the surface is from the neck's own middle, at 13
 # heights from NECK_BAND below the cut up to it and in 72 directions. mh_build draws the template's neck onto it so that
 # the two meet in one outline at the cut. Until then the template's neck (thinner, and standing elsewhere) was bridged
 # to the carved head straight across: a ledge all the way round, the broken line under the chin of ChatGPT avatar_001
