@@ -97,6 +97,26 @@ def free_port():
     s = socket.socket(); s.bind(('127.0.0.1', 0)); p = s.getsockname()[1]; s.close(); return p
 
 
+VIDEO_MAX = 7.0e6      # bytes: the Drive connector the releases are uploaded with takes a request of 10 MB, base64: a file of about 7.4 MB
+
+
+def fit_size(path, limit=VIDEO_MAX, seconds=FRAMES / FPS):
+    """A video over the upload limit is encoded again, two passes, at the bit rate that fits (sound 128k). True when it was."""
+    if os.path.getsize(path) <= limit:
+        return False
+    rate = int(limit * 8 * 0.97 / seconds) - 128000
+    tmp, log = path + '.fit.mp4', path + '.2pass'
+    base = ['ffmpeg', '-y', '-loglevel', 'error', '-i', path, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-b:v', str(rate), '-preset', 'slow', '-passlogfile', log]
+    try:
+        subprocess.run(base + ['-pass', '1', '-an', '-f', 'null', os.devnull], check=True)
+        subprocess.run(base + ['-pass', '2', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', tmp], check=True)
+        os.replace(tmp, path)
+    finally:
+        for f in glob.glob(log + '*') + [tmp]:
+            if os.path.exists(f): os.remove(f)
+    return True
+
+
 def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900):
     """render one demo with this GLB in a headless Chrome and put its sound on it; returns dest"""
     browser = chrome()
@@ -140,6 +160,7 @@ def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900)
         subprocess.run([sys.executable, os.path.join(site, 'make_audio.py'), sound, wav], check=True, stdout=subprocess.DEVNULL)
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS), '-i', os.path.join(frames, '%05d.jpg'), '-i', wav, '-c:v', 'libx264',
                         '-pix_fmt', 'yuv420p', '-crf', str(crf), '-preset', 'slow', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', dest], check=True)
+        fit_size(dest)
         return dest
     finally:
         shutil.rmtree(work, ignore_errors=True)
