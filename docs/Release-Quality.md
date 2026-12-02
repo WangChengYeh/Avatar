@@ -43,6 +43,10 @@ uv run python body3d/release_score.py <重建的輸出資料夾> <seen.json>  > 
 - 「看出來的」由 Claude 先填，**人可以改，人改的算數**：做的人自己打分數會偏高，所以每一項都要寫看到什麼，讓人對得上圖。
 - 分數沒到那一號的門檻：不發那一號，或照實標「沒有達到」，告訴人差在哪幾項。
 
+## 檔名
+
+Release 資料夾裡每個檔名都帶 release 號碼：`<執行者>_<avatar>_release_<N>_<內容>`，例如 `gemini_avatar_001_release_0.2_rigged.glb`、`gemini_avatar_001_release_0.2_QUALITY.md`。同一號換成新的成品時，原本的搬到裡面的 `舊的 <body3d 版本>/`，不刪。
+
 ## 已經發的
 
 | Release | 人物 | 分數 | 門檻 | 量出來的 | 看出來的 |
