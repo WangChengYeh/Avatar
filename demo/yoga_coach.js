@@ -106,7 +106,7 @@ const KEYS = [
   [43, 'treeR'], [47, 'treeR'], [48.5, 'T'],
   [50, 'arabesqueL'], [52, 'arabesqueL'], [53.2, 'down'],
   [53.8, 'crouch'], [54.25, 'star', 0.24], [54.7, 'crouch'], [55.15, 'star', 0.24], [55.6, 'crouch'], [56.05, 'star', 0.24], [56.6, 'down'],
-  [57.6, 'up'], [58.7, 'bow'], [59.6, 'down'], [60, 'down'],
+  [57.3, 'bow'], [58.1, 'down'], [60, 'down'],
 ];
 const ORBIT = [43.0, 47.5];                         // 樹式那一段，相機繞人一圈
 
@@ -140,11 +140,18 @@ function applyAt(t) {
   const s = 0.95 - 1.2 * lift; shadow.position.set(v1.x, 0.008, v1.z); shadow.scale.set(s, s * 0.8, 1);
   return u < 0.5 ? POSE[a].name : POSE[b].name;
 }
+// 頭部的鏡頭（人，2026-12-02：「我要有頭部特寫」）：鏡頭拉近到頭，再拉回來。[開始, 結束] 秒
+const CLOSE = [[-2, 2.5], [27.0, 30.6], [48.0, 50.0], [57.9, 62]];
+const head = new THREE.Vector3();
 function cameraAt(t) {
   let az = 0.42 * Math.sin(2 * Math.PI * t / 21);
   const o = Math.min(1, Math.max(0, (t - ORBIT[0]) / (ORBIT[1] - ORBIT[0]))); az += 2 * Math.PI * ease(o);
   const dist = 4.25 - 0.15 * Math.sin(2 * Math.PI * t / 30), h = 1.3 + 0.18 * Math.sin(2 * Math.PI * t / 17);
-  camera.position.set(Math.sin(az) * dist, h, Math.cos(az) * dist); camera.lookAt(0, 1.06, 0);
+  camera.position.set(Math.sin(az) * dist, h, Math.cos(az) * dist);
+  let z = 0; for (const [t0, t1] of CLOSE) z = Math.max(z, ease(Math.min(1, Math.max(0, Math.min(t - t0, t1 - t) / 0.9))));
+  BONES.Head.getWorldPosition(head); head.y += 0.07;
+  camera.fov = 32 + (10 - 32) * z; camera.updateProjectionMatrix();
+  camera.lookAt(head.x * z, 1.06 + (head.y - 1.06) * z, head.z * z);
 }
 function draw(t) {
   const name = applyAt(t); cameraAt(t); renderer.render(scene, camera);
@@ -173,8 +180,8 @@ window.__sync = (a, b, run = WHO + '_yoga_coach') => {
   return Math.round(performance.now() - t0);
 };
 function record(i = 0) {
-  const n = SECONDS * FPS; if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; return; }
-  window.__sync(i, Math.min(n, i + 60)); statusEl.textContent = `錄影中 ${Math.min(n, i + 60)} / ${n} 格`; setTimeout(() => record(i + 60), 0);
+  const n = SECONDS * FPS; if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
+  window.__sync(i, Math.min(n, i + 60), params.get('run') || undefined); statusEl.textContent = `錄影中 ${Math.min(n, i + 60)} / ${n} 格`; setTimeout(() => record(i + 60), 0);
 }
 document.getElementById('play').onclick = play;
 document.getElementById('rec').onclick = () => record(0);
@@ -186,5 +193,6 @@ new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   for (const [n, b] of Object.entries(BONES)) { REST[n] = b.quaternion.clone(); WORLD[n] = b.getWorldQuaternion(new THREE.Quaternion()); WORLD_INV[n] = WORLD[n].clone().invert(); }
   for (const f of FEET) footRest[f] = BONES[f].getWorldPosition(new THREE.Vector3()).y;
   for (const [k, p] of Object.entries(POSE)) { POSE_Q[k] = {}; for (const b of Object.keys(BONES)) POSE_Q[k][b] = poseQuat(p[b]); }
-  window.__ready = true; window.__draw = draw; statusEl.textContent = '載入完成'; play();
+  window.__ready = true; window.__draw = draw; statusEl.textContent = '載入完成';
+  if (params.get('record') === '1') record(0); else play();          // record=1：載入完就開始錄（release.py 用無頭瀏覽器開這個網址）
 }, undefined, (e) => { statusEl.textContent = '載入失敗（assets/ 裡要有這個 avatar 的 GLB）：' + e; window.__error = String(e); });

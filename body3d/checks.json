@@ -612,6 +612,14 @@
    "where": "第 1 關",
    "what": "俯仰角：不合格"
   },
+  "gate1.TILT_HEIGHT_FAIL": {
+   "limit": 0.015,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "俯仰角：人物高度和應有的高度差到這麼多才判不合格（差得少量不出俯仰角）"
+  },
   "gate1.TILT_PASS": {
    "limit": 2.0,
    "unit": "度",
@@ -1179,6 +1187,22 @@
    "factor": 1,
    "where": "第 4 關",
    "what": "大腿內側的亮度超出同一段腿其他地方的範圍多少：超過判 FAIL"
+  },
+  "gate4.POSE_TEAR_PASS": {
+   "limit": 10.0,
+   "unit": "公分",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "擺瑜伽姿勢時三角形的邊最多被拉長多少：通過"
+  },
+  "gate4.POSE_TEAR_FAIL": {
+   "limit": 15.0,
+   "unit": "公分",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "擺瑜伽姿勢時三角形的邊最多被拉長多少：超過判 FAIL（破圖）"
   }
  }
 }

@@ -7,6 +7,7 @@
 | demo | 頁面 | 程式 | 內容 |
 | --- | --- | --- | --- |
 | 瑜伽教練 demo | `yoga_coach.html` | `yoga_coach.js` | 攝影棚和瑜伽墊，人站在原地做瑜伽的動作，相機慢慢繞；聲音是柔和的背景音、頌缽和教練的口令 |
+| 瑜伽教練 demo（實景） | `yoga_gym.html` | `yoga_gym.js` | 同樣的動作和聲音，場景換成一間真實健身房的全景照（Poly Haven crossfit_gym，CC0）：照片同時是背景和光源，人在地上有影子。相機留在拍照的位置附近（離開那個點，近處的東西會被拉歪）。全景照要自己下載，見 [assets/env/README.md](assets/env/README.md) |
 | 運動選手 demo | `athlete.html` | `athlete.js` | 國際體操賽的場館，地板項目：會在地板上移動，有劈腿跳、單足旋轉、轉體跳；轉播的鏡頭和字卡；聲音是地板音樂、觀眾、掌聲和播報 |
 
 `index.html` 是兩個 demo 的入口。
@@ -51,6 +52,10 @@ three.js 0.170 是頁面執行時從 jsdelivr 載入的，要連網。網址加 
 
     ffmpeg -framerate 30 -i demo/frames/gemini_yoga_coach/%05d.jpg -i demo/audio/yoga.wav -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -b:a 192k -shortest demo/out/yoga_coach_demo_60s.mp4
     ffmpeg -framerate 30 -i demo/frames/gemini_athlete/%05d.jpg -i demo/audio/athlete.wav -c:v libx264 -pix_fmt yuv420p -crf 23 -c:a aac -b:a 192k -shortest demo/out/athlete_demo_60s.mp4
+
+## Release 裡的兩支影片
+
+發 release 的時候不用照上面手動做：`body3d/release.py` 會用那個 release 的 GLB 把兩支影片錄好、配好聲音、放進 release 資料夾（見 [docs/Release-Quality.md](../docs/Release-Quality.md)）。它開無頭 Chrome 載入 `yoga_coach.html?record=1` 和 `athlete.html?record=1`：網址有 `record=1` 時頁面載入完就自己開始錄，錄完通知 `server.py`。
 
 ## 注意
 

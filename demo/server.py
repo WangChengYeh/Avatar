@@ -1,4 +1,5 @@
-"""Serves the demo and takes the frames the page renders (POST /frame?i=N, a JPEG) into frames/."""
+"""Serves the demo and takes the frames the page renders (POST /frame?i=N&run=NAME, a JPEG) into frames/NAME/;
+POST /done?run=NAME leaves frames/NAME/done when the page has sent its last frame.   python3 server.py [PORT]"""
 import http.server, os, socket, sys, urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__)); FRAMES = os.path.join(HERE, 'frames')
 
@@ -12,6 +13,9 @@ class H(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
+        if u.path == '/done':                                  # the page says it has sent its last frame
+            sub = os.path.basename(q.get('run', ['run'])[0]); os.makedirs(os.path.join(FRAMES, sub), exist_ok=True)
+            open(os.path.join(FRAMES, sub, 'done'), 'w').write('done'); self.send_response(204); self.end_headers(); return
         if u.path != '/frame':
             self.send_error(404); return
         i = int(q['i'][0]); sub = os.path.basename(q.get('run', ['run'])[0]); d = os.path.join(FRAMES, sub); os.makedirs(d, exist_ok=True)

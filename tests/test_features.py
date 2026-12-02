@@ -207,3 +207,67 @@ def test_a_release_has_a_quality_out_of_100(tmp_path):
     worse = rs.score(str(tmp_path), best); assert round(worse['of_measured']) == 70 - 5 - 10 - 10 - 3
     text = rs.page(worse, release='0.3', who='x'); assert '門檻是 80 分' in text and '沒有達到' in text
     assert rs.BAR == {'0.1': 60, '0.2': 70, '0.3': 80}
+    assert rs.bar_of('0.2.1') == 70 and rs.bar_of('0.3') == 80 and rs.bar_of('1.0') is None          # 0.2.1 is a 0.2
+
+
+def test_a_release_of_80_points_may_not_tear(tmp_path):
+    """the person, 2026-12-02: "60分70分就是可能會破圖，80分就不允許". Nothing torn in the nine yoga poses is a
+    condition of 80 points, whatever the points; a run that was never posed is not known to be whole"""
+    import json
+    import release_score as rs
+    row = lambda *levels: [dict(level=l) for l in levels]
+    gates = {'1 照片檢查': dict(FAIL=0), '2 烘焙前檢查': dict(FAIL=0), '3 GLB 驗證（unlit）': dict(FAIL=0), '4 最終驗收': dict(FAIL=0)}
+    fit = dict(mean=0.05, parts=dict(views=row('PASS'), garments=row('PASS')), features=dict(views=row('PASS')),
+               brightness=dict(factors=dict(level='PASS'), rings=row('PASS')))
+    best = dict(hair=6, face=6, neck=5, ears=4, arms=4, seams=5, by='the person')
+
+    def result(poses):
+        json.dump(dict(gates=gates, ease=1.0), open(tmp_path / 'gates.json', 'w'))
+        json.dump(dict(fit, **({} if poses is None else dict(poses=poses))), open(tmp_path / 'fit_report.json', 'w'))
+        return rs.score(str(tmp_path), best)
+    whole = result([dict(pose='前彎', level='PASS', grew=4.4), dict(pose='戰士二', level='PASS', grew=7.2)])
+    assert round(whole['total']) == 100 and whole['tear'][0] == 'none' and rs.reaches(whole, 80) and rs.reaches(whole, 60)
+    assert '破圖（擺九個瑜伽姿勢）：沒有' in rs.page(whole, release='0.3') and '門檻是 80 分：達到' in rs.page(whole, release='0.3')
+    torn = result([dict(pose='前彎', level='WARN', grew=75.2), dict(pose='戰士二', level='PASS', grew=7.2)])     # under a looser coefficient: torn all the same
+    assert round(torn['total']) == 100 and torn['tear'][0] == 'torn' and '前彎' in torn['tear'][1]
+    assert not rs.reaches(torn, 80) and rs.reaches(torn, 70) and rs.reaches(torn, 60)          # 60 and 70 may tear
+    text = rs.page(torn, release='0.3'); assert '沒有達到' in text and '分數夠也不算達到' in text
+    assert '門檻是 70 分：達到' in rs.page(torn, release='0.2')
+    never = result(None); assert never['tear'][0] == 'unknown' and not rs.reaches(never, 80) and rs.reaches(never, 70)
+
+
+def test_a_release_is_put_together_with_its_number_in_every_name(tmp_path):
+    """the person, 2026-12-02: "Release 內的file name 要有release 0.1 0.2 version name"; "demo mp4 影片是release 的一部分，
+    整個code 製作mp4 放進release script". release.py puts the folder together; what it could not make is listed, not
+    silently left out; a release below its bar ends with code 2 unless someone says to release it anyway"""
+    import json
+    import cv2
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d'))
+    import release
+    out = tmp_path / 'run'; out.mkdir()
+    row = lambda *levels: [dict(level=l) for l in levels]
+    gates = {'1 照片檢查': dict(FAIL=0), '2 烘焙前檢查': dict(FAIL=0), '3 GLB 驗證（unlit）': dict(FAIL=0), '4 最終驗收': dict(FAIL=0)}
+    fit = dict(mean=0.05, parts=dict(views=row('PASS'), garments=row('PASS')), features=dict(views=row('PASS')),
+               brightness=dict(factors=dict(level='PASS'), rings=row('PASS')), poses=[dict(pose='前彎', level='PASS', grew=4.4)])
+    json.dump(dict(gates=gates, ease=1.0, deliverable=True, code=dict(body3d='2.54.0', commit='abcdef123')), open(out / 'gates.json', 'w'))
+    json.dump(fit, open(out / 'fit_report.json', 'w'))
+    for f in ('x_avatar_001_rigged.glb', 'x_avatar_001_rigged_lit.glb'):
+        (out / f).write_bytes(b'glTF' + f.encode())
+    for f in ('v2_front_FLAT.png', 'v2_back_FLAT.png', 'arms_down.jpg'):
+        cv2.imwrite(str(out / f), np.full((40, 30, 3), 200, np.uint8))
+    seen = tmp_path / 'seen.json'; json.dump(dict(hair=6, face=6, neck=5, ears=4, arms=4, seams=5, by='the person'), open(seen, 'w'))
+    dest, files, missing, reached = release.build(str(out), 'gemini', 'avatar_001', '0.3', str(seen), str(tmp_path / 'to'), demos=False, say=lambda *a: None)
+    assert os.path.basename(dest) == 'Release 0.3' and reached
+    names = sorted(os.listdir(dest)); assert all(n.startswith('gemini_avatar_001_release_0.3_') for n in names), names
+    assert {n.split('release_0.3_')[1] for n in names} == {'rigged.glb', 'rigged_lit.glb', 'preview.jpg', 'arms_down.jpg', 'QUALITY.md', 'README.md'}
+    assert open(os.path.join(dest, 'gemini_avatar_001_release_0.3_rigged.glb'), 'rb').read() == b'glTFx_avatar_001_rigged.glb'      # the unlit one, not the lit
+    assert {f for f, _ in missing} == {'poses.jpg', 'yoga_coach_demo.mp4', 'athlete_demo.mp4'}
+    text = open(os.path.join(dest, 'gemini_avatar_001_release_0.3_README.md'), encoding='utf-8').read()
+    assert '門檻 80 分：達到' in text and '破圖（九個瑜伽姿勢）：沒有' in text and 'yoga_coach_demo.mp4`：沒有做（--no-demos）' in text and 'body3d 2.54.0' in text
+    # torn in a pose: 100 points and still not a 0.3; the same result is a 0.2
+    fit['poses'] = [dict(pose='前彎', level='FAIL', grew=75.2)]; json.dump(fit, open(out / 'fit_report.json', 'w'))
+    args = [str(out), '--agent', 'gemini', '--release', '0.3', '--seen', str(seen), '--to', str(tmp_path / 'torn'), '--no-demos']
+    assert release.main(args) == 2 and release.main(args + ['--below-bar']) == 0
+    assert '沒有達到' in open(os.path.join(tmp_path, 'torn', 'Release 0.3', 'gemini_avatar_001_release_0.3_README.md'), encoding='utf-8').read()
+    assert release.main([str(out), '--agent', 'chatgpt', '--release', '0.2', '--seen', str(seen), '--to', str(tmp_path / 'two'), '--no-demos']) == 0
+    assert os.path.exists(os.path.join(tmp_path, 'two', 'Release 0.2', 'chatgpt_avatar_001_release_0.2_QUALITY.md'))

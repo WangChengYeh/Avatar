@@ -1096,6 +1096,10 @@ def outline_width(im):
 CENTRE_PASS, CENTRE_FAIL = ease.rule('gate1.CENTRE_PASS', 0.005), ease.rule('gate1.CENTRE_FAIL', 0.010)        # metres off the median axis column
 CENTRE_TILTED_FAIL = ease.rule('gate1.CENTRE_TILTED_FAIL', 0.012)
 TILT_PASS, TILT_FAIL = ease.rule('gate1.TILT_PASS', 2.0), ease.rule('gate1.TILT_FAIL', 4.0)                # degrees off the nominal +30° / −20°; perfect photos <= 0.75°
+# 2.55.0: the tilt is read from the person's height, and under -20° one degree is 0.18 % of it (3 mm, 1.5 px): Gemini
+# avatar_001 v110 low20 45° was failed for 4.5° on a height 0.8 % (13 mm, 7 px) off, less than hair and feet differ from
+# one drawing to the next. A tilt is only failed when the height itself is off by more than this
+TILT_HEIGHT_FAIL = ease.rule('gate1.TILT_HEIGHT_FAIL', 0.015)                 # of the level photo's height
 AIMROW_PASS, AIMROW_FAIL = ease.rule('gate1.AIMROW_PASS', 0.010), ease.rule('gate1.AIMROW_FAIL', 0.025)        # metres off the median aim row of the ring
 # vertical offset of the body centre from the image centre, per view; perfect photos: up to 11.3 mm (the hull and
 # the head-top / foot bounds), so the pass band is that plus a small margin
@@ -3977,7 +3981,14 @@ def main():
                 msg += f'；下半身寬度差 {100 * dl:+.1f}%'
             else:
                 dl = None
-            if lvl != PASS:
+            if lvl == FAIL and cat in ('el30', 'low20') and a in (90, 270) and dl is not None and abs(dl) <= p_:
+                # 2.55.0: from the side the whole width is the depth of the body (about 30 cm), so the limit is a few mm
+                # (Gemini avatar_001 v110 el30 90°: +3.2 % is 1 cm, 5 px) and the arm points at the camera. The size of the
+                # body is what the lower half says, and that passes
+                lvl = WARN
+                msg += (' → 身體大小正確（下半身寬度通過）。側面的寬度只有身體的厚度，這個百分比只是幾公釐，手臂又正對相機：'
+                        '量不出相機距離。不用為這一項重畫')
+            elif lvl != PASS:
                 if dl is not None and abs(dl) <= p_:
                     msg += (' → 身體大小正確，指尖位置不同：手臂沒有水平伸直（斜了或往前），重新生成這張，'
                             'T-pose 手臂水平，和主環同角度的手臂位置相同')
@@ -4011,7 +4022,11 @@ def main():
             msg = (f'人物高度是主環的 {100 * ratio:.1f}%，{RING_EL[cat]:+.0f}° 正交投影應為 {100 * expect:.1f}%'
                    f'（相當於俯仰角 {RING_EL[cat] + dv:+.1f}°，差 {dv:+.1f}°，'
                    f'應 ≤ {p_:g}°，偏差絕對值 > {f_:g}° 判 FAIL）')
-            if lvl != PASS:
+            if lvl == FAIL and abs(ratio - expect) <= TILT_HEIGHT_FAIL:
+                lvl = WARN
+                msg += (f' → 高度只差 {100 * abs(ratio - expect):.1f}%（應 ≤ {100 * TILT_HEIGHT_FAIL:g}% 才判 FAIL）：這個角度下 1° 只是身高的 0.2%，'
+                        '頭髮和腳畫得不一樣就有這麼多，量不出俯仰角。不用為這一項重畫')
+            elif lvl != PASS:
                 msg += (' → 人物高度和規格的俯仰角不符：' + ('沒有依投影縮短（AI 常只改視角、身高照畫），'
                         if abs(RING_EL[cat] + dv) < abs(RING_EL[cat]) else '縮短過頭，') +
                         '重新生成，提示詞寫明 camera tilted ' + ('down 30 degrees' if cat == 'el30' else 'up 20 degrees') +
@@ -4021,7 +4036,17 @@ def main():
             lvl, p_, f_ = lvl3(dv, AIMROW_PASS, AIMROW_FAIL)
             msg = (f'對準點上下偏離本環共同位置 {1000 * dv:+.0f} mm（應 ≤ {1000 * p_:g} mm，'
                    f'偏差絕對值 > {1000 * f_:g} mm 判 FAIL）')
-            if lvl != PASS:
+            ab = aim['absolute'].get((cat, a))
+            if lvl == FAIL and ab is not None and abs(ab[1]) <= ABS_AIM_PASS:
+                # 2.55.0: two rules read the same thing two ways and disagreed. This one reads the lowest row of the person
+                # (the feet); 上下對準 below reads the whole outline against the level ring's shape. Gemini avatar_001 v110:
+                # three photos +33, +34, +54 mm here, -1.8, +3.7, +4.1 mm there, cut by the spec camera 1.4-2.4 % (PASS);
+                # moved by what this rule asked, one was cut 4.8 % (FAIL). The outline is the one to believe: the feet
+                # are drawn differently, the body is where it should be. Five rounds of redrawing went after this.
+                lvl = WARN
+                msg += (f' → 這一項是從人物最低的一列（腳）量的；同一張的「上下對準」（從整個外形量）是 {1000 * ab[1]:+.1f} mm，通過：'
+                        '身體中心對準了，是腳畫得和同環其他張不一樣。不用為這一項重畫')
+            elif lvl != PASS:
                 msg += ' → 這張相機對準的高度和同環其他張不同，重新生成，人物在畫面中的上下位置和同環其他張一致'
             report(lvl, f'{cat} {a}° 對準高度', msg)
         # vertical only: the horizontal position is the mirror-pair axis above (exact); a single view's left /

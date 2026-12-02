@@ -30,6 +30,7 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
   18 fit       最終驗收：成品網格以最終相機投影回 24 張全身原圖，剪影平均不一致 > 10% 判 FAIL（fit_report.py --accept）；
                再把成品 GLB 和 8 張水平全身圖、8 張頭部放大圖做差異，依關節分區（part_compare.py）
                ；手放下來的樣子：圖一張，和手臂外側的亮度（pose_view.py）
+               ；九個瑜伽姿勢有沒有破圖（pose_view.py）
                ；衣服：褲腳的邊、兩腿之間的顏色（clothes_check.py）
                ；五官逐項比：正面、左前、右前放大圖的眼、眉、鼻、嘴的位置與形狀，左右側面放大圖的側臉線（feature_compare.py）
 
@@ -46,7 +47,7 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
 """
 import argparse, json, os, shutil, subprocess, sys, time
 
-__version__ = '2.53.0'
+__version__ = '2.55.0'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUTOFIX_ROUNDS = 3                 # photo-stage fix-and-check rounds (autofix.py)
 STEPS_DIR = os.path.join(HERE, 'steps')
@@ -549,6 +550,8 @@ def main(argv=None):
                    if os.path.exists(os.path.join(out, 'parts_compare.jpg')) else {}),
                 **({'arms_down.jpg': os.path.join(out, 'arms_down.jpg')}            # the result with its arms lowered (2.50.0)
                    if os.path.exists(os.path.join(out, 'arms_down.jpg')) else {}),
+                **({'poses.jpg': os.path.join(out, 'poses.jpg')}                    # nine yoga poses (2.54.0)
+                   if os.path.exists(os.path.join(out, 'poses.jpg')) else {}),
                 '04_body_compare.jpg': os.path.join(cdir, '04_body_compare.jpg'),
                 '05_head_compare.jpg': os.path.join(cdir, '05_head_compare.jpg')}
 

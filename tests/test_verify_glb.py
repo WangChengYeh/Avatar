@@ -79,6 +79,24 @@ def test_vertices_on_a_joint_that_never_moves_fail(rigged_glb, tmp_path):
     assert any('頂點都跟著骨架' in l and '50 個頂點掛在 neutral_bone' in l for l in lines(out, 'FAIL')), out
     rc, out = verify(rigged_glb, '--expect-unlit')
     assert any('頂點都跟著骨架' in l for l in lines(out, 'PASS'))
+    # ... and gate 4 sees it tear as soon as the body is posed: the 50 vertices stay where they were
+    import pose_view
+    whole = {r['pose']: r['grew'] for r in pose_view.tears(str(rigged_glb))}; torn = {r['pose']: r['grew'] for r in pose_view.tears(str(bad))}
+    assert len(whole) == 9 and max(torn[k] - whole[k] for k in whole) > 10, (whole, torn)       # cm: drawn out, in one pose at least
+    # 2.54.0: a rig with the hull template's few bones (the fallback, not what is delivered) is told, not failed; the centimetres stay.
+    # This test GLB is itself a hull rig (22 joints): read as a MakeHuman rig first, then as what it is
+    import pytest
+    mp = pytest.MonkeyPatch()
+    try:
+        mp.setattr(pose_view, 'TEAR_PASS', 0.01); mp.setattr(pose_view, 'TEAR_FAIL', 0.02)
+        mp.setattr(pose_view, 'HULL_BONES', 0)
+        assert any(r['level'] == 'FAIL' for r in pose_view.tears(str(bad)))
+        mp.setattr(pose_view, 'HULL_BONES', 10 ** 6)
+        as_hull = pose_view.tears(str(bad))
+        assert not any(r['level'] == 'FAIL' for r in as_hull) and any('外殼樣板' in r['line'] for r in as_hull)
+        assert {r['pose']: r['grew'] for r in as_hull} == torn
+    finally:
+        mp.undo()
 
 
 def test_wrong_parent_fails(rigged_glb, tmp_path):

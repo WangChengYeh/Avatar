@@ -5,3 +5,5 @@ out/
 audio/
 *.mp4
 *.wav
+assets/env/*.hdr
+assets/env/*.exr
