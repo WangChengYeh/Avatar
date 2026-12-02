@@ -14,7 +14,14 @@ Two things:
   of the lowered arm; the middle value over everything that faces more up than sideways (the first form of this check)
   read 157 and passed. The underside is given too, as a note: it faces the body with the arms down.
 
-usage: python pose_view.py GLB WORK_DIR OUT.jpg"""
+- tears(glb), pose_sheet(glb, out): the result in nine yoga poses (the user, 2026-12-02: "因為是瑜伽用的，各種姿勢都要
+  測試，會不會破圖，會不會黑線？"; then: "60分70分就是可能會破圖，80分就不允許"). A vertex that does not follow the skeleton
+  stays where it was when the body moves, and the triangles between it and its neighbours are drawn out: both avatar_001
+  had 3900 vertices of the hair on no bone, and a forward fold drew a strip of hair 75 cm long. Bending as such
+  lengthens an edge by 7 cm at most (the crease of the hip in warrior II); what is measured is the most any edge of a
+  triangle grows in each pose.
+
+usage: python pose_view.py GLB WORK_DIR OUT.jpg [POSES.jpg]"""
 import json
 import os
 import sys
@@ -32,6 +39,22 @@ ARM_DOWN = 75.0                                                  # degrees the u
 SIDE_PASS, SIDE_FAIL = ease.rule('gate4.ARM_SIDE_PASS', 15.0), ease.rule('gate4.ARM_SIDE_FAIL', 25.0)     # the outside of a lowered arm against its front and back, of 255
 UNDER_WARN = ease.rule('gate4.ARM_UNDER_WARN', 35.0)             # its underside against them: a note
 TOP_BAND = 0.9                                                   # the cosine to straight up from which a face is the outside of the lowered arm (26 degrees)
+TEAR_PASS, TEAR_FAIL = ease.rule('gate4.POSE_TEAR_PASS', 10.0), ease.rule('gate4.POSE_TEAR_FAIL', 15.0)   # cm an edge of a triangle grows in a pose
+X_, Y_, Z_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
+# name, {bone: [(axis of the room, degrees), ...]}: each turn as it reads in the T-pose (x her left, y up, z forward)
+POSES = (
+    ('手臂上舉', {'LeftArm': [(Z_, 85)], 'RightArm': [(Z_, -85)]}),
+    ('前彎', {'Spine': [(X_, 35)], 'Spine1': [(X_, 35)], 'Spine2': [(X_, 25)], 'Neck': [(X_, 10)], 'LeftArm': [(Z_, 85)], 'RightArm': [(Z_, -85)]}),
+    ('戰士二', {'LeftUpLeg': [(Y_, 90), (Z_, 60)], 'LeftLeg': [(X_, 60)], 'RightUpLeg': [(Z_, -30)]}),
+    ('樹式', {'RightUpLeg': [(Y_, -80), (Z_, -50)], 'RightLeg': [(X_, 125)], 'LeftArm': [(Z_, 85)], 'RightArm': [(Z_, -85)]}),
+    ('椅子式', {'LeftUpLeg': [(X_, -80)], 'RightUpLeg': [(X_, -80)], 'LeftLeg': [(X_, 95)], 'RightLeg': [(X_, 95)], 'Spine': [(X_, 15)],
+               'Spine1': [(X_, 10)], 'LeftArm': [(Y_, -90), (X_, -60)], 'RightArm': [(Y_, 90), (X_, -60)]}),
+    ('扭轉', {'Spine': [(Y_, 20)], 'Spine1': [(Y_, 20)], 'Spine2': [(Y_, 20)], 'Neck': [(Y_, 20)]}),
+    ('側彎', {'Spine': [(Z_, -14)], 'Spine1': [(Z_, -14)], 'Spine2': [(Z_, -14)], 'LeftArm': [(Z_, -75)], 'RightArm': [(Z_, -85)]}),
+    ('後彎', {'Spine': [(X_, -15)], 'Spine1': [(X_, -20)], 'Spine2': [(X_, -20)], 'Neck': [(X_, -20)], 'LeftArm': [(Z_, 85)], 'RightArm': [(Z_, -85)]}),
+    ('抬腿彎肘', {'LeftUpLeg': [(X_, -90)], 'LeftLeg': [(X_, 90)], 'LeftArm': [(Z_, -75)], 'RightArm': [(Z_, 75)],
+                 'LeftForeArm': [(Y_, -110)], 'RightForeArm': [(Y_, 110)]}),
+)
 VIEWS = ((0, 0, '正面'), (90, 0, '左側'), (135, 20, '左後上方'), (180, 0, '背面'), (225, 20, '右後上方'), (270, 0, '右側'))
 SIDES = (('上面', (0, 1, 0)), ('下面', (0, -1, 0)), ('前面', (0, 0, 1)), ('後面', (0, 0, -1)))
 
@@ -62,6 +85,82 @@ def lowered(path, down=ARM_DOWN):
                 v = np.einsum('vk,vkij,vj->vi', w, M[j], h)[:, :3]
                 out.append(v)
     return np.concatenate(posed), np.concatenate(rest)
+
+
+def _rig(path):
+    gl, bin_ = vg.load_glb(path); nodes = gl['nodes']; skin = gl['skins'][0]; joints = skin['joints']
+    ibm = vg.accessor(gl, bin_, skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
+    W, _ = vg.world_matrices(gl); local = {i: vg.trs_matrix(nd) for i, nd in enumerate(nodes)}
+    pos, J, Wt = [], [], []
+    for nd in nodes:
+        if 'mesh' not in nd or 'skin' not in nd:
+            continue
+        for p in gl['meshes'][nd['mesh']]['primitives']:
+            at = p['attributes']
+            if 'JOINTS_0' in at:
+                pos.append(vg.accessor(gl, bin_, at['POSITION']).astype(np.float64)); J.append(vg.accessor(gl, bin_, at['JOINTS_0']).astype(np.int64))
+                Wt.append(vg.accessor(gl, bin_, at['WEIGHTS_0']).astype(np.float64))
+    return dict(gl=gl, nodes=nodes, joints=joints, ibm=ibm, W=W, local=local, pos=np.concatenate(pos), J=np.concatenate(J), Wt=np.concatenate(Wt))
+
+
+def posed(rig, turns):
+    """the vertices of the skinned primitives with the bones turned: {bone: [(axis, degrees), ...]}, every turn about
+    the bone's own joint and as it reads in the T-pose, carried along by the bones above it"""
+    idx = {rig['nodes'][i].get('name'): i for i in rig['joints']}; W = rig['W']; loc = dict(rig['local'])
+    for name, rots in (turns or {}).items():
+        a = idx[name]; pivot = W[a][:3, 3]; T = np.eye(4); T[:3, 3] = pivot; Ti = np.eye(4); Ti[:3, 3] = -pivot; R = np.eye(4)
+        for axis, deg in rots:
+            R = vg.axis_rot(list(axis), deg) @ R
+        loc[a] = rig['local'][a] @ (np.linalg.inv(W[a]) @ T @ R @ Ti @ W[a])
+    W2, _ = vg.world_matrices(rig['gl'], loc); h = np.c_[rig['pos'], np.ones(len(rig['pos']))]
+    M = np.stack([W2[n] @ rig['ibm'][k] for k, n in enumerate(rig['joints'])])
+    return np.einsum('vk,vkij,vj->vi', rig['Wt'], M[rig['J']], h)[:, :3]
+
+
+def _drawn(path):
+    """the model as it is drawn, and for each of its vertices the skinned vertex at the same place"""
+    from scipy.spatial import cKDTree
+    V, F, _, skin = part_compare.load_glb(path, textured=True); rig = _rig(path)
+    d, k = cKDTree(posed(rig, {})).query(V)
+    if np.percentile(d, 99) > 0.002:
+        raise RuntimeError(f'pose_view: the skinned rest pose is not the model that is drawn (99% within {1000 * np.percentile(d, 99):.1f} mm)')
+    return V, F, skin, rig, k
+
+
+def _edges(P, F):
+    t = P[F]
+    return np.stack([np.linalg.norm(t[:, 1] - t[:, 0], axis=1), np.linalg.norm(t[:, 2] - t[:, 1], axis=1), np.linalg.norm(t[:, 0] - t[:, 2], axis=1)], 1)
+
+
+def tears(path, poses=POSES):
+    """[{'pose', 'level', 'grew' (cm), 'long' (edges grown by more than the FAIL limit), 'line'}], one for each pose"""
+    V, F, _, rig, k = _drawn(path); rest = _edges(V, F); rows = []
+    for name, turns in poses:
+        grow = 100 * (_edges(posed(rig, turns)[k], F) - rest); worst = float(grow.max()); many = int((grow > TEAR_FAIL).sum())
+        level = 'PASS' if worst <= TEAR_PASS else 'WARN' if worst <= TEAR_FAIL else 'FAIL'
+        rows.append(dict(pose=name, level=level, grew=worst, long=many,
+                         line=f'[{level}] 姿勢 {name}: 三角形的邊最多被拉長 {worst:.1f} 公分'
+                              + (f'，有 {many} 條超過 {TEAR_FAIL:g} 公分' if many else '')
+                              + f'（應 ≤ {TEAR_PASS:g}，> {TEAR_FAIL:g} 判 FAIL：關節彎起來最多拉長 7 公分；'
+                                '更長就是有頂點沒有跟著骨架，留在原地被拉成一條，就是破圖）'))
+    return rows
+
+
+def pose_sheet(path, out, poses=POSES, size=640):
+    """one picture: every pose from the front left and from the back right; returns the file"""
+    V, F, skin, rig, k = _drawn(path); tiles = []
+    for name, turns in poses:
+        P = posed(rig, turns)[k]; pair = []
+        for phi in (20, 200):
+            cam = dict(phi=float(phi), th=8.0, s=640.0, cu=1024.0, cv=1024 + 640 * 1.0, kind='main')
+            im, mk = part_compare.paint(P, F, skin, cam, size=size, full=2048); xs = np.nonzero(mk)[1]
+            cx = int((xs.min() + xs.max()) / 2) if len(xs) else size // 2; half = int(0.21 * size); x0 = max(0, min(size - 2 * half, cx - half))
+            pair.append(np.ascontiguousarray(im[int(0.05 * size):int(0.88 * size), x0:x0 + 2 * half]))
+        tiles.append(np.hstack(pair))
+    rows_ = [np.hstack(tiles[i:i + 3]) for i in range(0, len(tiles), 3)]; w = max(r.shape[1] for r in rows_)
+    rows_ = [np.hstack([r, np.full((r.shape[0], w - r.shape[1], 3), 255, np.uint8)]) for r in rows_]
+    cv2.imwrite(out, np.vstack(rows_), [cv2.IMWRITE_JPEG_QUALITY, 88])
+    return out
 
 
 def model(path):
@@ -139,3 +238,7 @@ if __name__ == '__main__':
     for r in arms(glb):
         print(r['line'])
     print(pictures(glb, json.load(open(os.path.join(work, 'cams33.json'))), out))
+    for r in tears(glb):
+        print(r['line'])
+    if len(sys.argv) > 4:
+        print(pose_sheet(glb, sys.argv[4]))

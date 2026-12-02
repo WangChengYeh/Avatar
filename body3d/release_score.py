@@ -1,5 +1,6 @@
 """The quality of a release, out of 100 (the person, 2026-12-02: "每一個release 都要有release quality, 滿分100分，
-0.1 至少60分，0.2 70分, 0.3 80分").
+0.1 至少60分，0.2 70分, 0.3 80分"; and: "60分70分就是可能會破圖，80分就不允許":
+a release of 80 points or more also has nothing torn in any of the nine yoga poses of gate 4, whatever its points).
 
 70 points are measured, from what a run leaves behind (gates.json, fit_report.json); 30 are what is seen in the result,
 judged by looking at it beside the photos and written down by whoever looked (a release's seen.json). The measured
@@ -24,6 +25,9 @@ import os
 import sys
 
 BAR = {'0.1': 60, '0.2': 70, '0.3': 80}                # what a release of that number has to reach at least
+TEAR_CM = 15.0                                          # an edge of a triangle drawn out by more than this in a pose is torn (gate4.POSE_TEAR_FAIL)
+NO_TEAR_FROM = 80                                       # from this many points on, nothing may tear in a pose (the person, 2026-12-02:
+                                                        # "60分70分就是可能會破圖，80分就不允許")
 SHARE = {1.0: 1.0, 2.0: 0.75, 4.0: 0.5}
 SEEN = (('hair', 6, '頭髮和髮際線'), ('face', 6, '臉型'), ('neck', 5, '脖子和下巴'), ('ears', 4, '耳朵和耳後'),
         ('arms', 4, '手臂、肩膀、腋下（含手放下）'), ('seams', 5, '貼圖的接縫'))
@@ -55,13 +59,30 @@ def measured(out):
     return rows
 
 
+def tears(out):
+    """('none' | 'torn' | 'unknown', what was found) from a run's output folder: the nine yoga poses of gate 4
+    (pose_view.tears). A run from before 2.54.0 has no poses: unknown, which is not 'none'"""
+    f = json.load(open(os.path.join(out, 'fit_report.json'))); poses = f.get('poses')
+    if not poses:
+        return 'unknown', '這一版沒有擺姿勢量過（body3d 2.54.0 以前）'
+    torn = [p for p in poses if p['grew'] > TEAR_CM]            # by the centimetres, not by the level a looser coefficient gave
+    if torn:
+        return 'torn', '、'.join(f'{p["pose"]}（邊被拉長 {p["grew"]:.0f} 公分）' for p in torn)
+    return 'none', f'{len(poses)} 個姿勢，邊最多被拉長 {max(p["grew"] for p in poses):.1f} 公分'
+
+
+def reaches(res, bar):
+    """does this result reach `bar` points: the points, and from NO_TEAR_FROM on, nothing torn in any pose"""
+    return res['total'] >= bar and (bar < NO_TEAR_FROM or res['tear'][0] == 'none')
+
+
 def seen(doc):
     return [(label, float(min(most, max(0, doc.get(key, 0)))), most, (doc.get('notes') or {}).get(key, '')) for key, most, label in SEEN]
 
 
 def score(out, seen_doc=None):
     m = measured(out); s = seen(seen_doc or {})
-    return dict(measured=m, seen=s, by=(seen_doc or {}).get('by'), total=sum(r[1] for r in m) + sum(r[1] for r in s),
+    return dict(measured=m, seen=s, by=(seen_doc or {}).get('by'), tear=tears(out), total=sum(r[1] for r in m) + sum(r[1] for r in s),
                 of_measured=sum(r[1] for r in m), of_seen=sum(r[1] for r in s))
 
 
@@ -69,7 +90,10 @@ def page(res, release=None, who=''):
     bar = BAR.get(str(release))
     lines = [f'# Release {release or ""} 的品質：{who}', '',
              f'**{res["total"]:.0f} 分**（滿分 100；量出來的 {res["of_measured"]:.1f}／70，看出來的 {res["of_seen"]:.1f}／30）'
-             + ('' if bar is None else f'。這一號的門檻是 {bar} 分：{"達到" if res["total"] >= bar else "**沒有達到**"}。'), '',
+             + ('' if bar is None else f'。這一號的門檻是 {bar} 分：{"達到" if reaches(res, bar) else "**沒有達到**"}。'), '',
+             '破圖（擺九個瑜伽姿勢）：' + {'none': '沒有', 'torn': '**有**', 'unknown': '**不知道**'}[res['tear'][0]] + f'（{res["tear"][1]}）。'
+             + f'{NO_TEAR_FROM} 分以上的 Release 不允許破圖'
+             + ('' if bar is None or bar < NO_TEAR_FROM or res['tear'][0] == 'none' else '：**這一項沒過，分數夠也不算達到**') + '。', '',
              '| 量出來的 | 分數 | 滿分 | 依據 |', '| --- | --- | --- | --- |']
     lines += [f'| {n} | {p:.1f} | {most} | {how} |' for n, p, most, how in res['measured']]
     lines += ['', f'| 看出來的（{res["by"] or "還沒有人看"}） | 分數 | 滿分 | 看到什麼 |', '| --- | --- | --- | --- |']
