@@ -666,7 +666,8 @@ def test_three_images_for_a_photo_and_the_front_photo_is_never_let_through(synth
     assert len(hand) == g.MAX_IMAGES and hand[0].endswith('_guide.png') and hand[1].endswith(g.SHEET_FILE) and hand[2] == sheet
     text = (out / 'guides.md').read_text(encoding='utf-8')
     assert '不多不少' in text and '長相表' in text
-    assert '光線固定在人身上，不跟著相機轉' in text and 'fixed to the subject, not to the camera' in text    # every photo is told (2026-12-02)
+    assert '固定不動的柔光' in text and '光不跟著相機轉' in text and 'the light does not follow the camera' in text    # every photo is told the scene
+    assert '這一張：相機在人的' in text and '{camera' not in text                                   # and where its own camera stands (2026-12-02)
     assert text.count('不要加任何配件') >= 1 and 'no earbuds' in text       # every photo, not only the pasted guides (2026-12-01)
     some(synth_set, str(ph), [g.FULL[0], g.FULL[180]])
     st = g.make(str(ph), str(out))
@@ -1118,3 +1119,44 @@ def test_from_four_photos_on_the_diagonals_are_drawn_on_the_photos_laid_on_the_m
     guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), g.FULL[45] + '_guide.png'))
     hers = np.abs(guide.astype(int) - (90, 110, 150)).sum(2) < 40          # the colour the four 'photos' were painted in
     assert hers.sum() > 20000                                             # a figure in her colours, not lines on white
+
+
+def test_the_model_picture_is_lit_from_all_round_the_same_from_every_camera():
+    """the user, 2026-12-02: "重新看一下理論，光線跟著相機轉？", "是不是應該多光源？", "上方來的柔光，會不會下面變暗了？".
+    The model picture every guide carries was lit from the camera's upper right: its right half 5-22% brighter in every
+    view, front and back alike, and an image tool that draws on it took that light (Gemini avatar_001: the right of all
+    eight level photos 9-14% brighter). The light comes from everywhere now and is fixed to the room: no side is the
+    brighter, what faces down is as light as what faces up, and the figure is the same grey from every camera"""
+    import shape_guide
+    mean = {}
+    for a in (0, 90, 180, 270):
+        im = shape_guide.model_picture(512, g.FRONT_HEIGHT[0], float(a), 0.0)
+        grey = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY).astype(float); m = grey < 250
+        xs = np.flatnonzero(m.any(0)); cx = (xs[0] + xs[-1]) / 2
+        X = np.arange(512)[None, :].repeat(512, 0)
+        left, right = grey[m & (X < cx)].mean(), grey[m & (X >= cx)].mean()
+        assert abs(right - left) / ((right + left) / 2) < (0.01 if a in (0, 180) else 0.04), (a, left, right)
+        assert grey[m].max() - grey[m].min() > 40                  # still shaded: the shape can be read
+        assert 130 < grey[m].mean() < 185, grey[m].mean()         # middle grey: clear against the white ground
+        mean[a] = grey[m].mean()
+    assert max(mean.values()) - min(mean.values()) < 4, mean      # the same grey whichever camera looks
+    # what faces down is not darker than what faces up: the top of the arm and its underside, seen from above and below
+    up = shape_guide.model_picture(512, g.FRONT_HEIGHT[0], 0.0, 30.0); down = shape_guide.model_picture(512, g.FRONT_HEIGHT[0], 0.0, -30.0)
+    gu, gd = (cv2.cvtColor(i, cv2.COLOR_BGR2GRAY).astype(float) for i in (up, down))
+    assert abs(gu[gu < 250].mean() - gd[gd < 250].mean()) < 8, (gu[gu < 250].mean(), gd[gd < 250].mean())
+
+
+def test_every_photo_is_told_where_its_camera_stands_in_the_one_studio():
+    """the user, 2026-12-02: "所以要把人，光，相機，位置都交代清楚". The image tool sees one photo's instructions at a time:
+    each says the person and the lights stay and only the camera moves, and where this photo's camera is"""
+    seen = set()
+    for n in g.ALL:
+        w = g.scene_words(n); seen.add(w)
+        assert '棚裡的東西都不動，只有相機換位置' in w and 'T 字站姿' in w and '正交投影' in w and '純白（255）' in w and '畫面裡看不到燈' in w and '耳朵上什麼都沒有' in w
+        assert '{' not in w and '特寫' not in w and 'close-up' not in w.lower()
+    assert len(seen) == len(g.ALL)                                  # no two photos have the same camera
+    assert '240 以下' in g.scene_words(g.FULL[0]) and '以正面照為準' not in g.scene_words(g.FULL[0])   # the front photo: the scale itself
+    assert all('以正面照為準' in g.scene_words(n) and '0–255 的刻度上 25' in g.scene_words(n) for n in g.ALL[1:])
+    assert '正後方 180°' in g.scene_words('05_180deg_back') and '平視' in g.scene_words('05_180deg_back')
+    assert '往下 30°' in g.scene_words('el30_045deg') and '往上 20°' in g.scene_words('low20_270deg')
+    assert '和頭同高' in g.scene_words('head_090deg') and '正上方' in g.scene_words('top')
