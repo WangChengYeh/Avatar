@@ -4,6 +4,16 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 衣服圖：請影像工具只把衣服畫出來，正面、背面各一張（body3d 2.57.0，2026-12-03）
+
+人定的：「可以請 AI 只把衣服畫出來」「要 AI 根據正背面圖，畫出衣服正背圖」。
+
+- 為什麼：程式自己在照片上用顏色分「粉色上衣」和「帶陰影的皮膚」，陰影落下的地方會分錯（Gemini avatar_001 背面的袖口，邊線是鋸齒）。影像工具知道什麼是衣服：請它畫同一張圖、只留下衣服，圖上不是白色的地方就是衣服，程式不用再猜。
+- 訂單多一個欄位 `"garments": "vNNN"`（`body3d/orders.json`）：`next_step` 會要執行者根據那一版的正面照、背面照各畫一張衣服圖，放在人物資料夾的 `garments/`（`garment_front.jpg`、`garment_back.jpg`）。要給影像工具的圖和要說的話寫在 `garments/衣服圖_怎麼畫.md`。停住（hold）的時候也會要：這兩張不是 33 張照片，33 張不動。
+- 新的模組 `body3d/garment_pictures.py`：畫好的衣服圖和照片比（大小一樣；衣服佔人物 8%–85%；畫到人物外面 ≤ 3%；顏色和照片同一個地方差 ≤ 30／255）。不過就在 `next_step` 寫出哪裡不對、要重畫；兩張都過就不再要求。四個門檻在 `body3d/checks.json`（`garment.*`）。
+- 人指定由 Gemini 畫（「要 Gemini AI 根據正背面圖，生出衣服正背圖」）：`gemini/avatar_001` 的訂單加了 `"garments": "v113"`，hold 不變。ChatGPT 的訂單沒有加。
+- 這一版只做「拿到衣服圖」。用衣服圖把衣服的 3D 曲線定在模型上（上衣四條、褲子三條）、幫模型穿衣服，在分支 `claude/photos-everywhere`（`body3d/figure_garments.py`），還沒合併。
+- 測試：`tests/test_next_step.py::test_claude_asks_for_the_garment_pictures_even_under_a_hold`。
 ## 手臂舉直，肩膀頂凹一塊（body3d 2.56.0，2026-12-03）
 
 人看瑜伽教練 demo 的「手臂上舉」說的：「手臂舉直，肩膀有凹洞」。
