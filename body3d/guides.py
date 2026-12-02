@@ -992,7 +992,7 @@ def guide_tilted(P, name, L, hull):
 
 
 SAY = {
-    'curves': '衣服的邊（粉紅：上衣的四條邊；深灰：褲腰和兩個褲腳）是這個人物模型上的一套 3D 曲線，從正面、背面的衣服圖找出來的；每一張輪廓圖都是同一套從這個角度看。衣服的邊要畫在線上。',
+    'curves': '衣服的邊用小點標出來（粉紅：上衣；深灰：褲子）。這些點是這個人物模型上固定的一組 3D 點，從正面、背面的衣服圖找出來的：衣服貼著皮膚的邊上有點，衣服的邊碰到身體輪廓的地方有點，衣服外面只有背景的地方沒有點。每一張輪廓圖都是同一組點從這個角度看。衣服的邊要通過這些點。',
     'exact': '**準確的輪廓：照著畫。** 藍線是對面那張照片左右翻轉的輪廓，人物的外形要和藍線重合（填滿淺色區域，不要超出）。'
              '虛線是正面照量到的高度：頭頂、手臂的上下緣、腳底都要落在線上。',
     'lines': '**準確的線：照著畫。** 橫的虛線是正面照量到的高度（頭頂 head top、手臂上緣／下緣、腳底 floor），每一條都要對上；'
@@ -1352,7 +1352,9 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 else:
                     side_lines(im, P, L, under[1])
                 extra = [SAY['model'], SAY['stance'] if stance else SAY['stance'].replace('（會量）', '')]
-                if curves is None and curves_why:
+                if curves is not None:
+                    extra.append(SAY['curves'])
+                elif curves_why:
                     extra.append(f'（衣服的線是從正面、背面照的高度估的：{curves_why}）')
             if im is not None and shape is not None and st['key'] in ('diagonals', 'tilted'):
                 a_, th_ = (next(a for a in ANGLES if FULL[a] == n), 0.0) if st['key'] != 'tilted' else \

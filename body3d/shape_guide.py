@@ -803,6 +803,11 @@ class Shape:
             import figure_garments
             if self._fine is None:
                 self._fine = finer(self.V, self.F)
+            if self.curves.get('dots'):                # the garments as their points (the person, 2026-12-03: 「不要 curve，
+                seen_ = figure_garments.dots_seen(self.curves, *self._fine, self.V, self.F, self.cam(angle, tilt), self.size,      # 我只有點」)
+                                                  shape=(h, w), surface=Xt if (h, w) == Xt.shape[:2] else None)
+                figure_garments.draw_dots(im, seen_, {k: colours.get(figure_garments.KINDS[k], (150, 60, 200)) for k in seen_})
+                return covered
             placed = figure_garments.place(self.curves, *self._fine)
             lines = figure_garments.seen(placed, self.V, self.F, self.cam(angle, tilt), self.size, shape=(h, w),
                                          surface=Xt if (h, w) == Xt.shape[:2] else None)

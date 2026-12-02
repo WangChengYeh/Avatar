@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '16'                # a set found by an older way of finding it is found again
+VERSION = '17'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -49,8 +49,8 @@ LIFT = 0.004             # of her height: how far a garment stands off the body 
 OUTLINE_SIGMA = 0.0015   # of her height: how far a garment's fitted outline may leave its pixel outline (1.3 px)
 SIDE = 3                 # (on the sheets) the colour of a key point where an edge reaches her body's outline
 SNAP = 0.03              # of her height: such a point is this near the model's own outline in the picture, or it is none (5 cm)
-POINT_RUN = 0.05         # of her height: along a straight edge, a key point every 8 cm
-POINT_TURN = 25.0        # degrees: and one more for every 25 degrees the edge turns
+POINT_RUN = 0.025        # of her height: along a straight edge, a key point every 4 cm (the person, 2026-12-03: 「密度高一倍」)
+POINT_TURN = 12.5        # degrees: and one more for every 12.5 degrees the edge turns
 MERGE = 0.008            # of her height: two key points closer than this are one (1.3 cm)
 FIT = 0.002              # of her height: how far the 3D curve may pass a key point by (rms, 3 mm)
 MIN_EDGE = 0.01          # of her height: an edge in a picture shorter than this is a speck
@@ -610,8 +610,13 @@ def fit(P, L, say=lambda *a: None):
         wear[k] = np.nonzero(mesh.smooth(mesh.fill(x[k], known), 2) > 0.5)[0].tolist()
     points = {e: np.concatenate(got[k][e]).round(5).tolist() for k in KINDS for e in EDGES[k] if got[k][e]}
     points['meets'] = meets.round(5).tolist()      # those of them that are where an edge reaches her body's outline
+    dots = {}
+    for k in KINDS:                                # each garment's points as (triangle, weights): they lie on the model however it stands
+        pts_ = [np.concatenate(got[k][e]) for e in EDGES[k] if got[k][e]]
+        if pts_:
+            face, bary = _fix(np.concatenate(pts_), V, F); dots[k] = dict(face=face.tolist(), bary=np.round(bary, 5).tolist())
     say(f'邊碰到身體輪廓（身體和背景交界）的點：{len(meets)} 個')
-    return dict(curves=curves, wear=wear, on=int(len(F)), missing=missing, photos=[guides.FULL[0], guides.FULL[180]], points=points,
+    return dict(curves=curves, wear=wear, on=int(len(F)), missing=missing, photos=[guides.FULL[0], guides.FULL[180]], points=points, dots=dots,
                 source=source, shown={str(a): dict(outline=[(k, p[::3].round(1).tolist(), lab[::3].tolist()) for k, p, lab in o],
                                                    edges=[(k, int(e), c.round(1).tolist()) for k, e, c, _ in ed],
                                                    keys=[(kp.round(1).tolist(), m.tolist()) for kp, m in ks]) for a, (o, ed, ks) in shown.items()})
@@ -756,6 +761,32 @@ def seen(placed, V, F, cam, size, shape=None, surface=None):
     return out
 
 
+def dots_seen(G, Vf, Ff, V, F, cam, size, shape=None, surface=None):
+    """the garments' points as a camera sees them: {kind: (n, 2) (col, row) in a picture `shape` large}, only those in
+    front of the body. (Vf, Ff): the model at the level the set is fixed to; (V, F): the surface to hide them behind"""
+    import shape_guide
+    shape = shape or (size, size); Xs = surface if surface is not None else shape_guide.surface(V, F, cam, shape)[0]
+    k = shape[0] / cam.get('size', shape[0]); out = {}
+    for kind, d in G.get('dots', {}).items():
+        f = np.asarray(d['face'], int); b = np.asarray(d['bary'], float); pts = (b[:, :, None] * Vf[Ff[f]]).sum(1)
+        u, v = camera.project(pts, cam); u, v = u * k, v * k
+        ui = np.clip(np.round(u).astype(int), 0, shape[1] - 1); vi = np.clip(np.round(v).astype(int), 0, shape[0] - 1)
+        vis = np.linalg.norm(np.nan_to_num(Xs[vi, ui], nan=9e9) - pts, axis=1) < NEAR
+        out[kind] = np.stack([u[vis], v[vis]], 1)
+    return out
+
+
+def draw_dots(im, seen_, colours, r=None):
+    """the points of dots_seen on a picture: small filled dots with a thin dark rim (the person, 2026-12-03: 「小點，作為
+    輪廓圖」)"""
+    r = r or max(2, im.shape[0] // 340)
+    for kind, pts in seen_.items():
+        for x, y in pts:
+            c = (int(round(x)), int(round(y)))
+            cv2.circle(im, c, r + 1, (40, 40, 40), -1, cv2.LINE_AA); cv2.circle(im, c, r, colours[kind], -1, cv2.LINE_AA)
+    return im
+
+
 def on_model(G, im, angle, tilt=0.0, share=None, L=None, colours=None, thick=None):
     """the set drawn on a picture of the model itself (shape_guide.model_picture with the same size, share and L): the
     side guides, drawn before any shape is fitted to her side photos, show the garments' edges as the set has them"""
@@ -765,6 +796,8 @@ def on_model(G, im, angle, tilt=0.0, share=None, L=None, colours=None, thick=Non
     V, F, Lm = shape_guide.model_surface(dict(Lp, shape=(size, size)))
     Vf, Ff = shape_guide.finer(*shape_guide.finer(V, F))
     cam = dict(shape_guide.spec_camera(angle, tilt, Lm), size=size)
+    if G.get('dots'):                                  # the garments are shown as their points, not as lines
+        return draw_dots(im, dots_seen(G, Vf, Ff, V, F, cam, size), colours or dict(top=RED, bot=BLUE))
     lines = seen(place(G, Vf, Ff), V, F, cam, size)
     return draw(im, lines, colours or dict(top=RED, bot=BLUE), thick)
 
@@ -883,8 +916,9 @@ def rule_sheet(P, L, out, outside=0.005, on='photo'):
             pts = _by_bend(c, d, s)
             for i, q in enumerate(pts):
                 meet = (i == 0 and ends[0]) or (i == len(pts) - 1 and ends[1]); n_meet += meet; n_edge += not meet
-                cv2.circle(im, tuple(np.round(q).astype(int)), 8 if meet else 6, (0, 0, 0), -1, cv2.LINE_AA)
-                cv2.circle(im, tuple(np.round(q).astype(int)), 6 if meet else 4, (255, 140, 0) if meet else (0, 0, 255), -1, cv2.LINE_AA)
+                r = max(2, size // 340)                 # small points (the person: 「小點」)
+                cv2.circle(im, tuple(np.round(q).astype(int)), r + 1, (0, 0, 0), -1, cv2.LINE_AA)
+                cv2.circle(im, tuple(np.round(q).astype(int)), r, (255, 140, 0) if meet else (0, 0, 255), -1, cv2.LINE_AA)
         count[a] = (n_edge, n_meet)
         ys, xs = np.nonzero(g); y0, y1 = max(0, ys.min() - int(0.06 * s)), min(size, ys.max() + int(0.06 * s)); cx = int(L['cx'])
         im = im[y0:y1, max(0, cx - int(0.3 * s)):cx + int(0.3 * s)]
