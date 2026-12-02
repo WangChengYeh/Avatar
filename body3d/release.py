@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""release.py - put one avatar's release together in a folder, every file named with the release number.
+
+    python body3d/release.py OUTPUT_DIR --agent gemini --avatar avatar_001 --release 0.3 --seen seen.json --to DEST
+
+OUTPUT_DIR is a finished run of run_all (the two GLBs, gates.json, fit_report.json, the pictures of gate 4).
+DEST/Release <N>/ gets (the person, 2026-12-02: "Release 內的file name 要有release 0.1 0.2 version name";
+"demo mp4 影片是release 的一部分，放進release script"):
+
+    <agent>_<avatar>_release_<N>_rigged.glb          unlit material (the photos carry their light)
+    <agent>_<avatar>_release_<N>_rigged_lit.glb      PBR material
+    <agent>_<avatar>_release_<N>_preview.jpg         the result from four sides
+    <agent>_<avatar>_release_<N>_arms_down.jpg       arms lowered (gate 4)
+    <agent>_<avatar>_release_<N>_poses.jpg           nine yoga poses (gate 4)
+    <agent>_<avatar>_release_<N>_yoga_coach_demo.mp4 the yoga coach demo, 60 s, with sound (demo/)
+    <agent>_<avatar>_release_<N>_athlete_demo.mp4    the athlete demo, 60 s, with sound (demo/)
+    <agent>_<avatar>_release_<N>_QUALITY.md          the quality out of 100 (release_score.py)
+    <agent>_<avatar>_release_<N>_README.md           what this is, the gates, what is in the folder
+
+The quality decides the number: a release that does not reach its bar (0.1: 60, 0.2: 70, 0.3: 80, and from 80 on
+nothing torn in a pose) is still put together, its pages say "沒有達到", and the script ends with code 2 unless
+--below-bar is given: someone has to decide to release it anyway.
+
+The demo videos are rendered by the pages in demo/ in a headless Chrome, frame by frame (1800 frames each), the sound
+is made by demo/make_audio.py (synthesized, with the voice of macOS `say`), and ffmpeg puts them together. --no-demos
+leaves them out (a machine without Chrome, ffmpeg or `say`); the README then says they are missing.
+
+Nothing here uploads: the folder goes to the Drive (avatar/<agent>/<avatar>/Release <N>/) by whoever runs this.
+Never to GitHub: the GLBs and the videos show the person (the person, 2026-12-02: "Repo 不放GLB 也不放mp4")."""
+import argparse
+import glob
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import release_score
+
+DEMO = os.path.join(os.path.dirname(HERE), 'demo')
+DEMOS = (('yoga_coach', 'yoga_coach.html', 'yoga', '瑜伽教練 demo', 18), ('athlete', 'athlete.html', 'athlete', '運動選手 demo', 23))   # name, page, sound, title, crf
+FRAMES, FPS = 1800, 30
+CHROME = ('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
+          'google-chrome', 'chromium', 'chromium-browser')
+
+
+def prefix(agent, avatar, release):
+    return f'{agent}_{avatar}_release_{release}_'
+
+
+def glbs(out):
+    """(unlit, lit) of a run's output folder"""
+    lit = sorted(glob.glob(os.path.join(out, '*_rigged_lit.glb'))); unlit = [f for f in sorted(glob.glob(os.path.join(out, '*_rigged.glb')))]
+    if len(lit) != 1 or len(unlit) != 1:
+        raise SystemExit(f'release: {out} 裡要剛好有一個 *_rigged.glb 和一個 *_rigged_lit.glb（找到 {len(unlit)}、{len(lit)}）')
+    return unlit[0], lit[0]
+
+
+def preview(out, dest):
+    """the four renders of the run side by side; None when the run has none"""
+    import cv2
+    import numpy as np
+    tiles = []
+    for v in ('front', 'three_q', 'side', 'back'):
+        f = os.path.join(out, f'v2_{v}_FLAT.png')
+        if os.path.exists(f):
+            im = cv2.imread(f); tiles.append(cv2.resize(im, (int(im.shape[1] * 700 / im.shape[0]), 700)))
+    if not tiles:
+        return None
+    cv2.imwrite(dest, np.hstack(tiles), [cv2.IMWRITE_JPEG_QUALITY, 88])
+    return dest
+
+
+def chrome():
+    for c in CHROME:
+        p = c if os.path.isabs(c) else shutil.which(c)
+        if p and os.path.exists(p):
+            return p
+    return None
+
+
+def free_port():
+    s = socket.socket(); s.bind(('127.0.0.1', 0)); p = s.getsockname()[1]; s.close(); return p
+
+
+def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900):
+    """render one demo with this GLB in a headless Chrome and put its sound on it; returns dest"""
+    browser = chrome()
+    for need, have in (('Chrome（無頭瀏覽器）', browser), ('ffmpeg', shutil.which('ffmpeg')), ('say（macOS 的語音）', shutil.which('say'))):
+        if not have:
+            raise RuntimeError(f'這台機器沒有 {need}')
+    work = tempfile.mkdtemp(prefix='release_demo_')                 # a copy of demo/ with this avatar's GLB in it: the repo's stays clean
+    try:
+        site = os.path.join(work, 'demo'); shutil.copytree(DEMO, site, ignore=shutil.ignore_patterns('frames', 'out', 'audio', '*.glb', '*.mp4', '*.wav'))
+        os.makedirs(os.path.join(site, 'assets'), exist_ok=True); shutil.copyfile(glb, os.path.join(site, 'assets', f'{agent}.glb'))
+        port = free_port(); run = f'{agent}_{name}'; frames = os.path.join(site, 'frames', run)
+        server = subprocess.Popen([sys.executable, os.path.join(site, 'server.py'), str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        view = None
+        try:
+            time.sleep(1.0)
+            view = subprocess.Popen([browser, '--headless=new', '--no-first-run', '--no-default-browser-check', '--mute-audio', '--hide-scrollbars',
+                                     '--enable-unsafe-swiftshader', '--window-size=1400,900', f'--user-data-dir={os.path.join(work, "profile")}',
+                                     f'http://localhost:{port}/{page}?avatar={agent}&record=1&run={run}'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            t0 = time.time(); seen_ = -1
+            while not os.path.exists(os.path.join(frames, 'done')):
+                if time.time() - t0 > timeout:
+                    raise RuntimeError(f'{name}: {timeout} 秒內沒有錄完（收到 {len(glob.glob(os.path.join(frames, "*.jpg")))}／{FRAMES} 格）')
+                if view.poll() is not None:
+                    raise RuntimeError(f'{name}: 瀏覽器中途結束（結束碼 {view.returncode}）')
+                n = len(glob.glob(os.path.join(frames, '*.jpg')))
+                if n // 300 != seen_ // 300:
+                    say(f'  {name}: {n}／{FRAMES} 格'); seen_ = n
+                time.sleep(2.0)
+        finally:
+            for p in (view, server):
+                if p is not None and p.poll() is None:
+                    p.terminate()
+                    try:
+                        p.wait(10)
+                    except subprocess.TimeoutExpired:
+                        p.kill()
+        got = len(glob.glob(os.path.join(frames, '*.jpg')))
+        if got != FRAMES:
+            raise RuntimeError(f'{name}: 收到 {got} 格，應該是 {FRAMES} 格')
+        wav = os.path.join(work, f'{sound}.wav')
+        subprocess.run([sys.executable, os.path.join(site, 'make_audio.py'), sound, wav], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS), '-i', os.path.join(frames, '%05d.jpg'), '-i', wav, '-c:v', 'libx264',
+                        '-pix_fmt', 'yuv420p', '-crf', str(crf), '-preset', 'slow', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', dest], check=True)
+        return dest
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def readme(pre, who, release, out, res, files, missing, below):
+    g = json.load(open(os.path.join(out, 'gates.json'))); code = g.get('code') or {}
+    gates = '、'.join(f'{k} {v["FAIL"]} FAIL' for k, v in g['gates'].items())
+    bar = release_score.BAR.get(str(release))
+    lines = [f'# Release {release}：{who}', '',
+             f'- 程式：body3d {code.get("body3d", "?")}（commit {str(code.get("commit") or "?")[:7]}），檢查係數 {g.get("ease", "?")}。',
+             f'- 四道關卡：{gates}。可交付：{"是" if g.get("deliverable") else "否"}。',
+             f'- 品質：**{res["total"]:.0f} 分**' + ('' if bar is None else f'，這一號的門檻 {bar} 分：{"達到" if not below else "**沒有達到**"}') + f'。細項在 `{pre}QUALITY.md`。',
+             f'- 破圖（九個瑜伽姿勢）：{ {"none": "沒有", "torn": "有", "unknown": "不知道"}[res["tear"][0]] }（{res["tear"][1]}）。', '',
+             '## 檔案', '']
+    what = {'rigged.glb': '帶骨架，無光照材質（照片已含光影，建議用這個）', 'rigged_lit.glb': '帶骨架，一般 PBR 材質', 'preview.jpg': '成品四個方向',
+            'arms_down.jpg': '手放下來，六個方向（第 4 關）', 'poses.jpg': '九個瑜伽姿勢（第 4 關）', 'yoga_coach_demo.mp4': '瑜伽教練 demo，60 秒，有聲音',
+            'athlete_demo.mp4': '運動選手 demo，60 秒，有聲音', 'QUALITY.md': '品質分數', 'README.md': '這一頁'}
+    lines += [f'- `{pre}{f}`：{what[f]}' for f in files]
+    if missing:
+        lines += ['', '## 這一次沒有的', ''] + [f'- `{pre}{f}`：{why}' for f, why in missing]
+    lines += ['', '這個資料夾放在雲端硬碟 `avatar/<執行者>/<avatar>/Release <N>/`。GLB 和影片帶著人物的樣子，不放 GitHub。', '']
+    return '\n'.join(lines)
+
+
+def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print):
+    """put the release together; returns (folder, files, missing, reaches its bar)"""
+    pre = prefix(agent, avatar, release); dest = os.path.join(to, f'Release {release}'); os.makedirs(dest, exist_ok=True)
+    who = f'{agent[:1].upper() + agent[1:]} {avatar}' if agent != 'chatgpt' else f'ChatGPT {avatar}'
+    doc = dict(json.load(open(seen, encoding='utf-8')) if seen else {}, release=str(release), who=who)
+    res = release_score.score(out, doc); bar = release_score.BAR.get(str(release)); below = bar is not None and not release_score.reaches(res, bar)
+    files, missing = [], []
+    unlit, lit = glbs(out)
+    shutil.copyfile(unlit, os.path.join(dest, pre + 'rigged.glb')); shutil.copyfile(lit, os.path.join(dest, pre + 'rigged_lit.glb')); files += ['rigged.glb', 'rigged_lit.glb']
+    if preview(out, os.path.join(dest, pre + 'preview.jpg')):
+        files.append('preview.jpg')
+    else:
+        missing.append(('preview.jpg', '這一次的輸出沒有四個方向的預覽圖'))
+    for f, why in (('arms_down.jpg', 'body3d 2.50.0 以前的輸出沒有'), ('poses.jpg', 'body3d 2.54.0 以前的輸出沒有')):
+        if os.path.exists(os.path.join(out, f)):
+            shutil.copyfile(os.path.join(out, f), os.path.join(dest, pre + f)); files.append(f)
+        else:
+            missing.append((f, why))
+    for name, page, sound, title, crf in DEMOS:
+        f = f'{name}_demo.mp4'
+        if not demos:
+            missing.append((f, '沒有做（--no-demos）')); continue
+        say(f'{title}：錄 {FRAMES} 格')
+        try:
+            demo_video(name, page, sound, crf, unlit, agent, os.path.join(dest, pre + f), say=say); files.append(f)
+        except Exception as error:                               # a release without its videos is said to be without them, not half-made
+            missing.append((f, f'沒有做成：{error}')); say(f'  {title} 沒有做成：{error}')
+    open(os.path.join(dest, pre + 'QUALITY.md'), 'w', encoding='utf-8').write(release_score.page(res, release=str(release), who=who)); files.append('QUALITY.md')
+    files.append('README.md')
+    open(os.path.join(dest, pre + 'README.md'), 'w', encoding='utf-8').write(readme(pre, who, release, out, res, files, missing, below))
+    return dest, files, missing, not below
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='把一個 avatar 的 release 組成一個資料夾（檔名都帶 release 號碼）')
+    ap.add_argument('out'); ap.add_argument('--agent', required=True); ap.add_argument('--avatar', default='avatar_001'); ap.add_argument('--release', required=True)
+    ap.add_argument('--seen', help='看出來的分數（release_score.py 的 seen.json）'); ap.add_argument('--to', default='.')
+    ap.add_argument('--no-demos', action='store_true', help='不錄兩支 demo 影片'); ap.add_argument('--below-bar', action='store_true', help='沒有達到門檻也照發（結束碼 0）')
+    a = ap.parse_args(argv)
+    dest, files, missing, reached = build(a.out, a.agent, a.avatar, a.release, a.seen, a.to, not a.no_demos)
+    print(f'{dest}：{len(files)} 個檔')
+    for f in files:
+        print('  ' + prefix(a.agent, a.avatar, a.release) + f)
+    for f, why in missing:
+        print(f'  （沒有）{prefix(a.agent, a.avatar, a.release)}{f}：{why}')
+    if not reached:
+        print(f'這個 release 沒有達到 {a.release} 的門檻（見 QUALITY.md）。' + ('照發（--below-bar）。' if a.below_bar else '要照發請加 --below-bar。'))
+    return 0 if reached or a.below_bar else 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

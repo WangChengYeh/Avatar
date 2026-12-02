@@ -173,8 +173,8 @@ window.__sync = (a, b, run = WHO + '_yoga_coach') => {
   return Math.round(performance.now() - t0);
 };
 function record(i = 0) {
-  const n = SECONDS * FPS; if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; return; }
-  window.__sync(i, Math.min(n, i + 60)); statusEl.textContent = `錄影中 ${Math.min(n, i + 60)} / ${n} 格`; setTimeout(() => record(i + 60), 0);
+  const n = SECONDS * FPS; if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
+  window.__sync(i, Math.min(n, i + 60), params.get('run') || undefined); statusEl.textContent = `錄影中 ${Math.min(n, i + 60)} / ${n} 格`; setTimeout(() => record(i + 60), 0);
 }
 document.getElementById('play').onclick = play;
 document.getElementById('rec').onclick = () => record(0);
@@ -186,5 +186,6 @@ new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   for (const [n, b] of Object.entries(BONES)) { REST[n] = b.quaternion.clone(); WORLD[n] = b.getWorldQuaternion(new THREE.Quaternion()); WORLD_INV[n] = WORLD[n].clone().invert(); }
   for (const f of FEET) footRest[f] = BONES[f].getWorldPosition(new THREE.Vector3()).y;
   for (const [k, p] of Object.entries(POSE)) { POSE_Q[k] = {}; for (const b of Object.keys(BONES)) POSE_Q[k][b] = poseQuat(p[b]); }
-  window.__ready = true; window.__draw = draw; statusEl.textContent = '載入完成'; play();
+  window.__ready = true; window.__draw = draw; statusEl.textContent = '載入完成';
+  if (params.get('record') === '1') record(0); else play();          // record=1：載入完就開始錄（release.py 用無頭瀏覽器開這個網址）
 }, undefined, (e) => { statusEl.textContent = '載入失敗（assets/ 裡要有這個 avatar 的 GLB）：' + e; window.__error = String(e); });
