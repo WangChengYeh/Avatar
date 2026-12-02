@@ -93,7 +93,7 @@ const KEYS = [
   [43, 'treeR'], [47, 'treeR'], [48.5, 'T'],
   [50, 'arabesqueL'], [52, 'arabesqueL'], [53.2, 'down'],
   [53.8, 'crouch'], [54.25, 'star', 0.24], [54.7, 'crouch'], [55.15, 'star', 0.24], [55.6, 'crouch'], [56.05, 'star', 0.24], [56.6, 'down'],
-  [57.6, 'up'], [58.7, 'bow'], [59.6, 'down'], [60, 'down'],
+  [57.3, 'bow'], [58.1, 'down'], [60, 'down'],
 ];
 const ORBIT = [43.0, 47.5];                         // 樹式那一段，相機繞人一圈
 
@@ -127,11 +127,18 @@ function applyAt(t) {
   world.worldToLocal(v1); const s = 0.95 - 1.2 * lift; shadow.position.set(v1.x, 0.016, v1.z); shadow.scale.set(s, s * 0.8, 1);
   return u < 0.5 ? POSE[a].name : POSE[b].name;
 }
+// 頭部的鏡頭（人，2026-12-02：「我要有頭部特寫」）：相機不動，鏡頭拉近到頭，再拉回來。[開始, 結束] 秒
+const CLOSE = [[-2, 2.5], [27.0, 30.6], [43.6, 47.2], [57.9, 62]];
+const head = new THREE.Vector3();
 function cameraAt(t) {
   // 全景照是從一個點拍的，離那個點越遠背景歪得越厲害：相機留在拍照的位置附近，只小幅左右移；人站在前面幾公尺
   const az = THREE.MathUtils.degToRad(FACE) + SWAY * Math.sin(2 * Math.PI * t / 24);
   const dist = DIST - 0.15 * Math.sin(2 * Math.PI * t / 30), h = 1.4 + 0.08 * Math.sin(2 * Math.PI * t / 17);
-  camera.position.set(PLACE[0] + Math.sin(az) * dist, h, PLACE[1] + Math.cos(az) * dist); camera.lookAt(PLACE[0], 1.0, PLACE[1]);
+  camera.position.set(PLACE[0] + Math.sin(az) * dist, h, PLACE[1] + Math.cos(az) * dist);
+  let z = 0; for (const [t0, t1] of CLOSE) z = Math.max(z, ease(Math.min(1, Math.max(0, Math.min(t - t0, t1 - t) / 0.9))));
+  BONES.Head.getWorldPosition(head); head.y += 0.07;                                  // 頭骨在脖子上面：往上一點是臉的中間
+  camera.fov = 38 + (11.5 - 38) * z; camera.updateProjectionMatrix();
+  camera.lookAt(PLACE[0] + (head.x - PLACE[0]) * z, 1.0 + (head.y - 1.0) * z, PLACE[1] + (head.z - PLACE[1]) * z);
 }
 function draw(t) {
   const name = applyAt(t); cameraAt(t); renderer.render(scene, camera);

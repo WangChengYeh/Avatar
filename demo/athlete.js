@@ -210,6 +210,7 @@ const BONES = {}, REST = {}, WORLD = {}, WORLD_INV = {}, POSE_Q = {};
 let avatar = null, footRest = {};
 const FEET = ['LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase'];
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), at3 = new THREE.Vector3();
+const HEAD = new THREE.Vector3();                     // 頭的位置（臉的中間），頭部的鏡頭看這裡（人，2026-12-02：「我要有頭部特寫」）
 function poseQuat(turns) {
   const q = new THREE.Quaternion();
   for (const [ax, deg] of turns || []) q.premultiply(q1.setFromAxisAngle(v1.set(ax[0], ax[1], ax[2]), THREE.MathUtils.degToRad(deg)));
@@ -232,12 +233,15 @@ function applyAt(t) {
   for (const f of FEET) low = Math.min(low, BONES[f].getWorldPosition(v1).y - footRest[f]);
   avatar.position.y = -low + lift; avatar.updateMatrixWorld(true);
   BONES.Hips.getWorldPosition(at3);
+  BONES.Head.getWorldPosition(HEAD); HEAD.y += 0.07;
   return (u < 0.5 ? POSE[a].name : POSE[b].name);
 }
 
 // ---------------------------------------------------------------- 轉播的鏡頭：每一個是 [開始的秒數, (這個鏡頭開始後幾秒, 選手的位置) → 相機位置、看哪裡、視角]
 const SHOTS = [
   [0, (s, p) => ({ pos: [8 - s * 1.0, 8.5 - s * 1.1, 16 - s * 1.5], look: [p.x * 0.5, 1.2, p.z * 0.5], fov: 34 })],         // 高處往下搖：場館全景
+  [1.3, (s, p) => ({ pos: [HEAD.x + 0.55 - 0.05 * s, HEAD.y + 0.05, HEAD.z + 1.9 - 0.08 * s], look: [HEAD.x, HEAD.y, HEAD.z], fov: 20 })],   // 頭部的鏡頭：向裁判示意
+  [3.9, (s, p) => ({ pos: [4 - s * 0.6, 4.2 - s * 0.5, 10.5 - s * 0.8], look: [p.x * 0.5, 1.2, p.z * 0.5], fov: 34 })],
   [5, (s, p) => ({ pos: [p.x + 1.2 + 0.15 * s, 1.45, p.z + 5.0], look: [p.x, 1.1, p.z], fov: 30 })],                         // 正面中景
   [10.8, (s, p) => ({ pos: [-8.5, 1.9, 9.5], look: [p.x, 1.0, p.z], fov: 20 })],                                             // 角落的長鏡頭，跟著跑
   [13.0, (s, p) => ({ pos: [p.x + 3.6, 0.6, p.z + 3.9], look: [p.x, 1.2, p.z], fov: 36 })],                                   // 低角度側面，跟著跳
@@ -250,6 +254,7 @@ const SHOTS = [
   [45.4, (s, p) => ({ pos: [p.x + 1.4, 1.5, p.z + 5.0], look: [p.x, 1.1, p.z], fov: 30 })],
   [50.6, (s, p) => ({ pos: [p.x - 1.0, 0.6, p.z + 5.4], look: [p.x, 1.4, p.z], fov: 36 })],                                 // 轉體跳：低角度
   [55.4, (s, p) => ({ pos: [p.x + 0.9 - 0.08 * s, 1.5, p.z + 5.6 - 0.25 * s], look: [p.x, 1.15, p.z], fov: 30 })],           // 結束動作：推近
+  [56.5, (s, p) => ({ pos: [HEAD.x - 0.45 + 0.06 * s, HEAD.y + 0.4, HEAD.z + 1.8 - 0.1 * s], look: [HEAD.x, HEAD.y, HEAD.z], fov: 20 })],     // 頭部的鏡頭：結束動作
   [58.0, (s, p) => ({ pos: [2 + s * 1.2, 4.5 + s * 1.8, 13 + s * 2.2], look: [0, 3.6, -5], fov: 40 })],                      // 拉遠：大螢幕上的分數和彩帶
 ];
 function cameraAt(t, p) {
