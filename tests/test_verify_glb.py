@@ -79,6 +79,10 @@ def test_vertices_on_a_joint_that_never_moves_fail(rigged_glb, tmp_path):
     assert any('頂點都跟著骨架' in l and '50 個頂點掛在 neutral_bone' in l for l in lines(out, 'FAIL')), out
     rc, out = verify(rigged_glb, '--expect-unlit')
     assert any('頂點都跟著骨架' in l for l in lines(out, 'PASS'))
+    # ... and gate 4 sees it tear as soon as the body is posed: the 50 vertices stay where they were
+    import pose_view
+    whole = {r['pose']: r['grew'] for r in pose_view.tears(str(rigged_glb))}; torn = {r['pose']: r['grew'] for r in pose_view.tears(str(bad))}
+    assert len(whole) == 9 and max(torn[k] - whole[k] for k in whole) > 10, (whole, torn)       # cm: drawn out, in one pose at least
 
 
 def test_wrong_parent_fails(rigged_glb, tmp_path):

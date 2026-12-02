@@ -170,6 +170,21 @@ def main():
                     print(it['line'])
                 nf += sum(it['level'] == 'FAIL' for it in arms); nw += sum(it['level'] == 'WARN' for it in arms)
                 npass += sum(it['level'] == 'PASS' for it in arms)
+        poses = None
+        if a.glb:                                    # nine yoga poses: does anything tear (2.54.0)
+            print('\n各種姿勢（成品的骨架擺九個瑜伽姿勢；有頂點沒跟著骨架就會被拉成一條，就是破圖）')
+            try:
+                import pose_view
+                poses = pose_view.tears(a.glb)
+                print('圖：' + pose_view.pose_sheet(a.glb, os.path.join(os.path.dirname(os.path.abspath(a.glb)), 'poses.jpg')))
+            except Exception as error:
+                print(f'[WARN] 各種姿勢: 沒有做成（{error}）')
+                nw += 1
+            else:
+                for it in poses:
+                    print(it['line'])
+                nf += sum(it['level'] == 'FAIL' for it in poses); nw += sum(it['level'] == 'WARN' for it in poses)
+                npass += sum(it['level'] == 'PASS' for it in poses)
         clothes = None
         if a.glb:                                    # the hems and the inside of the thighs (2.51.0)
             print('\n衣服：褲腳的邊、兩腿之間（只看成品，不用照片）')
@@ -186,7 +201,7 @@ def main():
                 npass += sum(it['level'] == 'PASS' for it in clothes)
         print(f'\n總結: {nf} 個 FAIL, {nw} 個 WARN, {npass} 個 PASS，共 {nf + nw + npass} 項')
         if a.json:
-            json.dump(dict(level=level, mean=mean, rows=rows, parts=parts, features=feats, brightness=bright, arms=arms, clothes=clothes), open(a.json, 'w'), indent=1, ensure_ascii=False)
+            json.dump(dict(level=level, mean=mean, rows=rows, parts=parts, features=feats, brightness=bright, arms=arms, clothes=clothes, poses=poses), open(a.json, 'w'), indent=1, ensure_ascii=False)
         sys.exit(1 if nf else 0)
     if a.json:
         json.dump(dict(rows=rows), open(a.json, 'w'), indent=1)
