@@ -56,6 +56,27 @@ POSES = (
     ('抬腿彎肘', {'LeftUpLeg': [(X_, -90)], 'LeftLeg': [(X_, 90)], 'LeftArm': [(Z_, -75)], 'RightArm': [(Z_, 75)],
                  'LeftForeArm': [(Y_, -110)], 'RightForeArm': [(Y_, 110)]}),
 )
+
+
+def _with_collarbone(poses):
+    """an arm raised above the head is not the upper arm alone: the collarbone (Shoulder) takes part, as a person's does.
+    Given to the upper arm alone the top of the shoulder caves in (the user, 2026-12-02: 「手臂舉直，肩膀有凹洞」). Of what the
+    upper arm is raised beyond 45° the collarbone takes three quarters, 30° at most (the same rule as demo/*.js)"""
+    out = []
+    for name, turns in poses:
+        t = dict(turns)
+        for side, up in (('Left', 1), ('Right', -1)):
+            arm = t.get(side + 'Arm')
+            if not arm or len(arm) != 1 or arm[0][0] != Z_ or side + 'Shoulder' in t:
+                continue
+            a = up * arm[0][1]; share = min(30.0, max(0.0, (a - 45) * 0.75))
+            if share > 0:
+                t[side + 'Shoulder'] = [(Z_, up * share)]; t[side + 'Arm'] = [(Z_, up * (a - share))]
+        out.append((name, t))
+    return tuple(out)
+
+
+POSES = _with_collarbone(POSES)
 VIEWS = ((0, 0, '正面'), (90, 0, '左側'), (135, 20, '左後上方'), (180, 0, '背面'), (225, 20, '右後上方'), (270, 0, '右側'))
 SIDES = (('上面', (0, 1, 0)), ('下面', (0, -1, 0)), ('前面', (0, 0, 1)), ('後面', (0, 0, -1)))
 
