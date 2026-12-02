@@ -92,6 +92,17 @@ def solid(mesh, lo, n, samples=1500000):
     ijk = np.round((P - lo) / VS).astype(int)
     ok = ((ijk >= 0) & (ijk < n)).all(1)
     S = np.zeros(n, bool); S[tuple(ijk[ok].T)] = True
+    # the open rim at the neck is not flat: it stands up to 8 mm (3 voxels) above the floor of the box in places, and the
+    # one voxel of dilation below does not always close that. Where it does not, the outside floods the whole head and
+    # the head comes back empty (ChatGPT avatar_001 v113, 2026-12-03: marching cubes stopped on an empty volume; the
+    # frozen v109, with a rim as uneven, happened to close). A curtain from every point of the rim down to the floor
+    e = mesh.edges_sorted; u, c = np.unique(e, axis=0, return_counts=True); rim = u[c == 1]
+    if len(rim):
+        t = np.linspace(0, 1, 9)[None, :, None]
+        R = (mesh.vertices[rim[:, 0]][:, None, :] * (1 - t) + mesh.vertices[rim[:, 1]][:, None, :] * t).reshape(-1, 3)
+        r = np.round((R - lo) / VS).astype(int); r = r[((r >= 0) & (r < n)).all(1)]
+        for i, j, k in np.unique(r, axis=0):
+            S[i, :j + 1, k] = True
     S = ndi.binary_dilation(S, iterations=1)
     wall = S.copy(); wall[:, 0, :] = True
     lab, _ = ndi.label(~wall)
