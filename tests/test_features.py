@@ -77,6 +77,48 @@ def test_the_result_is_measured_against_its_photo_for_brightness():
     assert bc.view(photo, np.zeros((400, 400), bool), dark, mask) is None        # nothing shared: not measured
 
 
+def test_the_outside_of_a_lowered_arm_is_measured_against_its_front_and_back(monkeypatch):
+    """the user, 2026-12-02: "需要加測：手放下來的樣子我沒有看過". The top of an arm in the T-pose is the outside of the arm
+    once it is lowered; a band along it that is darker than the front and the back of the same piece fails gate 4, and
+    a darker underside (against the body with the arms down) is a note"""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d'))
+    import pose_view
+    import part_compare
+
+    def figure(top_right, under=170):
+        V, F, shade = [], [], []
+        def quad(a, b, c, d, value, out):
+            if np.dot(np.cross(np.subtract(b, a), np.subtract(c, a)), out) < 0:
+                a, b, c, d = d, c, b, a
+            k = len(V); V.extend([a, b, c, d]); F.extend([(k, k + 1, k + 2), (k, k + 2, k + 3)]); shade.extend([value, value])
+        for sg in (1, -1):                                   # an arm: a square bar from the shoulder to the wrist, cut in 5 cm steps
+            for x0 in np.arange(0.10, 0.65, 0.05):
+                a, b = sg * x0, sg * (x0 + 0.05); y0, y1, z0, z1 = 1.27, 1.33, -0.03, 0.03
+                quad((a, y1, z0), (b, y1, z0), (b, y1, z1), (a, y1, z1), top_right if sg < 0 else 170, (0, 1, 0))
+                quad((a, y0, z0), (b, y0, z0), (b, y0, z1), (a, y0, z1), under, (0, -1, 0))
+                quad((a, y0, z1), (b, y0, z1), (b, y1, z1), (a, y1, z1), 170, (0, 0, 1))
+                quad((a, y0, z0), (b, y0, z0), (b, y1, z0), (a, y1, z0), 170, (0, 0, -1))
+        quad((-0.1, 0, 0), (0.1, 0, 0), (0.1, 1.65, 0), (-0.1, 1.65, 0), 0, (0, 0, 1))                         # as tall as a person
+        V, F = np.array(V, float), np.array(F)
+        tex = np.zeros((1, len(F), 3), np.uint8); tex[0, :, :] = np.array(shade)[:, None]
+        UV = np.zeros((len(F), 3, 2)); UV[:, :, 0] = ((np.arange(len(F)) + 0.5) / len(F))[:, None]; UV[:, :, 1] = 0.5
+        return V, F, None, (UV, np.zeros(len(F), int), [tex])
+
+    def measured(**kw):
+        monkeypatch.setattr(part_compare, 'load_glb', lambda path, textured=True: figure(**kw))
+        return {r['arm'] + r['piece']: r for r in pose_view.arms('any.glb')}
+
+    even = measured(top_right=170)
+    assert set(even) == {a + p for a in ('左臂', '右臂') for p in ('肩膀', '上臂', '前臂')}
+    assert all(r['level'] == 'PASS' and abs(r['off']) < 1 for r in even.values())
+    dark = measured(top_right=130)                           # 40 of 255 darker along the top of the right arm alone
+    assert all(dark['右臂' + p]['level'] == 'FAIL' and -41 < dark['右臂' + p]['off'] < -39 for p in ('肩膀', '上臂', '前臂'))
+    assert all(dark['左臂' + p]['level'] == 'PASS' for p in ('肩膀', '上臂', '前臂')) and '暗 40／255' in dark['右臂上臂']['line']
+    assert measured(top_right=150)['右臂上臂']['level'] == 'WARN'
+    below = measured(top_right=170, under=120)               # the underside is a note, never a failure
+    assert all(r['level'] == 'WARN' and '下面比前後暗 50／255' in r['line'] for r in below.values()), [r['line'] for r in below.values()]
+
+
 def test_a_release_has_a_quality_out_of_100(tmp_path):
     """the person, 2026-12-02: "每一個release 都要有release quality, 滿分100分，0.1 至少60分，0.2 70分, 0.3 80分".
     70 points are measured from what a run leaves, 30 are what is seen; a run under a looser coefficient earns less"""

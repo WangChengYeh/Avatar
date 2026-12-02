@@ -1123,6 +1123,30 @@
    "factor": 1,
    "where": "第 1 關",
    "what": "相機距離：不合格（水平、俯視）"
+  },
+  "gate4.ARM_SIDE_PASS": {
+   "limit": 15.0,
+   "unit": "／255",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "手放下來的手臂外側（T 字站姿朝上那一面）比同一段的前面後面亮或暗：通過"
+  },
+  "gate4.ARM_SIDE_FAIL": {
+   "limit": 25.0,
+   "unit": "／255",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "手放下來的手臂外側比同一段的前面後面亮或暗：超過判 FAIL"
+  },
+  "gate4.ARM_UNDER_WARN": {
+   "limit": 35.0,
+   "unit": "／255",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "手臂下面比同一段的前面後面亮或暗：提醒"
   }
  }
 }
