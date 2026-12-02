@@ -855,7 +855,7 @@ def test_every_limit_is_in_the_one_file_and_can_be_changed_there(monkeypatch):
     here = os.path.join(os.path.dirname(os.path.abspath(ns.__file__)))
     doc = json.load(open(os.path.join(here, 'checks.json'), encoding='utf-8')); rules = doc['rules']
     used = {}
-    for f in ('guides.py', 'check_turnaround.py', 'fit_report.py', 'part_compare.py', 'feature_compare.py', 'brightness_compare.py', 'pose_view.py', 'clothes_check.py'):
+    for f in ('guides.py', 'check_turnaround.py', 'fit_report.py', 'part_compare.py', 'feature_compare.py', 'brightness_compare.py', 'pose_view.py', 'clothes_check.py', 'figure_photos.py'):
         for name, num in re.findall(r"ease\.rule\('([\w.]+)', ([0-9.]+)", open(os.path.join(here, f), encoding='utf-8').read()):
             used[name] = float(num)
     assert len(used) >= 100 and set(used) == set(rules), sorted(set(used) ^ set(rules))      # every rule of the code, and no other

@@ -1203,6 +1203,30 @@
    "factor": 1,
    "where": "第 4 關",
    "what": "擺瑜伽姿勢時三角形的邊最多被拉長多少：超過判 FAIL（破圖）"
+  },
+  "gate4.LIGHT_SIDE_PASS": {
+   "limit": 0.05,
+   "unit": "側光",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "照片的光：從相機旁邊來的光，這麼小算沒有"
+  },
+  "gate4.LIGHT_SIDE_FAIL": {
+   "limit": 0.38,
+   "unit": "側光",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "照片的光：到這麼大程式修不回來，不合格"
+  },
+  "gate4.LIGHT_LEFT_FAIL": {
+   "limit": 0.05,
+   "unit": "側光",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "照片的光：修正之後還剩這麼多，不合格"
   }
  }
 }

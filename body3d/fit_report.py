@@ -149,7 +149,9 @@ def main():
                 print(f'[WARN] 亮度: 沒有做成（{error}）')
                 nw += 1
             else:
-                items = ([fac] if fac else []) + bright['rings']
+                import figure_photos
+                bright['light'] = figure_photos.rows(a.work)      # the check of the light (the person, 2026-12-03: 「光不對就要check」)
+                items = ([fac] if fac else []) + bright['light'] + bright['rings']
                 for it in items:
                     print(it['line'])
                 nf += sum(it['level'] == 'FAIL' for it in items); nw += sum(it['level'] == 'WARN' for it in items)

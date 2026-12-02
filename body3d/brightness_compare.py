@@ -70,8 +70,13 @@ def compare(work, photos, glb, size=1024):
     import part_compare
     V, F, _, skin = part_compare.load_glb(glb, textured=True)
     cams = json.load(open(os.path.join(work, 'cams33.json'))); views = {}
+    import figure_photos
+    P = figure_photos.Photos(photos, work)
     for n, c in cams.items():
-        ph = cv2.imread(os.path.join(photos, n + '.jpg')); mk = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0)
+        # the photo with its light undone, where the run made one (figure_photos): the result has the light undone too.
+        # Before 2.57.0 the result was compared with the photo as drawn, so a light the bake had rightly removed showed
+        # as a difference, and this could only warn
+        ph = P.corrected(n) if P.has_corrected(n) else P.original(n); mk = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0)
         if ph is None or mk is None:
             continue
         ph = cv2.resize(ph, (size, size)); mk = cv2.resize(mk, (size, size)) > 127

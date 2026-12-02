@@ -47,7 +47,7 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
 """
 import argparse, json, os, shutil, subprocess, sys, time
 
-__version__ = '2.56.0'
+__version__ = '2.57.0'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUTOFIX_ROUNDS = 3                 # photo-stage fix-and-check rounds (autofix.py)
 STEPS_DIR = os.path.join(HERE, 'steps')
@@ -216,7 +216,7 @@ STEP_SCRIPTS = {
     'arms': ['steps/arms33.py'], 'round': ['steps/round33.py'], 'legs': ['steps/legs33.py'], 'mesh': ['steps/mesh33s.py'],
     'headreg': ['steps/headreg33.py', 'steps/headsil33.py'], 'face': ['steps/face_landmarks.py'],
     'face3d': ['steps/face33.py'], 'uv': ['steps/bl_uv33s.py', 'steps/mh33.py'],
-    'bake': ['check_turnaround.py', 'steps/bake33.py'],
+    'bake': ['check_turnaround.py', 'steps/bake33.py', 'figure_photos.py'],
     'export': ['steps/bl_export.py', 'steps/mh_export.py', 'steps/bl_client_render.py', 'steps/skin_smooth.py'],
     'joints': ['steps/joints.py'], 'rig': ['steps/rig.py'], 'unlit': ['steps/glb_unlit.py'],
     'verify': ['verify_glb.py'], 'fit': ['fit_report.py'],
@@ -715,6 +715,7 @@ def main(argv=None):
         if rc:
             print('     烘焙前頭部檢查有 FAIL，--force 繼續：之後的成果都標 _FAIL')
         run([py, S('bake33.py'), work, img], work, log)
+        run([py, os.path.join(HERE, 'figure_photos.py'), work, img], work, log)      # the photos with their light undone, for everything after (2.57.0)
 
     def step_export():
         run(need_blender() + [S('bl_export.py'), '--', work, glb_tex], work, log)

@@ -215,6 +215,13 @@ ref_acc = np.zeros((len(sub), 3)); ref_w = np.zeros(len(sub))
 for n, (w, colv) in LEVEL.items():
     ref_acc += w[:, None] * colv * (GAIN.get(n, np.ones(3))[None, :] * np.exp(-SIDE.get(n, 0.0) * NR[n])[:, None]); ref_w += w
 ref = ref_acc / np.maximum(ref_w, 1e-9)[:, None]
+# what is left of the light from the side once it is undone (figure_photos.rows: the check of the light). The same
+# solve, on the photos as corrected: about 0 when one light from the camera's side is what the photos had
+LEFT = {}
+if names_:
+    done_ = {n: (w, colv * (GAIN[n][None, :] * np.exp(-SIDE[n] * NR[n])[:, None])) for n, (w, colv) in LEVEL.items() if n in GAIN}
+    LEFT.update({n: s_ for n, (_, s_) in ring_balance(done_, front_).items()})
+    del done_
 del LEVEL, NR
 # 2. every other photo (the close-ups, the tilted rings, the top view) against the balanced level ring
 for n, c in cams.items():
@@ -298,7 +305,12 @@ if 'head_000deg' in HEADS and 'head_000deg' in GAIN:
     for n, (a_, s_) in ring_balance(HEADS, 'head_000deg', -float(np.log(GAIN['head_000deg'][0]))).items():
         GAIN[n] = np.full(3, float(np.clip(np.exp(-a_), *BALANCE))); SIDE[n] = float(np.clip(s_, -SIDE_MAX, SIDE_MAX))
         print(f'gain {n:14s} {GAIN[n][0]:.3f}  side {SIDE[n]:+.3f}  (close-ups among themselves)')
+if 'head_000deg' in HEADS and 'head_000deg' in GAIN:
+    done_ = {n: (w, colv * (GAIN[n][None, :] * np.exp(-SIDE.get(n, 0.0) * side_of(n, Ns_s))[:, None])) for n, (w, colv) in HEADS.items() if n in GAIN}
+    LEFT.update({n: s_ for n, (_, s_) in ring_balance(done_, 'head_000deg').items()})
+    del done_
 del HEADS
+json.dump({n: round(float(v), 4) for n, v in sorted(LEFT.items())}, open(os.path.join(D, 'colour_left.json'), 'w'), indent=1)
 json.dump({n: round(float(g[0]), 4) for n, g in sorted(GAIN.items())}, open(os.path.join(D, 'colour_gain.json'), 'w'), indent=1)
 json.dump({n: round(v, 4) for n, v in sorted(SIDE.items())}, open(os.path.join(D, 'colour_side.json'), 'w'), indent=1)
 

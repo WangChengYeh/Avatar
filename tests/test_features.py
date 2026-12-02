@@ -271,3 +271,45 @@ def test_a_release_is_put_together_with_its_number_in_every_name(tmp_path):
     assert '沒有達到' in open(os.path.join(tmp_path, 'torn', 'Release 0.3', 'gemini_avatar_001_release_0.3_README.md'), encoding='utf-8').read()
     assert release.main([str(out), '--agent', 'chatgpt', '--release', '0.2', '--seen', str(seen), '--to', str(tmp_path / 'two'), '--no-demos']) == 0
     assert os.path.exists(os.path.join(tmp_path, 'two', 'Release 0.2', 'chatgpt_avatar_001_release_0.2_QUALITY.md'))
+
+
+def test_the_photos_are_read_in_one_place_as_drawn_and_with_their_light_undone(tmp_path):
+    """the person, 2026-12-03: 「使用33照片也要模組化，AI 畫出圖是一張原圖，修正後的是另一張正確圖」 and 「重畫之後，光不對就要
+    check」. figure_photos: the photo as drawn is never changed; the corrected one is another file, made after the bake
+    measured the light; asking for a corrected photo that was not made is an error, not the original in its place;
+    and the light is judged photo by photo"""
+    import json
+    import cv2
+    import numpy as np
+    import pytest
+    import trimesh
+    import figure_photos as fp
+    photos, work = tmp_path / 'photos', tmp_path / 'work'; photos.mkdir(); work.mkdir()
+    # a box seen from the front, its right half brighter (a light beside the camera)
+    box = trimesh.creation.box((0.4, 1.6, 0.3)); box.apply_translation((0, 0.8, 0)); box.export(str(work / 'body33s.ply'))
+    cams = {'01_000deg_front': dict(phi=0.0, th=0.0, s=128.0, cu=128.0, cv=230.0, kind='main')}
+    (work / 'cams33.json').write_text(json.dumps(cams))
+    im = np.full((256, 256, 3), 255, np.uint8); im[25:231, 102:154] = 120; mk = np.zeros((256, 256), np.uint8); mk[25:231, 102:154] = 255
+    cv2.imwrite(str(photos / '01_000deg_front.jpg'), im, [cv2.IMWRITE_JPEG_QUALITY, 100]); cv2.imwrite(str(work / 'mask_01_000deg_front.png'), mk)
+    P = fp.Photos(str(photos), str(work))
+    assert P.light('01_000deg_front') is None and not P.has_corrected('01_000deg_front') and fp.write(str(photos), str(work), say=lambda *_: None) == []
+    with pytest.raises(FileNotFoundError):
+        P.corrected('01_000deg_front')
+    (work / 'colour_gain.json').write_text(json.dumps({'01_000deg_front': 1.25})); (work / 'colour_side.json').write_text(json.dumps({'01_000deg_front': 0.0}))
+    before = (photos / '01_000deg_front.jpg').read_bytes()
+    assert fp.write(str(photos), str(work), say=lambda *_: None) == ['01_000deg_front']
+    assert (photos / '01_000deg_front.jpg').read_bytes() == before                                   # the original is not touched
+    P = fp.Photos(str(photos), str(work)); c = P.corrected('01_000deg_front'); o = P.original('01_000deg_front')
+    assert abs(float(c[120, 128].mean()) - 150) < 4 and abs(float(o[120, 128].mean()) - 120) < 2 and c[5, 5].min() > 250      # the figure x 1.25, the background as drawn
+    assert P.light('01_000deg_front') == dict(gain=1.25, side=0.0, left=None)
+    # the check of the light: none, undone by the program, more than the program undoes, still there afterwards
+    def level(side, left=None):
+        (work / 'colour_side.json').write_text(json.dumps({'01_000deg_front': side}))
+        (work / 'colour_left.json').write_text(json.dumps({} if left is None else {'01_000deg_front': left}))
+        r = fp.rows(str(work)); assert len(r) == 1 and r[0]['ring'] == '水平全身' and r[0]['worst'] == '01_000deg_front'
+        return r[0]['level'], r[0]['line']
+    assert level(0.02, 0.0)[0] == 'PASS'
+    lv, line = level(0.21, 0.004); assert lv == 'WARN' and '程式修正了' in line and '23%' in line
+    assert level(-0.21, 0.004)[0] == 'WARN' and '左邊' in level(-0.21, 0.004)[1]
+    lv, line = level(0.40, 0.0); assert lv == 'FAIL' and '重畫' in line
+    assert level(0.21, 0.09)[0] == 'FAIL'
