@@ -1347,7 +1347,7 @@ def decide(ws, avatar, agent, name, template, state):
         req = os.path.join(out, 'ai_fix_request')
         redo = sorted(os.listdir(os.path.join(req, 'photos')))
         order_ = orders().get(f'{(agent or "").lower()}/{avatar}') or {}
-        sheet_pasted(req, photos, bool(order_.get('stance')))
+        sheet_pasted(req, photos, bool(order_.get('stance')), model=figure_model(order_, state), cache=os.path.join(ws, 'model'))
         wide = sheet_on_canvas(req, order_.get('canvas'))
         return dict(state='RETOUCH', why=f'照片的問題（{first["item"]}，信心{first["confidence"]}）', steps=[
             f'把 {os.path.join(req, "AI修圖單.md")} 與 {req}/photos、{req}/reference 交給生圖 AI，照單重畫：{"、".join(redo)}'
@@ -1380,7 +1380,20 @@ def decide(ws, avatar, agent, name, template, state):
         f'{me} --waiting-message   # 登記等待；Claude 改好程式後 next_step 會叫你 pull、重跑'])
 
 
-def sheet_pasted(req, photos, stance=False):
+def figure_model(order_, state):
+    """the model of this figure, as guides.the_model takes it: the build of its order, and for a figure whose model
+    follows its front photo the model fitted to that photo (the digest kept in the state's front_loop)"""
+    order_ = order_ or {}; state = state or {}
+    model = dict(order_.get('model') or {})
+    if order_.get('follow') or (state.get('staged') or {}).get('follow'):
+        model['follow'] = True
+        fitted = (state.get('front_loop') or {}).get('model')
+        if fitted:
+            model['fitted'] = fitted
+    return model or None
+
+
+def sheet_pasted(req, photos, stance=False, model=None, cache=None):
     """the pasted guide of every photo on a retouch sheet that was drawn from one (the diagonals, the top view, the
     tilted rings) into its reference folder, and what to do with it written on the sheet; the photos it was made
     for. A sheet used to say in words what to change, and the image tool drew something else (Gemini avatar_001
@@ -1393,6 +1406,11 @@ def sheet_pasted(req, photos, stance=False):
         md = os.path.join(req, 'AI修圖單.md'); mark = '## 貼圖底圖'
         if not os.path.isfile(md) or mark in open(md, encoding='utf-8').read():
             return done
+        # the figure's own model, before anything is drawn on it. The person, 2026-12-03, on a guide Claude had made with the
+        # default body: 「這個不對！」. This sheet had the same fault: guides.pasted_guide draws on whatever model the process
+        # holds, and nothing here had loaded this figure's (ChatGPT avatar_001 v114: the base handed to the image tool was
+        # the default body's to the pixel, 1.9 % of the figure off the fitted model's)
+        guides.the_model(model, cache)
         for f in sorted(os.listdir(os.path.join(req, 'photos'))):
             n = os.path.splitext(f)[0]
             if not (n == 'top' or n.split('_')[0] in ('el30', 'low20') or (n in guides.FULL.values() and int(n[3:6]) % 90)):
