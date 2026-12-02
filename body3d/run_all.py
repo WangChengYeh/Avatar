@@ -47,7 +47,7 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
 """
 import argparse, json, os, shutil, subprocess, sys, time
 
-__version__ = '2.55.0'
+__version__ = '2.56.0'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUTOFIX_ROUNDS = 3                 # photo-stage fix-and-check rounds (autofix.py)
 STEPS_DIR = os.path.join(HERE, 'steps')
@@ -217,7 +217,7 @@ STEP_SCRIPTS = {
     'headreg': ['steps/headreg33.py', 'steps/headsil33.py'], 'face': ['steps/face_landmarks.py'],
     'face3d': ['steps/face33.py'], 'uv': ['steps/bl_uv33s.py', 'steps/mh33.py'],
     'bake': ['check_turnaround.py', 'steps/bake33.py'],
-    'export': ['steps/bl_export.py', 'steps/mh_export.py', 'steps/bl_client_render.py'],
+    'export': ['steps/bl_export.py', 'steps/mh_export.py', 'steps/bl_client_render.py', 'steps/skin_smooth.py'],
     'joints': ['steps/joints.py'], 'rig': ['steps/rig.py'], 'unlit': ['steps/glb_unlit.py'],
     'verify': ['verify_glb.py'], 'fit': ['fit_report.py'],
 }
@@ -741,6 +741,7 @@ def main(argv=None):
 
     def step_mh_export():
         run(need_blender() + [S('mh_export.py'), '--', work, lit], work, log)
+        run([py, S('skin_smooth.py'), lit], work, log)       # the weights around the shoulder joints, smoothed (2.56.0: the notch with the arms raised)
         # previews for stage 3 (the hull path gets them from bl_export): the spec cameras of the level ring
         rdir = os.path.join(work, 'previews')
         run(need_blender() + [S('bl_client_render.py'), '--', lit, rdir, '900'], work, log)

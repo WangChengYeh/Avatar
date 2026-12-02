@@ -175,6 +175,14 @@ function mirrored(p) {                              // 左右對調：繞 y、z 
 }
 for (const k of ['sideL', 'lungeL', 'twistL', 'stepL']) POSE[k.slice(0, -1) + 'R'] = mirrored(POSE[k]);
 POSE.leapR = mirrored(POSE.leap);
+// 手舉過頭不是只轉上臂：鎖骨（Shoulder）分擔一部分，跟人一樣。全部給上臂，肩膀頂會凹一塊（人，2026-12-02：「手臂舉直，肩膀有凹洞」）
+// 上臂往上超過 45° 的部分，鎖骨最多分擔 30°（85° 時 30°）
+for (const p of Object.values(POSE)) for (const [side, up] of [['Left', 1], ['Right', -1]]) {
+  const t = p[side + 'Arm'];
+  if (!t || t.length !== 1 || t[0][0] !== Z || p[side + 'Shoulder']) continue;
+  const a = up * t[0][1], share = Math.min(30, Math.max(0, (a - 45) * 0.75));
+  if (share > 0) { p[side + 'Shoulder'] = [[Z, up * share]]; p[side + 'Arm'] = [[Z, up * (a - share)]]; }
+}
 
 // 時間表：[秒, 姿勢, { lift 離地, x, z 在地板上的位置, yaw 面向（度） }]；沒寫的沿用前一格
 const KEYS = [];

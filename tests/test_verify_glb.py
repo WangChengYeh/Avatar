@@ -99,6 +99,44 @@ def test_vertices_on_a_joint_that_never_moves_fail(rigged_glb, tmp_path):
         mp.undo()
 
 
+def test_the_weights_around_the_shoulders_are_smoothed(rigged_glb, tmp_path):
+    """2.56.0, the user on the yoga coach with the arms raised: 「手臂舉直，肩膀有凹洞」. steps/skin_smooth.py averages the skin
+    weights around the two shoulder joints with their neighbours': no vertex moves, the weights still add up to one, vertices
+    at the same place keep the same weights (or the mesh opens), the GLB still passes, and the step from one vertex to the
+    next gets smaller. A rig without those joints (the hull template) is left as it is"""
+    import os, sys
+    import pose_view
+    sys.path.insert(0, os.path.join(os.path.dirname(pose_view.__file__), 'steps'))
+    import skin_smooth
+    out = tmp_path / 'smooth.glb'
+    assert skin_smooth.main(['', str(rigged_glb), str(out)]) == 0
+    a, b = pose_view._rig(str(rigged_glb)), pose_view._rig(str(out))
+    assert np.array_equal(a['pos'], b['pos']) and abs(b['Wt'].sum(1) - 1).max() < 1e-3
+
+    def full(r):
+        w = np.zeros((len(r['pos']), len(r['joints']))); np.add.at(w, (np.arange(len(w))[:, None].repeat(4, 1), r['J']), r['Wt']); return w
+    wa, wb = full(a), full(b)
+    names = [a['nodes'][i].get('name') for i in a['joints']]; world = a['W']
+    joint = np.array([world[i][:3, 3] for i in a['joints'] if a['nodes'][i].get('name') in skin_smooth.JOINTS])
+    d = np.min([np.linalg.norm(a['pos'] - c, axis=1) for c in joint], axis=0)
+    near, far = d < skin_smooth.FULL, d > skin_smooth.NONE + 0.01
+    assert near.sum() > 20 and abs(wa[near] - wb[near]).max() > 0.02          # changed at the shoulder ...
+    assert abs(wa[far] - wb[far]).max() < 1e-3                                # ... and nowhere else
+    _, inv = np.unique(np.round(a['pos'], 4), axis=0, return_inverse=True); inv = inv.ravel()
+    spread = np.zeros(inv.max() + 1)
+    for k in range(wb.shape[1]):
+        hi = np.full(inv.max() + 1, -1.0); lo = np.full(inv.max() + 1, 2.0); np.maximum.at(hi, inv, wb[:, k]); np.minimum.at(lo, inv, wb[:, k]); spread = np.maximum(spread, hi - lo)
+    assert spread[np.unique(inv[d < skin_smooth.NONE])].max() < 0.02          # one place, one set of weights
+    rc, text = verify(out, '--expect-unlit')
+    assert rc == 0, text
+    def other(gl):
+        for n in gl['nodes']:
+            if n.get('name') in skin_smooth.JOINTS: n['name'] = 'upper_arm.' + n['name'][0]
+    hull = tmp_path / 'hull.glb'; rewrite_glb(rigged_glb, hull, other, lambda gl, b: None)
+    gl, bin_ = skin_smooth.vg.load_glb(str(hull))
+    assert skin_smooth.smooth(gl, bytearray(bin_)) == 0
+
+
 def test_wrong_parent_fails(rigged_glb, tmp_path):
     """把 LeftHand 從 LeftForeArm 移到 Spine2 底下"""
     def ed(gl):

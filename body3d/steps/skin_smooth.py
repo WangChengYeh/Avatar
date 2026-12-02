@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""skin_smooth.py — smooth the skin weights around the two shoulder joints of the rigged GLB, in place.
+
+The user, 2026-12-02, on the yoga coach with the arms raised: "手臂舉直，肩膀有凹洞". The top of the shoulder goes from the
+chest's bones to the upper arm's within a few centimetres, on a coarse mesh, and partly on the piece of the head that is
+fused on above the neck cut (its weights are the nearest body vertex's: mh_build). Raised 85°, the vertices that follow the
+arm drop into the ones that stay: a notch with a jagged edge. Averaging each vertex's weights with its neighbours' a number of
+times widens the change from chest to arm, and the shoulder bends as one surface.
+
+    python skin_smooth.py RIGGED.glb [OUT.glb]
+
+Vertices at the same place (a UV seam, the join of two primitives) are one vertex here and get the same weights, or the mesh
+would open. Only the weights change: no vertex moves, the T-pose is the same to the last bit.
+"""
+import json
+import os
+import struct
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import verify_glb as vg          # noqa: E402
+
+JOINTS = ('LeftArm', 'RightArm')   # the shoulder joints (Mixamo names): the weights are smoothed around them
+FULL, NONE = 0.13, 0.24            # metres from the joint: smoothed all the way within FULL, not at all beyond NONE
+ROUNDS, STEP = 40, 0.7             # how many times, and how far toward the neighbours' mean each time
+FMT = {5121: 'B', 5123: 'H', 5125: 'I', 5126: 'f'}
+
+
+def smooth(gl, bin_):
+    """smooth in the buffer (a bytearray); returns the number of vertices whose weights were smoothed (0: no such rig)"""
+    prims = []
+    for nd in gl['nodes']:
+        if 'mesh' not in nd or 'skin' not in nd:
+            continue
+        skin = gl['skins'][nd['skin']]
+        for p in gl['meshes'][nd['mesh']]['primitives']:
+            at = p['attributes']
+            if 'JOINTS_0' not in at or 'indices' not in p:
+                continue
+            W = vg.accessor(gl, bin_, at['WEIGHTS_0']).astype(np.float64)
+            prims.append((at, vg.accessor(gl, bin_, at['POSITION']).astype(np.float64), vg.accessor(gl, bin_, at['JOINTS_0']).astype(np.int64),
+                          W / np.maximum(W.sum(1, keepdims=True), 1e-12), vg.accessor(gl, bin_, p['indices']).reshape(-1, 3).astype(np.int64), skin))
+    if not prims or any(p[5] is not prims[0][5] for p in prims):
+        return 0
+    skin = prims[0][5]; nj = len(skin['joints']); world, _ = vg.world_matrices(gl)
+    at_joint = [world[i][:3, 3] for i in skin['joints'] if gl['nodes'][i].get('name') in JOINTS]
+    if len(at_joint) != len(JOINTS):
+        return 0                                                       # the hull template's rig has other names: left as it is
+    start = np.cumsum([0] + [len(p[1]) for p in prims])
+    P = np.concatenate([p[1] for p in prims]); J = np.concatenate([p[2] for p in prims]); W = np.concatenate([p[3] for p in prims])
+    F = np.concatenate([p[4] + start[k] for k, p in enumerate(prims)])
+    _, inv = np.unique(np.round(P, 4), axis=0, return_inverse=True); inv = inv.ravel(); n = int(inv.max()) + 1
+    cnt = np.bincount(inv, minlength=n).astype(float)
+    full = np.zeros((len(P), nj)); np.add.at(full, (np.arange(len(P))[:, None].repeat(4, 1), J), W)
+    D = np.zeros((n, nj)); np.add.at(D, inv, full); D /= cnt[:, None]
+    G = np.zeros((n, 3)); np.add.at(G, inv, P); G /= cnt[:, None]
+    e = inv[np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])]; e = e[e[:, 0] != e[:, 1]]
+    e = np.unique(np.concatenate([e, e[:, ::-1]]), axis=0)
+    dist = np.min([np.linalg.norm(G - c, axis=1) for c in at_joint], axis=0)
+    m = 1 - np.clip((dist - FULL) / (NONE - FULL), 0, 1)
+    deg = np.maximum(np.bincount(e[:, 0], minlength=n), 1).astype(float)
+    for _ in range(ROUNDS):
+        S = np.zeros_like(D); np.add.at(S, e[:, 0], D[e[:, 1]]); S /= deg[:, None]
+        D += (STEP * m)[:, None] * (S - D)
+    out = D[inv]; top = np.argsort(-out, 1)[:, :4]; w4 = np.take_along_axis(out, top, 1); w4 /= w4.sum(1, keepdims=True)
+    top[w4 == 0] = 0                                                   # glTF: a joint with no weight is joint 0
+    touched = m[inv] > 0
+    for k, (at, *_x) in enumerate(prims):
+        rows = np.flatnonzero(touched[start[k]:start[k + 1]])
+        for idx, arr in ((at['JOINTS_0'], top[start[k]:start[k + 1]]), (at['WEIGHTS_0'], w4[start[k]:start[k + 1]])):
+            a = gl['accessors'][idx]; v = gl['bufferViews'][a['bufferView']]; f = FMT[a['componentType']]
+            off = v.get('byteOffset', 0) + a.get('byteOffset', 0); step = v.get('byteStride') or struct.calcsize('<4' + f)
+            if idx == at['WEIGHTS_0'] and f != 'f':                    # normalized integers: the four still add up to the whole
+                q = np.floor(arr * (255 if f == 'B' else 65535)); q[:, 0] += (255 if f == 'B' else 65535) - q.sum(1); arr = q
+            for i in rows:
+                struct.pack_into('<4' + f, bin_, off + i * step, *([float(x) for x in arr[i]] if f == 'f' else [int(x) for x in arr[i]]))
+    return int(touched.sum())
+
+
+def write(gl, bin_, dst):
+    js = json.dumps(gl, ensure_ascii=False, separators=(',', ':')).encode('utf-8'); js += b' ' * (-len(js) % 4)
+    bin_ = bytes(bin_) + b'\x00' * (-len(bin_) % 4)
+    with open(dst, 'wb') as f:
+        f.write(struct.pack('<4sII', b'glTF', 2, 12 + 8 + len(js) + 8 + len(bin_)))
+        f.write(struct.pack('<I4s', len(js), b'JSON')); f.write(js); f.write(struct.pack('<I4s', len(bin_), b'BIN\x00')); f.write(bin_)
+
+
+def main(argv=None):
+    a = (argv or sys.argv)[1:]
+    src, dst = a[0], a[1] if len(a) > 1 else a[0]
+    gl, bin_ = vg.load_glb(src); bin_ = bytearray(bin_)
+    n = smooth(gl, bin_)
+    if n or dst != src:
+        write(gl, bin_, dst)
+    print(f'skin_smooth: {n} 個頂點的骨架權重在兩個肩關節周圍抹順了（{FULL * 100:g} 公分內全抹，{NONE * 100:g} 公分外不動；{ROUNDS} 次）' if n
+          else 'skin_smooth: 這個骨架沒有 LeftArm／RightArm（外殼樣板），不動')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
