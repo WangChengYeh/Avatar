@@ -75,3 +75,25 @@ def test_the_result_is_measured_against_its_photo_for_brightness():
     off, darker, brighter = bc.view(photo, mask, dark, mask)
     assert off < 0.5 and 0.25 < darker < 0.40 and brighter == 0
     assert bc.view(photo, np.zeros((400, 400), bool), dark, mask) is None        # nothing shared: not measured
+
+
+def test_a_release_has_a_quality_out_of_100(tmp_path):
+    """the person, 2026-12-02: "每一個release 都要有release quality, 滿分100分，0.1 至少60分，0.2 70分, 0.3 80分".
+    70 points are measured from what a run leaves, 30 are what is seen; a run under a looser coefficient earns less"""
+    import json
+    import release_score as rs
+    row = lambda *levels: [dict(level=l) for l in levels]
+    gates = {'1 照片檢查': dict(FAIL=0), '2 烘焙前檢查': dict(FAIL=0), '3 GLB 驗證（unlit）': dict(FAIL=0), '3 GLB 驗證（lit）': dict(FAIL=0), '4 最終驗收': dict(FAIL=0)}
+    fit = dict(mean=0.05, parts=dict(views=row('PASS', 'PASS'), garments=row('PASS')), features=dict(views=row('PASS')),
+               brightness=dict(factors=dict(level='PASS'), rings=row('PASS', 'PASS')))
+    json.dump(dict(gates=gates, ease=1.0), open(tmp_path / 'gates.json', 'w')); json.dump(fit, open(tmp_path / 'fit_report.json', 'w'))
+    best = dict(hair=6, face=6, neck=5, ears=4, arms=4, seams=5, by='the person')
+    r = rs.score(str(tmp_path), best); assert round(r['total']) == 100 and round(r['of_measured']) == 70 and r['of_seen'] == 30
+    assert rs.score(str(tmp_path))['of_seen'] == 0                              # nobody has looked: nothing for it
+    json.dump(dict(gates=gates, ease=2.0), open(tmp_path / 'gates.json', 'w'))
+    loose = rs.score(str(tmp_path), best); assert 85 < loose['total'] < 92      # photos, parts, garments, features at three quarters
+    fit['brightness']['factors']['level'] = 'FAIL'; fit['parts']['views'] = row('PASS', 'FAIL'); fit['mean'] = 0.12
+    json.dump(dict(gates=dict(gates, **{'2 烘焙前檢查': dict(FAIL=1)}), ease=1.0), open(tmp_path / 'gates.json', 'w')); json.dump(fit, open(tmp_path / 'fit_report.json', 'w'))
+    worse = rs.score(str(tmp_path), best); assert round(worse['of_measured']) == 70 - 5 - 10 - 10 - 3
+    text = rs.page(worse, release='0.3', who='x'); assert '門檻是 80 分' in text and '沒有達到' in text
+    assert rs.BAR == {'0.1': 60, '0.2': 70, '0.3': 80}
