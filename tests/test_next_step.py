@@ -815,11 +815,21 @@ def test_a_retouch_sheet_hands_the_pasted_guide_of_a_diagonal(tmp_path, monkeypa
     def fake(photos, name, stance=False, cache=None):
         asked.append((name, stance)); return (np.full((64, 64, 3), 200, np.uint8), 0.8) if name != 'el30_045deg' else (None, '沒有正面照')
     monkeypatch.setattr(guides, 'pasted_guide', fake)
-    assert ns.sheet_pasted(str(req), str(tmp_path), True) == ['06_225deg_back_right']
+    # the figure's own model is loaded before anything is drawn (the person, 2026-12-03: 「這個不對！」: the base of ChatGPT
+    # avatar_001 v114's sheet was drawn on the default body, not on the model fitted to its front photo)
+    loaded = []
+    monkeypatch.setattr(guides, 'the_model', lambda model=None, cache=None, front=None: loaded.append((model, cache, list(asked))))
+    mine = ns.figure_model({'follow': True, 'model': {'kg': 50.0}}, {'front_loop': {'model': 'b49f51c74872'}})
+    assert mine == {'kg': 50.0, 'follow': True, 'fitted': 'b49f51c74872'}
+    assert ns.figure_model({}, {}) is None and ns.figure_model({'model': {'kg': 50.0}}, {'front_loop': {'model': 'x'}}) == {'kg': 50.0}
+    assert ns.figure_model({}, {'staged': {'follow': True}, 'front_loop': {'model': 'abc'}}) == {'follow': True, 'fitted': 'abc'}
+    assert ns.sheet_pasted(str(req), str(tmp_path), True, model=mine, cache='the/cache') == ['06_225deg_back_right']
+    assert loaded == [(mine, 'the/cache', [])]                                          # once, and before the first guide
     assert asked == [('06_225deg_back_right', True), ('el30_045deg', True)]            # the side photo and the close-up have no pasted guide
     sheet = (req / 'AI修圖單.md').read_text(encoding='utf-8')
     assert (req / 'reference' / '06_225deg_back_right_貼圖底圖.png').exists() and '## 貼圖底圖' in sheet and 'No grey' in sheet
     assert ns.sheet_pasted(str(req), str(tmp_path), True) == [] and (req / 'AI修圖單.md').read_text(encoding='utf-8') == sheet   # said once
+    assert len(loaded) == 1                                                             # nothing to draw: no model loaded
 
 
 def test_one_coefficient_makes_every_check_easier_or_harder(monkeypatch):
