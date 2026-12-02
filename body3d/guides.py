@@ -992,6 +992,7 @@ def guide_tilted(P, name, L, hull):
 
 
 SAY = {
+    'curves': '衣服的邊（粉紅：上衣的四條邊；深灰：褲腰和兩個褲腳）是這個人物模型上的一套 3D 曲線，從正面、背面的衣服圖找出來的；每一張輪廓圖都是同一套從這個角度看。衣服的邊要畫在線上。',
     'exact': '**準確的輪廓：照著畫。** 藍線是對面那張照片左右翻轉的輪廓，人物的外形要和藍線重合（填滿淺色區域，不要超出）。'
              '虛線是正面照量到的高度：頭頂、手臂的上下緣、腳底都要落在線上。',
     'lines': '**準確的線：照著畫。** 橫的虛線是正面照量到的高度（頭頂 head top、手臂上緣／下緣、腳底 floor），每一條都要對上；'
@@ -1375,6 +1376,9 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     a_, th_ = model_camera(n)
                     pic, _, share_ = shape.pasted(a_, th_, base=under[0])
                     im, kind = pic, 'pasted'; extra = [SAY['pasted_seen'].format(seen=round(100 * share_), n=len(shape.photos)), SAY['pasted_prompt']]
+                    if shape.curves:                        # the garments' edges over the pasted picture: the one set on her model
+                        shape.draw(im, a_, th_, colours={'上身的衣物': PINK, '下身的衣物': DARK})
+                        extra.append(SAY['curves'])
                 except Exception:
                     pass
             if im is not None:
