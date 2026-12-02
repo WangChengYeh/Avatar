@@ -34,6 +34,12 @@ SEEN = (('hair', 6, '頭髮和髮際線'), ('face', 6, '臉型'), ('neck', 5, '�
 OUTLINE = (0.05, 0.12)
 
 
+def bar_of(release):
+    """the points a release of this number has to reach: 0.2.1 is a 0.2 (a newer build of the same level)"""
+    r = str(release or '')
+    return BAR.get(r, BAR.get('.'.join(r.split('.')[:2])))
+
+
 def _share(rows):
     rows = rows or []
     return (sum(r['level'] == 'PASS' for r in rows) + 0.5 * sum(r['level'] == 'WARN' for r in rows)) / len(rows) if rows else 0.0
@@ -87,7 +93,7 @@ def score(out, seen_doc=None):
 
 
 def page(res, release=None, who=''):
-    bar = BAR.get(str(release))
+    bar = bar_of(release)
     lines = [f'# Release {release or ""} 的品質：{who}', '',
              f'**{res["total"]:.0f} 分**（滿分 100；量出來的 {res["of_measured"]:.1f}／70，看出來的 {res["of_seen"]:.1f}／30）'
              + ('' if bar is None else f'。這一號的門檻是 {bar} 分：{"達到" if reaches(res, bar) else "**沒有達到**"}。'), '',

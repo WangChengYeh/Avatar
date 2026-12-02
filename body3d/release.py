@@ -43,7 +43,16 @@ sys.path.insert(0, HERE)
 import release_score
 
 DEMO = os.path.join(os.path.dirname(HERE), 'demo')
-DEMOS = (('yoga_coach', 'yoga_coach.html', 'yoga', '瑜伽教練 demo', 18), ('athlete', 'athlete.html', 'athlete', '運動選手 demo', 23))   # name, page, sound, title, crf
+GYM = os.path.join(DEMO, 'assets', 'env', 'crossfit_gym_4k.hdr')      # the panorama of a real gym (Poly Haven, CC0; not in the repository: demo/assets/env/README.md)
+
+
+def demo_list():
+    """(name, page, sound, title, crf, note) of the two videos. The yoga coach stands in the real gym when its panorama
+    is there (the person, 2026-12-02, asked which to release: the real one), in the drawn studio when it is not"""
+    real = os.path.exists(GYM)
+    return (('yoga_coach', 'yoga_gym.html' if real else 'yoga_coach.html', 'yoga', '瑜伽教練 demo', 20 if real else 18,
+             '實景：Poly Haven 的 crossfit_gym 全景照（CC0）' if real else '攝影棚版：這台機器沒有實景的全景照（demo/assets/env/README.md）'),
+            ('athlete', 'athlete.html', 'athlete', '運動選手 demo', 23, '體操賽的場館'))
 FRAMES, FPS = 1800, 30
 CHROME = ('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
           'google-chrome', 'chromium', 'chromium-browser')
@@ -136,10 +145,10 @@ def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900)
         shutil.rmtree(work, ignore_errors=True)
 
 
-def readme(pre, who, release, out, res, files, missing, below):
+def readme(pre, who, release, out, res, files, missing, below, notes=None):
     g = json.load(open(os.path.join(out, 'gates.json'))); code = g.get('code') or {}
     gates = '、'.join(f'{k} {v["FAIL"]} FAIL' for k, v in g['gates'].items())
-    bar = release_score.BAR.get(str(release))
+    bar = release_score.bar_of(release)
     lines = [f'# Release {release}：{who}', '',
              f'- 程式：body3d {code.get("body3d", "?")}（commit {str(code.get("commit") or "?")[:7]}），檢查係數 {g.get("ease", "?")}。',
              f'- 四道關卡：{gates}。可交付：{"是" if g.get("deliverable") else "否"}。',
@@ -149,7 +158,7 @@ def readme(pre, who, release, out, res, files, missing, below):
     what = {'rigged.glb': '帶骨架，無光照材質（照片已含光影，建議用這個）', 'rigged_lit.glb': '帶骨架，一般 PBR 材質', 'preview.jpg': '成品四個方向',
             'arms_down.jpg': '手放下來，六個方向（第 4 關）', 'poses.jpg': '九個瑜伽姿勢（第 4 關）', 'yoga_coach_demo.mp4': '瑜伽教練 demo，60 秒，有聲音',
             'athlete_demo.mp4': '運動選手 demo，60 秒，有聲音', 'QUALITY.md': '品質分數', 'README.md': '這一頁'}
-    lines += [f'- `{pre}{f}`：{what[f]}' for f in files]
+    lines += [f'- `{pre}{f}`：{what[f]}' + (f'（{notes[f]}）' if notes and f in notes else '') for f in files]
     if missing:
         lines += ['', '## 這一次沒有的', ''] + [f'- `{pre}{f}`：{why}' for f, why in missing]
     lines += ['', '這個資料夾放在雲端硬碟 `avatar/<執行者>/<avatar>/Release <N>/`。GLB 和影片帶著人物的樣子，不放 GitHub。', '']
@@ -161,8 +170,8 @@ def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print)
     pre = prefix(agent, avatar, release); dest = os.path.join(to, f'Release {release}'); os.makedirs(dest, exist_ok=True)
     who = f'{agent[:1].upper() + agent[1:]} {avatar}' if agent != 'chatgpt' else f'ChatGPT {avatar}'
     doc = dict(json.load(open(seen, encoding='utf-8')) if seen else {}, release=str(release), who=who)
-    res = release_score.score(out, doc); bar = release_score.BAR.get(str(release)); below = bar is not None and not release_score.reaches(res, bar)
-    files, missing = [], []
+    res = release_score.score(out, doc); bar = release_score.bar_of(release); below = bar is not None and not release_score.reaches(res, bar)
+    files, missing, notes = [], [], {}
     unlit, lit = glbs(out)
     shutil.copyfile(unlit, os.path.join(dest, pre + 'rigged.glb')); shutil.copyfile(lit, os.path.join(dest, pre + 'rigged_lit.glb')); files += ['rigged.glb', 'rigged_lit.glb']
     if preview(out, os.path.join(dest, pre + 'preview.jpg')):
@@ -174,18 +183,18 @@ def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print)
             shutil.copyfile(os.path.join(out, f), os.path.join(dest, pre + f)); files.append(f)
         else:
             missing.append((f, why))
-    for name, page, sound, title, crf in DEMOS:
+    for name, page, sound, title, crf, note in demo_list():
         f = f'{name}_demo.mp4'
         if not demos:
             missing.append((f, '沒有做（--no-demos）')); continue
         say(f'{title}：錄 {FRAMES} 格')
         try:
-            demo_video(name, page, sound, crf, unlit, agent, os.path.join(dest, pre + f), say=say); files.append(f)
+            demo_video(name, page, sound, crf, unlit, agent, os.path.join(dest, pre + f), say=say); files.append(f); notes[f] = note
         except Exception as error:                               # a release without its videos is said to be without them, not half-made
             missing.append((f, f'沒有做成：{error}')); say(f'  {title} 沒有做成：{error}')
     open(os.path.join(dest, pre + 'QUALITY.md'), 'w', encoding='utf-8').write(release_score.page(res, release=str(release), who=who)); files.append('QUALITY.md')
     files.append('README.md')
-    open(os.path.join(dest, pre + 'README.md'), 'w', encoding='utf-8').write(readme(pre, who, release, out, res, files, missing, below))
+    open(os.path.join(dest, pre + 'README.md'), 'w', encoding='utf-8').write(readme(pre, who, release, out, res, files, missing, below, notes))
     return dest, files, missing, not below
 
 

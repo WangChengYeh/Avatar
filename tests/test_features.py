@@ -207,6 +207,7 @@ def test_a_release_has_a_quality_out_of_100(tmp_path):
     worse = rs.score(str(tmp_path), best); assert round(worse['of_measured']) == 70 - 5 - 10 - 10 - 3
     text = rs.page(worse, release='0.3', who='x'); assert '門檻是 80 分' in text and '沒有達到' in text
     assert rs.BAR == {'0.1': 60, '0.2': 70, '0.3': 80}
+    assert rs.bar_of('0.2.1') == 70 and rs.bar_of('0.3') == 80 and rs.bar_of('1.0') is None          # 0.2.1 is a 0.2
 
 
 def test_a_release_of_80_points_may_not_tear(tmp_path):

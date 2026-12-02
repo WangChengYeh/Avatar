@@ -7,6 +7,7 @@
 | demo | 頁面 | 程式 | 內容 |
 | --- | --- | --- | --- |
 | 瑜伽教練 demo | `yoga_coach.html` | `yoga_coach.js` | 攝影棚和瑜伽墊，人站在原地做瑜伽的動作，相機慢慢繞；聲音是柔和的背景音、頌缽和教練的口令 |
+| 瑜伽教練 demo（實景） | `yoga_gym.html` | `yoga_gym.js` | 同樣的動作和聲音，場景換成一間真實健身房的全景照（Poly Haven crossfit_gym，CC0）：照片同時是背景和光源，人在地上有影子。相機留在拍照的位置附近（離開那個點，近處的東西會被拉歪）。全景照要自己下載，見 [assets/env/README.md](assets/env/README.md) |
 | 運動選手 demo | `athlete.html` | `athlete.js` | 國際體操賽的場館，地板項目：會在地板上移動，有劈腿跳、單足旋轉、轉體跳；轉播的鏡頭和字卡；聲音是地板音樂、觀眾、掌聲和播報 |
 
 `index.html` 是兩個 demo 的入口。
