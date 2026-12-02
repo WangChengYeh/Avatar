@@ -1062,3 +1062,36 @@ def test_an_old_python_is_told_to_make_the_new_environment(tmp_path, monkeypatch
     assert r['state'] == 'UPDATE' and 'uv sync --python 99.0' in r['steps'][0] and '.venv/bin/python' in r['steps'][1]
     monkeypatch.setattr(ns, 'PYTHON', (3, 0))
     assert ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', 'hull', {})['state'] != 'UPDATE'
+
+
+def test_claude_asks_for_the_garment_pictures_even_under_a_hold(tmp_path, monkeypatch):
+    """the person, 2026-12-03: 「要 AI 根據正背面圖，畫出衣服正背圖」. An order with "garments" has the image tool draw her
+    clothes alone from the front and the back photo; the pictures are checked against the photos; with both good the
+    hold is back in force"""
+    import cv2
+    import numpy as np
+    import garment_pictures as gp
+    ws = tmp_path / 'ws'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
+    photo = np.full((400, 400, 3), 255, np.uint8); photo[60:360, 150:250] = (150, 170, 220)      # a figure (skin)
+    photo[120:180, 150:250] = (140, 130, 220); photo[200:340, 150:250] = (60, 60, 60)             # a top, trousers
+    for n in ('01_000deg_front', '05_180deg_back'):
+        cv2.imwrite(str(ph / (n + '.jpg')), photo, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_001': dict(do='staged', id='g1', garments='v001', hold='等 Claude')})
+    monkeypatch.setattr(ns, 'self_update', lambda *a, **k: None, raising=False)
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, {})
+    assert r['state'] == 'DRAW' and '衣服圖' in r['why'] and '正面（還沒畫）' in r['why'] and '背面（還沒畫）' in r['why']
+    sheet = ws / 'garments' / gp.SHEET
+    assert sheet.exists() and (ws / 'garments' / 'source_front.jpg').exists() and '只留下她穿的衣服' in sheet.read_text(encoding='utf-8')
+    good = np.full_like(photo, 255); good[120:180, 150:250] = (140, 130, 220); good[200:340, 150:250] = (60, 60, 60)
+    assert gp.check(good, photo) == []
+    assert '人還在圖裡' in ' '.join(gp.check(photo, photo))                       # the whole figure left in
+    moved = np.roll(good, 60, axis=1); assert '人物外面' in ' '.join(gp.check(moved, photo))
+    assert '大小' in gp.check(good[:200], photo)[0] and '沒有畫出來' in gp.check(np.full_like(photo, 255), photo)[0]
+    cv2.imwrite(str(ws / 'garments' / 'garment_front.jpg'), good, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    cv2.imwrite(str(ws / 'garments' / 'garment_back.jpg'), moved, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, {})
+    assert r['state'] == 'DRAW' and '正面' not in r['why'].split('要畫的：')[1].split('。')[0] and '背面（要重畫' in r['why']
+    assert '上一張要改的地方' in sheet.read_text(encoding='utf-8')
+    cv2.imwrite(str(ws / 'garments' / 'garment_back.jpg'), good, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, {})
+    assert r['state'] == 'WAITING' and '等 Claude' in r['why']
