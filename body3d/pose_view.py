@@ -40,6 +40,7 @@ SIDE_PASS, SIDE_FAIL = ease.rule('gate4.ARM_SIDE_PASS', 15.0), ease.rule('gate4.
 UNDER_WARN = ease.rule('gate4.ARM_UNDER_WARN', 35.0)             # its underside against them: a note
 TOP_BAND = 0.9                                                   # the cosine to straight up from which a face is the outside of the lowered arm (26 degrees)
 TEAR_PASS, TEAR_FAIL = ease.rule('gate4.POSE_TEAR_PASS', 10.0), ease.rule('gate4.POSE_TEAR_FAIL', 15.0)   # cm an edge of a triangle grows in a pose
+HULL_BONES = 40                                         # fewer joints than this is the hull template's rig (22); MakeHuman's has 52 and more
 X_, Y_, Z_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 # name, {bone: [(axis of the room, degrees), ...]}: each turn as it reads in the T-pose (x her left, y up, z forward)
 POSES = (
@@ -135,14 +136,18 @@ def _edges(P, F):
 def tears(path, poses=POSES):
     """[{'pose', 'level', 'grew' (cm), 'long' (edges grown by more than the FAIL limit), 'line'}], one for each pose"""
     V, F, _, rig, k = _drawn(path); rest = _edges(V, F); rows = []
+    hull = len(rig['joints']) < HULL_BONES        # the hull template: 22 bones with automatic weights, the fallback when MakeHuman is not there
     for name, turns in poses:
         grow = 100 * (_edges(posed(rig, turns)[k], F) - rest); worst = float(grow.max()); many = int((grow > TEAR_FAIL).sum())
         level = 'PASS' if worst <= TEAR_PASS else 'WARN' if worst <= TEAR_FAIL else 'FAIL'
+        note = ''
+        if hull and level == 'FAIL':               # its legs do tear; it is not what is delivered, and a release is judged on the centimetres (release_score.tears)
+            level, note = 'WARN', '；這個成品是外殼樣板（22 根骨頭、自動權重），不是要交付的 MakeHuman 樣板，只提醒；Release 仍照公分數判破圖'
         rows.append(dict(pose=name, level=level, grew=worst, long=many,
                          line=f'[{level}] 姿勢 {name}: 三角形的邊最多被拉長 {worst:.1f} 公分'
                               + (f'，有 {many} 條超過 {TEAR_FAIL:g} 公分' if many else '')
                               + f'（應 ≤ {TEAR_PASS:g}，> {TEAR_FAIL:g} 判 FAIL：關節彎起來最多拉長 7 公分；'
-                                '更長就是有頂點沒有跟著骨架，留在原地被拉成一條，就是破圖）'))
+                                '更長就是有頂點沒有跟著骨架，留在原地被拉成一條，就是破圖' + note + '）'))
     return rows
 
 
