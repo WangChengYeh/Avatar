@@ -227,6 +227,36 @@ for n, c in cams.items():
         fit = np.linalg.lstsq(np.c_[np.ones(keep.sum()), nr[keep]], d[keep], rcond=None)[0] if np.ptp(nr[keep]) > 0.5 else (np.median(d), 0.0)
         GAIN[n] = np.full(3, np.clip(np.exp(-fit[0]), *BALANCE)); SIDE[n] = float(np.clip(fit[1], -SIDE_MAX, SIDE_MAX))
         print(f'gain {n:14s} {GAIN[n][0]:.3f}  side {SIDE[n]:+.3f}  overlap {ov.sum()}')
+# 2b. the view from above against the ring that looks down at 30 degrees (2.49.0; the user, 2026-12-02, with the result
+#     in an app, arms lowered: "手臂黑"). The top of the arms and shoulders is painted by the view from above alone. Its
+#     factor used to come from what it shares with the level ring, which is next to nothing but hair (2674 points on
+#     Gemini avatar_001): 0.80, the floor of the range, and the top of her arms came out 25-35% darker than the rest of
+#     them (the photo shows 176 and 143 of 255 there, the eight photos from 30 degrees up show 160-179). Those eight see
+#     the same surface: the view from above is set against their middle value, point by point, and a slope from one
+#     arm to the other is taken out with it (the tool lit the view from above from one side: 176 on one arm, 143 on the
+#     other)
+SLOPE = {}
+SLOPE_MAX = 0.6              # per metre from one hand to the other: 43% between the wrists at most
+tops_ = [n for n, c in cams.items() if c['kind'] == 'top']; ring_ = [n for n, c in cams.items() if c['kind'] == 'el30']
+if tops_ and len(ring_) >= 4:
+    lum_ = np.full((len(ring_), len(sub)), np.nan, np.float32)
+    for k, n in enumerate(ring_):
+        w, colv = view_samples(n, cams[n])
+        g = GAIN.get(n, np.ones(3))[0] * np.exp(-SIDE.get(n, 0.0) * side_of(n, Ns_s))
+        ok = (w > 0.15) & (colv.min(1) > 30)
+        lum_[k, ok] = (colv[ok].sum(1) * g[ok]).astype(np.float32)
+    seen_ = np.isfinite(lum_).sum(0)
+    with np.errstate(all='ignore'):
+        mid_ = np.nanmedian(lum_, 0)                   # the middle of them: one that looks past the head reads hair, not arm
+    del lum_
+    for n in tops_:
+        w, colv = view_samples(n, cams[n])
+        ov = (w > 0.5) & (seen_ >= 3) & (colv.min(1) > 60) & (mid_ > 180)          # skin and cloth, not the hair
+        if ov.sum() > 1500:
+            d = np.log(colv[ov].sum(1) / mid_[ov]); x = Xs[ov, 0]; keep = np.abs(d - np.median(d)) < 0.35
+            fit = np.linalg.lstsq(np.c_[np.ones(keep.sum()), x[keep]], d[keep], rcond=None)[0] if np.ptp(x[keep]) > 0.4 else (np.median(d), 0.0)
+            GAIN[n] = np.full(3, np.clip(np.exp(-fit[0]), *BALANCE)); SLOPE[n] = float(np.clip(fit[1], -SLOPE_MAX, SLOPE_MAX))
+            print(f'gain {n:14s} {GAIN[n][0]:.3f}  slope {SLOPE[n]:+.3f} per metre  overlap {ov.sum()}  (against the ring from 30 degrees up)')
 # 3. the close-ups among themselves. Each was set against the level ring above, on the little they share with it
 #    (neck, shoulders): two close-ups that meet on the cheek then differ by whatever those two fits differ, a line down
 #    the cheek (Gemini avatar_001 v097, plainer with step 2 than without). The frontal close-up keeps its fit; the
@@ -287,7 +317,7 @@ for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])
         sl = slice(a0, a0 + CHUNK); Xc = X[sl]
         col, row = camera.project(Xc, c); depth = camera.depth(Xc, c)
         ndot = np.einsum('ij,ij->i', Ns[sl], camera.toward(Xc, c))
-        gain = (gain0 * np.exp(-side * side_of(n, Ns[sl]))[:, None]).astype(np.float32)       # the photo's own brightness and its light from the side, undone
+        gain = (gain0 * np.exp(-side * side_of(n, Ns[sl]) - SLOPE.get(n, 0.0) * Xc[:, 0])[:, None]).astype(np.float32)       # the photo's own brightness and its light from the side, undone
         inb = (col >= 1) & (col < W_ - 2) & (row >= 1) & (row < H_ - 2)
         k = np.clip((row / cell).astype(int), 0, gh - 1) * gw + np.clip((col / cell).astype(int), 0, gw - 1)
         vis = depth >= zb[k] - 0.012
