@@ -120,6 +120,10 @@ def load_view(n):
 
 VW = {'main': 6.0, 'el30': 1.0, 'low20': 1.0, 'top': 0.5, 'head': 1.0}   # main ring is the best-aligned: it wins where it sees
 HEAD_PRI = {'head_000deg': 6.0, 'head_180deg': 3.0}                       # front and back close-ups win where they see
+CHEST = 0.66                 # of the height: from here up the level photo's own arm lies in front of the trunk
+TRUNK = (0.47, 0.88)         # of the height, from the floor: hips to shoulders, which a photo that looks along the arms does not paint
+BETWEEN_X = (0.030, 0.045)   # of the height, from the middle of the body: what faces the other leg within this is between the legs
+BETWEEN_Y = (0.44, 0.47)     # of the height, from the floor: below the crotch
 GLANCE = (0.20, 0.40)       # the cosine to the best photo below which a texel is filled in from around it, and from which it is its own
 TOP_FROM = (0.22, 0.30)     # metres from the middle of the body: the view from above paints from here outward
 PW = 12.0                    # sharp: the most frontal view dominates (blending misaligned AI views ghosts)
@@ -309,6 +313,8 @@ OWN_I, OWN_W, OWN_C = [], [], []      # texels the frontal close-up owns: index,
 HAND_X = 0.55 * (X[:, 1].max() - X[:, 1].min()) / 1.65
 hand = np.abs(X[:, 0]) > HAND_X
 arm = np.abs(X[:, 0]) > whopaints.ARM_X * (X[:, 1].max() - X[:, 1].min()) / 1.65
+chest = ((X[:, 1] - X[:, 1].min()) / (X[:, 1].max() - X[:, 1].min()) > CHEST) & ((X[:, 1] - X[:, 1].min()) / (X[:, 1].max() - X[:, 1].min()) < TRUNK[1])
+trunk = ((X[:, 1] - X[:, 1].min()) / (X[:, 1].max() - X[:, 1].min()) > TRUNK[0]) & ((X[:, 1] - X[:, 1].min()) / (X[:, 1].max() - X[:, 1].min()) < TRUNK[1])
 for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])):     # the level ring first
     kind = c['kind']
     fills = kind not in ('main', 'head')             # a tilted ring or the top view
@@ -362,6 +368,14 @@ for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])
             # not the hands (seen end-on), and not the torso around the arm: the photo's own arm, drawn foreshortened
             # across the chest or the hip, lies there
             allowed = ~hand[sl] & ~(shadow[k] & ~arm[sl]) if kind != 'head' else ~hand[sl]
+            if kind != 'head':
+                # nor the trunk at all, from the hips to the shoulders (2.53.0; the user, 2026-12-02: "各種姿勢都要測試").
+                # The arm that points at the camera is drawn hanging in front of the chest, down to the hip in the
+                # photo from 30 degrees up - far more than ARM_SHADOW around the model's arm - and its skin and its
+                # shade were pasted on the side of the bra (Gemini avatar_001: grey-purple blotches, in sight as soon
+                # as the arm is raised). The photos from 45 degrees to either side see the side of the trunk at 0.7
+                # The level photo's arm covers the chest only (the waist it sees clean, and better than its neighbours)
+                allowed = allowed & ~((trunk[sl] if kind != 'main' else chest[sl]) & ~arm[sl])
             w = w * allowed
         headw = np.clip((Xc[:, 1] - 1.36) / 0.05, 0, 1)
         if kind == 'head':
@@ -428,6 +442,26 @@ if os.path.exists(os.path.join(D, 'hull_head.npz')):
 else:
     under[:] = 0
 conf *= 1 - under * (1 - smoothstep(GLANCE[0], GLANCE[1], best_nd).astype(np.float32))
+# between the legs (2.51.0; the user, 2026-12-02, with the result in an app: "衣服不對"): the inside of a thigh faces the
+# other leg a few centimetres away. No photo sees it: from the side the other leg stands in front of it, and the test
+# for that lets through a strip along the other leg's outline, with what the photo shows at that outline (Gemini
+# avatar_001: a light grey-blue stripe, 95 of 255 on leggings of 57, from the crotch 15 cm down the inside of her left
+# thigh). What is turned to the other leg, close to the middle of the body and below the crotch, takes the colour of
+# what lies around it
+H_ = float(X[:, 1].max() - X[:, 1].min()); y_ = (X[:, 1] - X[:, 1].min()) / H_
+between = (smoothstep(0.45, 0.75, -np.sign(X[:, 0]) * Ns[:, 0]) * (1 - smoothstep(BETWEEN_X[0], BETWEEN_X[1], np.abs(X[:, 0]) / H_))
+           * (1 - smoothstep(BETWEEN_Y[0], BETWEEN_Y[1], y_)) * smoothstep(0.04, 0.06, y_)).astype(np.float32)
+conf *= 1 - between
+# and what no pose of the photos shows but a pose of the body does (2.53.0): the underside of the crotch (legs apart:
+# a light grey smudge) and the underside of the arms (arms raised: rows of dots, the photos from 20 degrees below
+# see it at a cosine of 0.34). Both take the colour of what lies around them
+crotch = (smoothstep(0.30, 0.55, -Ns[:, 1]) * (1 - smoothstep(BETWEEN_X[0], BETWEEN_X[1], np.abs(X[:, 0]) / H_))
+          * smoothstep(0.40, 0.42, y_) * (1 - smoothstep(0.50, 0.52, y_))).astype(np.float32)
+under_arm = (smoothstep(0.45, 0.70, -Ns[:, 1]) * smoothstep(0.10, 0.12, np.abs(X[:, 0]) / H_) * (~hand)
+             * smoothstep(0.70, 0.72, y_)).astype(np.float32)
+conf *= (1 - crotch) * (1 - under_arm)
+print('under the crotch and under the arms, filled in from around: %.2f%% and %.2f%%' % (100 * (crotch > 0.5).mean(), 100 * (under_arm > 0.5).mean()), flush=True)
+print('between the legs, filled in from around: %.2f%%' % (100 * (between > 0.5).mean()), flush=True)
 print('turned to the floor and looked at only at a glance: %.1f%%' % (100 * ((best_nd < GLANCE[0]) & (under > 0.5)).mean()), flush=True)
 print('low-confidence texels: %.1f%%' % (100 * (conf < 0.5).mean()), flush=True)
 
@@ -460,6 +494,9 @@ for it in range(300):
         break
 fill = vc[inv]
 final = conf[:, None] * colr + (1 - conf[:, None]) * fill
+
+import hems
+hems.even(X, final)                  # the hem of a garment on a lower leg as one line (2.51.0)
 
 for g, Sg in SIZES.items():
     k_ = tg == g

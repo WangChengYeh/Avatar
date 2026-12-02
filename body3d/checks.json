@@ -1147,6 +1147,38 @@
    "factor": 1,
    "where": "第 4 關",
    "what": "手臂下面比同一段的前面後面亮或暗：提醒"
+  },
+  "gate4.HEM_STEP_PASS": {
+   "limit": 1.0,
+   "unit": "公分",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "褲腳的邊繞腿一圈最高和最低差多少：通過"
+  },
+  "gate4.HEM_STEP_FAIL": {
+   "limit": 2.0,
+   "unit": "公分",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "褲腳的邊繞腿一圈最高和最低差多少：超過判 FAIL"
+  },
+  "gate4.INNER_LEG_PASS": {
+   "limit": 12.0,
+   "unit": "／255",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "大腿內側的亮度超出同一段腿其他地方的範圍多少：通過"
+  },
+  "gate4.INNER_LEG_FAIL": {
+   "limit": 20.0,
+   "unit": "／255",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "大腿內側的亮度超出同一段腿其他地方的範圍多少：超過判 FAIL"
   }
  }
 }

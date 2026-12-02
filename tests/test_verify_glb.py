@@ -50,6 +50,37 @@ def test_renamed_bone_fails(rigged_glb, tmp_path):
     assert any('LeftForeArm' in l for l in lines(out, 'FAIL'))
 
 
+def test_vertices_on_a_joint_that_never_moves_fail(rigged_glb, tmp_path):
+    """the user, 2026-12-02: "各種姿勢都要測試，會不會破圖". 3900 vertices of the hair of both avatar_001 hung on the
+    exporter's own "neutral_bone", outside the skeleton: valid, weights adding up to 1, and left behind when the
+    spine bent. Here: a joint added beside Hips, and the first 50 vertices of a primitive moved onto it"""
+    def ed(gl):
+        gl['nodes'].append({'name': 'neutral_bone'}); k = len(gl['nodes']) - 1
+        gl['scenes'][0]['nodes'].append(k); gl['skins'][0]['joints'].append(k)
+
+    def edb(gl, bin_):
+        sk = gl['skins'][0]; nj = len(sk['joints']); acc = gl['accessors'][sk['inverseBindMatrices']]; bv = gl['bufferViews'][acc['bufferView']]
+        old = bytes(bin_[bv.get('byteOffset', 0) + acc.get('byteOffset', 0):][:(nj - 1) * 64])
+        bv2 = dict(buffer=0, byteOffset=len(bin_), byteLength=nj * 64); bin_ += old + np.eye(4, dtype='<f4').tobytes()
+        gl['bufferViews'].append(bv2); gl['accessors'].append(dict(bufferView=len(gl['bufferViews']) - 1, componentType=5126, count=nj, type='MAT4'))
+        sk['inverseBindMatrices'] = len(gl['accessors']) - 1
+        at = next(p['attributes'] for m in gl['meshes'] for p in m['primitives'] if 'JOINTS_0' in p['attributes'])
+        for name, value in (('JOINTS_0', (nj - 1, 0, 0, 0)), ('WEIGHTS_0', (1, 0, 0, 0))):
+            a = gl['accessors'][at[name]]; v = gl['bufferViews'][a['bufferView']]; off = v.get('byteOffset', 0) + a.get('byteOffset', 0)
+            fmt = {5121: 'B', 5123: 'H', 5126: 'f'}[a['componentType']]; step = v.get('byteStride') or struct.calcsize('<4' + fmt)
+            for i in range(50):
+                val = value if fmt == 'f' or name == 'JOINTS_0' else tuple(int(x * (255 if fmt == 'B' else 65535)) for x in value)
+                struct.pack_into('<4' + fmt, bin_, off + i * step, *val)
+        gl['buffers'][0]['byteLength'] = len(bin_)
+    bad = tmp_path / 'loose.glb'
+    rewrite_glb(rigged_glb, bad, ed, edb)
+    rc, out = verify(bad)
+    assert rc == 1
+    assert any('頂點都跟著骨架' in l and '50 個頂點掛在 neutral_bone' in l for l in lines(out, 'FAIL')), out
+    rc, out = verify(rigged_glb, '--expect-unlit')
+    assert any('頂點都跟著骨架' in l for l in lines(out, 'PASS'))
+
+
 def test_wrong_parent_fails(rigged_glb, tmp_path):
     """把 LeftHand 從 LeftForeArm 移到 Spine2 底下"""
     def ed(gl):

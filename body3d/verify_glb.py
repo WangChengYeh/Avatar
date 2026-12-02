@@ -8,7 +8,8 @@ verify_glb.py — 用純 Python 驗證附骨架的人物 GLB（取代 three.js �
 檢查（與 three.js 檢查頁相同的 17 項，外加格式檢查）:
   格式    GLB 標頭 / 區塊、JSON、BIN、accessor 範圍
   骨架    1 個 skin；22 根必要骨頭名稱；父子階層；Hips 為根；蒙皮網格節點是場景根節點
-  蒙皮    每個 primitive 有 JOINTS_0 / WEIGHTS_0；索引 < 骨頭數；權重加總 = 1；最多 4 根骨頭；inverseBindMatrices 完整
+  蒙皮    每個 primitive 有 JOINTS_0 / WEIGHTS_0；索引 < 骨頭數；權重加總 = 1；最多 4 根骨頭；inverseBindMatrices 完整；
+          每個頂點的權重都在 Hips 底下的骨頭上（掛在別處的頂點，身體一動就留在原地）
   幾何    高度 ≈ 1.65 m、Y 朝上、腳在地面、Head 在上方、LeftHand 在 +X 且水平（T-pose）、腳尖朝 +Z
   材質    每個材質有 baseColorTexture，貼圖能解碼（尺寸）；--expect-unlit 時檢查 KHR_materials_unlit
   擺姿勢  以 numpy 做線性蒙皮（LBS）：LeftArm 往下轉 70°，檢查指尖、有限值和三角形邊是否異常變長
@@ -212,6 +213,20 @@ def verify(path, expect_unlit=False, height=1.65, validator=True, render_dir=Non
     maxinf = max(int((p['w'] > 0).sum(1).max()) for p in prims)
     rep('FAIL' if unnorm else 'PASS', '權重加總', f'{unnorm} 個頂點加總 ≠ 1' if unnorm else
         f'所有頂點權重加總 = 1；每個頂點最多 {maxinf} 根骨頭影響' + ('（有 JOINTS_1，超過 4 根）' if any(p['extra'] for p in prims) else ''))
+    # every vertex goes where the skeleton goes (2.52.0; the user, 2026-12-02: "各種姿勢都要測試，會不會破圖"). A joint
+    # that is not Hips or below it never moves when the body is posed. An exporter hangs the vertices it finds
+    # without a weight on such a joint of its own ("neutral_bone"): the file is valid, the weights add up to 1, the
+    # arms and legs bend - and when the spine bends, those vertices stay where they were (both avatar_001: 3900
+    # vertices of the hair, drawn out a metre long in a forward fold)
+    def under_hips(j):
+        while j is not None and j != idx['Hips']:
+            j = parent.get(j)
+        return j is not None
+    loose = np.array([not under_hips(j) for j in joint_nodes])
+    left = [(names[k], int(sum((((p['j'] == k) & (p['w'] > 0.01)).any(1)).sum() for p in prims))) for k in np.nonzero(loose)[0]]
+    left = [(n, c) for n, c in left if c]
+    rep('FAIL' if left else 'PASS', '頂點都跟著骨架', ('、'.join(f'{c} 個頂點掛在 {n}' for n, c in left) + '：這根骨頭不在 Hips 底下，身體動的時候它不動，'
+        '這些頂點會留在原地被拉長（沒有權重的頂點被匯出程式掛到這裡）') if left else f'{nv} 個頂點的權重都在 Hips 底下的骨頭上')
     # ---- rest-pose geometry (world space, skinned with the rest skeleton)
     def skin_positions(Wm):
         out = []
