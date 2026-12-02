@@ -186,6 +186,17 @@ def all_round_light(V, F, n, body):
 DRESSED = {'top': (178, 168, 228), 'bot': (128, 126, 126)}      # BGR: the model's garments, told from its bare grey
 
 
+def picture_frame(size, share=None, L=None):
+    """where model_picture stands the model in a picture `size` large: the lines L of a front photo, or, without
+    them, where the spec puts the model (`share` of the frame; the model that follows a front photo: where that
+    photo's figure stands). With 's', the figure being 1 unit tall"""
+    if L is None:
+        top = size * (1 - share) / 2; L = dict(top=top, floor=top + share * size, cx=size / 2, shape=(size, size))
+        if PLACE:                                      # the model that follows a front photo stands where the photo's figure does
+            L = dict(top=PLACE['top'] * size, floor=PLACE['floor'] * size, cx=PLACE['cx'] * size, shape=(size, size))
+    return dict(L, s=float(L['floor'] - L['top']))
+
+
 def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 205, 205), parts=False, dress=None):
     """the model picture seen from any camera of the spec: the template in its T-pose, shaded, on white. The user,
     2026-11-29: every guide carries the picture of the model as well, faintly; the front photo has nothing drawn
@@ -196,11 +207,7 @@ def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 20
     d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
     V0 = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; face = face_points(V0) if parts else None
     V, F = finer(*finer(V0, F)); body = np.unique(F)
-    if L is None:
-        top = size * (1 - share) / 2; L = dict(top=top, floor=top + share * size, cx=size / 2, shape=(size, size))
-        if PLACE:                                      # the model that follows a front photo stands where the photo's figure does
-            L = dict(top=PLACE['top'] * size, floor=PLACE['floor'] * size, cx=PLACE['cx'] * size, shape=(size, size))
-    L = dict(L, s=float(L['floor'] - L['top']))        # the figure is 1 unit tall
+    L = picture_frame(size, share, L)
     move = np.array([(V[body, 0].min() + V[body, 0].max()) / 2, V[body, 1].min(), 0]); scale = np.ptp(V[body, 1])
     V = (V - move) / scale
     trunk = V[body][np.abs(V[body, 0]) < 0.06][:, 2]; back = (trunk.min() + trunk.max()) / 2; V[:, 2] -= back
