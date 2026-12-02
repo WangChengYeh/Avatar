@@ -6,8 +6,8 @@ inside of one thigh. Both are measured here on the result alone, no photo needed
 
 - hems(glb): on each lower leg that ends in a garment, the height of the garment's lower edge in every direction
   round the leg, and how far the highest is from the lowest (steps/hems.py reads it; the bake evens it).
-- between_legs(glb): the inside of the thighs (what faces the other leg) against the rest of the legs at the same
-  heights: no photo sees it, and it is filled in from around it, so it has no colour of its own.
+- between_legs(glb): the inside of the thighs (what faces the other leg) against the range of colours the rest of
+  the legs has at the same heights: no photo sees it, and it is filled in from around it, so it has no colour of its own.
 
 usage: python clothes_check.py GLB"""
 import os
@@ -22,7 +22,7 @@ import hems as hem_edges
 import part_compare
 
 HEM_PASS, HEM_FAIL = ease.rule('gate4.HEM_STEP_PASS', 1.0), ease.rule('gate4.HEM_STEP_FAIL', 2.0)             # cm between the highest and the lowest of a hem round one leg
-INNER_PASS, INNER_FAIL = ease.rule('gate4.INNER_LEG_PASS', 25.0), ease.rule('gate4.INNER_LEG_FAIL', 32.0)       # of 255: the inside of the thighs against the legs
+INNER_PASS, INNER_FAIL = ease.rule('gate4.INNER_LEG_PASS', 12.0), ease.rule('gate4.INNER_LEG_FAIL', 20.0)       # of 255: the inside of the thighs against the legs
 THIGH = (0.28, 0.44)                                             # of the height, from the floor: knee to crotch
 PER_FACE = 40                                                    # colours read on each triangle
 
@@ -80,14 +80,18 @@ def between_legs(path):
         band = (P[:, 1] - floor > lo * height) & (P[:, 1] - floor <= (lo + 0.04) * height)
         if (band & inner).sum() < 60 or (band & ~inner).sum() < 200:
             continue
-        mid = float(np.median(lum[band & ~inner])); off = max(abs(np.percentile(lum[band & inner], 97) - mid), abs(np.percentile(lum[band & inner], 3) - mid))
+        # against the range of the rest of the legs at this height, not their middle: where the edge of a garment crosses
+        # the thigh the rest has two colours, and the inside has the same two (the synthetic figure's shorts, 113 of 255
+        # from the middle and nothing wrong). What counts is a colour the rest of the leg does not have
+        rest = lum[band & ~inner]; lo_, hi_ = np.percentile(rest, 3), np.percentile(rest, 97); mid = float(np.median(rest))
+        off = max(np.percentile(lum[band & inner], 97) - hi_, lo_ - np.percentile(lum[band & inner], 3), 0.0)
         if off > worst:
             worst, where = float(off), (100 * lo * height, mid)
     if where is None:
         return None
     level = 'PASS' if worst <= INNER_PASS else 'WARN' if worst <= INNER_FAIL else 'FAIL'
     return dict(level=level, off=worst, at=where[0], legs=where[1],
-                line=f'[{level}] 兩腿之間的顏色: 大腿內側和同一段腿的其他地方最多差 {worst:.0f}／255（離地 {where[0]:.0f} 公分那一段，腿是 {where[1]:.0f}；'
+                line=f'[{level}] 兩腿之間的顏色: 大腿內側和同一段腿的其他地方最多超出 {worst:.0f}／255（離地 {where[0]:.0f} 公分那一段，腿是 {where[1]:.0f}；'
                      f'應 ≤ {INNER_PASS:g}，> {INNER_FAIL:g} 判 FAIL：沒有照片看得到大腿內側，顏色不一樣就是別處的顏色漏進來）')
 
 
