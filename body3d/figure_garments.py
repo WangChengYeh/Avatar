@@ -479,7 +479,7 @@ def _edge_of_2d(kind, p, inward, cx, s):
                     np.where(np.abs(p[:, 0] - cx) < NECK_X * s, 1, 2))))
 
 
-def edges_2d(pic, L, body, size):
+def edges_2d(pic, L, body, size, outside=None, plain=False):
     """the edges of the garments in one garment picture, each fitted with its own smooth curve in the picture (the
     person, 2026-12-03: 「Python code 把衣服圖 curve fitting」): [(kind, 0 | 1 | 2 (see _edge_of_2d), points (n, 2))],
     and the outline with the label of every point, for the sheet. body: the model's figure seen by this picture's
@@ -489,8 +489,8 @@ def edges_2d(pic, L, body, size):
     s = L['floor'] - L['top']; cx = L['cx']; out = []; shown = []
     for kind, mask in _pieces(pic).items():
         for p, inward in outline_2d(mask, OUTLINE_SIGMA * s):
-            lab = _edge_of_2d(kind, p, inward, cx, s)
-            q = np.round(p - inward * OUTSIDE * s).astype(int); q[:, 0] = q[:, 0].clip(0, size - 1); q[:, 1] = q[:, 1].clip(0, size - 1)
+            lab = np.zeros(len(p), int) if plain else _edge_of_2d(kind, p, inward, cx, s)      # plain: body outside or not, no more
+            q = np.round(p - inward * (OUTSIDE if outside is None else outside) * s).astype(int); q[:, 0] = q[:, 0].clip(0, size - 1); q[:, 1] = q[:, 1].clip(0, size - 1)
             lab = np.where(body[q[:, 1], q[:, 0]], lab, -1)
             w = max(3, int(RUN * s)); votes = np.stack([np.convolve(np.r_[lab[-w:], lab, lab[:w]] == k, np.ones(w), 'same')[w:-w] for k in (-1, 0, 1, 2)])
             lab = np.array([-1, 0, 1, 2])[votes.argmax(0)]; shown.append((kind, p, lab)); n = len(p)
@@ -854,6 +854,36 @@ def key_sheet(G, P, out):
     return out
 
 
+def rule_sheet(P, L, out, outside=0.005):
+    """the garment pictures laid on the model picture, and the points by the person's rule read off that picture alone
+    (2026-12-03: 「衣服&身體 要點，衣服跟背景不要點，衣服&身體&背景要點」): where the garment's outline has the model's
+    body just outside it, points (red; many where it bends, few where it is straight); where it has the background
+    outside it, none; where the three meet, a point (blue, larger)"""
+    import garment_pictures
+    import guides
+    import shape_guide
+    drawn, _ = pictures(P); size = P.mask(guides.FULL[0]).shape[0]; s = L['floor'] - L['top']; tiles = []; count = {}
+    for a in (0, 180):
+        mod, body = shape_guide.model_picture(size, None, float(a), 0.0, L=L, parts=True)[:2]
+        im = mod.copy(); g = garment_pictures.worn(drawn[a]); im[g] = drawn[a][g]
+        edges, outline = edges_2d(drawn[a], L, body, size, outside=outside, plain=True); n_edge = n_meet = 0
+        for kind, k_, c, ends in edges:
+            d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
+            if d[-1] < MIN_EDGE * s:
+                continue
+            pts = _by_bend(c, d, s)
+            for i, q in enumerate(pts):
+                meet = (i == 0 and ends[0]) or (i == len(pts) - 1 and ends[1]); n_meet += meet; n_edge += not meet
+                cv2.circle(im, tuple(np.round(q).astype(int)), 8 if meet else 6, (0, 0, 0), -1, cv2.LINE_AA)
+                cv2.circle(im, tuple(np.round(q).astype(int)), 6 if meet else 4, (255, 140, 0) if meet else (0, 0, 255), -1, cv2.LINE_AA)
+        count[a] = (n_edge, n_meet)
+        ys, xs = np.nonzero(g); y0, y1 = max(0, ys.min() - int(0.06 * s)), min(size, ys.max() + int(0.06 * s)); cx = int(L['cx'])
+        im = im[y0:y1, max(0, cx - int(0.3 * s)):cx + int(0.3 * s)]
+        tiles.append(cv2.resize(im, (int(im.shape[1] * 1200 / im.shape[0]), 1200)))
+    cv2.imwrite(out, np.hstack(tiles), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    return out, count
+
+
 def point_sheet(G, P, L, out):
     """the key points alone, no lines (the person: 「不要 curve，我只有點」): on the model and on the photo, from the
     same twelve sides as the curves. Each edge in its colour; a point hidden behind the body is not drawn"""
@@ -929,6 +959,7 @@ def main(argv=None):
         print('沒有衣服圖：找不到衣服的邊線'); return 1
     print(save(a.folder, G, shape_guide.TEMPLATE)); print(sheet(G, P, L, os.path.join(a.folder, 'garment_curves.jpg')))
     print(key_sheet(G, P, os.path.join(a.folder, 'garment_keys.jpg'))); print(point_sheet(G, P, L, os.path.join(a.folder, 'garment_points.jpg')))
+    print(rule_sheet(P, L, os.path.join(a.folder, 'garment_rule.jpg')))
     for c in G['curves']:
         print(' ', KINDS[c['kind']], EDGE_WORD.get(c.get('edge'), ''), f'長 {c["length"]:.2f}')
     return 0
