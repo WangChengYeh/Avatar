@@ -83,11 +83,13 @@ def test_vertices_on_a_joint_that_never_moves_fail(rigged_glb, tmp_path):
     import pose_view
     whole = {r['pose']: r['grew'] for r in pose_view.tears(str(rigged_glb))}; torn = {r['pose']: r['grew'] for r in pose_view.tears(str(bad))}
     assert len(whole) == 9 and max(torn[k] - whole[k] for k in whole) > 10, (whole, torn)       # cm: drawn out, in one pose at least
-    # 2.54.0: a rig with the hull template's few bones (the fallback, not what is delivered) is told, not failed; the centimetres stay
+    # 2.54.0: a rig with the hull template's few bones (the fallback, not what is delivered) is told, not failed; the centimetres stay.
+    # This test GLB is itself a hull rig (22 joints): read as a MakeHuman rig first, then as what it is
     import pytest
     mp = pytest.MonkeyPatch()
     try:
         mp.setattr(pose_view, 'TEAR_PASS', 0.01); mp.setattr(pose_view, 'TEAR_FAIL', 0.02)
+        mp.setattr(pose_view, 'HULL_BONES', 0)
         assert any(r['level'] == 'FAIL' for r in pose_view.tears(str(bad)))
         mp.setattr(pose_view, 'HULL_BONES', 10 ** 6)
         as_hull = pose_view.tears(str(bad))
