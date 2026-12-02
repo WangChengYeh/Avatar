@@ -121,6 +121,7 @@ def load_view(n):
 VW = {'main': 6.0, 'el30': 1.0, 'low20': 1.0, 'top': 0.5, 'head': 1.0}   # main ring is the best-aligned: it wins where it sees
 HEAD_PRI = {'head_000deg': 6.0, 'head_180deg': 3.0}                       # front and back close-ups win where they see
 GLANCE = (0.20, 0.40)       # the cosine to the best photo below which a texel is filled in from around it, and from which it is its own
+TOP_FROM = (0.22, 0.30)     # metres from the middle of the body: the view from above paints from here outward
 PW = 12.0                    # sharp: the most frontal view dominates (blending misaligned AI views ghosts)
 
 
@@ -235,8 +236,24 @@ for n, c in cams.items():
 #     the same surface: the view from above is set against their middle value, point by point, and a slope from one
 #     arm to the other is taken out with it (the tool lit the view from above from one side: 176 on one arm, 143 on the
 #     other)
-SLOPE = {}
-SLOPE_MAX = 0.6              # per metre from one hand to the other: 43% between the wrists at most
+#     2.50.0 (the user, 2026-12-02: "需要加測" - the picture with the arms down, body3d/pose_view.py): a slope does not
+#     describe it. The tool drew the view from above of Gemini avatar_001 with her right arm at 135 of 255 and her
+#     left at 181 where the ring shows 165-180 on both; the straight line through the whole body came out at 0.19 per
+#     metre (the torso between the arms outweighs them) and the top of the right arm stayed 30 / 255 darker than its
+#     front and back: a dark band down the outside of the arm once it is lowered. What the view from above is off by is
+#     now read along the arms in steps of CURVE_STEP: the middle value of each step, smoothed, clipped to CURVE_MAX
+CURVE = {}                   # photo -> (places from hand to hand, ln of how much brighter the photo is there than its own factor says)
+CURVE_STEP = 0.06            # metres
+CURVE_MIN = 120              # sample points a step needs to count
+CURVE_MAX = 0.35             # ln: 42% brighter or darker at most
+
+
+def curve_of(n, x):
+    if n not in CURVE:
+        return 0.0
+    return np.interp(x, *CURVE[n])
+
+
 tops_ = [n for n, c in cams.items() if c['kind'] == 'top']; ring_ = [n for n, c in cams.items() if c['kind'] == 'el30']
 if tops_ and len(ring_) >= 4:
     lum_ = np.full((len(ring_), len(sub)), np.nan, np.float32)
@@ -254,9 +271,20 @@ if tops_ and len(ring_) >= 4:
         ov = (w > 0.5) & (seen_ >= 3) & (colv.min(1) > 60) & (mid_ > 180)          # skin and cloth, not the hair
         if ov.sum() > 1500:
             d = np.log(colv[ov].sum(1) / mid_[ov]); x = Xs[ov, 0]; keep = np.abs(d - np.median(d)) < 0.35
-            fit = np.linalg.lstsq(np.c_[np.ones(keep.sum()), x[keep]], d[keep], rcond=None)[0] if np.ptp(x[keep]) > 0.4 else (np.median(d), 0.0)
-            GAIN[n] = np.full(3, np.clip(np.exp(-fit[0]), *BALANCE)); SLOPE[n] = float(np.clip(fit[1], -SLOPE_MAX, SLOPE_MAX))
-            print(f'gain {n:14s} {GAIN[n][0]:.3f}  slope {SLOPE[n]:+.3f} per metre  overlap {ov.sum()}  (against the ring from 30 degrees up)')
+            a_ = float(np.median(d[keep])); GAIN[n] = np.full(3, np.clip(np.exp(-a_), *BALANCE))
+            edges = np.arange(x.min(), x.max() + CURVE_STEP, CURVE_STEP); at = np.digitize(x, edges)
+            keep = np.abs(d - a_) < 0.6                # a step may be further off than the whole; hair is further still
+            xs_, ds_ = [], []
+            for b in range(1, len(edges)):
+                q = keep & (at == b)
+                if q.sum() >= CURVE_MIN:
+                    xs_.append(float(np.median(x[q]))); ds_.append(float(np.median(d[q])) - a_)
+            if len(xs_) >= 3:
+                ds_ = np.array(ds_); ds_[1:-1] = (ds_[:-2] + 2 * ds_[1:-1] + ds_[2:]) / 4
+                CURVE[n] = (np.array(xs_), np.clip(ds_, -CURVE_MAX, CURVE_MAX))
+            print(f'gain {n:14s} {GAIN[n][0]:.3f}  overlap {ov.sum()}  (against the ring from 30 degrees up)')
+            if n in CURVE:
+                print('     along the arms, x in cm: brighter than that by %: ' + '  '.join(f'{100 * u:+.0f}: {100 * (np.exp(v) - 1):+.0f}' for u, v in zip(*CURVE[n])))
 # 3. the close-ups among themselves. Each was set against the level ring above, on the little they share with it
 #    (neck, shoulders): two close-ups that meet on the cheek then differ by whatever those two fits differ, a line down
 #    the cheek (Gemini avatar_001 v097, plainer with step 2 than without). The frontal close-up keeps its fit; the
@@ -317,12 +345,19 @@ for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])
         sl = slice(a0, a0 + CHUNK); Xc = X[sl]
         col, row = camera.project(Xc, c); depth = camera.depth(Xc, c)
         ndot = np.einsum('ij,ij->i', Ns[sl], camera.toward(Xc, c))
-        gain = (gain0 * np.exp(-side * side_of(n, Ns[sl]) - SLOPE.get(n, 0.0) * Xc[:, 0])[:, None]).astype(np.float32)       # the photo's own brightness and its light from the side, undone
+        gain = (gain0 * np.exp(-side * side_of(n, Ns[sl]) - curve_of(n, Xc[:, 0]))[:, None]).astype(np.float32)       # the photo's own brightness and its light from the side, undone
         inb = (col >= 1) & (col < W_ - 2) & (row >= 1) & (row < H_ - 2)
         k = np.clip((row / cell).astype(int), 0, gh - 1) * gw + np.clip((col / cell).astype(int), 0, gw - 1)
         vis = depth >= zb[k] - 0.012
         edf = np.clip((remap(ed, col, row) - 2) / edge_px, 0, 1)
         w = np.clip(ndot, 0, 1) ** pw * vis * inb * edf * VW[kind] * HEAD_PRI.get(n, 1.0)
+        if kind == 'top':
+            # the view from above is for what it alone sees, the top of the arms. Beside the head its picture shows the
+            # hair and the hair's shadow on the shoulders (Gemini avatar_001: a tenth of those pixels at 76 of 255, the
+            # skin there 174), and with the arms lowered that is the outside of the shoulder, dark brown (2.50.0; seen
+            # in the picture with the arms down, body3d/pose_view.py). The ring that looks down at 30 degrees sees the
+            # shoulders from eight sides without the hair in the way
+            w = w * smoothstep(TOP_FROM[0], TOP_FROM[1], np.abs(Xc[:, 0]))
         if end_on:
             # not the hands (seen end-on), and not the torso around the arm: the photo's own arm, drawn foreshortened
             # across the chest or the hip, lies there
