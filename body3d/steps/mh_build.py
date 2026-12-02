@@ -100,6 +100,28 @@ bpy.context.view_layer.objects.active = h
 bpy.ops.object.datalayout_transfer(modifier='heads')
 bpy.ops.object.modifier_apply(modifier='heads')
 h.vertex_groups.remove(h.vertex_groups['hull_head'])
+# every vertex hangs on a bone (2.52.0; the user, 2026-12-02: "各種姿勢都要測試，會不會破圖"). The transfer above
+# reached the new head but for its first few thousand vertices (both avatar_001: 3900, the right side of the hair);
+# a vertex without any weight is hung by the exporter on a bone of its own that never moves ("neutral_bone"), and when
+# the spine bends that part of the hair stays where it was, drawn out a metre long (the forward fold, the side bend,
+# the backbend). Whatever has no weight takes the weights of the nearest vertex that has
+from mathutils import kdtree
+bones_ = {b.name for b in rig.data.bones}; deform_ = {g.index for g in h.vertex_groups if g.name in bones_}
+have_ = [v.index for v in h.data.vertices if sum(g.weight for g in v.groups if g.group in deform_) > 1e-4]
+bare_ = sorted(set(range(len(h.data.vertices))) - set(have_))
+if bare_ and have_:
+    tree_ = kdtree.KDTree(len(have_))
+    for k_, i_ in enumerate(have_):
+        tree_.insert(h.data.vertices[i_].co, k_)
+    tree_.balance(); far_ = 0.0
+    for i_ in bare_:
+        _, k_, d_ = tree_.find(h.data.vertices[i_].co); far_ = max(far_, d_)
+        for g in h.data.vertices[have_[k_]].groups:
+            if g.group in deform_ and g.weight > 0:
+                h.vertex_groups[g.group].add([i_], g.weight, 'REPLACE')
+    print('mh_build: %d vertices had no bone and took the weights of the nearest vertex that has (at most %.1f mm away)' % (len(bare_), 1000 * far_))
+else:
+    print('mh_build: every vertex has a bone (%d bones, %d vertices)' % (len(deform_), len(have_)))
 bpy.data.objects.remove(src)
 print('mh_build: head from the hull: %d vertices above %.3f m, %d bridge faces' % (len(HH['v']), zcut, len(r.get('faces', []))))
 for b in rig.data.bones:
