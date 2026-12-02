@@ -8,12 +8,14 @@
 
 ## 快速開始
 
-需要 Python 3.10–3.12 和 Blender 4.2 以上。在 repo 根目錄執行：
+需要 [uv](https://docs.astral.sh/uv/)、Python 3.14 和 Blender 4.2 以上。在 repo 根目錄執行：
 
 ```sh
-python -m pip install -r requirements.txt
-python body3d/run_all.py ./photos ./output --name body
+uv sync --python 3.14          # 建 .venv、裝套件（清單在 pyproject.toml，版本鎖在 uv.lock）
+uv run python body3d/run_all.py ./photos ./output --name body
 ```
+
+環境變數 `UV_PYTHON` 設成別的版本時會蓋過 repo 的 `.python-version`，所以指令裡寫明 `--python 3.14`。不用 uv 也可以：`python -m pip install -r requirements.txt`（Python 3.10 以上）。
 
 `./photos` 放入 33 張 1024 × 1024 的 JPEG（生圖工具直接輸出的大小；2048 × 2048 也收），使用小寫 `.jpg`。完整角度與檔名見[流程與驗收](docs/Workflow-and-Validation.md#輸入照片)，生圖時的相機距離、構圖與提示詞見[生圖規格](docs/Workflow-and-Validation.md#生圖規格)。
 
@@ -59,7 +61,7 @@ python -m pytest -q
 python -m pytest -q --photos=./photos
 ```
 
-可單獨分享 `check_turnaround.py`。照片初篩基本功能需要 `numpy` 和 `opencv-python`，第 11 / 11b 項的臉部檢查必須安裝 MediaPipe（`mediapipe==0.10.14`），沒裝時判 FAIL。
+可單獨分享 `check_turnaround.py`。照片初篩基本功能需要 `numpy` 和 `opencv-python`，第 11 / 11b 項的臉部檢查必須安裝 MediaPipe（`mediapipe`，見 `body3d/facemesh.py`），沒裝時判 FAIL。
 
 ## Loop engineering（Claude 排查問題的方法）
 
@@ -109,6 +111,7 @@ node scripts/compare_turnaround.mjs --photos ./photos \
 - [技術報告](https://wangchengyeh.github.io/Avatar/) · 每個難題一篇（目前 12 篇；第 12 篇是全部檢查項目和門檻的總表）：原先的做法、遇到的問題、新的做法、結果、還沒解決的部分（原始檔在 `docs/papers/`）
 - [交接清單](docs/Handoff.md) · 還沒做完的事（每個新的 Claude session 先讀）
 - [重要檔案清單](docs/File-List.md) · 要讀哪些文件、程式入口、每一輪產生的檔案、各 avatar 目前的狀態與交接清單
+- [AI agent 建置說明書](docs/Agent-Setup.md) · 從 GitHub 抓下來，要準備什麼、改哪裡、怎麼啟動負責人和執行者，才能重現整套流程
 - [執行者 runbook](docs/Agent-Runbook.md) · ChatGPT／Gemini 反覆跑 `body3d/next_step.py`、照它說的做，只有 DONE 才停（REVIEW：正面照等 Claude 複核；STOP：5 輪還沒交付，等 Claude 看要不要繼續；等 Claude 時跑 `--wait`，程式自己等）；結果用 Google Drive 連結器放到雲端硬碟 `avatar/`
 - [專案迴圈](docs/Project-Loop.md) · 三個 AI agent：Claude 維護 SOP 與程式、經 GitHub 交付與 review；ChatGPT、Gemini 照 SOP 各開發一個 avatar；處理不掉發 issue 給 Claude
 - [未通過時的診斷 SOP 與診斷樹](docs/Diagnosis-Tree.md) · 每一個未通過項目問到原因；多個 FAIL 時前面階段、信心高的先修；在所屬階段補檢查再修；照片叫 AI 修圖（含 R14 實例）

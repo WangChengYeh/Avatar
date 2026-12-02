@@ -5,5 +5,5 @@ scikit-image
 trimesh
 fast-simplification
 Pillow               # 客戶頁圖上的中文標籤（沒有的話圖上不標字）
-mediapipe==0.10.14   # 必要：臉部檢查（第 11 / 11b 項）與臉部步驟 face / face3d
+mediapipe            # 必要：臉部特徵點（body3d/facemesh.py）。Python 3.14 用 1.x（模型檔在 body3d/data/）；0.10.14 也還能用
 pytest

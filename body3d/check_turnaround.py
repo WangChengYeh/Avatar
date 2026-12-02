@@ -4,6 +4,9 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
 版本 1.52.0（2026-11-30）
 
 版本紀錄:
+  1.53.0 第 10f 項（同一表面亮度）：每張照片整張的亮度由程式調（steps/bake33.py），判的是調回之後剩下的差；
+         新項目「<照片> 整張亮度」（比正面照亮或暗超過 25／255 就不調、退回）、「光線跟著相機轉」（相鄰水平照共同表面的
+         亮度差裡整圈都一樣的那一部分，Gemini avatar_001 是 13，完美照片 0；> 6 提醒）。
   1.52.0 規格是 1024 × 1024（生圖工具直接輸出的大小，33 張一樣大；不放大也不縮小），2048 × 2048 也收。
          規則本來多半是公尺或畫面的比例，跟著大小走；「解析度 ≥ 2000」改成認這兩種大小，
          「全身／頭部一致性」的五官偏移門檻改用那張照片自己的邊長（烘焙前檢查原本固定用 2048）。
@@ -317,11 +320,12 @@ import argparse, csv, hashlib, json, os, re, sys
 from itertools import combinations
 from pathlib import Path
 
-__version__ = '1.52.3'
+__version__ = '1.53.0'
 import numpy as np
 import cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ease
+import facemesh
 
 # limits that used to be written in the line that uses them (2026-12-01: every rule has a name and is in checks.json)
 SPECK_WARN, SPECK_FAIL = ease.rule('gate1.SPECK_WARN', 0.008), ease.rule('gate1.SPECK_FAIL', 0.02)
@@ -1223,6 +1227,8 @@ SURF_MED_PASS = ease.rule('gate1.SURF_MED_PASS', 3.0)
 # light that follows the camera bakes as colour seams
 SURF_MED_FAIL = ease.rule('gate1.SURF_MED_FAIL', 6.0)
 SURF_P90_PASS = ease.rule('gate1.SURF_P90_PASS', 18.0)
+LIGHT_TURN_WARN = ease.rule('gate1.LIGHT_TURN_WARN', 6.0)    # / 255: the part of the brightness difference between neighbouring level photos that is the same all the way round
+BALANCE_FAIL = ease.rule('gate1.BALANCE_FAIL', 25.0)        # / 255: a whole photo brighter or darker than the front photo by more than this is not balanced, it is redrawn
 SURF_MIN_SAMPLES = 200
 SURF_EDGE_CONTRAST = 25
 
@@ -1441,17 +1447,10 @@ FACE_PASS, FACE_FAIL = ease.rule('gate1.FACE_PASS', 0.045), ease.rule('gate1.FAC
 
 
 def detect_face_landmarks(im):
-    try:
-        import mediapipe as mp
-        face_mesh = mp.solutions.face_mesh.FaceMesh
-    except (ImportError, AttributeError):
+    if facemesh.available():
         return 'nomp'
-    h, w = im.shape[:2]
-    with face_mesh(static_image_mode=True, min_detection_confidence=0.3) as fm:
-        r = fm.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB))
-    if not r.multi_face_landmarks:
-        return None
-    return np.array([[l.x * w, l.y * h] for l in r.multi_face_landmarks[0].landmark])
+    h, w = im.shape[:2]; L = facemesh.find(im)
+    return None if L is None else L[:, :2] * [w, h]
 
 
 def face_measures(im, m):
@@ -1483,18 +1482,12 @@ YAW_VIEWS = {0: '01_000deg_front', 45: '02_045deg_front_left', 315: '08_315deg_f
 
 def face_yaw(im):
     """|yaw| of the face in degrees (0 = facing the camera), from MediaPipe's 3D landmarks; None without a face"""
-    try:
-        import mediapipe as mp
-        face_mesh = mp.solutions.face_mesh.FaceMesh
-    except (ImportError, AttributeError):
+    if facemesh.available():
         return 'nomp'
-    h, w = im.shape[:2]
-    with face_mesh(static_image_mode=True, min_detection_confidence=0.3) as fm:
-        r = fm.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB))
-    if not r.multi_face_landmarks:
+    h, w = im.shape[:2]; L = facemesh.find(im)
+    if L is None:
         return None
-    L = r.multi_face_landmarks[0].landmark
-    v = np.array([L[454].x - L[234].x, 0.0, L[454].z - L[234].z]) * w
+    v = np.array([L[454, 0] - L[234, 0], 0.0, L[454, 2] - L[234, 2]]) * w
     return float(abs(np.degrees(np.arctan2(v[2], v[0]))))
 
 
@@ -1544,7 +1537,7 @@ def face_position_check(views, extra):
         if a in views and a in heads and views[a].get('m') is not None and heads[a].get('im') is not None:
             off[a] = face_offset(views[a]['im'], views[a]['m'], heads[a]['im'])
     if 'nomp' in [o for o in off.values() if isinstance(o, str)]:
-        return [(FAIL, '放大圖臉部位置', '沒有安裝 mediapipe，第 11c 項無法檢查（必裝：pip install "mediapipe==0.10.14"）')]
+        return [(FAIL, '放大圖臉部位置', f'找不了臉，第 11c 項無法檢查（{facemesh.available()}）')]
     ref = off.get(0)
     if ref is None:
         return [(WARN, '放大圖臉部位置', '0° 的放大圖或全身圖找不到臉，第 11c 項無法比較（第 11 / 11b 項會說明）')]
@@ -1591,7 +1584,7 @@ def head_yaw_check(views, extra):
             crop = body_head_crop(views[a]['im'], views[a]['m'])
             body = face_yaw(crop) if crop is not None else None
         if 'nomp' in (close, body):
-            return [(FAIL, '頭部朝向', '沒有安裝 mediapipe，第 11b 項無法檢查（必裝：pip install "mediapipe==0.10.14"）')]
+            return [(FAIL, '頭部朝向', f'找不了臉，第 11b 項無法檢查（{facemesh.available()}）')]
         for what, y in (('head', close), ('全身', body)):
             if y is None:
                 continue
@@ -1625,7 +1618,7 @@ def face_check(extra):
             continue
         r = face_measures(v['im'], v['m'])
         if r == 'nomp':
-            return [(FAIL, '臉部一致性', '沒有安裝 mediapipe，第 11 項無法檢查（必裝：pip install "mediapipe==0.10.14"）')]
+            return [(FAIL, '臉部一致性', f'找不了臉，第 11 項無法檢查（{facemesh.available()}）')]
         if r is None:
             out.append((FAIL, f'head {a}° 臉部', '找不到臉（MediaPipe）：正面 / 3/4 頭部放大圖要清楚看到五官，'
                                                    '不要被頭髮遮住，也不要轉超過 45°'))
@@ -4047,8 +4040,42 @@ def main():
     if surf:
         print('\n10f. 同一表面亮度一致（光線要固定在人身上、全方位均勻柔光：同一塊皮膚 / 衣服在每張圖一樣亮）')
         name = {'main': '主環', 'el30': 'el30', 'low20': 'low20'}
+        # one brightness per photo is the program's to set (the bake balances the photos: steps/bake33.py, 2.45.0), so
+        # what is judged is what is left once every photo has its own offset: the offsets b solve b[k1] - b[k2] =
+        # the pair's median over all the pairs, the level front photo staying at 0. A photo whose offset is beyond
+        # BALANCE_FAIL is not one to balance: it is sent back
+        keys = sorted({k for pair in surf for k in pair}); ix = {k: i for i, k in enumerate(keys)}
+        meas = [(k1, k2, v[0][0]) for (k1, k2), v in surf.items() if v[0][0] is not None]
+        offs = {k: 0.0 for k in keys}; turn = 0.0
+        # a light that turns with the camera: in every photo the same side of the picture is the brighter one, so the
+        # surface two neighbouring level photos share is brighter in the one before, all the way round. No brightness
+        # per photo can take that out (the eight differences round the ring do not sum to 0); it is one number of its
+        # own, the same for every neighbouring pair of the level ring (Gemini avatar_001: 13 / 255)
+        step = lambda k1, k2: (k1[0] == k2[0] == 'main') * (((k2[1] - k1[1]) % 360 == 45) - ((k1[1] - k2[1]) % 360 == 45))
+        if meas and ('main', 0) in ix:
+            nk = len(keys)
+            A_ = np.zeros((len(meas) + 1 + nk, nk + 1)); b_ = np.zeros(len(A_))
+            for r_, (k1, k2, med) in enumerate(meas):
+                A_[r_, ix[k1]], A_[r_, ix[k2]], A_[r_, nk], b_[r_] = 1, -1, step(k1, k2), med
+            A_[len(meas), ix[('main', 0)]] = 100.0
+            A_[len(meas) + 1:, :nk] = 0.02 * np.eye(nk)
+            sol = np.linalg.lstsq(A_, b_, rcond=None)[0]; offs = {k: float(sol[ix[k]]) for k in keys}
+            turn = float(sol[nk]) if sum(abs(step(k1, k2)) for k1, k2, _ in meas) >= 6 else 0.0
+            print('    每張照片整張的亮度（對正面照，程式會調回來）：' + ('、'.join(
+                f'{name[k[0]]} {k[1]}° {offs[k]:+.0f}' for k in keys if abs(offs[k]) >= 1) or '都在 1 以內'))
+            for k in keys:
+                if abs(offs[k]) > BALANCE_FAIL:
+                    report(FAIL, f'{name[k[0]]} {k[1]}° 整張亮度', f'這張整張比正面照{"亮" if offs[k] > 0 else "暗"} {abs(offs[k]):.0f} / 255'
+                           f'（程式最多調 {BALANCE_FAIL:g}）→ 這張的曝光和其他照片差太多，重新生成：皮膚和衣服的深淺照正面照')
+            report(WARN if abs(turn) > LIGHT_TURN_WARN else PASS, '光線跟著相機轉',
+                   f'相鄰兩張水平照共同看到的表面，前一張比後一張亮 {turn:+.1f} / 255（八對都一樣的那一部分；應 ≤ {LIGHT_TURN_WARN:g}；'
+                   '完美照片 0）' + (' → 每一張的光都從畫面的同一邊來，光是跟著相機的，不是固定在人身上：貼圖在兩張照片交界的地方會有明暗的差。'
+                                '重畫時光線固定在人身上、沒有方向' if abs(turn) > LIGHT_TURN_WARN else ''))
         for (k1, k2), ((med, p90, n), (interior_med, interior_p90, interior_n)) in surf.items():
             label = f'{name[k1[0]]} {k1[1]}° / {name[k2[0]]} {k2[1]}° 表面亮度'
+            if med is not None:
+                shift = offs[k1] - offs[k2] + turn * step(k1, k2); med -= shift
+                interior_med = None if interior_med is None else interior_med - shift
             if med is None:
                 report(WARN, label, f'未量測：共同可見表面取樣 {n} 點，至少需 {SURF_MIN_SAMPLES} 點，請複核回投對位')
                 continue
@@ -4056,7 +4083,7 @@ def main():
             mf_ = SURF_MED_FAIL
             both = interior_med is not None and np.sign(interior_med) == np.sign(med) and abs(interior_med) > mf_
             lvl = FAIL if abs(med) > mf_ and both else WARN if abs(med) > mp_ or p90 > pp_ else PASS
-            msg = (f'同一表面亮度差：中位數 {med:+.1f}、第 90 百分位 {p90:.1f} / 255（{n} 點；'
+            msg = (f'同一表面亮度差（每張整張的亮度調回之後）：中位數 {med:+.1f}、第 90 百分位 {p90:.1f} / 255（{n} 點；'
                    f'目標為中位數絕對值 ≤ {mp_:g} 且 P90 ≤ {pp_:g}；中位數與避開邊界的中位數都 > {SURF_MED_FAIL:g} 判 FAIL）')
             if lvl != PASS:
                 brighter = f'{name[k1[0]]} {k1[1]}°' if med > 0 else f'{name[k2[0]]} {k2[1]}°'

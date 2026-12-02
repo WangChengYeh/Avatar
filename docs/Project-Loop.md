@@ -77,7 +77,7 @@ SOP 只有一份，在 main：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/W
 
 ### 執行者（ChatGPT／Gemini）每一輪
 
-**實際做法很簡單：照 [執行者 runbook](Agent-Runbook.md) 反覆跑 `python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>`，照它說的做，跑完的版本先放上雲端硬碟並登記（UPLOAD）才有下一步；只有 DONE 才停；REVIEW、WAITING、STOP 是等 Claude，每 10 分鐘再問一次（REVIEW：正面照量過之後等 Claude 複核，放行才畫後面的，退回就重畫；人親自說也算。STOP：跑完 5 輪還沒交付，或同一個答案連問 5 次都沒變，停下來等 Claude 看（2026-11-30 起不找人：真的都是照片沒畫好，Claude 就在 `body3d/orders.json` 寫 go）；人在 issue 留言第一個字寫 go 才繼續，每次 go 最多再 5 輪。AI 不可以自己留 go 開頭的留言）。**（操作摘要見上面「三個角色怎麼操作」） 下面是 next_step 背後的規則。AGENTS.md（ChatGPT／Codex）、GEMINI.md（Gemini）會自動讀到這些指示。
+**實際做法很簡單：照 [執行者 runbook](Agent-Runbook.md) 反覆跑 `python Avatar/body3d/next_step.py --workspace avatar-run/<chatgpt|gemini>/<avatar_NNN>`（路徑相對於 agent 啟動的資料夾，見 runbook 的「啟動」），照它說的做，跑完的版本先放上雲端硬碟並登記（UPLOAD）才有下一步；只有 DONE 才停；REVIEW、WAITING、STOP 是等 Claude，每 10 分鐘再問一次（REVIEW：正面照量過之後等 Claude 複核，放行才畫後面的，退回就重畫；人親自說也算。STOP：跑完 5 輪還沒交付，或同一個答案連問 5 次都沒變，停下來等 Claude 看（2026-11-30 起不找人：真的都是照片沒畫好，Claude 就在 `body3d/orders.json` 寫 go）；人在 issue 留言第一個字寫 go 才繼續，每次 go 最多再 5 輪。AI 不可以自己留 go 開頭的留言）。**（操作摘要見上面「三個角色怎麼操作」） 下面是 next_step 背後的規則。AGENTS.md（ChatGPT／Codex）、GEMINI.md（Gemini）會自動讀到這些指示。
 
 1. `git pull` main（next_step 每次都會自動檢查，main 比本機新就給 UPDATE：pull、再跑一次 next_step），記下 SOP 版本：`python body3d/run_all.py --version` 與 `python body3d/check_turnaround.py --version`，以及 commit。
 2. 照 [SOP](SOP.md) 做：生圖（階段 1.1–1.7，照 `next_step` 的 DRAW 給的輪廓圖）→ `run_all.py`（新的輸出資料夾）→ 看客戶頁。

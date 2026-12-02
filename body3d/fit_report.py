@@ -139,9 +139,40 @@ def main():
                     print(line)
                 nf += sum(r['level'] == 'FAIL' for r in feats['views']); nw += sum(r['level'] == 'WARN' for r in feats['views'])
                 npass += sum(r['level'] == 'PASS' for r in feats['views'])
+        bright = None
+        if a.glb and a.photos:                       # as bright as the photos, and the bake's factors (2.49.0)
+            print('\n成品和照片的亮度（每張照片的相機看成品，和那張照片比；以及烘焙給每張照片的亮度係數）')
+            try:
+                import brightness_compare
+                fac = brightness_compare.factors(a.work); bright = brightness_compare.compare(a.work, a.photos, a.glb); bright['factors'] = fac
+            except Exception as error:
+                print(f'[WARN] 亮度: 沒有做成（{error}）')
+                nw += 1
+            else:
+                items = ([fac] if fac else []) + bright['rings']
+                for it in items:
+                    print(it['line'])
+                nf += sum(it['level'] == 'FAIL' for it in items); nw += sum(it['level'] == 'WARN' for it in items)
+                npass += sum(it['level'] == 'PASS' for it in items)
+        arms = None
+        if a.glb:                                    # the result with its arms down (2.50.0)
+            print('\n手放下來的樣子（成品的骨架把兩隻手臂放下來；T 字站姿朝上的那一面是放下來以後的手臂外側）')
+            try:
+                import pose_view
+                arms = pose_view.arms(a.glb)
+                picture = os.path.join(os.path.dirname(os.path.abspath(a.glb)), 'arms_down.jpg')
+                print('圖：' + pose_view.pictures(a.glb, json.load(open(os.path.join(a.work, 'cams33.json'))), picture))
+            except Exception as error:
+                print(f'[WARN] 手放下來的樣子: 沒有做成（{error}）')
+                nw += 1
+            else:
+                for it in arms:
+                    print(it['line'])
+                nf += sum(it['level'] == 'FAIL' for it in arms); nw += sum(it['level'] == 'WARN' for it in arms)
+                npass += sum(it['level'] == 'PASS' for it in arms)
         print(f'\n總結: {nf} 個 FAIL, {nw} 個 WARN, {npass} 個 PASS，共 {nf + nw + npass} 項')
         if a.json:
-            json.dump(dict(level=level, mean=mean, rows=rows, parts=parts, features=feats), open(a.json, 'w'), indent=1, ensure_ascii=False)
+            json.dump(dict(level=level, mean=mean, rows=rows, parts=parts, features=feats, brightness=bright, arms=arms), open(a.json, 'w'), indent=1, ensure_ascii=False)
         sys.exit(1 if nf else 0)
     if a.json:
         json.dump(dict(rows=rows), open(a.json, 'w'), indent=1)

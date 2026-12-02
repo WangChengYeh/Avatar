@@ -116,6 +116,14 @@
    "where": "第 1 關",
    "what": "重建的手臂在這張照片沒畫到的比例：通過"
   },
+  "gate1.BALANCE_FAIL": {
+   "limit": 25.0,
+   "unit": "亮度（滿分 255）",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "一張照片整張比正面照亮或暗多少：超過就不調、退回重畫"
+  },
   "gate1.BLUE_PASS": {
    "limit": 0.01,
    "unit": "比例",
@@ -412,6 +420,14 @@
    "where": "第 1 關",
    "what": "一張俯角仰角照切掉身體的比例：通過"
   },
+  "gate1.LIGHT_TURN_WARN": {
+   "limit": 6.0,
+   "unit": "亮度（滿分 255）",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 1 關",
+   "what": "光線跟著相機轉（相鄰水平照共同表面的亮度差裡，整圈都一樣的那一部分）：提醒"
+  },
   "gate1.MIRROR_BAND": {
    "limit": 0.05,
    "unit": "比例",
@@ -568,7 +584,7 @@
    "limit": 6.0,
    "unit": "亮度（滿分 255）",
    "kind": "最多",
-   "factor": 1.5,
+   "factor": 1,
    "where": "第 1 關",
    "what": "表面亮度：不合格"
   },
@@ -648,7 +664,7 @@
    "limit": 12.0,
    "unit": "度",
    "kind": "最多",
-   "factor": 1,
+   "factor": 1.25,
    "where": "第 1 關",
    "what": "頭部朝向：不合格"
   },
@@ -672,7 +688,7 @@
    "limit": 8.0,
    "unit": "度",
    "kind": "最多",
-   "factor": 1,
+   "factor": 1.25,
    "where": "第 1 關",
    "what": "臉朝的方向對檔名的角度：通過"
   },
@@ -908,6 +924,22 @@
    "where": "第 4 關",
    "what": "俯角仰角照每一區對不上的面積：通過"
   },
+  "gate4.BRIGHT_AREA_WARN": {
+   "limit": 0.3,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "成品比照片亮或暗超過 25／255 的面積：提醒"
+  },
+  "gate4.BRIGHT_OFF_WARN": {
+   "limit": 12.0,
+   "unit": "／255",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "成品整個人物比照片亮或暗：提醒"
+  },
   "gate4.VIEW_WARN": {
    "limit": 0.12,
    "unit": "比例",
@@ -1091,6 +1123,30 @@
    "factor": 1,
    "where": "第 1 關",
    "what": "相機距離：不合格（水平、俯視）"
+  },
+  "gate4.ARM_SIDE_PASS": {
+   "limit": 15.0,
+   "unit": "／255",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "手放下來的手臂外側（T 字站姿朝上那一面）比同一段的前面後面亮或暗：通過"
+  },
+  "gate4.ARM_SIDE_FAIL": {
+   "limit": 25.0,
+   "unit": "／255",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "手放下來的手臂外側比同一段的前面後面亮或暗：超過判 FAIL"
+  },
+  "gate4.ARM_UNDER_WARN": {
+   "limit": 35.0,
+   "unit": "／255",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "手臂下面比同一段的前面後面亮或暗：提醒"
   }
  }
 }

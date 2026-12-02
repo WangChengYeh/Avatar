@@ -12,7 +12,7 @@
 | --- | --- |
 | **人** | 1. **準備輸入**：人物的參考圖或設定（給 AI 生圖用），以及雲端硬碟的 `avatar/` 資料夾（見[專案迴圈](Project-Loop.md#avatar-放在哪裡)）。<br>2. **提供 token**：AI 生圖、AI 寫程式所需的 API key 與額度；Google Drive 連結器（每個 agent 都要能讀寫 `avatar/`）；每個 agent 都要有 GitHub（`gh auth login` 或 GitHub 連結器），能在 `WangChengYeh/Avatar` 開 issue／PR、留言。<br>其他都不用動手：不改圖、不改程式、不手動修中間檔。 |
 | **AI 生圖** | 依[生圖規格](Workflow-and-Validation.md#生圖規格)生 33 張照片：**分七次畫（階段 1.1–1.7）**：階段 1.1 是一個迴圈（第 1 張正面照只有規格的框和長相，程式照它調模型，第 2 張起畫在最新的模型圖上，對上、Claude 複核放行後正面照和模型一起鎖住），之後每一段照 `next_step` 給的輪廓圖（模型圖＋線）（[分段畫](Workflow-and-Validation.md#分段畫先給輪廓再畫)）；收到 **AI 修圖單**（`ai_fix_request/`）就照單重畫那幾張。 |
-| **AI 寫程式**（Claude Code、Codex 等） | 照[執行者 runbook](Agent-Runbook.md) 反覆跑 `next_step.py`（它會跑 `run_all.py`、自動抓新的 SOP，每一版跑完照它說的用連結器把結果放到雲端硬碟）、讀客戶頁與診斷；照片有問題就把 AI 修圖單交給 AI 生圖；程式有問題就照 **AI 改 code 單**（`ai_code_request/`）補檢查、改程式、驗收、開 PR；逐項看需複核（WARN）並記在 Issue；在 Yoga2 做匯入驗收。 |
+| **AI 寫程式**（Claude Code、ChatGPT 的工作、Antigravity 等） | 照[執行者 runbook](Agent-Runbook.md) 反覆跑 `next_step.py`（它會跑 `run_all.py`、自動抓新的 SOP，每一版跑完照它說的用連結器把結果放到雲端硬碟）、讀客戶頁與診斷；照片有問題就把 AI 修圖單交給 AI 生圖；程式有問題就照 **AI 改 code 單**（`ai_code_request/`）補檢查、改程式、驗收、開 PR；逐項看需複核（WARN）並記在 Issue；在 Yoga2 做匯入驗收。 |
 
 ## 東西放在哪裡、怎麼交換（GitHub ＋ 雲端硬碟）
 
@@ -247,7 +247,7 @@ python body3d/deliver.py stage1 ./photos ./output-0601
 | 1 照片檢查 | `check_turnaround.py PHOTOS` | 33 張照片本身：檔名、解析度、構圖、角度、相機距離、對準點、透視、光線、耳朵、臉部比例、頭部朝向、放大圖與全身的臉部位置；24 張全身圖一起雕出的外殼（覆蓋、身體切割、斜角照手臂、斜角照是外殼形狀） |
 | 2 烘焙前檢查 | `check_turnaround.py PHOTOS --head-overlap-work WORK` | 重建後的相機與網格：頭部放大圖相機角度與對準點、網格落地、全身與放大圖的五官位置、頭部重疊區與臉頰亮度、相鄰頭部放大圖是否一致 |
 | 3 GLB 驗證 | `verify_glb.py OUT/*.glb` | GLB 結構、骨架與蒙皮、身高、無光照材質、頭部貼圖條紋（unlit／lit 兩個檔各驗一次） |
-| 4 最終驗收 | `fit_report.py WORK --accept --glb … --photos …` | ① 成品網格投影回 24 張全身原圖的剪影不一致：平均 ≤ 8% PASS、> 10% FAIL；單張 > 12% WARN。② 全身差異依關節分區（body3d 2.35.0 起）：成品 GLB 用照片的相機畫出來，和 8 張水平全身圖、8 張頭部放大圖比，先找出整個人物哪裡對不上，再依模型的關節分成頭、軀幹、上臂、前臂、手、大腿、小腿、腳。全身圖每一區對不上的面積佔人物 ≤ 1.5% PASS、> 2.5% FAIL；頭部放大圖的頭 ≤ 6% PASS、> 9% FAIL。差最多的 3 個角度標【這一輪先修】。對照圖 `parts_compare.jpg` ③ 五官逐項比（2.41.0）：正面／左前／右前放大圖的眼、眉、鼻、嘴，位置 ≤ 6 mm PASS、> 9 mm FAIL，形狀 ≤ 2.2 mm PASS、> 3.5 mm FAIL；左右側面放大圖的側臉線每段 ±4.5 mm 內 PASS、超過 ±7 mm FAIL。④ 衣物的邊界（2.41.0）：8 張水平全身圖，每件衣物的邊界離照片裡的邊界平均 ≤ 8 mm PASS、> 12 mm FAIL。⑤ 俯角、仰角 16 張的分區差異（2.41.0）：每一區 ≤ 3% PASS、> 4.5% FAIL |
+| 4 最終驗收 | `fit_report.py WORK --accept --glb … --photos …` | ① 成品網格投影回 24 張全身原圖的剪影不一致：平均 ≤ 8% PASS、> 10% FAIL；單張 > 12% WARN。② 全身差異依關節分區（body3d 2.35.0 起）：成品 GLB 用照片的相機畫出來，和 8 張水平全身圖、8 張頭部放大圖比，先找出整個人物哪裡對不上，再依模型的關節分成頭、軀幹、上臂、前臂、手、大腿、小腿、腳。全身圖每一區對不上的面積佔人物 ≤ 1.5% PASS、> 2.5% FAIL；頭部放大圖的頭 ≤ 6% PASS、> 9% FAIL。差最多的 3 個角度標【這一輪先修】。對照圖 `parts_compare.jpg` ③ 五官逐項比（2.41.0）：正面／左前／右前放大圖的眼、眉、鼻、嘴，位置 ≤ 6 mm PASS、> 9 mm FAIL，形狀 ≤ 2.2 mm PASS、> 3.5 mm FAIL；左右側面放大圖的側臉線每段 ±4.5 mm 內 PASS、超過 ±7 mm FAIL。④ 衣物的邊界（2.41.0）：8 張水平全身圖，每件衣物的邊界離照片裡的邊界平均 ≤ 8 mm PASS、> 12 mm FAIL。⑤ 俯角、仰角 16 張的分區差異（2.41.0）：每一區 ≤ 3% PASS、> 4.5% FAIL。⑥ 手放下來的樣子（2.50.0，`pose_view.py`）：用成品的骨架把兩隻手臂放下，畫一張圖 `arms_down.jpg`；每隻手臂的肩膀、上臂、前臂，T 字站姿朝上的那一條（放下來是手臂外側）和同一段前面後面的平均比，差 ≤ 15／255 PASS、> 25／255 FAIL；手臂下面差 > 35／255 只提醒 |
 
 每道關卡最後都印：`總結: N 個 FAIL, N 個 WARN, N 個 PASS，共 N 項`。各項門檻見[流程與驗收](Workflow-and-Validation.md)。
 

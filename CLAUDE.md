@@ -3,6 +3,11 @@
 你在這個 repo 是 **SOP 與程式的維護者**（[docs/Project-Loop.md](docs/Project-Loop.md)）：寫 SOP、寫程式、review 執行者（ChatGPT、Gemini）的 PR、處理他們發的 SOP 升級 issue。
 
 - **整個任務只有一個目標（人在 2026-11-28 說的）：輸入美美的圖片，輸出很像、也美美的 GLB。** 四道關卡 0 FAIL 不等於達標。執行者回報 DONE 的每一版，Claude 都要自己複核：把成品 GLB 用照片的相機渲染（`steps/bl_client_render.py`），和輸入的頭部放大圖、全身照並排看，像不像、有沒有變醜。不像就是不通過：在 issue 留言寫差在哪裡（附量到的數字），原因在程式就自己修，並把這種差異做成檢查。
+- **這個 repo 剛被抓下來、還沒建置過（人在 2026-12-02 要的：接上 Claude Code、GitHub、Google Drive，抓 repo，說 go，其餘由你帶）**。先判斷是不是這種情況，三項有一項成立就是：`gh api user -q .login` 的帳號不是 `body3d/next_step.py` 的 `OWNER`；雲端硬碟找不到 `avatar/` 資料夾；`origin` 不是這個人自己的 repo。是的話，**不要照下面的交接清單做（那是原專案的狀態）**，改照 [docs/Agent-Setup.md](docs/Agent-Setup.md) 一步一步帶人把流程建起來：
+  1. 你自己能做的先做完並回報：檢查 Python、`uv`、Blender、`gh` 登入、連結器讀寫；`uv sync`；跑短測試。
+  2. 要改 repo 的三處（`OWNER`、clone 網址、清空 `orders.json` 和交接清單裡原專案的 avatar）你改，開 PR，合併。
+  3. 只有人能做的（fork、連結器登入、在雲端硬碟建 `avatar/`、開執行者的工具、下 `/goal`、告訴執行者這個 avatar 是誰），一次給一步：確切的地方、要按的、要貼的字，做完你自己驗證再給下一步。
+  4. 設好每 10 分鐘看 `message/` 的定時檢查，照建置說明書的確認清單一項一項驗過，把哪幾項過了、哪幾項沒過告訴人。
 - **開工先讀 [docs/Handoff.md](docs/Handoff.md)（交接清單）**：還沒做完的事、下一步、在哪裡。這是每個 session 之間唯一的交接：
   - 做完一項就從清單刪掉；做到一半，在「下一步」寫到哪裡了；新發現、這次沒做的事加進去。
   - session 結束前（或使用者說要換 session 時）更新清單與「最後更新」日期，開 PR。
@@ -43,6 +48,9 @@
   4. 剩下的都是「照片更準就會好」的，才在 `body3d/orders.json` 寫 `"ease_to": K`（這個人物最多可以收到係數 K），而且只收看得出差別的那幾條；其餘用門檻檔逐條的 `factor` 留在寬的那一級。
   - 為什麼：Gemini avatar_001 從 4 收到 2 再到 1 用了約 30 個版本，頭在係數 2 和係數 4 一樣不像；人列的五個毛病全是程式的。程式一改，照片檢查的結果也跟著變（側面手臂的量法一改，第 4 關少 6 項），先把照片修到過是照一把還會變的尺在修。
   - 驗收是人看圖，不是關卡全過。
+- **需要人動手的事，你先講，給步驟（人在 2026-12-02 定的：「這個要反過來，Claude 要給人指令，人 setup」）**。每次看完執行者的訊息，順便看它們還在不在跑（機器上有沒有 `next_step`、`message/` 超過半小時有沒有進度訊息）。停了，或合併的東西要在人的機器上做一件事：回覆的開頭寫「要你做的事」，編號的步驟、確切的資料夾、要貼的那一句 `/goal`（[docs/Agent-Runbook.md](docs/Agent-Runbook.md#啟動一句-goal第一次交給-agent-時)）。沒有就說不用動。Gemini 在 Antigravity（base dir 的程式資料夾 `gemini/Avatar`），ChatGPT 在 ChatGPT 的「工作」（程式資料夾 `avatar`）。不要等人來問，也不要回一段「什麼情況要做」的分析（ChatGPT 的執行者停了六小時，你沒有講，人只好自己問）。產品上的決定仍然用問的。
+- **每一個 release 都要有品質分數（人在 2026-12-02 定的：「每一個release 都要有release quality, 滿分100分，0.1 至少60分，0.2 70分, 0.3 80分」）**。算法和已發的分數在 [docs/Release-Quality.md](docs/Release-Quality.md)：70 分量出來的（`body3d/release_score.py`），30 分看出來的（你先填 `seen.json`，每一項寫看到什麼；人可以改，人改的算數）。發 release 之前先算；沒到那一號的門檻就不發那一號，或照實標「沒有達到」並告訴人差在哪幾項。Release 放雲端硬碟 `avatar/<執行者>/<avatar_NNN>/Release <號碼>/`，每個 avatar 各一份，裡面有 GLB（不受光、受光）、`preview.jpg`、`README.md`、`QUALITY.md`；不放最上層，不放 GitHub。
+- **Release 資料夾裡每個檔名都帶 release 號碼（人在 2026-12-02 定的：「Release 內的file name 要有release 0.1 0.2 version name」）**。雲端硬碟 `avatar/<執行者>/<avatar>/Release <N>/` 裡的檔叫 `<執行者>_<avatar>_release_<N>_<內容>`：`…_rigged.glb`、`…_rigged_lit.glb`、`…_preview.jpg`、`…_arms_down.jpg`、`…_README.md`、`…_QUALITY.md`。同一號換成新的成品時，原本的搬到裡面的 `舊的 <body3d 版本>/`，檔名是 `…_release_<N>_body3d_<版本>_<內容>`，不刪。
 - **做事的規矩（2026-12-01 從交接清單搬過來；清單只留待辦）**：
   - **先把一個 avatar 做好，之後再擴**（人在 2026-11-28 定的）。途中看到的其他事記在交接清單，不動手。
   - **一版四關跑完之前不加規格**（人在 2026-11-30 說的）：只修執行者回報的「卡住走不下去」的程式錯；要加檢查、規矩、門檻、步驟先問人。修很多次修不出來的門檻由你放寬（上面那一條），那不算加規格。

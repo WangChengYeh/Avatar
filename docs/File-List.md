@@ -14,6 +14,8 @@
 | [docs/papers/](papers/)（[網站](https://wangchengyeh.github.io/Avatar/)） | 所有人 | 技術報告：每個難題一篇，理論與量測 |
 | [docs/SOP.md](SOP.md) | 所有人 | 四個階段、四道關卡、可以交付了嗎 |
 | [docs/Agent-Runbook.md](Agent-Runbook.md) | ChatGPT、Gemini | 反覆跑 next_step、每個狀態怎麼做、什麼時候可以停 |
+| [docs/Release-Quality.md](Release-Quality.md) | Claude、人 | release 的品質分數怎麼算（滿分 100，0.1／0.2／0.3 的門檻 60／70／80）、已發的分數 |
+| [docs/Agent-Setup.md](Agent-Setup.md) | 從 GitHub 抓下來想重現整套流程的人 | 角色、要準備的東西、fork 後要改的三個地方、每個 agent 的 `/goal`、確認清單、還沒有的東西 |
 | [AGENTS.md](../AGENTS.md)／[GEMINI.md](../GEMINI.md) | ChatGPT／Gemini | 自動讀到的入口，指向 runbook |
 | [docs/Project-Loop.md](Project-Loop.md) | 所有人 | 誰負責什麼、什麼時候放訊息給 Claude（雲端硬碟的 `message/`）、Claude 怎麼處理 |
 | [docs/Diagnosis-Tree.md](Diagnosis-Tree.md) | 遇到 FAIL 時 | 先找哪個階段、照片還是程式、修的順序 |
@@ -75,7 +77,7 @@
 
 ## 4. 目前各 avatar 的狀態
 
-由 Claude 在每次處理 issue／PR 時更新（最後更新 2026-11-28，依雲端硬碟 `avatar/` 實際內容）。每個執行者的 avatar 各自從 `avatar_001` 編號。
+由 Claude 在每次處理 issue／PR 時更新（最後更新 2026-12-02，最新的兩列在表的最下面；依雲端硬碟 `avatar/` 實際內容）。每個執行者的 avatar 各自從 `avatar_001` 編號。
 
 | 執行者／Avatar | 雲端硬碟上的版本 | 最新結果 | 主要問題 | 相關 |
 | --- | --- | --- | --- | --- |
@@ -85,6 +87,8 @@
 | Gemini／avatar_001（舊流程：照預設模型畫的 33 張，2026-11-30） | v041 … v061 | v060：第 1 關 67 FAIL（v041 是 84）。8 張水平全身照、8 張頭部放大圖都沒有 FAIL；剩俯視（97.4%，門檻 99%）和 16 張俯角／仰角照。v061 起剩下的走分段檢查（階段 1.7 的新檢查） | 四個程式的錯拖了十幾輪（修圖單叫它改放行的正面照、大腿寬度量錯、置中的項目沒列照片、一對被拆開）；水平環兩張斜角照各偏一邊，外殼少了指尖 | PR 189–197 |
 | Gemini／avatar_001（照模型圖整組重畫） | 等 Gemini 開新版本 | 2026-11-29：流程改成模型圖 → AI 正面照 → 背面輪廓圖 → ……（guides 1.1.3）。`orders.json` 叫它一張都不留、從正面照重畫；身材、站姿、五官的位置對著模型量 | 還沒有結果。v032（與 v031 同一批照片）對端正的模板：外形 7.3、腿 8.6 mm 通過，五官 26.1 mm 不合格（臉比模型低 2.6 cm） |
 | Gemini／avatar_001（照模板重畫） | v031 | v031（body3d 2.41.0、guides 1.1.1，2026-11-29）：留正面與背面，其餘 31 張照新的輪廓圖重畫。前三關 0 FAIL；第 4 關 8 FAIL／70 項（同一批檢查下舊照片 v030 是 19 FAIL）；最終剪影 7.66%；斜角的上衣邊界 2.4–5.1 mm（舊 8–21 mm） | 剩下 8 個 FAIL：側面方向 5 個（水平 90°、俯角仰角的 90°／270°，胸前手掌那一塊）、左前放大圖 2 個（臉下半偏寬、左眉 9.9 mm）、背面褲頭 15.2 mm。Gemini 已逐張上傳 33 張原圖。量到：左側面離模板的線 3.5 mm（門檻 8）、右側面翻轉差 0.7%，照著畫了；側面的 FAIL 是手畫在胸前、畫出前臂（`runs/g031/torso_side.jpg`）。這 8 個 FAIL 原本開不出修圖單（只認剪影），2.41.1 補上：會開出「只修 `03_090deg_left`」。背面褲頭查了：量法誤判（髮髻裡幾個像素被當成褲子），2.41.2 改掉後 3.7 mm 通過，v031 第 4 關應為 7 FAIL |
+| Gemini／avatar_001（2026-12-02，body3d 2.48.0） | v093 的照片（凍結） | 係數 1：前三關 0 FAIL，第 4 關 4 項（頭髮區域、315° 眼睛位置）；`hold` | 照片不重畫，程式在修：瀏海和髮際線的碎片、耳後、臉偏寬（見 [交接清單](Handoff.md)） |
+| ChatGPT／avatar_001（2026-12-02，body3d 2.48.0） | v109（凍結） | 係數 2：前三關 0 FAIL，第 4 關 1 項（`low20_135deg`，還沒查）；`hold` | 同上；它那一輪常常自己結束，要人再下 `/goal` |
 
 模板：預設是 MakeHuman（body3d 2.36.0；身體、手指、骨架來自模板，頭用外殼的）。Blender 沒有 MakeHuman 擴充（MPFB）時 `run_all` 會自動安裝（`blender --online-mode --command extension install -s -e mpfb`），裝不了才退回外殼流程。用了哪一個、Blender 有沒有擴充、安裝做了什麼，印在 `run_all` 開頭，並寫在每一版的 `gates.json` 與結果包 `manifest.json`（`template`、`mpfb`、`mpfb_install`）、`next_step.md` 與總覽網頁。兩組完美照片與 Gemini v015 的照片，兩種模板都是四道關卡 0 FAIL（2.34.0）。
 

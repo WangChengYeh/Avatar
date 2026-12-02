@@ -58,6 +58,27 @@ HH = np.load(os.path.join(D, 'hull_head.npz'))
 zcut = float(HH['cut'])                                     # pipeline y = Blender z
 src = h.copy(); src.data = h.data.copy(); bpy.context.collection.objects.link(src)
 bm = bmesh.new(); bm.from_mesh(h.data)
+# the template's neck is drawn onto the carved neck below the cut (2.48.0): all the way at the cut, not at all one band
+# lower, so the two meet in one outline and the bridge is a strip, not a ledge (see mh_fit: neck_r)
+moved = 0
+NK = np.load(os.path.join(D, 'hull_neck.npz')) if os.path.exists(os.path.join(D, 'hull_neck.npz')) else None
+if NK is not None and np.isfinite(NK['neck_r']).all():
+    NY, NR, NC = NK['neck_y'], NK['neck_r'], NK['neck_c']; band = float(NY[-1] - NY[0]); nd = NR.shape[1]
+    for v in bm.verts:
+        z = v.co.z
+        if not (NY[0] < z <= NY[-1] + 0.004):
+            continue
+        t = min(max((z - NY[0]) / band, 0.0), 1.0); k = min(int(t * (len(NY) - 1)), len(NY) - 2); fk = t * (len(NY) - 1) - k
+        c = (1 - fk) * NC[k] + fk * NC[k + 1]
+        dx, dz = v.co.x - c[0], -v.co.y - c[1]; r = float(np.hypot(dx, dz))
+        if r < 1e-4 or r > 0.13:                           # the shoulders are not the neck
+            continue
+        a = (np.arctan2(dz, dx) + np.pi) / (2 * np.pi) * nd - 0.5; j = int(np.floor(a)) % nd; fj = a - np.floor(a)
+        want = (1 - fk) * ((1 - fj) * NR[k, j] + fj * NR[k, (j + 1) % nd]) + fk * ((1 - fj) * NR[k + 1, j] + fj * NR[k + 1, (j + 1) % nd])
+        w = t * t * (3 - 2 * t)
+        new_r = r + w * float(np.clip(want - r, -0.03, 0.03))
+        v.co.x = c[0] + dx * new_r / r; v.co.y = -(c[1] + dz * new_r / r); moved += 1
+print('mh_build: neck drawn onto the carved neck: %d vertices' % moved)
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > zcut], context='VERTS')
 nb = len(bm.verts)
 newv = [bm.verts.new(Vector(p)) for p in HH['v']]

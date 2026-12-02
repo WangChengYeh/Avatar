@@ -14,6 +14,7 @@ ALL33 = (['01_000deg_front', '02_045deg_front_left', '03_090deg_left', '04_135de
 def setup_module():
     import os
     os.environ['NEXT_STEP_OFFLINE'] = '1'          # these tests do not ask GitHub
+    os.environ['NEXT_STEP_ANY_PYTHON'] = '1'       # nor for another Python (tested on its own below)
     ns.code_changed_since = lambda commit: False   # the outputs here were made by this code
     ns.orders = lambda: {}                         # Claude's live orders (body3d/orders.json) are not part of these tests
     ns.UPLOAD_GATE = False                         # nor is the upload gate, except in its own test
@@ -844,7 +845,7 @@ def test_every_limit_is_in_the_one_file_and_can_be_changed_there(monkeypatch):
     here = os.path.join(os.path.dirname(os.path.abspath(ns.__file__)))
     doc = json.load(open(os.path.join(here, 'checks.json'), encoding='utf-8')); rules = doc['rules']
     used = {}
-    for f in ('guides.py', 'check_turnaround.py', 'fit_report.py', 'part_compare.py', 'feature_compare.py'):
+    for f in ('guides.py', 'check_turnaround.py', 'fit_report.py', 'part_compare.py', 'feature_compare.py', 'brightness_compare.py', 'pose_view.py'):
         for name, num in re.findall(r"ease\.rule\('([\w.]+)', ([0-9.]+)", open(os.path.join(here, f), encoding='utf-8').read()):
             used[name] = float(num)
     assert len(used) >= 100 and set(used) == set(rules), sorted(set(used) ^ set(rules))      # every rule of the code, and no other
@@ -1037,3 +1038,17 @@ def test_a_new_front_photo_is_never_taken_for_the_released_one(tmp_path):
     state = dict(front_ok=d1, front_ok_by='order')             # what the mistake left on record
     r = go(dict(front_redo=dict(digest=d1, note='五官差 22 mm')))
     assert r['state'] == 'DRAW' and '五官差 22 mm' in r['why'] and 'front_ok' not in state
+
+
+
+def test_an_old_python_is_told_to_make_the_new_environment(tmp_path, monkeypatch):
+    """the person, 2026-12-02: "Python 使用uv and Python 3.14". A pull brings the program, not the Python: next_step says
+    so itself (an executor does what it prints, not what a message says), with the command, and nothing is drawn or
+    run before that"""
+    monkeypatch.delenv('NEXT_STEP_ANY_PYTHON', raising=False)
+    monkeypatch.setattr(ns, 'PYTHON', (99, 0))
+    ws = avatar(tmp_path); version(ws, 1, G0, deliverable=True)
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', 'hull', {})
+    assert r['state'] == 'UPDATE' and 'uv sync --python 99.0' in r['steps'][0] and '.venv/bin/python' in r['steps'][1]
+    monkeypatch.setattr(ns, 'PYTHON', (3, 0))
+    assert ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', 'hull', {})['state'] != 'UPDATE'

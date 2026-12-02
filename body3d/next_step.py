@@ -59,6 +59,7 @@ MAX_ROUNDS = 5                         # a FAIL item in this many runs in a row,
 TOTAL_ROUNDS = 5                       # this many finished runs of an avatar without a delivery: STOP, Claude looks and decides
                                        # (the user, 2026-11-29: "5 輪就該停"). Counted from the avatar's rounds_from
 UPLOAD_GATE = True                     # a finished version goes to the Drive, and is registered, before anything else
+PYTHON = (3, 14)                       # the Python the environment is made with (pyproject.toml, uv sync)
 OWNER = 'WangChengYeh'                 # the person: only this GitHub account's "go" lets a stopped avatar go on
 GO_WORDS = ('go', '繼續')              # the first word of the person's comment on the avatar's issue
 PROGRESS_EVERY = 30                    # minutes: this long without a message, the next answer asks for one (the user,
@@ -122,7 +123,7 @@ def fail_items(out):
     text = open(log, encoding='utf-8', errors='replace').read()
     # the label ends at the first colon, ASCII or full-width: the pre-bake lines use '：' (R55-R61, #79: with ':' only
     # the "label" kept the measured value, no item was ever the same in two runs, and nothing was ever stuck)
-    return sorted({re.split(r'[:：]', m, 1)[0].strip() for m in re.findall(r'^\s*\[FAIL\]\s*(.*)$', text, re.M)})
+    return sorted({re.split(r'[:：]', m, maxsplit=1)[0].strip() for m in re.findall(r'^\s*\[FAIL\]\s*(.*)$', text, re.M)})
 
 
 def reached(gates):
@@ -282,7 +283,7 @@ def said(state, since, words):
             return None
     except ValueError:
         return None
-    word = re.split(r'[\s，,。.!！:：]', x['text'].strip(), 1)[0].lower()
+    word = re.split(r'[\s，,。.!！:：]', x['text'].strip(), maxsplit=1)[0].lower()
     return ('said:' + x['at'], x['text'].strip()[:400]) if word in words else None
 
 
@@ -313,7 +314,7 @@ def go_given(state, order):
             t = datetime.datetime.fromisoformat(at.replace('Z', '+00:00'))
         except ValueError:
             continue
-        word = re.split(r'[\s，,。.!！:：]', first.strip(), 1)[0].lower()
+        word = re.split(r'[\s，,。.!！:：]', first.strip(), maxsplit=1)[0].lower()
         if who == OWNER and t > t0 and word in GO_WORDS and at != state.get('go'):
             return at
     return None
@@ -375,7 +376,7 @@ def review_answer(state, order, digest):
     told = said(state, fr.get('asked_at'), OK_WORDS + REDO_WORDS)
     if told:                                           # said in the executor's chat, registered with --said
         state.setdefault('said_used', []).append(told[0][5:])
-        word = re.split(r'[\s，,。.!！:：]', told[1], 1)[0].lower()
+        word = re.split(r'[\s，,。.!！:：]', told[1], maxsplit=1)[0].lower()
         return ('ok', told[0]) if word in OK_WORDS else ('redo', told[0], told[1])
     rt = state.get('report_to') or state.get('waiting') or ({'kind': 'issue', 'number': order['issue']} if (order or {}).get('issue') else None)
     if not rt or rt.get('kind') != 'issue' or not fr.get('asked_at') or os.environ.get('NEXT_STEP_OFFLINE'):
@@ -390,7 +391,7 @@ def review_answer(state, order, digest):
         except ValueError:
             continue
         body = body.strip()
-        word = re.split(r'[\s，,。.!！:：]', body, 1)[0].lower()
+        word = re.split(r'[\s，,。.!！:：]', body, maxsplit=1)[0].lower()
         if who != OWNER or t <= t0 or body.startswith('>'):
             continue
         if word in OK_WORDS:
@@ -1015,6 +1016,16 @@ def decide(ws, avatar, agent, name, template, state):
             return dict(state='UPDATE', why=f'GitHub 上的 main 比本機新 {n_behind} 個 commit（Claude 合併了新的 SOP／程式）：'
                                             '先 pull，再跑一次 next_step；重建或檢查的程式有變才需要重跑',
                         steps=steps)
+    # the environment the program is written for (2.47.0; the person, 2026-12-02: "Python 使用uv and Python 3.14"). A pull
+    # brings the new program but not the new Python and packages: the executor is told to make them, here, and not by
+    # a message (rule 1: it does what next_step prints). The old environment still runs (facemesh.py knows both
+    # mediapipe 0.10 and 1.x), so this is asked once the code is up to date and before anything else is done
+    if sys.version_info < PYTHON and not os.environ.get('NEXT_STEP_ANY_PYTHON'):
+        want = '.'.join(map(str, PYTHON)); venv = os.path.join(REPO, '.venv', 'bin', 'python')
+        return dict(state='UPDATE', why=f'這個 Python 是 {sys.version.split()[0]}，程式要 {want} 以上（用 uv 建環境）：先建好新的環境，'
+                                        '再用新環境的 Python 跑 next_step。照片和結果都不動',
+                    steps=[f'cd {q(REPO)} && uv sync --python {want}   # 沒有 uv：先 brew install uv（或 pip install uv）',
+                           f'{q(venv)} {q(os.path.join(REPO, "body3d", "next_step.py"))} --workspace {q(ws)}'])
     # Claude holds this avatar (orders.json "hold": the reason). A message cannot stop an executor: it does what
     # next_step prints (rule 1), so a request to wait before a part went unheard (ChatGPT avatar_001 v102 drew its 16
     # tilted photos on two diagonals that were about to be drawn again). After the update above, so that taking the

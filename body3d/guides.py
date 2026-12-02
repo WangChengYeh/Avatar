@@ -307,17 +307,15 @@ FACE_WORD = {'eye_l': '左眼', 'eye_r': '右眼', 'brow_l': '左眉', 'brow_r':
 def face_in_photo(image, top, floor, cx, zoom=3):
     """the facial landmarks (468, 2), in the photo's pixels, of the face in a full-body front photo; None when no face
     is found or the finder is not installed. The head is a tenth of the picture: it is cut out and enlarged first"""
-    try:
-        import mediapipe as mp
-    except Exception:
+    import facemesh
+    if facemesh.available():
         return None
     h = floor - top; r0, r1 = int(max(0, top - 0.04 * h)), int(top + 0.22 * h); c0, c1 = int(max(0, cx - 0.13 * h)), int(cx + 0.13 * h)
     crop = cv2.resize(image[r0:r1, c0:c1], None, fx=zoom, fy=zoom, interpolation=cv2.INTER_CUBIC)
-    with mp.solutions.face_mesh.FaceMesh(static_image_mode=True, refine_landmarks=False, min_detection_confidence=0.3) as fm:
-        res = fm.process(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
-    if not res.multi_face_landmarks:
+    L = facemesh.find(crop)
+    if L is None:
         return None
-    return np.array([[c0 + q.x * crop.shape[1] / zoom, r0 + q.y * crop.shape[0] / zoom] for q in res.multi_face_landmarks[0].landmark])
+    return np.c_[c0 + L[:, 0] * crop.shape[1] / zoom, r0 + L[:, 1] * crop.shape[0] / zoom]
 
 
 BANDS = (('小腿', 0.06, 0.28), ('大腿', 0.28, 0.47), ('臀', 0.47, 0.56), ('腰', 0.56, 0.66), ('胸', 0.66, 0.76))
