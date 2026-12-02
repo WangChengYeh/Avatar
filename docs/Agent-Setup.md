@@ -6,13 +6,21 @@
 
 只想把 33 張現成的照片變成 GLB，不需要這一份：照 [README 的快速開始](../README.md#快速開始) 跑 `run_all.py` 就可以。這一份講的是「AI 自己畫照片、自己跑、自己修」的那一圈。
 
+## 最短的走法
+
+1. 裝好 Claude Code，接上 GitHub（`gh auth login`）和 Google Drive 連結器。
+2. fork 這個 repo，clone 你的 fork，在裡面開 Claude Code。
+3. 對它說「go」。
+
+Claude Code 進到 repo 會讀 [`CLAUDE.md`](../CLAUDE.md)，裡面有一條：發現這是剛抓下來、還沒建置過的 repo，就照這一份說明書帶你做。它自己能做的（檢查環境、裝套件、跑測試、改 repo 裡寫死的三個地方、設定時檢查）它做；只有你能做的（登入、建雲端硬碟的資料夾、打開執行者的工具、貼 `/goal`）它一次給你一步。下面是它照著做的內容，你也可以自己照著做。
+
 ## 這套流程有哪些角色
 
 | 角色 | 誰 | 做什麼 | 可以改什麼 |
 | --- | --- | --- | --- |
 | 人 | repo 的擁有者 | 給輸入（這個人長什麼樣）、看對照圖、說可以或不可以 | 全部 |
 | 負責人 agent | Claude（Claude Code） | 擁有 SOP 和程式：改程式、改門檻、寫 `body3d/orders.json`、回覆執行者、複核正面照、判斷成品的毛病是照片還是程式 | 程式、文件、`orders.json` |
-| 執行者 agent | ChatGPT（Codex）、Gemini（Gemini CLI），一個或多個 | 各負責一個 avatar：照 `next_step` 印的畫照片、跑流程、上傳結果 | 只有自己的工作區；不改程式和門檻 |
+| 執行者 agent | ChatGPT（ChatGPT 的「工作」）、Gemini（Antigravity），一個或多個 | 各負責一個 avatar：照 `next_step` 印的畫照片、跑流程、上傳結果 | 只有自己的工作區；不改程式和門檻 |
 
 三者之間只有三條線：
 
@@ -63,7 +71,7 @@
    /goal 讓每一個 avatar 做到「輸入美美的圖片，輸出很像的美美的 GLB」：照 CLAUDE.md 和 docs/Handoff.md，成品的毛病是程式造成的就在凍結的照片上改程式、測試通過就合併；每一次修正都把修正前後的對照圖給人看。每 10 分鐘看一次每個執行者的 message/ 並回覆。只有人看過對照圖說可以才算完成；四道關卡通過不算完成。
    ```
 
-### 3. 每一個執行者（Codex、Gemini CLI…）
+### 3. 每一個執行者（原專案：ChatGPT 用 ChatGPT 的「工作」，Gemini 用 Antigravity）
 
 每個執行者一個 base dir，底下固定兩個資料夾：
 
@@ -75,8 +83,8 @@
 
 1. 在 base dir 裡 clone、裝好 Python 套件和 Blender（和負責人同一台機器也可以，各用各的 clone）。
 2. 連上 Google Drive 連結器。
-3. agent 進到 repo 會讀 [`AGENTS.md`](../AGENTS.md)（Codex）或 [`GEMINI.md`](../GEMINI.md)（Gemini）：十條一定要遵守的規則。
-4. 在 base dir 裡啟動 agent，下這一句（換掉 AGENT 和 AVATAR）：
+3. agent 進到 repo 會讀 [`AGENTS.md`](../AGENTS.md)（ChatGPT）或 [`GEMINI.md`](../GEMINI.md)（Gemini）：十條一定要遵守的規則。
+4. 在 base dir 裡啟動 agent，下這一句（換掉 AGENT 和 AVATAR）。ChatGPT 的工作和 Antigravity 都有 `/goal` 這個指令：
 
    ```text
    /goal 照 Avatar/docs/Agent-Runbook.md 做 AVATAR：反覆跑 python Avatar/body3d/next_step.py --workspace avatar-run/AGENT/AVATAR，照它印的做，做完再跑一次。只有它印 DONE 才算完成。印 WAITING、REVIEW、STOP 時照它印的 --wait 10 繼續等，不要停下來問人。
@@ -85,6 +93,16 @@
 5. 人在對話框告訴它這個 avatar 是誰：一張漂亮的參考圖或一段描述。第一張正面照照它畫。
 
 之後的事執行者照 `next_step` 做，細節在 [runbook](Agent-Runbook.md)。
+
+### 4. 之後誰告訴誰要做什麼
+
+人定的（2026-12-02：「Claude 要給人指令，人 setup」）：**需要人動手的事，由負責人先講，給編號的步驟、確切的資料夾和要貼的那一句；人不用自己去問。** 例如：
+
+- 一個執行者超過半小時沒有進度訊息、機器上也沒有 `next_step` 在跑：它那一輪結束了。負責人告訴人「到哪個工具、哪個資料夾、貼哪一句 `/goal`」。
+- 合併的東西要在人的機器上做一件事（改一個環境變數、登入一個連結器）。
+- 沒有要人做的事，也照實說「不用動」。
+
+產品上的決定（像不像、要不要放寬、先做哪一個）仍然是負責人問、人回答。
 
 ## 一個 avatar 從頭到尾會經過什麼
 
