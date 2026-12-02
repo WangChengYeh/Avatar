@@ -11,6 +11,9 @@ times widens the change from chest to arm, and the shoulder bends as one surface
 
 Vertices at the same place (a UV seam, the join of two primitives) are one vertex here and get the same weights, or the mesh
 would open. Only the weights change: no vertex moves, the T-pose is the same to the last bit.
+
+run_all.py runs it on the MakeHuman template's export only; the hull template (the fallback) is left as it is. A rig without
+LeftArm / RightArm is not touched.
 """
 import json
 import os
@@ -47,7 +50,7 @@ def smooth(gl, bin_):
     skin = prims[0][5]; nj = len(skin['joints']); world, _ = vg.world_matrices(gl)
     at_joint = [world[i][:3, 3] for i in skin['joints'] if gl['nodes'][i].get('name') in JOINTS]
     if len(at_joint) != len(JOINTS):
-        return 0                                                       # the hull template's rig has other names: left as it is
+        return 0                                                       # no shoulder joints by these names: left as it is
     start = np.cumsum([0] + [len(p[1]) for p in prims])
     P = np.concatenate([p[1] for p in prims]); J = np.concatenate([p[2] for p in prims]); W = np.concatenate([p[3] for p in prims])
     F = np.concatenate([p[4] + start[k] for k, p in enumerate(prims)])
@@ -95,7 +98,7 @@ def main(argv=None):
     if n or dst != src:
         write(gl, bin_, dst)
     print(f'skin_smooth: {n} 個頂點的骨架權重在兩個肩關節周圍抹順了（{FULL * 100:g} 公分內全抹，{NONE * 100:g} 公分外不動；{ROUNDS} 次）' if n
-          else 'skin_smooth: 這個骨架沒有 LeftArm／RightArm（外殼樣板），不動')
+          else 'skin_smooth: 這個骨架沒有 LeftArm／RightArm，不動')
     return 0
 
 
