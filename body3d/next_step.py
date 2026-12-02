@@ -1046,8 +1046,8 @@ def decide(ws, avatar, agent, name, template, state):
         if todo:
             sheet_ = garment_pictures.request(ws, src, wrong=todo)
             what = '、'.join(garment_pictures.NAMES[k][2] + ('（還沒畫）' if v is None else '（要重畫：' + '；'.join(v) + '）') for k, v in todo.items())
-            return dict(state='DRAW', why=f'Claude 請影像工具畫「衣服圖」：只留下衣服、人去掉，根據 {order_["garments"]} 的正面照和背面照各一張。要畫的：{what}。'
-                                          '這兩張不是 33 張照片，33 張都不要動',
+            return dict(state='DRAW', why=f'Claude 請影像工具畫「衣服圖」：只留下衣服、人去掉，根據 {order_["garments"]} 的正面、背面、左側面、右側面、俯視照各一張（已經畫好、檢查過的不用再畫）。要畫的：{what}。'
+                                          '這幾張不是 33 張照片，33 張都不要動',
                         steps=[f'讀 {q(sheet_)}，照它把圖交給影像工具，畫好存到它寫的檔名', me])
     if hold:
         return dict(state='WAITING', why=f'Claude 請這個 avatar 先停在這裡：{hold}。不要畫、不要跑；Claude 改好之後會從 GitHub 解除',

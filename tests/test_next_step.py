@@ -1095,3 +1095,9 @@ def test_claude_asks_for_the_garment_pictures_even_under_a_hold(tmp_path, monkey
     cv2.imwrite(str(ws / 'garments' / 'garment_back.jpg'), good, [cv2.IMWRITE_JPEG_QUALITY, 95])
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, {})
     assert r['state'] == 'WAITING' and '等 Claude' in r['why']
+    # the side and the top photo too (the person: 「衣服的點要正面背面左側右側的點」「還要俯視」), once they are there
+    cv2.imwrite(str(ph / '03_090deg_left.jpg'), photo, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, {})
+    assert r['state'] == 'DRAW' and '左側面（還沒畫）' in r['why'] and '正面（' not in r['why'] and (ws / 'garments' / 'source_left.jpg').exists()
+    small = np.full_like(photo, 255); small[120:130, 150:250] = (140, 130, 220)          # from above: little garment is enough
+    assert '沒有畫出來' in gp.check(small, photo)[0] and gp.check(small, photo, least=gp.TOP_AREA_MIN) == []

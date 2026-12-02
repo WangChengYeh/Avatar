@@ -24,16 +24,22 @@ import numpy as np
 import ease
 
 FOLDER = 'garments'
-NAMES = {'front': ('01_000deg_front', 'garment_front', '正面'), 'back': ('05_180deg_back', 'garment_back', '背面')}
+NAMES = {'front': ('01_000deg_front', 'garment_front', '正面'), 'back': ('05_180deg_back', 'garment_back', '背面'),
+         # the person, 2026-12-03: 「衣服的點要正面背面左側右側的點」「還要俯視」. From the front and the back alone, where
+         # the garment goes round her side (under her arm) nothing is seen
+         'left': ('03_090deg_left', 'garment_left', '左側面'), 'right': ('07_270deg_right', 'garment_right', '右側面'),
+         'top': ('top', 'garment_top', '俯視')}
+ANGLES = {'front': (0.0, 0.0), 'back': (180.0, 0.0), 'left': (90.0, 0.0), 'right': (270.0, 0.0), 'top': (0.0, 90.0)}   # (angle, tilt) of each
 SHEET = '衣服圖_怎麼畫.md'
 WHITE = 235                                            # a pixel with every channel above this is the white paper
 OUT_FAIL = ease.rule('garment.OUT_FAIL', 0.03, scale=False)          # of the garment: drawn outside the photo's figure
 AREA_MIN = ease.rule('garment.AREA_MIN', 0.08, kind='ge', scale=False)   # of the figure: less garment than this is no garment
 AREA_MAX = ease.rule('garment.AREA_MAX', 0.85, scale=False)          # of the figure: more than this and the body was left in
+TOP_AREA_MIN = 0.01                                    # of the figure: the least garment in the picture from above
 COLOUR_FAIL = ease.rule('garment.COLOUR_FAIL', 30.0, scale=False)    # /255: the garment's colour against the photo's at the same place
 
 WORDS = ('附上的圖是一張人物照。請畫出「同一張圖，只留下她穿的衣服」：\n'
-         '- 留下：她身上的衣服（上衣和褲子）。每一件的位置、大小、形狀、顏色、皺褶都和附圖完全一樣，不要移動、不要放大縮小。\n'
+         '- 留下：她身上的衣服（上衣和褲子），這個角度看得到多少就畫多少。每一件的位置、大小、形狀、顏色、皺褶都和附圖完全一樣，不要移動、不要放大縮小。\n'
          '- 去掉：人。皮膚、臉、頭髮、手臂、手、腳全部不要畫，那些地方是純白。\n'
          '- 背景純白，沒有影子、沒有地面、沒有文字。\n'
          '- 圖的大小和附圖一樣（同樣的寬和高）。\n'
@@ -52,7 +58,7 @@ def figure(photo):
     return ct.segment(photo)[0] > 0
 
 
-def check(picture, photo):
+def check(picture, photo, least=None):
     """what is wrong with a garment picture drawn from `photo`, in words the executor can act on; [] when it can be used"""
     if picture is None:
         return ['讀不到這張圖']
@@ -62,8 +68,9 @@ def check(picture, photo):
     k = max(3, int(round(0.006 * photo.shape[0]))) | 1
     near = cv2.dilate(f.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
     area = g.sum() / max(1, f.sum()); out = (g & ~near).sum() / max(1, g.sum())
-    if area < AREA_MIN:
-        return [f'衣服只佔人物的 {100 * area:.0f}%（應 ≥ {100 * AREA_MIN:.0f}%）：衣服沒有畫出來']
+    least = AREA_MIN if least is None else least
+    if area < least:
+        return [f'衣服只佔人物的 {100 * area:.1f}%（應 ≥ {100 * least:.0f}%）：衣服沒有畫出來']
     if area > AREA_MAX:
         bad.append(f'不是白色的地方佔人物的 {100 * area:.0f}%（應 ≤ {100 * AREA_MAX:.0f}%）：人還在圖裡，皮膚、頭髮要去掉')
     if out > OUT_FAIL:
@@ -85,23 +92,27 @@ def status(ws, photos):
     out = {}
     for key, (photo, name, _) in NAMES.items():
         p = os.path.join(folder(ws), name + '.jpg'); src = cv2.imread(os.path.join(photos, photo + '.jpg'))
-        out[key] = None if not os.path.isfile(p) else (['照片資料夾沒有 ' + photo + '.jpg'] if src is None else check(cv2.imread(p), src))
+        if src is None:                                # that photo is not drawn yet: its garment picture is not asked for
+            continue
+        # from above little of what she wears is seen (her shoulders and her bust): the least share is not asked of it
+        out[key] = None if not os.path.isfile(p) else check(cv2.imread(p), src, least=TOP_AREA_MIN if key == 'top' else None)
     return out
 
 
 def request(ws, photos, wrong=None):
     """write the folder the garment pictures are drawn in: the two source photos and the sheet. Returns the sheet"""
     d = folder(ws); os.makedirs(d, exist_ok=True); lines = ['# 衣服圖：請影像工具只把衣服畫出來', '',
-        '這兩張圖告訴程式這個人物穿什麼、穿到哪裡。程式會把衣服的邊線定在模型上，之後每一張輪廓圖的衣服線都從它來。', '',
+        '這幾張圖（正面、背面、左側面、右側面、俯視）告訴程式這個人物穿什麼、穿到哪裡。程式會把衣服的邊線定在模型上，之後每一張輪廓圖的衣服線都從它來。', '',
         '每一張分開畫（一次只給影像工具一張圖）：', '']
     for key, (photo, name, word) in NAMES.items():
         src = os.path.join(photos, photo + '.jpg'); dst = os.path.join(d, f'source_{key}.jpg')
-        if os.path.isfile(src):
-            shutil.copyfile(src, dst)
+        if not os.path.isfile(src):
+            continue
+        shutil.copyfile(src, dst)
         lines += [f'## {word}', f'- 給影像工具的圖：`{dst}`', f'- 畫好存成：`{os.path.join(d, name + ".jpg")}`']
         if wrong and wrong.get(key):
             lines += ['- 上一張要改的地方：' + '；'.join(wrong[key])]
         lines += ['']
-    lines += ['## 給影像工具的話（兩張都用這一段）', '', WORDS, '']
+    lines += ['## 給影像工具的話（每一張都用這一段）', '', WORDS, '']
     path = os.path.join(d, SHEET); open(path, 'w', encoding='utf-8').write('\n'.join(lines))
     return path
