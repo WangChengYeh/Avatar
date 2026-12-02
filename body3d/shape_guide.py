@@ -183,7 +183,10 @@ def all_round_light(V, F, n, body):
     return _LIGHT[key]
 
 
-def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 205, 205), parts=False):
+DRESSED = {'top': (178, 168, 228), 'bot': (128, 126, 126)}      # BGR: the model's garments, told from its bare grey
+
+
+def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 205, 205), parts=False, dress=None):
     """the model picture seen from any camera of the spec: the template in its T-pose, shaded, on white. The user,
     2026-11-29: every guide carries the picture of the model as well, faintly; the front photo has nothing drawn
     before it, so its guide is the model picture alone (first_picture is this at angle 0). L: the front photo's lines
@@ -201,16 +204,22 @@ def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 20
     move = np.array([(V[body, 0].min() + V[body, 0].max()) / 2, V[body, 1].min(), 0]); scale = np.ptp(V[body, 1])
     V = (V - move) / scale
     trunk = V[body][np.abs(V[body, 0]) < 0.06][:, 2]; back = (trunk.min() + trunk.max()) / 2; V[:, 2] -= back
+    worn = {}
+    if dress:                                          # the model with its clothes on (figure_garments): raised, and tinted
+        import figure_garments
+        V, worn = figure_garments.dress(dress, V, F)
     cam = spec_camera(angle, tilt, L); col, row = camera.project(V, cam); r, u, f = camera.axes(cam['phi'], cam['th'])
     tri = V[F]; n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
     if (np.einsum('ij,ij->i', n, tri.mean(1) - V[body].mean(0)) > 0).mean() < 0.5:
         n = -n
     shade = all_round_light(V, F, n, body)
     P = np.round(np.stack([col, row], 1)[F] * 4).astype(np.int32); im = np.full((size, size, 3), 255, np.uint8)
-    c = np.array(colour, float); facing = n @ f
+    c = np.tile(np.array(colour, float), (len(F), 1)); facing = n @ f
+    for kind, on in worn.items():
+        c[on] = DRESSED.get(kind, colour)
     for i in np.argsort(tri.mean(1) @ f):              # far to near
         if facing[i] > -0.05:
-            cv2.fillConvexPoly(im, P[i], tuple(int(v) for v in c * shade[i]), lineType=cv2.LINE_AA, shift=2)
+            cv2.fillConvexPoly(im, P[i], tuple(int(v) for v in c[i] * shade[i]), lineType=cv2.LINE_AA, shift=2)
     if not parts:
         return im
     mask = im.max(2) < 250
@@ -665,6 +674,7 @@ class Shape:
 
     def __init__(self, photos, masks, L, cache=None, arms=None):
         self.L = L; self.full = masks[0].shape[0]; self.photos = photos; self.masks = masks; self._level = None
+        self.curves = None; self._fine = None      # the figure's garment edges (figure_garments), set by whoever has the photos
         self.front = masks.get(0); self.side = next(((masks[a], a) for a in (90, 270) if a in masks), None)
         # the shape is the four photos that define her: the front, the back and the two sides. The diagonals add
         # nothing to it (from the fourth photo on every point of her surface is seen within 45 degrees) and can only
@@ -780,6 +790,20 @@ class Shape:
             keep = np.zeros((h, w), np.uint8); cv2.drawContours(keep, cs, -1, 255, thick, cv2.LINE_AA)
             _ink(im, keep, body)
         colours = colours or {}
+        if getattr(self, 'curves', None):
+            # the figure's one set of garment edges, fixed to the model (figure_garments): this picture is that set seen
+            # from this camera. The edges are not found again in the labels carried from the photos
+            import figure_garments
+            if self._fine is None:
+                self._fine = finer(self.V, self.F)
+            placed = figure_garments.place(self.curves, *self._fine)
+            lines = figure_garments.seen(placed, self.V, self.F, self.cam(angle, tilt), self.size, shape=(h, w),
+                                         surface=Xt if (h, w) == Xt.shape[:2] else None)
+            for kind, runs in lines:
+                line = np.zeros((h, w), np.uint8)
+                figure_garments.draw(line, [(kind, runs)], {kind: 255}, thick)
+                _ink(im, cv2.GaussianBlur(line, (0, 0), 0.7), colours.get(figure_garments.KINDS[kind], (150, 60, 200)))
+            return covered
         for word, v in self.garments.items():
             b = borders(carried, v, {self.skin} | (set(self.garments.values()) - {v}), k=self.k)
             if word == '下身的衣物':                    # the waistband only: a stroke down a leg is where the two legs

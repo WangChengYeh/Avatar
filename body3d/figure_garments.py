@@ -1,0 +1,502 @@
+"""what the figure wears, as ONE set of closed curves on her model, and the model dressed in it (the person, 2026-12-03:
+「我要的是 3D 模型只有一套，圖形只是它的投影」; 「只使用正面背面的圖把衣服 3D curve 找出來，然後要兩個 3D curve 接上，變成
+完整的 curve」; 「衣服就是讓整個身體突出一些，所以我們能不能幫模型穿衣服」).
+
+The edge of a garment is a curve in space, fixed to the model's surface. It is found from the two photos that define
+the figure, the front and the back, and from nothing else: the front photo gives the piece of each edge on the front of
+the model, the back photo the piece on the back, and the two are joined over what neither sees (fit). The model then
+wears the garment: the surface inside the curves is raised off the body (dress), so the model's own outline and
+shading show the clothes. Every picture that shows a garment's edge (a guide, a retouch sheet, a check) is that curve
+seen from a camera; nothing else may find garment edges in a photo by itself.
+
+Each point of a curve is kept as a triangle of the model and three weights, so the same set lies on the model however
+it stands: in its own pose, or fitted to the photos' outlines. The set is kept beside the figure's model
+(`garment_curves.json`, with the model it was found on)."""
+import hashlib
+import json
+import os
+import sys
+
+import cv2
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, 'steps'))
+import camera                                           # noqa: E402
+
+FILE = 'garment_curves.json'
+KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
+MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
+MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
+SMOOTH = 0.004           # of her height: how far the fitted curve may leave the border it was cut from (rms)
+STEP = 0.004             # of her height: the distance between the points a curve is kept as
+SEEN = 0.02              # of her height: a vertex this far from what a photo sees at its pixel is seen by that photo
+NEAR = 0.025             # of her height: a point of a curve this far from what the camera sees there is in front
+FACING = 0.30            # cos: a photo says what a vertex wears only where it looks at it this squarely
+MIN_PIECE = 0.012        # of her height: a piece of border shorter than this is noise
+TOUCH = 0.02             # of her height: two pieces of one photo this close, running on into each other, are one curve
+JOIN_MAX = 0.15          # of her height: two ends further apart than this are not the same edge
+LEGS = 0.68              # of her height: the trousers are below this
+LIFT = 0.004             # of her height: how far a garment stands off the body (7 mm at 165 cm)
+TRUNK = (0.58, 0.20)     # the top is the trunk's: above this height, within this of the axis; below the neck
+
+
+def _gauss(x):
+    mu = x.mean(0); C = np.cov(x.T) + np.eye(x.shape[1])
+    return mu, np.linalg.inv(C), np.log(np.linalg.det(C))
+
+
+def _ll(f, g):
+    d = f - g[0]
+    return -0.5 * (np.einsum('...i,ij,...j->...', d, g[1], d) + g[2])
+
+
+def _feat(im):
+    """the colour of a pixel as the top is told from skin by: its hue, and a quarter of how light it is (a shadow
+    makes skin darker, not pink)"""
+    lab = cv2.cvtColor(cv2.GaussianBlur(im, (0, 0), 2.0), cv2.COLOR_BGR2LAB).astype(np.float64)
+    return np.stack([lab[..., 1], lab[..., 2], 0.25 * lab[..., 0]], -1)
+
+
+def _colours(im, m, L):
+    """{'top', 'bot', 'skin': the colours of each}, learnt from one photo where each surely is: the band across the
+    bust, the thighs, and the arms and the waist"""
+    H, W = m.shape; s = L['floor'] - L['top']; row = lambda h: int(L['floor'] - h * s); cx = int(L['cx']); col = lambda x: max(0, min(W, int(cx + x * s)))
+    f = _feat(im); inner = cv2.erode(m.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    box = lambda h1, h0, x0, x1: (slice(row(h1), row(h0)), slice(col(x0), col(x1)))
+    top = np.zeros((H, W), bool); top[box(0.745, 0.715, -0.07, 0.07)] = True
+    bot = np.zeros((H, W), bool); bot[box(0.44, 0.36, -0.10, -0.04)] = True; bot[box(0.44, 0.36, 0.04, 0.10)] = True
+    skin = np.zeros((H, W), bool); skin[box(0.80, 0.74, -9, -0.20)] = True; skin[box(0.80, 0.74, 0.20, 9)] = True
+    skin[box(0.635, 0.60, -0.07, 0.07)] = True
+    got = {k: v & inner for k, v in (('top', top), ('bot', bot), ('skin', skin))}
+    return {k: _gauss(f[v]) for k, v in got.items() if v.sum() >= 50}
+
+
+def _normals(V, F):
+    tri = V[F]; N = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); area = np.linalg.norm(N, axis=1) / 2
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
+    if (np.einsum('ij,ij->i', N, tri.mean(1) - V[np.unique(F)].mean(0)) > 0).mean() < 0.5:
+        N = -N
+    VN = np.zeros_like(V)
+    for k in range(3):
+        np.add.at(VN, F[:, k], N)
+    return VN / np.maximum(np.linalg.norm(VN, axis=1, keepdims=True), 1e-12), area
+
+
+class _Mesh:
+    """the neighbours of each vertex, for what is spread over the surface"""
+
+    def __init__(self, V, F):
+        e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); e = np.unique(np.sort(e, 1), axis=0)
+        self.rows = np.r_[e[:, 0], e[:, 1]]; self.cols = np.r_[e[:, 1], e[:, 0]]; self.n = len(V)
+        self.deg = np.maximum(np.bincount(self.rows, minlength=self.n).astype(float), 1); self.edges = e
+        area = _normals(V, F)[1]; self.area = np.zeros(self.n)
+        for k in range(3):
+            np.add.at(self.area, F[:, k], area / 3)
+
+    def fill(self, x, known):
+        """what no photo sees (the inner thighs, under the arms) takes what is worn around it: without this the
+        edge of what is seen was read as an edge of the garment (a loop between the legs)"""
+        x = np.where(known, x, 0.0); k = known.astype(float)
+        for _ in range(400):
+            if k.min() > 0:
+                break
+            sx = np.zeros(self.n); sk = np.zeros(self.n); np.add.at(sx, self.rows, (x * k)[self.cols]); np.add.at(sk, self.rows, k[self.cols])
+            new = (k == 0) & (sk > 0); x = np.where(new, sx / np.maximum(sk, 1e-9), x); k = np.where(new, 1.0, k)
+        return x
+
+    def grown(self, on, rings):
+        """a set of vertices grown by so many rings of neighbours (rings < 0: shrunk)"""
+        on = on.copy() if rings > 0 else ~on
+        for _ in range(abs(rings)):
+            n = np.zeros(self.n); np.add.at(n, self.rows, on[self.cols].astype(float)); on = on | (n > 0)
+        return on if rings > 0 else ~on
+
+    def smooth(self, x, rounds=6):
+        for _ in range(rounds):
+            s = np.zeros(self.n); np.add.at(s, self.rows, x[self.cols]); x = 0.5 * x + 0.5 * s / self.deg
+        return x
+
+    def without_patches(self, x):
+        """a patch of worn (or of not worn) smaller than MIN_PATCH is taken back: a garment has no island the size
+        of a hand, and skin shows through none (Gemini avatar_001: a strip of 'no trousers' up the inner thigh, where
+        the two legs hide each other from every photo)"""
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+        on = x > 0.5; same = on[self.edges[:, 0]] == on[self.edges[:, 1]]; e = self.edges[same]
+        g = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(self.n, self.n))
+        _, comp = connected_components(g, directed=False); size = np.bincount(comp, weights=self.area)
+        small = size[comp] < MIN_PATCH
+        return np.where(small, np.where(on, 0.0, 1.0), x), int(len(np.unique(comp[small])))
+
+
+def _side(im, m, L, cam, V, F, VN, mesh):
+    """what ONE photo (the front or the back) says: (which vertices it sees squarely, {kind: 0-1 per vertex: wears it})"""
+    import shape_guide
+    size = m.shape[0]; _, _, f = camera.axes(cam['phi'], cam['th']); Xs, _ = shape_guide.surface(V, F, cam, (size, size))
+    u, v = camera.project(V, cam); ui = np.clip(np.round(u).astype(int), 0, size - 1); vi = np.clip(np.round(v).astype(int), 0, size - 1)
+    rim = 2 * int(round(shape_guide.RIM * size / shape_guide.SIZE / 2)) + 1      # the photo's outermost pixels are mixed with the background
+    inner = cv2.erode(m.astype(np.uint8), np.ones((rim, rim), np.uint8)) > 0
+    sees = (np.linalg.norm(np.nan_to_num(Xs[vi, ui], nan=9e9) - V, axis=1) < SEEN) & (VN @ f > FACING) & inner[vi, ui]
+    # a pinhole in what it sees (one triangle edge-on, one pixel of the outline) would cut a curve in two there
+    sees = mesh.grown(mesh.grown(sees, 3), -3)
+    C = _colours(im, m, L); ft = _feat(im)[vi, ui]; out = {}
+    for kind in KINDS:
+        if kind not in C or 'skin' not in C:
+            continue
+        mine = _ll(ft, C[kind]); rest = np.max([_ll(ft, C[k]) for k in C if k != kind], axis=0)
+        out[kind] = ((mine > rest) & sees).astype(float)
+    return sees, out
+
+
+def _ends_joined(pieces, V, mesh):
+    """the pieces of an edge found in the front photo and in the back photo, joined end to end into closed curves (the
+    person, 2026-12-03: 「使用正面背面的圖把衣服 3D curve 找出來，然後要兩個 3D curve 接上，變成完整的 curve」).
+    pieces: [(points, which photo)], each running with the garment on its left (_loops), so a piece's last point can
+    only run on into another piece's first point. A front piece is joined to a back piece (the nearest, all pairs
+    together); two pieces of the same photo only where they all but touch (one curve the photo saw in two bits). The
+    two edges of a shoulder strap end side by side and are never joined to each other: the one that leaves the front
+    can only enter the back by the edge that runs the same way round. Between two ends the curve runs over the model's
+    surface the short way (her flank, the top of her shoulder: what neither photo sees).
+    Returns (closed chains, how many pieces ended up in no closed curve)"""
+    from scipy.optimize import linear_sum_assignment
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    from scipy.spatial import cKDTree
+    n = len(pieces)
+    if not n:
+        return [], 0
+    out_ = np.array([p[-1] for p, _ in pieces]); in_ = np.array([p[0] for p, _ in pieces]); side = np.array([a for _, a in pieces])
+    D = np.linalg.norm(out_[:, None] - in_[None], axis=2); same = side[:, None] == side[None]
+    whole = np.array([np.linalg.norm(np.diff(p, axis=0), axis=1).sum() for p, _ in pieces])
+    ok = np.where(same, D <= TOUCH, D <= JOIN_MAX)
+    ok[np.arange(n), np.arange(n)] &= whole >= MIN_LOOP          # a piece closes on itself only if it is a whole edge
+    cost = np.where(ok, D, 1e3); r, c = linear_sum_assignment(cost); nxt = {int(i): int(j) for i, j in zip(r, c) if ok[i, j]}
+    e = mesh.edges; w = np.linalg.norm(V[e[:, 0]] - V[e[:, 1]], axis=1)
+    g = coo_matrix((np.r_[w, w], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(len(V), len(V))).tocsr(); tree = cKDTree(V)
+
+    def over(a, b):                                    # the surface's short way from point a to point b
+        i, j = int(tree.query(a)[1]), int(tree.query(b)[1])
+        if i == j:
+            return np.zeros((0, 3))
+        _, pred = dijkstra(g, indices=i, return_predecessors=True, limit=4 * JOIN_MAX)
+        path = [j]
+        while path[-1] != i and pred[path[-1]] >= 0:
+            path.append(int(pred[path[-1]]))
+        return V[path[::-1]] if path[-1] == i else np.zeros((0, 3))
+
+    used = set(); out = []; lost = 0
+    for k in range(n):
+        if k in used:
+            continue
+        chain = []; i = k; walked = []
+        while i is not None and i not in used:
+            used.add(i); walked.append(i); chain.append(pieces[i][0]); j = nxt.get(i)
+            if j is not None:
+                chain.append(over(pieces[i][0][-1], pieces[j][0][0]))
+            if j == k:
+                out.append(np.concatenate(chain)); walked = []; break
+            i = j
+        lost += len(walked)
+    return out, lost
+
+
+def _loops(x, V, F, inside=None, VN=None):
+    """the border where x crosses a half, as chains of points in space: [(points, closed)]. inside: per vertex, only
+    triangles wholly inside are cut (what one photo sees: the chain ends where the photo stops seeing). VN (the
+    surface's outward normals): every chain runs with x > half on its left, seen from outside"""
+    segs = []; tris = []
+    for t in (F if inside is None else F[inside[F].all(1)]):
+        a = x[t] > 0.5
+        if a.all() or (~a).all():
+            continue
+        pts = []
+        for i, j in ((0, 1), (1, 2), (2, 0)):
+            if a[i] != a[j]:
+                w = (0.5 - x[t[i]]) / (x[t[j]] - x[t[i]]); pts.append(((min(t[i], t[j]), max(t[i], t[j])), V[t[i]] * (1 - w) + V[t[j]] * w))
+        if len(pts) == 2:
+            segs.append(pts); tris.append(t)
+    at = {}
+    for k, (p, q) in enumerate(segs):
+        at.setdefault(p[0], []).append(k); at.setdefault(q[0], []).append(k)
+    used = np.zeros(len(segs), bool); out = []
+
+    def run(k0, first):                                # the chain from segment k0, leaving it by its end `first`
+        pts = [segs[k0][first][1]]; key = segs[k0][first][0]; keys = [key]
+        while True:
+            nx = [k for k in at[key] if not used[k]]
+            if not nx:
+                return pts, keys
+            k = nx[0]; used[k] = True; p, q = segs[k]; other = q if p[0] == key else p; pts.append(other[1]); key = other[0]; keys.append(key)
+
+    for k0 in range(len(segs)):
+        if used[k0]:
+            continue
+        used[k0] = True; fwd, fk = run(k0, 1); whole = fk[-1] == segs[k0][0][0] and len(fwd) > 2
+        back = [] if whole else run(k0, 0)[0]
+        chain = np.array(back[::-1] + fwd) if not whole else np.array([segs[k0][0][1]] + fwd)
+        if VN is not None:                             # which way round: the worn side on the left
+            t = tris[k0]; p, q = segs[k0][0][1], segs[k0][1][1]; nrm = VN[t].mean(0); on = x[t] > 0.5
+            if np.cross(nrm, q - p) @ (V[t][on].mean(0) - (p + q) / 2) < 0:
+                chain = chain[::-1]
+        out.append((chain, whole))
+    return out
+
+
+def _spline(chain, closed):
+    """the chain as a smooth curve in space: (points every STEP, its length), or (None, length) for a border too
+    short to be a garment's"""
+    from scipy.interpolate import splev, splprep
+    chain = chain[np.r_[True, np.linalg.norm(np.diff(chain, axis=0), axis=1) > 1e-5]]         # a joint repeats its point
+    length = float(np.linalg.norm(np.diff(chain, axis=0), axis=1).sum())
+    if length < MIN_LOOP or len(chain) < 8:
+        return None, length
+    pts = chain[:-1] if closed and np.linalg.norm(chain[0] - chain[-1]) < 1e-5 else chain
+    tck, _ = splprep(pts.T, per=closed, s=len(pts) * SMOOTH ** 2, k=3)
+    return np.array(splev(np.linspace(0, 1, max(60, int(length / STEP))), tck)).T, length
+
+
+def _fix(points, V, F):
+    """each point as (the model's triangle it lies on, its three weights): the nearest point of the surface"""
+    from scipy.spatial import cKDTree
+    tri = V[F]; _, near = cKDTree(tri.mean(1)).query(points, k=24)
+    best = np.full(len(points), 9e9); face = np.zeros(len(points), int); bary = np.zeros((len(points), 3))
+    for j in range(near.shape[1]):
+        fi = near[:, j]; a, b, c = tri[fi, 0], tri[fi, 1], tri[fi, 2]; q, w = _closest(points, a, b, c)
+        d = np.linalg.norm(q - points, axis=1); take = d < best; best[take] = d[take]; face[take] = fi[take]; bary[take] = w[take]
+    return face, bary
+
+
+def _closest(p, a, b, c):
+    """the nearest point of each triangle (a, b, c) to each p, and its weights: the point in the triangle's plane,
+    pulled back inside (weights cut at 0 and made to add to 1 again: exact inside, close enough just outside)"""
+    v0, v1, v2 = b - a, c - a, p - a
+    d00 = (v0 * v0).sum(1); d01 = (v0 * v1).sum(1); d11 = (v1 * v1).sum(1); d20 = (v2 * v0).sum(1); d21 = (v2 * v1).sum(1)
+    den = np.maximum(d00 * d11 - d01 * d01, 1e-18); v = (d11 * d20 - d01 * d21) / den; w = (d00 * d21 - d01 * d20) / den
+    bw = np.clip(np.stack([1 - v - w, v, w], 1), 0, None); bw /= np.maximum(bw.sum(1, keepdims=True), 1e-12)
+    return bw[:, :1] * a + bw[:, 1:2] * b + bw[:, 2:] * c, bw
+
+
+def level(shape):
+    """the surface of a shape (the model fitted to the photos' outlines) at the level the curves are fixed to: split
+    once more (triangles of 6-8 mm: an edge cut through 3 cm triangles is a row of straight pieces)"""
+    import shape_guide
+    return shape_guide.finer(shape.V, shape.F)
+
+
+def model_level(L):
+    """the figure's model itself, standing where the front photo has her, at the level the curves are fixed to:
+    (vertices, faces, the lines L in the model's units)"""
+    import shape_guide
+    V, F, Lm = shape_guide.model_surface(L)
+    return shape_guide.finer(*shape_guide.finer(V, F)), Lm
+
+
+def fit(P, L, say=lambda *a: None):
+    """the set of a figure, found from her front and back photo ALONE and fixed to her model: what she wears is
+    decided once the two photos that define her are there, before any other is drawn.
+      1. the front photo, on the front of the model: each vertex it sees squarely is told what it wears; the border is
+         cut through the triangles: pieces of curves in space, each ending where the front photo stops seeing
+      2. the back photo, on the back of the model: the same
+      3. the pieces are joined end to end over what neither sees, into closed curves, and each is fitted with a smooth
+         closed curve in space
+      4. the model is dressed: the vertices inside the curves wear the garment (dress() raises them)
+    Returns {'curves': [{'kind', 'closed', 'length', 'face', 'bary'}], 'wear': {kind: [vertices]}, 'on': triangles}"""
+    import guides
+    import shape_guide
+    (V, F), Lm = model_level(L); mesh = _Mesh(V, F); VN, _ = _normals(V, F); size = P.mask(guides.FULL[0]).shape[0]
+    h = V[:, 1] - V[:, 1].min()                         # the model is 1 tall
+    zone = dict(top=(h > TRUNK[0]) & (h < shape_guide.NECK - 0.01) & (np.abs(V[:, 0]) < TRUNK[1]), bot=h < LEGS)
+    sides = {}
+    for a in (0, 180):
+        cam = dict(shape_guide.spec_camera(a, 0.0, Lm), size=size)
+        sides[a] = _side(P.image(guides.FULL[a]), P.mask(guides.FULL[a]), L, cam, V, F, VN, mesh)
+    curves = []; wear = {}
+    for kind in KINDS:
+        pieces = {}; closed_ = []; said = {}
+        for a, (sees, got) in sides.items():
+            if kind not in got:
+                pieces[a] = []; continue
+            x = mesh.fill(got[kind] * zone[kind], sees); x = mesh.smooth(x); x, _ = mesh.without_patches(x); said[a] = (sees, x)
+            chains = _loops(x, V, F, inside=sees, VN=VN)
+            pieces[a] = [(c, a) for c, whole in chains if not whole and len(c) >= 4 and np.linalg.norm(np.diff(c, axis=0), axis=1).sum() > MIN_PIECE]
+            closed_ += [c for c, whole in chains if whole]
+        if os.environ.get('GARMENT_DEBUG'):
+            for a in pieces:
+                for c, _ in pieces[a]:
+                    say(f'   {kind} {a:3d}: 長 {np.linalg.norm(np.diff(c, axis=0), axis=1).sum():.3f}  ' + '  ->  '.join(f'x {e[0]:+.2f} h {e[1] - V[:, 1].min():.2f} z {e[2]:+.2f}' for e in (c[0], c[-1])))
+        joined, lost = _ends_joined(pieces[0] + pieces[180], V, mesh); n0 = len(curves)
+        for chain in joined + closed_:
+            c, length = _spline(chain, True)
+            if c is None:
+                continue
+            face, bary = _fix(c, V, F)
+            curves.append(dict(kind=kind, closed=True, length=round(length, 4), face=face.tolist(), bary=np.round(bary, 5).tolist()))
+        # dressed: a vertex a photo sees wears what that photo says; what neither sees takes what is worn around it
+        known = np.zeros(len(V), bool); x = np.zeros(len(V))
+        for a, (sees, xa) in said.items():
+            x = np.where(sees & ~known, xa, x); known |= sees
+        x = mesh.fill(x, known) * zone[kind]; x, _ = mesh.without_patches(mesh.smooth(x, 2))
+        wear[kind] = np.nonzero(x > 0.5)[0].tolist()
+        say(f'{KINDS[kind]}: 正面 {len(pieces[0])} 段、背面 {len(pieces[180])} 段，接成 {len(curves) - n0} 條完整的邊' + (f'（{lost} 段接不上）' if lost else ''))
+    return dict(curves=curves, wear=wear, on=int(len(F)), photos=[guides.FULL[0], guides.FULL[180]])
+
+
+def dress(G, V, F, lift=None):
+    """the model with its clothes on: the vertices that wear a garment are raised off the body by LIFT (the person,
+    2026-12-03: 「衣服就是讓整個身體突出一些，所以我們能不能幫模型穿衣服」), with a step at the garment's edge.
+    Returns (vertices, {kind: per face, True where the garment is})"""
+    if len(F) != G['on']:
+        raise ValueError(f'這一套衣服定在 {G["on"]} 個三角形的模型上，這個模型有 {len(F)} 個：不是同一個模型')
+    VN, _ = _normals(V, F); tall = float(np.ptp(V[np.unique(F), 1])); up = np.zeros(len(V)); faces = {}
+    for kind, idx in G.get('wear', {}).items():
+        on = np.zeros(len(V), bool); on[np.asarray(idx, int)] = True
+        up = np.maximum(up, on * (LIFT if lift is None else lift) * tall); faces[kind] = on[F].sum(1) >= 2
+    return V + VN * up[:, None], faces
+
+
+def place(G, V, F):
+    """the curves in space on a model standing as (V, F) has it: [(kind, closed, points (n, 3))]. (V, F): the model's
+    surface at the level the set is fixed to (level(shape), or any model of the same build split as often)"""
+    if len(F) != G['on']:
+        raise ValueError(f'這一套衣服的邊線定在 {G["on"]} 個三角形的模型上，這個模型有 {len(F)} 個：不是同一個模型')
+    out = []
+    for c in G['curves']:
+        f = np.asarray(c['face'], int); b = np.asarray(c['bary'], float); tri = V[F[f]]
+        out.append((c['kind'], c['closed'], (b[:, :, None] * tri).sum(1)))
+    return out
+
+
+def seen(placed, V, F, cam, size, shape=None, surface=None):
+    """the curves as a camera sees them: [(kind, [runs of (col, row) in a picture `size` large])], only where the
+    curve is in front of the body. surface: what this camera sees of the model, when the caller has it already"""
+    import shape_guide
+    shape = shape or (size, size); Xs = surface if surface is not None else shape_guide.surface(V, F, cam, shape)[0]
+    k = shape[0] / cam.get('size', shape[0]); out = []
+    for kind, closed, c in placed:
+        if closed:
+            c = np.r_[c, c[:1]]
+        u, v = camera.project(c, cam); u, v = u * k, v * k
+        ui = np.clip(np.round(u).astype(int), 0, shape[1] - 1); vi = np.clip(np.round(v).astype(int), 0, shape[0] - 1)
+        vis = np.linalg.norm(np.nan_to_num(Xs[vi, ui], nan=9e9) - c, axis=1) < NEAR
+        runs = []; start = None
+        for i in range(len(c) + 1):
+            if i < len(c) and vis[i]:
+                start = i if start is None else start
+            elif start is not None:
+                if i - start >= 2:
+                    runs.append(np.stack([u[start:i], v[start:i]], 1))
+                start = None
+        out.append((kind, runs))
+    return out
+
+
+def draw(im, lines, colours, thick=None):
+    """the lines of seen() on a picture as large as they were asked for"""
+    thick = thick or max(2, im.shape[0] // 400)
+    for kind, runs in lines:
+        for r in runs:
+            cv2.polylines(im, [np.round(r * 4).astype(np.int32)], False, colours[kind], thick, cv2.LINE_AA, shift=2)
+    return im
+
+
+def of(P, L, cache=None, ws=None, say=lambda *a: None):
+    """the set this figure's pictures are drawn from: the one kept in its folder (`ws`, or found from the photos'
+    folder upward), else the one found in the front and back photo that are there now (kept in `cache` by what it was
+    found from). None while there is no back photo. A kept set that is fixed to another model is an error"""
+    import guides
+    import shape_guide
+    d = os.path.abspath(ws or P.folder)
+    for _ in range(5):
+        if os.path.isfile(os.path.join(d, FILE)):
+            G = load(d, shape_guide.TEMPLATE); G['kept'] = d
+            return G
+        if ws or d == os.path.dirname(d):
+            break
+        d = os.path.dirname(d)
+    two = [guides.FULL[0], guides.FULL[180]]
+    if not all(P.has(n) and P.image(n) is not None for n in two) or P.image(two[1]).shape != P.image(two[0]).shape:
+        return None
+    key = hashlib.sha1((model_key(shape_guide.TEMPLATE) + ''.join(n + P.digest(n) for n in two) + json.dumps([L['top'], L['floor'], L['cx']])).encode()).hexdigest()[:16]
+    path = os.path.join(cache, f'garments_{key}.json') if cache else None
+    if path and os.path.isfile(path):
+        return json.load(open(path))
+    G = fit(P, L, say)
+    if path:
+        os.makedirs(cache, exist_ok=True); json.dump(G, open(path, 'w'), ensure_ascii=False)
+    return G
+
+
+def model_key(template):
+    """which model a set is fixed to: the model file's own digest"""
+    return hashlib.sha1(open(template, 'rb').read()).hexdigest()[:16]
+
+
+def save(folder, G, template=None):
+    G = dict(G, model=model_key(template) if template else None)
+    path = os.path.join(folder, FILE); json.dump(G, open(path, 'w'), ensure_ascii=False)
+    return path
+
+
+def load(folder, template=None):
+    """the figure's set, or None when there is none; a set fixed to another model than `template` is an error (the
+    model was fitted again: the set has to be found again on it)"""
+    path = os.path.join(folder, FILE)
+    if not os.path.isfile(path):
+        return None
+    G = json.load(open(path))
+    if template and G.get('model') and G['model'] != model_key(template):
+        raise ValueError(f'{path} 是定在另一個模型上的（模型重新調過）：要在現在的模型上重新找一次')
+    return G
+
+
+RED, BLUE = (40, 40, 230), (230, 120, 0)
+VIEWS = [(a, 0.0) for a in range(0, 360, 45)] + [(45, 30.0), (225, 30.0), (135, -20.0), (315, -20.0)]
+
+
+def sheet(G, P, L, out):
+    """for the person to look at before the set is used: the dressed model with the curves, and the same curves on
+    the photo, from twelve sides. The curves are the model's: on a photo whose figure is not the model's shape they
+    lie where the model has them"""
+    import guides
+    import shape_guide
+    (V, F), Lm = model_level(L); V, _ = dress(G, V, F); placed = place(G, V, F); size = P.mask(guides.FULL[0]).shape[0]; tiles = []
+    for a, tilt in VIEWS:
+        name = guides.FULL[a] if not tilt else f'{"el30" if tilt > 0 else "low20"}_{a:03d}deg'
+        im = P.image(name) if P.has(name) else None
+        mod = shape_guide.model_picture(size, None, float(a), tilt, L=L, dress=G).copy()
+        lines = seen(placed, V, F, dict(shape_guide.spec_camera(a, tilt, Lm), size=size), size); draw(mod, lines, dict(top=RED, bot=BLUE))
+        im = np.full_like(mod, 255) if im is None or im.shape[0] != size else draw(im.copy(), lines, dict(top=RED, bot=BLUE))
+        m = mod.max(2) < 250; ys, xs = np.nonzero(m); y0, y1 = max(0, ys.min() - 10), min(size, ys.max() + 10); c = int(xs.mean())
+        x0, x1 = max(0, c - int(0.22 * size)), min(size, c + int(0.22 * size))
+        t = np.hstack([mod[y0:y1, x0:x1], im[y0:y1, x0:x1]]); t = cv2.resize(t, (460, int(t.shape[0] * 460 / t.shape[1])))
+        cv2.putText(t, name, (6, 18), 0, 0.5, (0, 0, 0), 1, cv2.LINE_AA); tiles.append(t)
+    hh = max(t.shape[0] for t in tiles); tiles = [np.pad(t, ((0, hh - t.shape[0]), (0, 0), (0, 0)), constant_values=255) for t in tiles]
+    cv2.imwrite(out, np.vstack([np.hstack(tiles[i:i + 4]) for i in range(0, 12, 4)]), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    return out
+
+
+def main(argv=None):
+    """figure_garments.py PHOTOS FOLDER [--cache DIR] [--model MODEL_LOCK]: find the set of the figure in PHOTOS, keep
+    it in FOLDER and draw the sheet to look at"""
+    import argparse
+    import guides
+    import shape_guide
+    ap = argparse.ArgumentParser(); ap.add_argument('photos'); ap.add_argument('folder'); ap.add_argument('--cache'); ap.add_argument('--model')
+    a = ap.parse_args(argv)
+    if a.model:                                        # the figure's locked model, as figure_model.use loads it
+        lock = json.load(open(a.model, encoding='utf-8')); cache = os.path.join(os.path.dirname(os.path.abspath(a.model)), 'model')
+        if guides.the_model(dict(lock.get('build') or {}, follow=bool(lock.get('fitted_to')), fitted=lock.get('fitted_to')), cache) is None:
+            print('鎖住的模型載不到'); return 1
+        print('模型：', shape_guide.TEMPLATE)
+    P = guides.Photos(a.photos); L = guides.front_lines(P.mask(guides.FULL[0]))
+    import time
+    t0 = time.time(); G = fit(P, L, say=print); os.makedirs(a.folder, exist_ok=True); print(f'{time.time() - t0:.0f} 秒')
+    print(save(a.folder, G, shape_guide.TEMPLATE)); print(sheet(G, P, L, os.path.join(a.folder, 'garment_curves.jpg')))
+    for c in G['curves']:
+        print(' ', KINDS[c['kind']], '封閉' if c['closed'] else '沒有封閉', f'長 {c["length"]:.2f}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

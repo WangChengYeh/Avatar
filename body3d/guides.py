@@ -1153,7 +1153,15 @@ def body_shape(P, L, cache=None, need=(0, 180), top=True):
         # 21 px to the side, and the photos, drawn on them to the pixel, were sent back three times)
         arms = ct.rebuilt_arms(P.mask(FULL[0]), P.mask('top')) if top and P.has('top') and P.image('top') is not None else None
         pts = None if not arms else arms[0] + [0.0, (L['floor'] - L['top']) / L['s'] / 2, 0.0]      # heights from the floor
-        return shape_guide.Shape({a: P.image(FULL[a]) for a in have}, {a: P.mask(FULL[a]) for a in have}, L, cache, arms=pts), ''
+        shape = shape_guide.Shape({a: P.image(FULL[a]) for a in have}, {a: P.mask(FULL[a]) for a in have}, L, cache, arms=pts)
+    except Exception as error:                     # no scipy / trimesh, outlines that carve nothing: the old guides stand
+        return None, f'沒有算出來（{type(error).__name__}: {error}）'
+    try:
+        # what she wears, as the one set of curves on her model: every guide's garment lines are that set seen from the
+        # guide's camera (the person, 2026-12-03: 「我要的是 3D 模型只有一套，圖形只是它的投影」)
+        import figure_garments
+        shape.curves = figure_garments.of(P, L, cache)
+        return shape, ''
     except Exception as error:                     # no scipy / trimesh, outlines that carve nothing: the old guides stand
         return None, f'沒有算出來（{type(error).__name__}: {error}）'
 

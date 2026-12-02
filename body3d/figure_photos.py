@@ -135,23 +135,41 @@ USED = 'photos_corrected'  # in a run's output folder: the photos the run works 
 RECORD = 'photo_light.json'
 
 
+ROUNDS = 4                 # the light is read, undone, and read again
+
+
 def stage_light(images, masks, V, F, cam_of, axis):
-    """the light of the level photos while they are being drawn, before any result exists: {angle: {'side', 'by'}}.
+    """the light of a ring of photos while they are being drawn, before any result exists: ({angle: {'side', 'by'}},
+    {angle: how far each pixel's surface is turned to its camera's right}).
     images, masks: {angle: BGR, outline}; V, F: the model under them; cam_of(angle): its camera for a picture
-    cam['size'] large; axis: the column of the body's axis. A front or back photo is read against itself, a photo to
-    one side against the photo to the other; a photo with nothing to be read against takes the mean of the others
-    ('by': 'itself' | 'pair' | 'others'), since the image tool lights every photo of a set the same way
-    (Gemini avatar_001: +0.21 in all eight)"""
+    cam['size'] large; axis: the column the ring's pictures mirror about. A front or back photo is read against itself,
+    a photo to one side against the photo to the other; a photo with nothing to be read against takes the mean of the
+    others ('by': 'itself' | 'pair' | 'others'), since the image tool lights every photo of a set the same way (Gemini
+    avatar_001: +0.21 in all eight).
+    It is undone and read again, up to ROUNDS times, until a reading finds less than NO_LIGHT more. That adds little
+    (Gemini avatar_001: 0.13 after one reading, 0.15 after four, where the whole set on the finished surface gives
+    0.21): what is left is what the model under the photo cannot tell, and the texture step undoes it"""
     turned = {a: _turned_right(V, F, cam_of(a), images[a].shape[0], cam_of(a).get('size', images[a].shape[0]))[0] for a in images}
-    out = {}
-    for a in sorted(images):
-        b = (360 - a) % 360
-        if b not in images or a in out:
-            continue
-        s, n = side_from_mirror(images[a], turned[a], masks[a] > 0, images[b], turned[b], masks[b] > 0, axis)
-        if s is not None:
-            for k in {a, b}:
-                out[k] = dict(side=float(np.clip(s, -STAGE_MAX, STAGE_MAX)), by='itself' if a == b else 'pair', pixels=n)
+    person = {a: masks[a] > 0 for a in images}
+    out = {}; now = dict(images)
+    for _ in range(ROUNDS):
+        more = {}
+        for a in sorted(images):
+            b = (360 - a) % 360
+            if b not in images or a in more:
+                continue
+            s_, n = side_from_mirror(now[a], turned[a], person[a], now[b], turned[b], person[b], axis)
+            if s_ is not None:
+                for k in {a, b}:
+                    more[k] = (s_, n, 'itself' if a == b else 'pair')
+        if not more or max(abs(v[0]) for v in more.values()) < NO_LIGHT:
+            for k, (s_, n, by) in more.items():
+                out.setdefault(k, dict(side=0.0, by=by, pixels=n))
+            break
+        for k, (s_, n, by) in more.items():
+            total = float(np.clip(out.get(k, {}).get('side', 0.0) + s_, -STAGE_MAX, STAGE_MAX))
+            out[k] = dict(side=total, by=by, pixels=n)
+            now[k] = undo(images[k], person[k], turned[k], 1.0, total)
     known = [v['side'] for v in out.values()]
     for a in images:
         if a not in out and known:
@@ -161,11 +179,12 @@ def stage_light(images, masks, V, F, cam_of, axis):
 
 def prepare(photos, dst, say=print):
     """the photos a run works on, made from the photos as drawn before anything else looks at them (the person,
-    2026-12-03: 「原圖只是記錄AI 給的，實際用的都是修正過的」): every photo into `dst` with its light undone as far as it can
-    be told this early, and what was done to each in dst/photo_light.json. Returns dst.
-    The level photos: each read against its mirror (stage_light). The two tilted rings: the level photos' mean (the
-    image tool lights a set one way), on the model seen by their own cameras. The view from above and the head
-    close-ups: copied as drawn and marked so; their light is the bake's to measure, on the surface itself (write)"""
+    2026-12-03: 「原圖只是記錄AI 給的，實際用的都是修正過的」): all 33 into `dst` with their light undone, and what was done
+    to each in dst/photo_light.json. Returns dst.
+    The level photos and the head close-ups are each read against their mirror, on the model as their own camera sees
+    it (stage_light). The two tilted rings take the level photos' mean (the image tool lights a set one way). The view
+    from above is copied as drawn: its light is a slope across the picture, which the texture step undoes.
+    A photo that cannot be read (no front photo to stand the model by, another size) is copied as drawn and marked so"""
     import shutil
     import guides
     import shape_guide
@@ -176,31 +195,50 @@ def prepare(photos, dst, say=print):
     except ImportError:
         pass
     os.makedirs(dst, exist_ok=True)
-    P = guides.Photos(photos); got, turned = P.light(); record = {}
+    P = guides.Photos(photos); got, turned = P.light(); record = {}; plan = {}
     m0 = P.mask(guides.FULL[0]); L = guides.front_lines(m0) if m0 is not None else None
     mean = float(np.mean([v['side'] for v in got.values()])) if got else 0.0
-    model = shape_guide.model_surface(L) if L else None
+    for n, v in got.items():
+        plan[n] = (v['side'], v['by'], turned[n])
+    if L and got:
+        V, F, Lm = shape_guide.model_surface(L); H, W = m0.shape[:2]
+        same = lambda n: P.has(n) and P.original(n) is not None and P.original(n).shape[:2] == (H, W)
+        for ring, tilt in ct.RING_TILT.items():        # from above and from below at an angle: the level photos' light
+            for a in guides.ANGLES:
+                n = f'{ring}_{a:03d}deg'
+                if same(n):
+                    cam = dict(shape_guide.spec_camera(float(a), tilt, Lm), size=H)
+                    plan[n] = (mean, 'level photos', _turned_right(V, F, cam, H, H)[0])
+        # the close-ups: the same-angle level camera four times nearer, aimed 12.8 cm below the top of the head
+        half = W / ct.HEAD_ZOOM / 2; cy = L['top'] + 0.128 * ct.SPEC_HEIGHT / 1.65 * L['s']
+        def head_cam(a):
+            c = shape_guide.spec_camera(float(a), 0.0, Lm)
+            return dict(c, s=c['s'] * ct.HEAD_ZOOM, cu=ct.HEAD_ZOOM * (c['cu'] - (W / 2 - half)), cv=ct.HEAD_ZOOM * (c['cv'] - (cy - half)), size=H)
+        heads = {a: P.original(f'head_{a:03d}deg') for a in guides.ANGLES if same(f'head_{a:03d}deg')}
+        if heads:
+            hg, ht = stage_light(heads, {a: P.mask(f'head_{a:03d}deg') for a in heads}, V, F, head_cam, W / 2)
+            for a, v in hg.items():
+                plan[f'head_{a:03d}deg'] = (v['side'], v['by'], ht[a])
+        # the view from above is left as drawn here. What it has is not a light from the side of her surfaces (the tops
+        # of both arms face the camera alike) but a slope across the picture: Gemini avatar_001, the arm at the right
+        # end 19 % brighter than the one at the left. The bake undoes that along the arms (bake33 CURVE), on the surface
+        if same('top'):
+            plan['top'] = (0.0, 'the texture step', None)
     for f in sorted(os.listdir(photos)):
         n, ext = os.path.splitext(f)
         if ext.lower() != '.jpg':
             continue
-        src, out = os.path.join(photos, f), os.path.join(dst, f); im = None
-        if n in got:
-            side, by, t = got[n]['side'], got[n]['by'], turned[n]
-        elif n.split('_')[0] in ct.RING_TILT and model and got and P.original(n) is not None and P.original(n).shape[:2] == m0.shape[:2]:
-            V, F, Lm = model
-            cam = dict(shape_guide.spec_camera(float(int(n.split('_')[1][:3])), ct.RING_TILT[n.split('_')[0]], Lm), size=m0.shape[0])
-            side, by = mean, 'level photos'; t = _turned_right(V, F, cam, m0.shape[0], m0.shape[0])[0]
+        side, by, t = plan.get(n, (0.0, 'not read', None))
+        change = t is not None and abs(side) >= NO_LIGHT
+        if change:
+            cv2.imwrite(os.path.join(dst, f), undo(P.original(n), P.mask(n), t, 1.0, side), [cv2.IMWRITE_JPEG_QUALITY, 97])
         else:
-            side, by, t = 0.0, 'not measured yet', None
-        if t is not None and abs(side) >= NO_LIGHT:
-            cv2.imwrite(out, undo(P.original(n), P.mask(n), t, 1.0, side), [cv2.IMWRITE_JPEG_QUALITY, 97])
-        else:
-            shutil.copyfile(src, out)                  # nothing to undo, or nothing known yet: the same file
-        record[n] = dict(side=round(float(side), 4), by=by, changed=bool(t is not None and abs(side) >= NO_LIGHT))
+            shutil.copyfile(os.path.join(photos, f), os.path.join(dst, f))       # nothing to undo: the same file
+        record[n] = dict(side=round(float(side), 4), by=by, changed=bool(change))
     json.dump(record, open(os.path.join(dst, RECORD), 'w'), ensure_ascii=False, indent=1)
-    done = sum(v['changed'] for v in record.values())
-    say(f'照片：{len(record)} 張，{done} 張的光先修正了（水平那一圈的側光平均 {mean:+.2f}），放在 {dst}；原圖只是紀錄，沒有動')
+    unread = sorted(n for n, v in record.items() if v['by'] == 'not read')
+    say(f'照片：{len(record)} 張，{sum(v["changed"] for v in record.values())} 張的光修正了（水平那一圈的側光平均 {mean:+.2f}），放在 {dst}；原圖只是紀錄，沒有動'
+        + (f'；量不到光、照原樣複製的：{"、".join(unread)}' if unread else ''))
     return dst
 
 
