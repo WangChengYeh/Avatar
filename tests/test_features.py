@@ -1,4 +1,7 @@
 """第 4 關的五官逐項比（feature_compare.py）：不需要照片與 mediapipe 的部分"""
+import os
+import sys
+
 import numpy as np
 
 import feature_compare as fc
@@ -43,3 +46,32 @@ def test_the_report_names_the_feature_and_what_to_look_at():
 def test_limits_sit_above_the_perfect_photos():
     assert fc.PERFECT['place'] < fc.PLACE_PASS < fc.PLACE_FAIL and fc.PERFECT['shape'] < fc.SHAPE_PASS < fc.SHAPE_FAIL
     assert fc.PERFECT['line'] < fc.LINE_PASS < fc.LINE_FAIL
+
+
+def test_a_brightness_factor_at_the_end_of_its_range_fails_gate_4(tmp_path):
+    """the user, 2026-12-02: "手臂黑", "Check 沒看到？". The top of the arms of Gemini avatar_001 was painted by the view
+    from above at 0.80, the floor of the range the bake holds a factor in, for weeks, and no check read the factors"""
+    import json
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d'))
+    import brightness_compare as bc
+    assert bc.factors(str(tmp_path)) is None                                    # a run without the bake: nothing to say
+    ok = {'01_000deg_front': 1.0, 'el30_090deg': 0.90, 'top': 0.97, 'head_000deg': 1.08}
+    json.dump(ok, open(tmp_path / 'colour_gain.json', 'w'))
+    r = bc.factors(str(tmp_path)); assert r['level'] == 'PASS' and not r['at_end'] and 'el30_090deg 0.90' in r['line']
+    json.dump(dict(ok, top=0.8), open(tmp_path / 'colour_gain.json', 'w'))
+    r = bc.factors(str(tmp_path)); assert r['level'] == 'FAIL' and r['at_end'] == [('top', 0.8)] and 'top 0.80' in r['line']
+    json.dump(dict(ok, head_000deg=1.25), open(tmp_path / 'colour_gain.json', 'w'))
+    assert bc.factors(str(tmp_path))['at_end'] == [('head_000deg', 1.25)]
+
+
+def test_the_result_is_measured_against_its_photo_for_brightness():
+    """the same figure a third darker over a part of it: the whole is a little darker, and that part is counted"""
+    import brightness_compare as bc
+    photo = np.full((400, 400, 3), 255, np.uint8); mask = np.zeros((400, 400), bool); mask[50:350, 100:300] = True
+    photo[mask] = (150, 170, 200)
+    same = bc.view(photo, mask, photo.copy(), mask)
+    assert abs(same[0]) < 0.5 and same[1] == 0 and same[2] == 0
+    dark = photo.copy(); dark[50:150, 100:300] = (100, 113, 133)                # the top third, a third darker
+    off, darker, brighter = bc.view(photo, mask, dark, mask)
+    assert off < 0.5 and 0.25 < darker < 0.40 and brighter == 0
+    assert bc.view(photo, np.zeros((400, 400), bool), dark, mask) is None        # nothing shared: not measured

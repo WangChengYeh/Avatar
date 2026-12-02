@@ -924,6 +924,22 @@
    "where": "第 4 關",
    "what": "俯角仰角照每一區對不上的面積：通過"
   },
+  "gate4.BRIGHT_AREA_WARN": {
+   "limit": 0.3,
+   "unit": "比例",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "成品比照片亮或暗超過 25／255 的面積：提醒"
+  },
+  "gate4.BRIGHT_OFF_WARN": {
+   "limit": 12.0,
+   "unit": "／255",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "成品整個人物比照片亮或暗：提醒"
+  },
   "gate4.VIEW_WARN": {
    "limit": 0.12,
    "unit": "比例",
