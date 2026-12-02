@@ -1,0 +1,58 @@
+# Avatar demo（three.js）
+
+[返回 README](../README.md)
+
+成品的 rigged GLB 在 three.js 的 3D 空間裡，用它自己的骨架做 60 秒的動作，可以連聲音錄成影片。兩個 demo：
+
+| demo | 頁面 | 程式 | 內容 |
+| --- | --- | --- | --- |
+| 瑜伽教練 demo | `yoga_coach.html` | `yoga_coach.js` | 攝影棚和瑜伽墊，人站在原地做瑜伽的動作，相機慢慢繞；聲音是柔和的背景音、頌缽和教練的口令 |
+| 運動選手 demo | `athlete.html` | `athlete.js` | 國際體操賽的場館，地板項目：會在地板上移動，有劈腿跳、單足旋轉、轉體跳；轉播的鏡頭和字卡；聲音是地板音樂、觀眾、掌聲和播報 |
+
+`index.html` 是兩個 demo 的入口。
+
+**GLB、錄出來的畫面、聲音檔和 mp4 不在 repo 裡**（人在 2026-12-02 定的：「Repo 不放GLB 也不放mp4」）：它們帶著人物的樣子，repo 是公開的。GLB 怎麼放見 [assets/README.md](assets/README.md)。
+
+## 看
+
+    python3 demo/server.py 8765
+    # 瀏覽器開 http://localhost:8765/
+
+three.js 0.170 是頁面執行時從 jsdelivr 載入的，要連網。網址加 `?avatar=chatgpt` 換另一個 avatar。
+
+## 運動選手 demo 的場館
+
+- 14 × 14 公尺的台面，裡面 12 × 12 的比賽區（白線）、藍色地毯；台邊四面會跑字的 LED 看板。
+- 一圈 14 層的看台，11000 個觀眾色塊，隨機的相機閃光（跳躍和結束時比較多）。
+- 天花板一圈燈架和光柱；跟著選手的主燈，地上是真的影子（shadow map）。
+- 正後方的大螢幕：項目、選手名、計時，最後顯示分數。場邊有裁判席、平衡木、高低槓。
+- 轉播字卡：左上 LIVE 和項目、右上計時、開場和結尾的選手名條、每個動作的名稱；最後幾秒彩帶落下。
+- 沒有用奧運五環和奧運的名稱（受保護的標誌）：賽事名稱是虛構的。選手名、賽事名、分數在 `athlete.js` 最上面。
+
+## 動作怎麼寫
+
+- 姿勢在 `POSE`：每根骨頭繞房間的軸轉幾度（T 字站姿時的讀法；x 是她的左手邊、y 向上、z 向前）。和 `body3d/pose_view.py` 第 4 關九個瑜伽姿勢是同一套寫法，那九個姿勢量過不會破圖。
+- 運動選手 demo 的時間表用 `at(秒, 姿勢, { x, z, yaw, lift })`：在地板上的位置、面向、離地的高度；`run()` 是小跑。瑜伽教練 demo 是 `KEYS` 裡的 `[秒, 姿勢, 離地]`。
+- 腳會自動貼地：每一格把最低的那隻腳放回站著時的高度。
+- 運動選手 demo 的鏡頭在 `SHOTS`：從第幾秒開始、相機放哪裡、看哪裡、視角多大，硬切。
+
+## 錄影
+
+不是螢幕錄影：一格一格算（第 i 格是 i／30 秒），每一格轉成 JPEG 送給 `server.py` 存進 `frames/<名字>/`。頁面上的「錄 60 秒」按鈕會算完 1800 格；也可以在主控台分批呼叫 `window.__sync(第幾格, 到第幾格, '資料夾名')`。送出用同步的方式：頁面在背景時瀏覽器會把非同步的工作放慢，同步的不會。
+
+## 聲音
+
+`make_audio.py` 產生 60 秒的聲音：音樂和音效是程式合成的（numpy、scipy），人聲是 macOS 內建的 `say`（中文美佳、英文 Samantha）。沒有下載任何音樂或素材。口令和音效的時間照兩個時間表排，改動作的時間要一起改。
+
+    python3 demo/make_audio.py yoga demo/audio/yoga.wav
+    python3 demo/make_audio.py athlete demo/audio/athlete.wav
+
+## 合成 mp4（60 秒、1280×720、30 fps）
+
+    ffmpeg -framerate 30 -i demo/frames/gemini_yoga_coach/%05d.jpg -i demo/audio/yoga.wav -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -b:a 192k -shortest demo/out/yoga_coach_demo_60s.mp4
+    ffmpeg -framerate 30 -i demo/frames/gemini_athlete/%05d.jpg -i demo/audio/athlete.wav -c:v libx264 -pix_fmt yuv420p -crf 23 -c:a aac -b:a 192k -shortest demo/out/athlete_demo_60s.mp4
+
+## 注意
+
+- macOS 上，由別的 app 啟動的 `server.py` 可能讀不到 `~/Documents`（資料夾權限）：把 `demo/` 複製到別處再跑，或從終端機啟動。
+- 觀眾是色塊，不是人形。小跑只是左右腳交替；跳躍沒有助跑和落地的細節。合成的音樂像電子琴的示範曲。
