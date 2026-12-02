@@ -4,6 +4,15 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## release.py：一個指令組出整個 release，含兩支 demo 影片（2026-12-02）
+
+人說的：「demo mp4 影片是release 的一部分，放進release script」；「整個code 製作mp4 放進release script」。
+
+- `body3d/release.py`（新）：`release.py <輸出資料夾> --agent … --release N --seen seen.json --to …` 組出 `Release N/`，檔名都帶 release 號碼：兩個 GLB、預覽圖、手放下來的圖、九個姿勢的圖、`…_yoga_coach_demo.mp4`、`…_athlete_demo.mp4`、品質頁、說明頁。
+- 兩支影片由程式從頭做到尾：這個 release 的 GLB 放進 `demo/` 的副本，無頭 Chrome 載入頁面一格一格算 1800 格，`demo/make_audio.py` 合成聲音，ffmpeg 合成。`demo/` 的頁面加了 `record=1`（載入完自己開始錄），`server.py` 加了 `/done`。
+- 量到的：Gemini avatar_001 的 2.53.0 成品，整個 release 8 個檔約 4 分鐘；兩支影片各 1800 格、60.0 秒、有聲音。
+- 沒有達到門檻時結束碼 2（`--below-bar` 才照發）；做不出來的檔列在說明頁，不會默默少掉。只組資料夾，不上傳；GLB 和 mp4 不進 GitHub。
+
 ## 兩個 demo：瑜伽教練、運動選手（three.js，2026-12-02）
 
 人說的：「寫一個demo app: 一個 JavaScript 使用three.js 創造3D 空間, 使用avatar 在裡面做體操表演，錄成 1 min 影片」；看過之後：「環境有點陽春，可以刻畫奧運的表演」；「把這幾個demo 都放進GitHub repo」；「一個是瑜伽教練 demo, 一個是運動選手demo」；「Repo 不放GLB 也不放mp4」；「要適合的聲音可以一起放進去mp4?」。

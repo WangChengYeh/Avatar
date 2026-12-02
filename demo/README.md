@@ -52,6 +52,10 @@ three.js 0.170 是頁面執行時從 jsdelivr 載入的，要連網。網址加 
     ffmpeg -framerate 30 -i demo/frames/gemini_yoga_coach/%05d.jpg -i demo/audio/yoga.wav -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -b:a 192k -shortest demo/out/yoga_coach_demo_60s.mp4
     ffmpeg -framerate 30 -i demo/frames/gemini_athlete/%05d.jpg -i demo/audio/athlete.wav -c:v libx264 -pix_fmt yuv420p -crf 23 -c:a aac -b:a 192k -shortest demo/out/athlete_demo_60s.mp4
 
+## Release 裡的兩支影片
+
+發 release 的時候不用照上面手動做：`body3d/release.py` 會用那個 release 的 GLB 把兩支影片錄好、配好聲音、放進 release 資料夾（見 [docs/Release-Quality.md](../docs/Release-Quality.md)）。它開無頭 Chrome 載入 `yoga_coach.html?record=1` 和 `athlete.html?record=1`：網址有 `record=1` 時頁面載入完就自己開始錄，錄完通知 `server.py`。
+
 ## 注意
 
 - macOS 上，由別的 app 啟動的 `server.py` 可能讀不到 `~/Documents`（資料夾權限）：把 `demo/` 複製到別處再跑，或從終端機啟動。

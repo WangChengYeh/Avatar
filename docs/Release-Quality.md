@@ -51,6 +51,17 @@ uv run python body3d/release_score.py <重建的輸出資料夾> <seen.json>  > 
 - **80 分以上的 Release（0.3 起）：九個姿勢都不能破圖。** 分數到了但有破圖，不算達到。沒有擺姿勢量過的成品算「不知道」，也不算達到。
 - 60、70 分的 Release（0.1、0.2）可以有破圖；品質頁上照實寫有或沒有。
 
+## 怎麼組一個 release
+
+    python body3d/release.py <run_all 的輸出資料夾> --agent gemini --avatar avatar_001 --release 0.3 --seen seen.json --to <放哪裡>
+
+`release.py` 在 `<放哪裡>/Release 0.3/` 組出整個 release，檔名都帶 release 號碼：兩個 GLB、四個方向的預覽圖、手放下來的圖、九個瑜伽姿勢的圖、**兩支 demo 影片**（瑜伽教練、運動選手，各 60 秒、有聲音）、品質頁、說明頁。
+
+- 兩支影片整個由程式做（人在 2026-12-02 定的：「demo mp4 影片是release 的一部分，整個code 製作mp4 放進release script」）：把這個 release 的 GLB 放進 `demo/`，開無頭 Chrome 載入頁面，一格一格算 1800 格；`demo/make_audio.py` 合成聲音；ffmpeg 合成 mp4。兩支大約 4 分鐘。要有 Chrome、ffmpeg 和 macOS 的 `say`；沒有的話加 `--no-demos`，說明頁會寫缺哪一支。
+- 沒有達到這一號的門檻：資料夾照樣組出來，品質頁和說明頁寫「沒有達到」，程式的結束碼是 2；要照發加 `--below-bar`。
+- 做不出來的東西列在說明頁「這一次沒有的」，不會默默少掉。
+- 程式只組資料夾，不上傳：組好的資料夾放到雲端硬碟 `avatar/<執行者>/<avatar>/Release <N>/`。GLB 和影片不放 GitHub。
+
 ## 檔名
 
 Release 資料夾裡每個檔名都帶 release 號碼：`<執行者>_<avatar>_release_<N>_<內容>`，例如 `gemini_avatar_001_release_0.2_rigged.glb`、`gemini_avatar_001_release_0.2_QUALITY.md`。同一號換成新的成品時，原本的搬到裡面的 `舊的 <body3d 版本>/`，不刪。
