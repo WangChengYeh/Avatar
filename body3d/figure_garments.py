@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '14'                # a set found by an older way of finding it is found again
+VERSION = '15'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -47,7 +47,7 @@ LEGS = 0.68              # of her height: the trousers are below this
 WALL = 0.004             # of her height: the vertices this near a curve wall the garment off from her skin (7 mm)
 LIFT = 0.004             # of her height: how far a garment stands off the body (7 mm at 165 cm)
 OUTLINE_SIGMA = 0.0015   # of her height: how far a garment's fitted outline may leave its pixel outline (1.3 px)
-SIDE = 3                 # the label of a stretch of a garment's outline that is her outline against the background
+SIDE = 3                 # (on the sheets) the colour of a key point where an edge reaches her body's outline
 SNAP = 0.03              # of her height: such a point is this near the model's own outline in the picture, or it is none (5 cm)
 POINT_RUN = 0.05         # of her height: along a straight edge, a key point every 8 cm
 POINT_TURN = 25.0        # degrees: and one more for every 25 degrees the edge turns
@@ -498,10 +498,12 @@ def edges_2d(pic, L, body, size):
             runs = [(0, n)] if len(start) == 0 else [(b, start[(i + 1) % len(start)] if start[(i + 1) % len(start)] > b else start[(i + 1) % len(start)] + n) for i, b in enumerate(start)]
             for b, e in runs:
                 idx = np.arange(b, e) % n
-                if len(idx) < 8:
+                if lab[b] < 0 or len(idx) < 8:          # against the background alone: no edge, and no key points
                     continue
                 seg = p[idx]; tck, _ = splprep(seg.T, s=len(seg) * (EDGE_SIGMA * s) ** 2, k=3)
-                out.append((kind, int(lab[b]) if lab[b] >= 0 else SIDE, np.array(splev(np.linspace(0, 1, max(8, len(seg))), tck)).T))
+                # which of its two ends is where her body's outline is: the stretch before it, or after it, is against the background
+                ends = (bool(lab[(b - 1) % n] < 0), bool(lab[e % n] < 0))
+                out.append((kind, int(lab[b]), np.array(splev(np.linspace(0, 1, max(8, len(seg))), tck)).T, ends))
     return out, shown
 
 
@@ -524,37 +526,36 @@ def key_points(drawn, L, V, F, size, say=lambda *a: None):
     pixel. One the camera sees edge-on, or where the model is not, is no key point"""
     import shape_guide
     _, _, Lm = shape_guide.model_surface(L)
-    s = L['floor'] - L['top']; got = {k: {e: [] for e in EDGES[k]} for k in KINDS}; shown = {}; sides = {k: [] for k in KINDS}
+    s = L['floor'] - L['top']; got = {k: {e: [] for e in EDGES[k]} for k in KINDS}; shown = {}; meets = []
     for a, pic in drawn.items():
         cam = dict(shape_guide.spec_camera(a, 0.0, Lm), size=size); X, cosv = shape_guide.surface(V, F, cam, (size, size))
         body = shape_guide.model_picture(size, None, float(a), 0.0, L=L, parts=True)[1]
         edges, outline = edges_2d(pic, L, body, size); keys = []
-        # where the garment's outline is her outline against the background, it has key points too (the person,
-        # 2026-12-03: 「如果是身體跟背景的交界要點」). Such a point is on the model where the model's own outline is,
-        # seen by this camera: the nearest point of the model's outline in the picture
+        # an edge of a garment ends where it reaches her body's outline against the background: that end is a key point
+        # (the person, 2026-12-03: 「如果是身體跟背景的交界要點」), on the model where the model's own outline is, seen by
+        # this camera. Where the garment's outline is against the background alone there are none (「衣服只跟背景的不能點」)
         from scipy import ndimage
         there = ~np.isnan(X[..., 0]); rim = there & ~ndimage.binary_erosion(there)
         far, (ry, rx) = ndimage.distance_transform_edt(~rim, return_indices=True)
-        for kind, k_, c in edges:
+        for kind, k_, c, ends in edges:
             d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
             if d[-1] < MIN_EDGE * s:                   # a speck of outline, no edge
-                keys.append(np.zeros((0, 2))); continue
+                keys.append((np.zeros((0, 2)), np.zeros(0, bool))); continue
             pts = _by_bend(c, d, s)
             q = np.round(pts).astype(int); q[:, 0] = q[:, 0].clip(0, size - 1); q[:, 1] = q[:, 1].clip(0, size - 1)
-            if k_ == SIDE:
-                ok = far[q[:, 1], q[:, 0]] <= SNAP * s; P3 = X[ry[q[:, 1], q[:, 0]], rx[q[:, 1], q[:, 0]]]
-                keys.append(pts[ok])
-                if ok.sum():
-                    sides[kind].append(P3[ok])
-                continue
             P3 = X[q[:, 1], q[:, 0]]; ok = ~np.isnan(P3[:, 0]) & (np.abs(cosv[q[:, 1], q[:, 0]]) > GRAZE)
-            keys.append(pts[ok])
+            met = np.zeros(len(pts), bool)
+            for i, end in ((0, ends[0]), (len(pts) - 1, ends[1])):
+                if end and far[q[i, 1], q[i, 0]] <= SNAP * s:
+                    P3[i] = X[ry[q[i, 1], q[i, 0]], rx[q[i, 1], q[i, 0]]]; ok[i] = True; met[i] = True
+            keys.append((pts[ok], met[ok]))
             if ok.sum():
                 mx = float(np.median(P3[ok][:, 0]))
                 edge = ('hem', 'neck', 'arm_l' if mx > 0 else 'arm_r')[k_] if kind == 'top' else ('waist' if k_ == 0 else ('leg_l' if mx > 0 else 'leg_r'))
                 got[kind][edge].append(P3[ok])        # one chain: the key points of this edge in this picture, in order along it
+                meets.append(P3[ok][met[ok]])
         shown[a] = (outline, edges, keys)
-    return got, shown, sides
+    return got, shown, np.concatenate(meets) if meets else np.zeros((0, 3))
 
 
 def fit(P, L, say=lambda *a: None):
@@ -579,7 +580,7 @@ def fit(P, L, say=lambda *a: None):
     if not drawn:
         return None
     (V, F), Lm = model_level(L); mesh = _Mesh(V, F); VN, _ = _normals(V, F); size = P.mask(guides.FULL[0]).shape[0]; tree = cKDTree(V)
-    got, shown, sides = key_points(drawn, L, V, F, size, say)
+    got, shown, meets = key_points(drawn, L, V, F, size, say)
     curves = []; missing = []
     for kind in KINDS:
         line = []
@@ -603,12 +604,12 @@ def fit(P, L, say=lambda *a: None):
     for k in KINDS:
         wear[k] = np.nonzero(mesh.smooth(mesh.fill(x[k], known), 2) > 0.5)[0].tolist()
     points = {e: np.concatenate(got[k][e]).round(5).tolist() for k in KINDS for e in EDGES[k] if got[k][e]}
-    points.update({k + '_side': np.concatenate(v).round(5).tolist() for k, v in sides.items() if v})
-    say('和背景交界的點：' + '、'.join(f'{KINDS[k]} {sum(len(c) for c in v)} 個' for k, v in sides.items()))
+    points['meets'] = meets.round(5).tolist()      # those of them that are where an edge reaches her body's outline
+    say(f'邊碰到身體輪廓（身體和背景交界）的點：{len(meets)} 個')
     return dict(curves=curves, wear=wear, on=int(len(F)), missing=missing, photos=[guides.FULL[0], guides.FULL[180]], points=points,
                 source=source, shown={str(a): dict(outline=[(k, p[::3].round(1).tolist(), lab[::3].tolist()) for k, p, lab in o],
-                                                   edges=[(k, int(e), c.round(1).tolist()) for k, e, c in ed],
-                                                   keys=[kp.round(1).tolist() for kp in ks]) for a, (o, ed, ks) in shown.items()})
+                                                   edges=[(k, int(e), c.round(1).tolist()) for k, e, c, _ in ed],
+                                                   keys=[(kp.round(1).tolist(), m.tolist()) for kp, m in ks]) for a, (o, ed, ks) in shown.items()})
 
 
 def _split(V, F, f, others=()):
@@ -842,10 +843,10 @@ def key_sheet(G, P, out):
             p = np.array(p); lab = np.array(lab)
             for i in np.nonzero(lab < 0)[0]:
                 cv2.circle(im, tuple(np.round(p[i]).astype(int)), 1, colour[-1], -1)
-        for (kind, e, c), kp in zip(sh.get('edges', []), sh.get('keys', [])):
-            for q in kp:
-                cv2.circle(im, tuple(np.round(q).astype(int)), 6, (0, 0, 0), -1, cv2.LINE_AA)
-                cv2.circle(im, tuple(np.round(q).astype(int)), 4, colour[e], -1, cv2.LINE_AA)
+        for (kind, e, c), (kp, met) in zip(sh.get('edges', []), sh.get('keys', [])):
+            for q, m_ in zip(kp, met):                 # an end on her body's outline: larger, ringed
+                cv2.circle(im, tuple(np.round(q).astype(int)), 9 if m_ else 6, (0, 0, 0), -1, cv2.LINE_AA)
+                cv2.circle(im, tuple(np.round(q).astype(int)), 6 if m_ else 4, colour[SIDE] if m_ else colour[e], -1, cv2.LINE_AA)
         m = im.min(2) < 250; ys, xs = np.nonzero(m); im = im[max(0, ys.min() - 20):ys.max() + 20, max(0, xs.min() - 40):xs.max() + 40]
         tiles.append(cv2.resize(im, (int(im.shape[1] * 900 / im.shape[0]), 900)))
     if tiles:
@@ -860,7 +861,7 @@ def point_sheet(G, P, L, out):
     import shape_guide
     (V, F), Lm = model_level(L); size = P.mask(guides.FULL[0]).shape[0]; tiles = []
     col = dict(hem=(0, 170, 0), waist=(0, 170, 0), neck=(230, 0, 230), leg_l=(230, 0, 230), leg_r=(230, 0, 230), arm_l=(0, 140, 255), arm_r=(0, 140, 255),
-               top_side=(255, 200, 0), bot_side=(255, 200, 0))
+               meets=(255, 200, 0))
     for a, tilt in VIEWS:
         name = guides.FULL[a] if not tilt else f'{"el30" if tilt > 0 else "low20"}_{a:03d}deg'
         im = P.image(name) if P.has(name) else None
