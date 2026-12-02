@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '11'                # a set found by an older way of finding it is found again
+VERSION = '12'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -44,6 +44,7 @@ WAIST_ABOVE = 0.40       # of her height: a piece of the trousers' border higher
 TOUCH = 0.02             # of her height: two pieces of one photo this close, running on into each other, are one curve
 JOIN_MAX = 0.15          # of her height: two ends further apart than this are not the same edge
 LEGS = 0.68              # of her height: the trousers are below this
+WALL = 0.004             # of her height: the vertices this near a curve wall the garment off from her skin (7 mm)
 LIFT = 0.004             # of her height: how far a garment stands off the body (7 mm at 165 cm)
 OUTLINE_SIGMA = 0.0015   # of her height: how far a garment's fitted outline may leave its pixel outline (1.3 px)
 KEYS = {('top', 0): 5, ('top', 1): 5, ('top', 2): 4, ('bot', 0): 5, ('bot', 1): 3}   # key points per edge, per picture
@@ -268,9 +269,16 @@ def _leg_ring(edge, pts, V, F):
     if not loops:
         return None, 0.0, len(pts)
     ch = min(loops, key=lambda t: np.linalg.norm(t[0].mean(0) - c))[0]
-    length = float(np.linalg.norm(np.diff(ch, axis=0), axis=1).sum())
-    k = max(40, int(length / STEP)); idx = np.linspace(0, len(ch) - 1, k, endpoint=False).astype(int)
-    return ch[idx], length, len(pts)
+    ch = ch[np.r_[True, np.linalg.norm(np.diff(ch, axis=0), axis=1) > 1e-6]]
+    if np.linalg.norm(ch[0] - ch[-1]) < 1e-6:
+        ch = ch[:-1]
+    from scipy.interpolate import splev, splprep                # the cut, smoothed: it zigzags across the triangles
+    tck, _ = splprep(ch.T, per=True, s=len(ch) * FIT ** 2, k=3)
+    ring = np.array(splev(np.linspace(0, 1, 200, endpoint=False), tck)).T
+    face, bary = _fix(ring, V, F); ring = (bary[:, :, None] * V[F[face]]).sum(1)
+    length = float(np.linalg.norm(np.diff(np.r_[ring, ring[:1]], axis=0), axis=1).sum())
+    k = max(40, int(length / STEP)); idx = np.linspace(0, len(ring), k, endpoint=False).astype(int)
+    return ring[idx], length, len(pts)
 
 
 _GRAPH = {}
@@ -574,17 +582,107 @@ def fit(P, L, say=lambda *a: None):
                                                    keys=[kp.round(1).tolist() for kp in ks]) for a, (o, ed, ks) in shown.items()})
 
 
-def dress(G, V, F, lift=None):
-    """the model with its clothes on: the vertices that wear a garment are raised off the body by LIFT (the person,
-    2026-12-03: 「衣服就是讓整個身體突出一些，所以我們能不能幫模型穿衣服」), with a step at the garment's edge.
-    Returns (vertices, {kind: per face, True where the garment is})"""
+def _split(V, F, f, others=()):
+    """the surface (V, F) cut where the field f (per vertex) crosses 0: each triangle f crosses is split into three
+    along the crossing, the new vertices shared by the two triangles of an edge. others: more fields per vertex, carried
+    onto the new vertices. Returns (V, F, f, others)"""
+    V = list(V); f = list(f); others = [list(o) for o in others]; at = {}; out = []
+
+    def mid(i, j):
+        k = (min(i, j), max(i, j))
+        if k not in at:
+            t = f[i] / (f[i] - f[j]); at[k] = len(V); V.append(V[i] + t * (V[j] - V[i])); f.append(0.0)
+            for o in others:
+                o.append(o[i] + t * (o[j] - o[i]))
+        return at[k]
+    for a, b, c in F:
+        s = [f[a] > 0, f[b] > 0, f[c] > 0]
+        if s[0] == s[1] == s[2]:
+            out.append((a, b, c)); continue
+        t = [a, b, c]
+        r = next(r for r in range(3) if s[r] != s[(r + 1) % 3] and s[r] != s[(r + 2) % 3])     # the odd corner first
+        p, q, w = t[r], t[(r + 1) % 3], t[(r + 2) % 3]
+        m1, m2 = mid(p, q), mid(p, w)
+        out += [(p, m1, m2), (m1, q, w), (m1, w, m2)]
+    return np.array(V), np.array(out), np.array(f), [np.array(o) for o in others]
+
+
+def _field(curves, V, F, tall):
+    """for one garment, its signed field on the surface: positive on the garment, negative off it, 0 on its curves.
+    The surface is walled off along the curves and the piece that every curve bounds is the garment; near a curve the
+    field is the distance to it, signed by the side of it the garment is on. None when no piece is bounded by all"""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+    VN, _ = _normals(V, F); mesh = _Mesh(V, F); pts, tang, which = [], [], []
+    for i, c in enumerate(curves):
+        t = np.roll(c, -1, 0) - np.roll(c, 1, 0); pts.append(c); tang.append(t / np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-12)); which.append(np.full(len(c), i))
+    pts, tang, which = np.concatenate(pts), np.concatenate(tang), np.concatenate(which)
+    d, j = cKDTree(pts).query(V); wall = d < WALL * tall; band = 2.5 * WALL * tall
+    e = mesh.edges[~wall[mesh.edges[:, 0]] & ~wall[mesh.edges[:, 1]]]
+    _, comp = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(V),) * 2), directed=False)
+    comp[wall] = -1; near = (d < band) & ~wall; touch = {}
+    for cc, w in zip(comp[near], which[j[near]]):
+        touch.setdefault(int(cc), set()).add(int(w))
+    area = np.bincount(comp[comp >= 0], weights=mesh.area[comp >= 0])
+    cand = [cc for cc, ws in touch.items() if len(ws) == len(curves)]
+    if not cand:
+        return None, 0.0
+    inside = comp == max(cand, key=lambda cc: area[cc])
+    side = np.einsum('ij,ij->i', np.cross(VN, tang[j]), V - pts[j]); sign = np.ones(len(curves))
+    for i in range(len(curves)):
+        m = near & (which[j] == i)
+        if m.any() and np.mean(np.sign(side[m]) == np.where(inside[m], 1, -1)) < 0.5:
+            sign[i] = -1.0
+    f = np.where(d < band, np.clip(side * sign[which[j]] * d / np.maximum(np.abs(side), 1e-12) / band, -1, 1), np.where(inside, 1.0, -1.0))
+    # in the band, a vertex whose piece is known and that the signed distance puts on the other side (across a strap
+    # narrower than the band) keeps its piece
+    f = np.where(~wall & (comp >= 0) & (np.sign(f) != np.where(inside, 1, -1)), np.where(inside, 0.5, -0.5), f)
+    return np.where(f == 0, 1e-6, f), float(area[comp[inside][0]] if inside.any() else 0.0)
+
+
+def cut(G, V, F):
+    """the model cut along the curves (the person, 2026-12-03: 「需要用它切模型」): (vertices, faces, {kind: per face,
+    True on that garment}). The top is the piece of her surface its four curves bound, the trousers the piece their
+    three bound; the rest is her skin. Every triangle a curve crosses is split along it, so the edge of a garment is
+    the curve itself, not a row of whole triangles"""
     if len(F) != G['on']:
         raise ValueError(f'這一套衣服定在 {G["on"]} 個三角形的模型上，這個模型有 {len(F)} 個：不是同一個模型')
-    VN, _ = _normals(V, F); tall = float(np.ptp(V[np.unique(F), 1])); up = np.zeros(len(V)); faces = {}
-    for kind, idx in G.get('wear', {}).items():
-        on = np.zeros(len(V), bool); on[np.asarray(idx, int)] = True
-        up = np.maximum(up, on * (LIFT if lift is None else lift) * tall); faces[kind] = on[F].sum(1) >= 2
-    return V + VN * up[:, None], faces
+    tall = float(np.ptp(V[np.unique(F), 1])); placed = place(G, V, F); fields = {}
+    for kind in KINDS:
+        curves = [c for k, _, c in placed if k == kind]
+        if len(curves) == len(EDGES[kind]):
+            f, _ = _field(curves, V, F, tall)
+            if f is not None:
+                fields[kind] = f
+    kinds = list(fields)
+    for i, kind in enumerate(kinds):
+        V, F, fields[kind], rest = _split(V, F, fields[kind], [fields[k] for k in kinds if k != kind])
+        for k, o in zip([k for k in kinds if k != kind], rest):
+            fields[k] = o
+    return V, F, {k: fields[k][F].mean(1) > 0 for k in kinds}
+
+
+_DRESSED = {}
+
+
+def dress(G, V, F, lift=None):
+    """the model with its clothes on (the person, 2026-12-03: 「衣服就是讓整個身體突出一些，所以我們能不能幫模型穿衣服」):
+    the model cut along the curves (cut), and each garment's piece raised off the body by LIFT, its edge on the curve.
+    Returns (vertices, faces, {kind: per face, True where the garment is})"""
+    key = (id(G), len(F), round(float(V[:, 1].sum()), 6), lift)
+    if key in _DRESSED:
+        return _DRESSED[key]
+    V, F, faces = cut(G, V, F)
+    VN, _ = _normals(V, F); tall = float(np.ptp(V[np.unique(F), 1])); up = np.zeros(len(V))
+    for kind, on in faces.items():
+        vs = np.unique(F[on]); up[vs] = (LIFT if lift is None else lift) * tall
+    edge = np.zeros(len(V), bool)                      # the cut itself is on the body: the garment rises from it
+    for kind, on in faces.items():
+        edge[np.intersect1d(np.unique(F[on]), np.unique(F[~on]))] = True
+    up[edge] = 0.0
+    _DRESSED.clear(); _DRESSED[key] = (V + VN * up[:, None], F, faces)
+    return _DRESSED[key]
 
 
 def place(G, V, F):
@@ -733,7 +831,7 @@ def sheet(G, P, L, out):
     lie where the model has them"""
     import guides
     import shape_guide
-    (V, F), Lm = model_level(L); V, _ = dress(G, V, F); placed = place(G, V, F); size = P.mask(guides.FULL[0]).shape[0]; tiles = []
+    (V0, F0), Lm = model_level(L); placed = place(G, V0, F0); V, F, _ = dress(G, V0, F0); size = P.mask(guides.FULL[0]).shape[0]; tiles = []
     for a, tilt in VIEWS:
         name = guides.FULL[a] if not tilt else f'{"el30" if tilt > 0 else "low20"}_{a:03d}deg'
         im = P.image(name) if P.has(name) else None

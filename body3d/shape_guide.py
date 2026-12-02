@@ -214,7 +214,7 @@ def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 20
     worn = {}
     if dress:                                          # the model with its clothes on (figure_garments): raised, and tinted
         import figure_garments
-        V, worn = figure_garments.dress(dress, V, F)
+        V, F, worn = figure_garments.dress(dress, V, F); body = np.unique(F)
     cam = spec_camera(angle, tilt, L); col, row = camera.project(V, cam); r, u, f = camera.axes(cam['phi'], cam['th'])
     tri = V[F]; n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
     if (np.einsum('ij,ij->i', n, tri.mean(1) - V[body].mean(0)) > 0).mean() < 0.5:
