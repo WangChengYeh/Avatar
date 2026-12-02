@@ -95,7 +95,6 @@ const KEYS = [
   [53.8, 'crouch'], [54.25, 'star', 0.24], [54.7, 'crouch'], [55.15, 'star', 0.24], [55.6, 'crouch'], [56.05, 'star', 0.24], [56.6, 'down'],
   [57.3, 'bow'], [58.1, 'down'], [60, 'down'],
 ];
-const ORBIT = [43.0, 47.5];                         // 樹式那一段，相機繞人一圈
 
 // ---------------------------------------------------------------- 骨架
 const BONES = {}, REST = {}, WORLD = {}, WORLD_INV = {}, POSE_Q = {};
@@ -140,11 +139,34 @@ function cameraAt(t) {
   camera.fov = 38 + (11.5 - 38) * z; camera.updateProjectionMatrix();
   camera.lookAt(PLACE[0] + (head.x - PLACE[0]) * z, 1.0 + (head.y - 1.0) * z, PLACE[1] + (head.z - PLACE[1]) * z);
 }
+// 跟練課（?class=1，頁面 yoga_class.html）：畫面上多三樣東西——教練的口令、呼吸的圈（4 秒吸、4 秒吐）、整堂課的進度
+const CLASS = params.get('class') === '1' || document.body.dataset.class === '1';
+const CUES = [[0, '歡迎，我們開始'], [5.3, '吸氣，手臂上舉'], [7.6, '側彎，肋骨打開'], [11.1, '換邊'], [14.8, '吐氣，前彎'], [20.9, '吸氣，後彎'],
+  [26.8, '扭轉，肩膀放鬆'], [31.4, '戰士二，膝蓋對腳尖'], [36.9, '換邊'], [42.4, '樹式，保持平衡'], [49.4, '單腳平衡，看前方'], [53.0, '輕輕跳躍'], [57.4, '很好，謝謝大家']];
+const PARTS = [[0, '暖身'], [5.3, '伸展'], [26.8, '扭轉'], [31.4, '站姿'], [42.4, '平衡'], [53.0, '跳躍'], [57.4, '結束']];
+function classOverlay(t) {
+  let cue = CUES[0][1], since = 0; for (const [at, text] of CUES) if (t >= at) { cue = text; since = at; }
+  ctx.font = '500 22px -apple-system, "PingFang TC", sans-serif'; ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText(cue, 42, H - 78); ctx.fillStyle = '#ffe9a8'; ctx.fillText(cue, 40, H - 80);
+  // 呼吸的圈：吸氣變大，吐氣變小
+  const ph = (((t - since) + (cue.startsWith('吐氣') ? 4 : 0)) % 8) / 8,                 // 每句口令重新起一口氣：口令說吐氣就從吐氣開始
+  inhale = ph < 0.5, k = inhale ? ph * 2 : 2 - ph * 2, r = 26 + 22 * ease(k), cx = W - 96, cy = H - 96;
+  ctx.beginPath(); ctx.arc(cx, cy, 50, 0, 2 * Math.PI); ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.fillStyle = inhale ? 'rgba(150,215,255,0.85)' : 'rgba(255,255,255,0.6)'; ctx.fill();
+  ctx.font = '600 17px -apple-system, "PingFang TC", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#10202c'; ctx.fillText(inhale ? '吸氣' : '吐氣', cx, cy + 6); ctx.textAlign = 'left';
+  // 進度：一條線，分成幾段，現在這一段亮
+  const x0 = 40, x1 = W - 40, y = H - 18;
+  ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(x0, y, x1 - x0, 3); ctx.fillStyle = '#ffffff'; ctx.fillRect(x0, y, (x1 - x0) * t / SECONDS, 3);
+  ctx.font = '13px -apple-system, "PingFang TC", sans-serif';
+  PARTS.forEach(([at, text], i) => { const end = i + 1 < PARTS.length ? PARTS[i + 1][0] : SECONDS, on = t >= at && t < end;
+    ctx.fillStyle = on ? '#ffffff' : 'rgba(255,255,255,0.5)'; ctx.fillRect(x0 + (x1 - x0) * at / SECONDS, y - 4, 1, 11); if (end - at > 3 || on) ctx.fillText(text, x0 + (x1 - x0) * at / SECONDS + 5, y - 6); });
+}
 function draw(t) {
   const name = applyAt(t); cameraAt(t); renderer.render(scene, camera);
   ctx.drawImage(renderer.domElement, 0, 0);
+  if (CLASS) classOverlay(t);
   ctx.font = '600 30px -apple-system, "PingFang TC", sans-serif'; ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText(name, 42, H - 40); ctx.fillStyle = '#ffffff'; ctx.fillText(name, 40, H - 42);
+  const by = CLASS ? 68 : 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText(name, 42, H - 40 - by); ctx.fillStyle = '#ffffff'; ctx.fillText(name, 40, H - 42 - by);
   ctx.font = '16px -apple-system, "PingFang TC", sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.7)';
   ctx.fillText(`${WHO} avatar_001 · three.js · HDRI: Poly Haven crossfit_gym (CC0)`, 40, 40);
   const m = Math.floor(t / 60), s = Math.floor(t % 60); ctx.textAlign = 'right';
