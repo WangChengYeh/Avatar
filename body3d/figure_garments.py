@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '15'                # a set found by an older way of finding it is found again
+VERSION = '16'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -54,6 +54,7 @@ POINT_TURN = 25.0        # degrees: and one more for every 25 degrees the edge t
 MERGE = 0.008            # of her height: two key points closer than this are one (1.3 cm)
 FIT = 0.002              # of her height: how far the 3D curve may pass a key point by (rms, 3 mm)
 MIN_EDGE = 0.01          # of her height: an edge in a picture shorter than this is a speck
+BESIDE = 0.005           # of her height: how far outside the garment the photo is looked at for her body (1 cm)
 OUTSIDE = 0.025          # of her height: how far outside the garment the model's body is looked for (4 cm: the model
                          # stands within 1-2 cm of the photo, and a garment's side looked at 2 cm out found the model's body)
 EDGE_SIGMA = 0.002       # of her height: how far an edge's fitted curve may leave the garment's outline (rms, 3 mm)
@@ -519,7 +520,7 @@ def _by_bend(c, d, s):
     return np.stack([np.interp(at, np.arange(len(c)), c[:, j]) for j in (0, 1)], 1)
 
 
-def key_points(drawn, L, V, F, size, say=lambda *a: None):
+def key_points(drawn, L, V, F, size, say=lambda *a: None, bodies=None):
     """the key points of every edge, in 3D on the model: {kind: {edge: [points]}}, and for the sheet {angle: (the
     outline with its labels, the fitted edges, the key points in the picture)}. Points KEY apart along each fitted edge
     are carried onto the model through the camera of its picture: the point of the model that camera sees at that
@@ -529,8 +530,12 @@ def key_points(drawn, L, V, F, size, say=lambda *a: None):
     s = L['floor'] - L['top']; got = {k: {e: [] for e in EDGES[k]} for k in KINDS}; shown = {}; meets = []
     for a, pic in drawn.items():
         cam = dict(shape_guide.spec_camera(a, 0.0, Lm), size=size); X, cosv = shape_guide.surface(V, F, cam, (size, size))
-        body = shape_guide.model_picture(size, None, float(a), 0.0, L=L, parts=True)[1]
-        edges, outline = edges_2d(pic, L, body, size); keys = []
+        # her body beside a garment is what the photo shows of her there: the photo's figure that is not garment (the
+        # model's figure was used before: its calves are wider than the photo's and its bust another shape, and what
+        # is body and what is background beside the garment came out wrong)
+        import garment_pictures
+        body = (bodies[a] & ~garment_pictures.worn(pic)) if bodies is not None else shape_guide.model_picture(size, None, float(a), 0.0, L=L, parts=True)[1]
+        edges, outline = edges_2d(pic, L, body, size, outside=BESIDE if bodies is not None else None); keys = []
         # an edge of a garment ends where it reaches her body's outline against the background: that end is a key point
         # (the person, 2026-12-03: 「如果是身體跟背景的交界要點」), on the model where the model's own outline is, seen by
         # this camera. Where the garment's outline is against the background alone there are none (「衣服只跟背景的不能點」)
@@ -580,7 +585,7 @@ def fit(P, L, say=lambda *a: None):
     if not drawn:
         return None
     (V, F), Lm = model_level(L); mesh = _Mesh(V, F); VN, _ = _normals(V, F); size = P.mask(guides.FULL[0]).shape[0]; tree = cKDTree(V)
-    got, shown, meets = key_points(drawn, L, V, F, size, say)
+    got, shown, meets = key_points(drawn, L, V, F, size, say, bodies={a: P.mask(guides.FULL[a]) for a in drawn})
     curves = []; missing = []
     for kind in KINDS:
         line = []
@@ -854,7 +859,7 @@ def key_sheet(G, P, out):
     return out
 
 
-def rule_sheet(P, L, out, outside=0.005):
+def rule_sheet(P, L, out, outside=0.005, on='photo'):
     """the garment pictures laid on the model picture, and the points by the person's rule read off that picture alone
     (2026-12-03: 「衣服&身體 要點，衣服跟背景不要點，衣服&身體&背景要點」): where the garment's outline has the model's
     body just outside it, points (red; many where it bends, few where it is straight); where it has the background
@@ -864,8 +869,12 @@ def rule_sheet(P, L, out, outside=0.005):
     import shape_guide
     drawn, _ = pictures(P); size = P.mask(guides.FULL[0]).shape[0]; s = L['floor'] - L['top']; tiles = []; count = {}
     for a in (0, 180):
-        mod, body = shape_guide.model_picture(size, None, float(a), 0.0, L=L, parts=True)[:2]
-        im = mod.copy(); g = garment_pictures.worn(drawn[a]); im[g] = drawn[a][g]
+        g = garment_pictures.worn(drawn[a])
+        if on == 'photo':                              # her body is what the photo shows of her: the figure that is not garment
+            im = P.original(guides.FULL[a]).copy(); body = P.mask(guides.FULL[a]) & ~g
+        else:
+            mod, body = shape_guide.model_picture(size, None, float(a), 0.0, L=L, parts=True)[:2]
+            im = mod.copy(); im[g] = drawn[a][g]
         edges, outline = edges_2d(drawn[a], L, body, size, outside=outside, plain=True); n_edge = n_meet = 0
         for kind, k_, c, ends in edges:
             d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
