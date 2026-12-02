@@ -170,9 +170,23 @@ def main():
                     print(it['line'])
                 nf += sum(it['level'] == 'FAIL' for it in arms); nw += sum(it['level'] == 'WARN' for it in arms)
                 npass += sum(it['level'] == 'PASS' for it in arms)
+        clothes = None
+        if a.glb:                                    # the hems and the inside of the thighs (2.51.0)
+            print('\n衣服：褲腳的邊、兩腿之間（只看成品，不用照片）')
+            try:
+                import clothes_check
+                clothes = clothes_check.hems(a.glb) + [it for it in [clothes_check.between_legs(a.glb)] if it]
+            except Exception as error:
+                print(f'[WARN] 衣服: 沒有做成（{error}）')
+                nw += 1
+            else:
+                for it in clothes:
+                    print(it['line'])
+                nf += sum(it['level'] == 'FAIL' for it in clothes); nw += sum(it['level'] == 'WARN' for it in clothes)
+                npass += sum(it['level'] == 'PASS' for it in clothes)
         print(f'\n總結: {nf} 個 FAIL, {nw} 個 WARN, {npass} 個 PASS，共 {nf + nw + npass} 項')
         if a.json:
-            json.dump(dict(level=level, mean=mean, rows=rows, parts=parts, features=feats, brightness=bright, arms=arms), open(a.json, 'w'), indent=1, ensure_ascii=False)
+            json.dump(dict(level=level, mean=mean, rows=rows, parts=parts, features=feats, brightness=bright, arms=arms, clothes=clothes), open(a.json, 'w'), indent=1, ensure_ascii=False)
         sys.exit(1 if nf else 0)
     if a.json:
         json.dump(dict(rows=rows), open(a.json, 'w'), indent=1)

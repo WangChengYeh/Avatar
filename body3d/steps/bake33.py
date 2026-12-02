@@ -120,6 +120,8 @@ def load_view(n):
 
 VW = {'main': 6.0, 'el30': 1.0, 'low20': 1.0, 'top': 0.5, 'head': 1.0}   # main ring is the best-aligned: it wins where it sees
 HEAD_PRI = {'head_000deg': 6.0, 'head_180deg': 3.0}                       # front and back close-ups win where they see
+BETWEEN_X = (0.030, 0.045)   # of the height, from the middle of the body: what faces the other leg within this is between the legs
+BETWEEN_Y = (0.44, 0.47)     # of the height, from the floor: below the crotch
 GLANCE = (0.20, 0.40)       # the cosine to the best photo below which a texel is filled in from around it, and from which it is its own
 TOP_FROM = (0.22, 0.30)     # metres from the middle of the body: the view from above paints from here outward
 PW = 12.0                    # sharp: the most frontal view dominates (blending misaligned AI views ghosts)
@@ -428,6 +430,17 @@ if os.path.exists(os.path.join(D, 'hull_head.npz')):
 else:
     under[:] = 0
 conf *= 1 - under * (1 - smoothstep(GLANCE[0], GLANCE[1], best_nd).astype(np.float32))
+# between the legs (2.51.0; the user, 2026-12-02, with the result in an app: "衣服不對"): the inside of a thigh faces the
+# other leg a few centimetres away. No photo sees it: from the side the other leg stands in front of it, and the test
+# for that lets through a strip along the other leg's outline, with what the photo shows at that outline (Gemini
+# avatar_001: a light grey-blue stripe, 95 of 255 on leggings of 57, from the crotch 15 cm down the inside of her left
+# thigh). What is turned to the other leg, close to the middle of the body and below the crotch, takes the colour of
+# what lies around it
+H_ = float(X[:, 1].max() - X[:, 1].min()); y_ = (X[:, 1] - X[:, 1].min()) / H_
+between = (smoothstep(0.45, 0.75, -np.sign(X[:, 0]) * Ns[:, 0]) * (1 - smoothstep(BETWEEN_X[0], BETWEEN_X[1], np.abs(X[:, 0]) / H_))
+           * (1 - smoothstep(BETWEEN_Y[0], BETWEEN_Y[1], y_)) * smoothstep(0.04, 0.06, y_)).astype(np.float32)
+conf *= 1 - between
+print('between the legs, filled in from around: %.2f%%' % (100 * (between > 0.5).mean()), flush=True)
 print('turned to the floor and looked at only at a glance: %.1f%%' % (100 * ((best_nd < GLANCE[0]) & (under > 0.5)).mean()), flush=True)
 print('low-confidence texels: %.1f%%' % (100 * (conf < 0.5).mean()), flush=True)
 
@@ -460,6 +473,9 @@ for it in range(300):
         break
 fill = vc[inv]
 final = conf[:, None] * colr + (1 - conf[:, None]) * fill
+
+import hems
+hems.even(X, final)                  # the hem of a garment on a lower leg as one line (2.51.0)
 
 for g, Sg in SIZES.items():
     k_ = tg == g

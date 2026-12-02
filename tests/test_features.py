@@ -119,6 +119,74 @@ def test_the_outside_of_a_lowered_arm_is_measured_against_its_front_and_back(mon
     assert all(r['level'] == 'WARN' and '下面比前後暗 50／255' in r['line'] for r in below.values()), [r['line'] for r in below.values()]
 
 
+def _legs(hem, inner=60):
+    """two round legs in dark cloth down to `hem(direction)` metres from the floor, skin below; the inside of the thighs
+    at the brightness `inner`. Returns what part_compare.load_glb returns"""
+    V, F, shade = [], [], []
+    for sg in (1, -1):
+        for a0 in np.arange(0, 360, 10.0):
+            for y0 in np.arange(0.0, 0.76, 0.01):
+                ring = [(sg * 0.09 + 0.05 * np.cos(np.radians(a)), y, 0.05 * np.sin(np.radians(a))) for a, y in ((a0, y0), (a0 + 10, y0), (a0 + 10, y0 + 0.01), (a0, y0 + 0.01))]
+                out = (np.cos(np.radians(a0 + 5)), 0, np.sin(np.radians(a0 + 5)))
+                if np.dot(np.cross(np.subtract(ring[1], ring[0]), np.subtract(ring[2], ring[0])), out) < 0:
+                    ring = ring[::-1]
+                k = len(V); V.extend(ring); F.extend([(k, k + 1, k + 2), (k, k + 2, k + 3)])
+                cloth = y0 >= hem(a0); faces_other = -sg * out[0] > 0.75 and y0 > 0.48
+                col = (inner,) * 3 if cloth and faces_other else (60, 60, 60) if cloth else (150, 170, 200)
+                shade.extend([col, col])
+    k = len(V); V.extend([(-0.1, 0, 0), (0.1, 0, 0), (0.1, 1.65, 0), (-0.1, 1.65, 0)]); F.extend([(k, k + 1, k + 2), (k, k + 2, k + 3)]); shade.extend([(60, 60, 60)] * 2)
+    V, F = np.array(V, float), np.array(F)
+    tex = np.array(shade, np.uint8)[None]
+    UV = np.zeros((len(F), 3, 2)); UV[:, :, 0] = ((np.arange(len(F)) + 0.5) / len(F))[:, None]; UV[:, :, 1] = 0.5
+    return V, F, None, (UV, np.zeros(len(F), int), [tex])
+
+
+def test_a_hem_in_steps_and_a_stripe_between_the_legs_fail_gate_4(monkeypatch):
+    """the user, 2026-12-02, with the result in an app: "衣服不對，幫忙檢查". The hem of her leggings was a staircase and
+    the inside of one thigh had a light stripe; the garments' edges against the photos (a mean) had passed"""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d'))
+    import clothes_check
+    import part_compare
+
+    def measured(**kw):
+        monkeypatch.setattr(part_compare, 'load_glb', lambda path, textured=True: _legs(**kw))
+        return {r['leg']: r for r in clothes_check.hems('any.glb')}, clothes_check.between_legs('any.glb')
+    hem, inner = measured(hem=lambda a: 0.12)
+    assert set(hem) == {'左腿', '右腿'} and all(r['level'] == 'PASS' and r['step'] < 1.0 for r in hem.values())
+    assert inner['level'] == 'PASS' and inner['off'] < 5
+    hem, inner = measured(hem=lambda a: 0.12 if a < 180 else 0.15)             # a step of 3 cm half way round
+    assert all(r['level'] == 'FAIL' and 2.5 < r['step'] < 3.5 and '差 3.' in r['line'] for r in hem.values())
+    hem, inner = measured(hem=lambda a: 0.12, inner=100)                       # 40 of 255 lighter between the thighs
+    assert inner['level'] == 'FAIL' and 35 < inner['off'] < 45 and all(r['level'] == 'PASS' for r in hem.values())
+    hem, inner = measured(hem=lambda a: -1.0)                                  # cloth to the floor: no hem to read
+    assert hem == {}
+
+
+def test_the_bake_evens_a_hem_the_photos_place_differently():
+    """a hem that rises and falls by a few centimetres round a leg is one level hem (the photos are drawn and do not
+    agree on where it is); one cut on a slant keeps its slant and loses its jumps; a leg of one colour is left alone"""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'steps'))
+    import hems
+    rng = np.random.default_rng(1); n = 120000
+
+    def leg(hem):
+        ang = rng.uniform(0, 2 * np.pi, n); y = rng.uniform(0, 1.65, n); sg = np.where(rng.random(n) < 0.5, 1, -1)
+        P = np.c_[sg * 0.09 + 0.05 * np.cos(ang), y, 0.05 * np.sin(ang)]
+        col = np.where((y >= hem(np.degrees(ang)))[:, None], (60.0, 60.0, 60.0), (150.0, 170.0, 200.0)).astype(np.float32)
+        return P, col
+    P, col = leg(lambda a: np.where(a < 180, 0.12, 0.15)); before = hems.edges(P, col)
+    assert all(2.5 < 100 * np.ptp(d['h'][np.isfinite(d['h'])]) < 3.5 for d in before.values())
+    changed = hems.even(P, col, log=lambda *a: None); after = hems.edges(P, col)
+    assert all(v > 500 for v in changed.values())
+    assert all(100 * np.ptp(d['h'][np.isfinite(d['h'])]) < 1.0 for d in after.values())                     # level now
+    heights = [np.nanmedian(d['h']) for d in after.values()]; assert abs(heights[0] - heights[1]) < 0.005       # and the pair at one height
+    P, col = leg(lambda a: 0.10 + 0.08 * (1 - np.cos(np.radians(a))) / 2); keep = col.copy()                # cut on a slant, 8 cm
+    hems.even(P, col, log=lambda *a: None)
+    assert all(100 * np.ptp(d['h'][np.isfinite(d['h'])]) > 5 for d in hems.edges(P, col).values())             # still a slant
+    P, col = leg(lambda a: np.full_like(a, -1.0)); keep = col.copy()
+    assert hems.even(P, col, log=lambda *a: None) == {'左腿': 0, '右腿': 0} and (col == keep).all()
+
+
 def test_a_release_has_a_quality_out_of_100(tmp_path):
     """the person, 2026-12-02: "每一個release 都要有release quality, 滿分100分，0.1 至少60分，0.2 70分, 0.3 80分".
     70 points are measured from what a run leaves, 30 are what is seen; a run under a looser coefficient earns less"""
