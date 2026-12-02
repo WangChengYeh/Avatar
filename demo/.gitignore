@@ -1,0 +1,7 @@
+# 帶人物樣子的檔案和錄出來的東西不進 GitHub（repo 是公開的；人在 2026-12-02 定的：「Repo 不放GLB 也不放mp4」）
+assets/*.glb
+frames/
+out/
+audio/
+*.mp4
+*.wav

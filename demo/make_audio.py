@@ -1,0 +1,173 @@
+"""Sound for the two demos, made here: music and effects are synthesized (numpy, scipy), the voice is macOS `say`
+(the person, 2026-12-02: "要適合的聲音可以一起放進去mp4?"). Nothing is downloaded.
+
+    python3 make_audio.py yoga|athlete OUT.wav
+
+yoga: a quiet pad, a singing bowl at each change of pose, a coach calling the poses in Chinese.
+athlete: floor music at 120 bpm, the murmur of the hall, shutters, a whoosh and a gasp at each leap, a thud at each
+landing, applause after each pass, an announcer at the start and for the score.
+The times follow the two timelines in yoga_coach.js (KEYS) and athlete.js (at(...)): change them together."""
+import os, subprocess, sys, tempfile, wave
+import numpy as np
+from scipy.signal import butter, lfilter
+
+SR, SECONDS = 44100, 60
+N = SR * SECONDS
+rng = np.random.default_rng(7)
+
+
+def t_(n): return np.arange(n) / SR
+def note(m): return 440.0 * 2 ** ((m - 69) / 12)
+def band(x, lo, hi, order=2):
+    b, a = butter(order, [lo / (SR / 2), hi / (SR / 2)], btype='band'); return lfilter(b, a, x)
+def low(x, hz, order=2):
+    b, a = butter(order, hz / (SR / 2)); return lfilter(b, a, x)
+def put(mix, x, at, gain=1.0, pan=0.0):
+    i = int(at * SR); n = min(len(x), N - i)
+    if n > 0:
+        mix[i:i + n, 0] += x[:n] * gain * (1 - max(0, pan)); mix[i:i + n, 1] += x[:n] * gain * (1 + min(0, pan))
+def env(n, attack, release):
+    e = np.ones(n); a = int(attack * SR); r = int(release * SR)
+    e[:a] = np.linspace(0, 1, a); e[-r:] *= np.linspace(1, 0, r); return e
+
+
+def pad(midi, dur, bright=0.3):
+    """a soft chord: a few detuned sines per note, slow in and out"""
+    n = int(dur * SR); t = t_(n); x = np.zeros(n)
+    for m in midi:
+        f = note(m)
+        for d in (-0.35, 0, 0.4):
+            x += np.sin(2 * np.pi * f * (1 + d / 100) * t + rng.uniform(0, 6.28)) + bright * 0.5 * np.sin(2 * np.pi * 2 * f * (1 + d / 100) * t)
+    return x / (3 * len(midi)) * env(n, min(1.5, dur / 3), min(2.0, dur / 3))
+
+
+def bowl(m, dur=7.0):
+    """a singing bowl: a few inharmonic partials that ring out"""
+    n = int(dur * SR); t = t_(n); f = note(m); x = np.zeros(n)
+    for k, (r, a, d) in enumerate(((1, 1.0, 2.6), (2.71, 0.5, 1.6), (5.2, 0.25, 0.9), (8.1, 0.1, 0.5))):
+        x += a * np.sin(2 * np.pi * f * r * t) * np.exp(-t / d) * (1 + 0.15 * np.sin(2 * np.pi * (0.7 + k) * t))
+    x[:200] *= np.linspace(0, 1, 200); return x / 1.8
+
+
+def pluck(m, dur=0.35):
+    n = int(dur * SR); t = t_(n); f = note(m)
+    x = (np.sin(2 * np.pi * f * t) + 0.4 * np.sign(np.sin(2 * np.pi * f * t)) * np.exp(-t * 14)) * np.exp(-t * 7)
+    x[:60] *= np.linspace(0, 1, 60); return x * 0.6
+
+
+def kick():
+    n = int(0.28 * SR); t = t_(n); return np.sin(2 * np.pi * (48 + 90 * np.exp(-t * 30)) * t) * np.exp(-t * 11)
+def hat(open_=False):
+    n = int((0.16 if open_ else 0.05) * SR); return band(rng.standard_normal(n), 6000, 12000) * np.exp(-t_(n) * (22 if open_ else 70)) * 0.5
+def snare():
+    n = int(0.2 * SR); t = t_(n); return (band(rng.standard_normal(n), 1200, 7000) * np.exp(-t * 20) + 0.5 * np.sin(2 * np.pi * 190 * t) * np.exp(-t * 28)) * 0.7
+def bass(m, dur):
+    n = int(dur * SR); t = t_(n); f = note(m); return low(np.sign(np.sin(2 * np.pi * f * t)) * 0.5 + np.sin(2 * np.pi * f * t), 500) * env(n, 0.005, 0.05) * 0.5
+
+
+def crowd_bed(n, level=1.0):
+    """the murmur of a full hall: slow-moving band-limited noise"""
+    x = band(rng.standard_normal(n), 180, 1400) + 0.5 * band(rng.standard_normal(n), 1500, 4500)
+    slow = low(rng.standard_normal(n), 0.4) ; slow = 1 + 0.5 * slow / (np.abs(slow).max() + 1e-9)
+    return x * slow * 0.05 * level
+
+
+def applause(dur, people=260, swell=0.6):
+    """claps: many short noise bursts at random times, a crowd rising and falling"""
+    n = int(dur * SR); x = np.zeros(n); t = t_(n)
+    shape = np.minimum(1, t / swell) * np.minimum(1, (dur - t) / (dur * 0.45))
+    clap = lambda: band(rng.standard_normal(int(0.012 * SR)), rng.uniform(900, 1600), rng.uniform(2500, 4200)) * np.exp(-np.arange(int(0.012 * SR)) / (0.003 * SR))
+    for _ in range(people):
+        rate = rng.uniform(3.2, 5.2); ph = rng.uniform(0, 1 / rate); g = rng.uniform(0.3, 1.0)
+        for k in range(int(dur * rate)):
+            at = ph + k / rate + rng.normal(0, 0.012)
+            if 0 <= at < dur - 0.02 and rng.random() < shape[int(at * SR)]:
+                c = clap(); i = int(at * SR); x[i:i + len(c)] += c * g
+    return (x + band(rng.standard_normal(n), 300, 3000) * shape * 0.25) / 6.0
+
+
+def cheer(dur):
+    """a rising 'ooh' from the stands: formant-like filtered noise"""
+    n = int(dur * SR); t = t_(n); x = band(rng.standard_normal(n), 350, 900, 2) + 0.6 * band(rng.standard_normal(n), 900, 2400, 2)
+    return x * np.sin(np.pi * np.minimum(1, t / dur)) ** 1.5 * 0.5
+def whoosh(dur=0.5):
+    n = int(dur * SR); t = t_(n); return band(rng.standard_normal(n), 400, 3000) * np.sin(np.pi * t / dur) ** 2 * 0.35
+def thud():
+    n = int(0.18 * SR); t = t_(n); return (np.sin(2 * np.pi * (70 + 50 * np.exp(-t * 40)) * t) * np.exp(-t * 22) + low(rng.standard_normal(n), 400) * np.exp(-t * 35) * 0.5) * 0.8
+def shutter():
+    n = int(0.03 * SR); return band(rng.standard_normal(n), 3000, 9000) * np.exp(-t_(n) * 180) * 0.25
+
+
+def say(text, voice, rate=None):
+    """a spoken line (macOS `say`), as a mono float array at SR"""
+    d = tempfile.mkdtemp(); a = os.path.join(d, 'a.aiff'); w = os.path.join(d, 'a.wav')
+    subprocess.run(['say', '-v', voice, '-o', a] + (['-r', str(rate)] if rate else []) + [text], check=True)
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', a, '-ar', str(SR), '-ac', '1', w], check=True)
+    f = wave.open(w); x = np.frombuffer(f.readframes(f.getnframes()), np.int16).astype(np.float64) / 32768; f.close()
+    return x / (np.abs(x).max() + 1e-9)
+
+
+def duck(mix, voice_track, depth=0.55):
+    """the music steps back while someone speaks"""
+    level = low(np.abs(voice_track), 4); level = np.clip(level / (level.max() + 1e-9) * 6, 0, 1)
+    return mix * (1 - depth * level)[:, None]
+
+
+def yoga():
+    music = np.zeros((N, 2)); voice = np.zeros((N, 2))
+    chords = [[57, 64, 67, 71], [53, 60, 64, 69], [48, 55, 64, 67], [55, 62, 66, 71]]          # Am9, Fmaj7, C, G
+    for k in range(8):
+        put(music, pad(chords[k % 4], 9.0), k * 7.5, 0.22, pan=0.15 * (-1) ** k); put(music, pad([chords[k % 4][0] - 12], 9.0, 0.1), k * 7.5, 0.10)
+    for k, at in enumerate((0.5, 8.0, 15.5, 21.5, 27.5, 32.0, 37.5, 43.0, 50.0, 57.6)):
+        put(music, bowl((69, 76, 72, 81, 74)[k % 5]), at, 0.22, pan=0.4 * (-1) ** k)
+    music += np.stack([low(rng.standard_normal(N), 300) * 0.006] * 2, 1)                          # the air of a quiet room
+    lines = [(0.3, '歡迎，我們開始。'), (5.3, '吸氣，手臂上舉。'), (7.6, '側彎。'), (11.1, '換邊。'), (14.8, '吐氣，前彎。'), (20.9, '吸氣，後彎。'),
+             (26.8, '扭轉。'), (31.4, '戰士二。'), (36.9, '換邊。'), (42.4, '樹式，保持平衡。'), (49.4, '單腳平衡。'), (53.0, '輕輕跳躍。'), (57.4, '很好，謝謝大家。')]
+    for at, text in lines:
+        put(voice, say(text, 'Meijia', 165), at, 0.8)
+    out = duck(music, voice.mean(1), 0.5) + voice
+    return out
+
+
+def athlete():
+    music = np.zeros((N, 2)); fx = np.zeros((N, 2)); voice = np.zeros((N, 2))
+    bpm = 120; beat = 60 / bpm; start = 4.0
+    prog = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]                                 # Am F C G
+    b = 0
+    while start + b * beat < 56.0:
+        at = start + b * beat; bar = b // 4; ch = prog[bar % 4]; quiet = 16.5 < at < 21.0 or 22.0 < at < 29.0   # the balance and the bends: lighter
+        if not quiet:
+            if b % 4 in (0, 2): put(music, kick(), at, 0.6)
+            if b % 4 in (1, 3): put(music, snare(), at, 0.45)
+            put(music, hat(), at + beat / 2, 0.3, pan=0.3); put(music, hat(b % 4 == 3), at, 0.2, pan=-0.3)
+            put(music, bass(ch[0] - 24, beat * 0.9), at, 0.36)
+        for k in range(2):
+            put(music, pluck(ch[(b * 2 + k) % 3] + (12 if (b + k) % 4 == 0 else 0)), at + k * beat / 2, 0.28 if not quiet else 0.2, pan=0.5 * (-1) ** (b + k))
+        if b % 4 == 0: put(music, pad([m + 12 for m in ch], beat * 4.2, 0.5), at, 0.22)
+        b += 1
+    put(music, pad([57, 64, 69, 76], 4.5, 0.6), 56.0, 0.5)                                         # the last chord
+    fx += np.stack([crowd_bed(N), crowd_bed(N)], 1)
+    for at, dur, g in ((1.4, 3.2, 0.5), (15.0, 2.6, 0.55), (32.0, 2.4, 0.5), (44.9, 2.6, 0.55), (52.2, 2.2, 0.5), (56.4, 3.6, 1.0)):
+        put(fx, applause(dur), at, g, pan=0.2); put(fx, applause(dur, 180), at + 0.05, g * 0.8, pan=-0.2)
+    for at in (13.35, 14.25, 43.15, 44.05, 51.3, 53.6):
+        put(fx, whoosh(), at, 0.5); put(fx, cheer(0.9), at + 0.05, 0.25)
+    for at in (14.0, 14.95, 43.8, 44.75, 52.0, 54.3):
+        put(fx, thud(), at, 0.7)
+    for _ in range(90):
+        put(fx, shutter(), rng.uniform(0, 60), rng.uniform(0.3, 1.0), pan=rng.uniform(-0.8, 0.8))
+    put(fx, cheer(2.5), 56.2, 0.5)
+    put(voice, say('Now on floor exercise: Luna.', 'Samantha', 170), 0.4, 0.7)
+    put(voice, say('Fourteen point three three three!', 'Samantha', 175), 57.3, 0.75)
+    hall = np.zeros_like(voice)                                                                     # a hall's echo on the announcer
+    for d, g in ((0.11, 0.35), (0.23, 0.22), (0.37, 0.12)):
+        k = int(d * SR); hall[k:] += voice[:-k] * g
+    return duck(music * 0.9 + fx, voice.mean(1), 0.45) + voice + hall
+
+
+if __name__ == '__main__':
+    which, out = sys.argv[1], sys.argv[2]
+    x = {'yoga': yoga, 'athlete': athlete}[which]()
+    fade = int(0.4 * SR); x[:fade] *= np.linspace(0, 1, fade)[:, None]; x[-fade:] *= np.linspace(1, 0, fade)[:, None]
+    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
+    f = wave.open(out, 'w'); f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR); f.writeframes((x * 32767).astype(np.int16).tobytes()); f.close()
+    print(out, 'seconds', len(x) / SR, 'peak %.2f' % np.abs(x).max(), 'rms %.3f' % np.sqrt((x ** 2).mean()))
