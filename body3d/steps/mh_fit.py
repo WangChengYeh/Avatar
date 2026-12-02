@@ -228,8 +228,56 @@ np.savez(OUT, rest=R, posed=Pb)
 HEAD_CUT = 1.40 / 1.65
 hv, hf = np.asarray(hull.vertices), np.asarray(hull.faces)
 ycut = float(H[:, 1].min() + HEAD_CUT * (H[:, 1].max() - H[:, 1].min()))
+# the cut belongs in the neck itself, between the top of the shoulders and the underside of the chin (2.48.0). At a
+# fixed share of the height it went through the chin of ChatGPT avatar_001 (chin at 1.40 m, cut at 1.408): the carved
+# head then began with the slab of the chin, the template under it has no underside of a jaw, and the two were joined
+# by a flat ledge, the broken line under her chin. Her neck proper is 3 cm tall (1.37-1.39), Gemini's 1.39-1.41
+def neck_cut(V, fallback):
+    h = float(np.ptp(V[:, 1])); y0 = V[:, 1].min(); xc = float(np.median(V[V[:, 1] > y0 + 0.88 * h][:, 0]))
+    ys = np.arange(y0 + 0.785 * h, y0 + 0.89 * h, 0.004); w = np.full(len(ys), np.nan); fr = np.full(len(ys), np.nan)
+    for k, y in enumerate(ys):
+        sl = V[(np.abs(V[:, 1] - y) < 0.004) & (np.abs(V[:, 0] - xc) < 0.11)]
+        if len(sl) > 20:
+            w[k] = np.ptp(sl[:, 0]); fr[k] = sl[:, 2].max()
+    if np.isnan(w).any():
+        return fallback, None
+    wide = np.nonzero(w > 1.5 * np.nanmin(w))[0]; wide = wide[ys[wide] < ys[int(np.nanargmin(w))]]
+    if not len(wide):
+        return fallback, None
+    top = int(wide.max()); base = float(np.median(fr[top + 1:top + 6]))          # the front of the neck just above the shoulders
+    chin = [k for k in range(top + 1, len(ys)) if fr[k] > base + 0.03]
+    if not chin:
+        return fallback, None
+    lo, hi = float(ys[top]) + 0.006, float(ys[chin[0]]) - 0.012
+    return (float(np.clip((lo + hi) / 2, lo, max(lo, hi))), (float(ys[top]), float(ys[chin[0]])))
+
+
+ycut, found_ = neck_cut(hv, ycut)
+print('neck cut %.3f m%s' % (ycut, '' if found_ is None else ' (shoulders to %.3f, chin from %.3f)' % found_))
 keepf = (hv[hf][:, :, 1] > ycut).all(1)
 used = np.unique(hf[keepf]); remap_ = -np.ones(len(hv), int); remap_[used] = np.arange(len(used))
+# the neck under the cut, as the photos carved it (2.48.0): how far the surface is from the neck's own middle, at 13
+# heights from NECK_BAND below the cut up to it and in 72 directions. mh_build draws the template's neck onto it so that
+# the two meet in one outline at the cut. Until then the template's neck (thinner, and standing elsewhere) was bridged
+# to the carved head straight across: a ledge all the way round, the broken line under the chin of ChatGPT avatar_001
+# v109 and the "collar" of Gemini avatar_001 v097 (the user, 2026-12-02: "脖子破碎")
+NECK_BAND, NECK_DIRS, NECK_REACH = 0.05, 72, 0.11
+ys_ = np.linspace(ycut - NECK_BAND, ycut, 13); neck_r = np.full((len(ys_), NECK_DIRS), np.nan); neck_c = np.zeros((len(ys_), 2))
+for k_, y_ in enumerate(ys_):
+    sl_ = hv[(np.abs(hv[:, 1] - y_) < 0.004) & (np.abs(hv[:, 0] - np.median(hv[hv[:, 1] > ycut][:, 0])) < NECK_REACH)]
+    if len(sl_) < 30:
+        continue
+    c_ = np.array([(sl_[:, 0].min() + sl_[:, 0].max()) / 2, (sl_[:, 2].min() + sl_[:, 2].max()) / 2]); neck_c[k_] = c_
+    a_ = np.arctan2(sl_[:, 2] - c_[1], sl_[:, 0] - c_[0]); r_ = np.hypot(sl_[:, 0] - c_[0], sl_[:, 2] - c_[1])
+    b_ = ((a_ + np.pi) / (2 * np.pi) * NECK_DIRS).astype(int) % NECK_DIRS
+    for j_ in range(NECK_DIRS):
+        m_ = b_ == j_
+        if m_.any():
+            neck_r[k_, j_] = r_[m_].max()
+    ok_ = ~np.isnan(neck_r[k_])
+    if ok_.sum() >= NECK_DIRS // 2:                       # the empty directions from their neighbours, round the circle
+        idx_ = np.arange(NECK_DIRS); neck_r[k_] = np.interp(idx_, np.r_[idx_[ok_] - NECK_DIRS, idx_[ok_], idx_[ok_] + NECK_DIRS], np.tile(neck_r[k_][ok_], 3))
 np.savez(os.path.join(WORK, 'hull_head.npz'), v=gl2bl(hv[used]), f=remap_[hf[keepf]], cut=ycut)
+np.savez(os.path.join(WORK, 'hull_neck.npz'), neck_y=ys_, neck_r=neck_r, neck_c=neck_c)       # its own file: headfuse writes hull_head.npz again
 print('hull head: %d vertices above %.3f m for mh_build' % (len(used), ycut))
 print('mh_fit: mean distance to the hull %.1f mm' % (1000 * dist.mean()))
