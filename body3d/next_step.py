@@ -1410,7 +1410,7 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None):
         # default body: 「這個不對！」. This sheet had the same fault: guides.pasted_guide draws on whatever model the process
         # holds, and nothing here had loaded this figure's (ChatGPT avatar_001 v114: the base handed to the image tool was
         # the default body's to the pixel, 1.9 % of the figure off the fitted model's)
-        guides.the_model(model, cache)
+        guides.the_model(model, cache, photos=photos)
         for f in sorted(os.listdir(os.path.join(req, 'photos'))):
             n = os.path.splitext(f)[0]
             if not (n == 'top' or n.split('_')[0] in ('el30', 'low20') or (n in guides.FULL.values() and int(n[3:6]) % 90)):

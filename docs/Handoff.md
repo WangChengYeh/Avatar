@@ -75,7 +75,8 @@ b. **頭（`head_180deg` FAIL、`head_045`／`315` WARN，加上看出來的 6 �
 ### 在本機重建（Claude 自己比對用，不動執行者的工作區）
 
 ```sh
-# 一定要帶 --model：鎖住的模型是從「輸出資料夾」往上找的，輸出到別處就找不到，會默默用預設的身體
+# 照片直接從執行者的工作區讀（…/vNNN/photos）：程式會從照片資料夾往上找到 model_lock.json（body3d/figure_model.py）。
+# 照片搬到別處才要帶 --model；用的是哪個模型，log 第二行一定會印（「模型：鎖住的那一個」或「模型：預設的身體」）
 uv run python body3d/run_all.py <工作區>/vNNN/photos <自己的輸出資料夾> --model <工作區>/model_lock.json --force --ease <係數>
 # 只改了貼圖：加 --from bake；改了模板、脖子、頭的融合：加 --from uv（輸出資料夾要是先前跑完的那一份的複本）
 ```

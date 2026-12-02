@@ -1160,3 +1160,51 @@ def test_every_photo_is_told_where_its_camera_stands_in_the_one_studio():
     assert '正後方 180°' in g.scene_words('05_180deg_back') and '平視' in g.scene_words('05_180deg_back')
     assert '往下 30°' in g.scene_words('el30_045deg') and '往上 20°' in g.scene_words('low20_270deg')
     assert '和頭同高' in g.scene_words('head_090deg') and '正上方' in g.scene_words('top')
+
+
+def test_one_place_chooses_the_model_and_a_locked_figure_gets_its_own(tmp_path, monkeypatch):
+    """the person, 2026-12-03: 「程式要模組化，定版後，所有的模型呼叫都要是使用調過的模型」. figure_model.use is the one place
+    that chooses the body a figure is drawn on. A figure with model_lock.json gets the locked model whatever the caller
+    asks for and wherever its photos are read from inside the workspace; a locked or fitted model that is not there is
+    an error, never the default body (ChatGPT avatar_001 v114: the retouch sheet's base was drawn on the default body)"""
+    import json
+    import re
+    import shutil
+    import figure_model
+    import shape_guide
+    data = os.path.join(os.path.dirname(figure_model.__file__), 'data')
+    for k in ('TEMPLATE', 'FACE', 'PLACE'):
+        monkeypatch.setattr(shape_guide, k, getattr(shape_guide, k))            # put back after the test
+    monkeypatch.setattr(figure_model, '_ACTIVE', None)
+    # no lock: what is asked for; nothing asked: the body in the repository, and it says so
+    loose = tmp_path / 'loose' / 'photos'; loose.mkdir(parents=True)
+    r = figure_model.use(photos=str(loose))
+    assert r['source'] == 'default' and figure_model.active()['source'] == 'default' and '預設' in figure_model.said(r)
+    with pytest.raises(figure_model.ModelError):                                 # a fitted model asked for that is not there
+        figure_model.use({'follow': True, 'fitted': 'abc123'}, str(tmp_path / 'nowhere'))
+    assert figure_model.active()['source'] == 'default'                          # ... and nothing was switched
+    # a workspace with a lock on a fitted model
+    ws = tmp_path / 'avatar_001'; photos = ws / 'v007' / 'photos'; photos.mkdir(parents=True)
+    (ws / 'model_lock.json').write_text(json.dumps(dict(sliders={}, targets={}, build=dict(cup='F', kg=45.0, cm=165.0), fitted_to='feedbeef0001')), encoding='utf-8')
+    assert figure_model.workspace(str(photos)) == str(ws) and figure_model.workspace(str(ws / 'v007' / 'output')) == str(ws)
+    assert figure_model.workspace(str(loose)) is None and figure_model.lock(str(ws))['fitted_to'] == 'feedbeef0001'
+    with pytest.raises(figure_model.ModelError):                                 # locked, and the fitted model is missing
+        figure_model.use(photos=str(photos))
+    with pytest.raises(figure_model.ModelError):                                 # through the guides as well: out loud
+        g.pasted_guide(str(photos), 'low20_135deg')
+    with pytest.raises(figure_model.ModelError):
+        g.the_model(None, None, photos=str(photos))
+    d = ws / 'model' / 'fitted_feedbeef0001'; d.mkdir(parents=True)
+    shutil.copy(os.path.join(data, 'mh_template.npz'), d / 'mh_template.npz'); shutil.copy(os.path.join(data, 'mh_face.npz'), d / 'mh_face.npz')
+    (d / 'model.json').write_text(json.dumps(dict(build=dict(cup='F', kg=45.0, cm=165.0), fitted_to='feedbeef0001', place=None)), encoding='utf-8')
+    r = figure_model.use({'cup': 'A', 'kg': 80.0, 'cm': 150.0}, 'elsewhere', photos=str(photos))     # asked for another: the lock wins
+    assert r['source'] == 'locked' and r['fitted_to'] == 'feedbeef0001' and r['lock'] == figure_model.lock(str(ws))['digest']
+    assert shape_guide.TEMPLATE == str(d / 'mh_template.npz') and figure_model.active()['ws'] == str(ws)
+    assert g.the_model({'follow': True, 'fitted': 'somethingelse'}, 'x', photos=str(photos))['source'] == 'locked'
+    # only figure_model switches the model: no other program calls shape_guide.use_model
+    here = os.path.dirname(figure_model.__file__)
+    for root, _, files in os.walk(here):
+        for f in files:
+            if f.endswith('.py') and f not in ('figure_model.py', 'shape_guide.py'):
+                text = open(os.path.join(root, f), encoding='utf-8').read()
+                assert not re.search(r'\buse_model\(', text), f'{f}: 選模型只能經過 figure_model.use'

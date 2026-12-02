@@ -818,7 +818,7 @@ def test_a_retouch_sheet_hands_the_pasted_guide_of_a_diagonal(tmp_path, monkeypa
     # the figure's own model is loaded before anything is drawn (the person, 2026-12-03: 「這個不對！」: the base of ChatGPT
     # avatar_001 v114's sheet was drawn on the default body, not on the model fitted to its front photo)
     loaded = []
-    monkeypatch.setattr(guides, 'the_model', lambda model=None, cache=None, front=None: loaded.append((model, cache, list(asked))))
+    monkeypatch.setattr(guides, 'the_model', lambda model=None, cache=None, front=None, photos=None: loaded.append((model, cache, list(asked))))
     mine = ns.figure_model({'follow': True, 'model': {'kg': 50.0}}, {'front_loop': {'model': 'b49f51c74872'}})
     assert mine == {'kg': 50.0, 'follow': True, 'fitted': 'b49f51c74872'}
     assert ns.figure_model({}, {}) is None and ns.figure_model({'model': {'kg': 50.0}}, {'front_loop': {'model': 'x'}}) == {'kg': 50.0}

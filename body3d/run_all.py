@@ -438,14 +438,23 @@ def main(argv=None):
     # the model this figure is locked with (the user, 2026-12-01: "重建成品時要改用鎖住的模型"): next_step keeps it beside
     # the versions as model_lock.json ({'sliders', 'targets'}); the MakeHuman body of the result starts from it, not
     # from the sliders mh_prep.py had of its own. No such file (photos run by hand): as before
-    lock = a.model or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(out))), 'model_lock.json')
+    # 2026-12-03 (the person: 「定版後，所有的模型呼叫都要是使用調過的模型」): the lock is found from the output folder or
+    # from the photos (figure_model.workspace), so photos of a locked figure built into any folder still get its model;
+    # a --model that is not there is an error; and which model is used is always printed, the default body too
+    import figure_model
+    if a.model and not os.path.isfile(a.model):
+        print(f'找不到 --model 指的檔：{a.model}（不會改用預設的身體）'); return 2
+    ws_ = figure_model.workspace(out) or figure_model.workspace(photos0)
+    lock = a.model or (os.path.join(ws_, figure_model.LOCK) if ws_ else None)
     dst = os.path.join(work, 'mh_model.json')
-    if os.path.isfile(lock):
+    if lock and os.path.isfile(lock):
         import hashlib
         shutil.copyfile(lock, dst); opts['model'] = hashlib.sha1(open(lock, 'rb').read()).hexdigest()[:12]
         print(f'模型：鎖住的那一個（{lock}，{opts["model"]}）')
-    elif os.path.exists(dst):
-        os.remove(dst)
+    else:
+        if os.path.exists(dst):
+            os.remove(dst)
+        print('模型：預設的身體（這組照片不在有 model_lock.json 的人物資料夾裡，也沒有給 --model）')
     fps = step_fingerprints(photos0, opts)
     ck = load_checkpoint(out) or {}
     ck.setdefault('steps', {})

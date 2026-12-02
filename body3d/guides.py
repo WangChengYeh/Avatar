@@ -764,6 +764,9 @@ def pasted_guide(photos, name, stance=False, cache=None):
     and a tilted photo's from all eight. (image, share of the body that carries the photos' colour) or (None, why).
     Gemini avatar_001 v093-v096, 2026-12-02: a diagonal whose top had a different back was to be redrawn from a
     sentence ("a strap down the middle"); what came back was worse and four photos failed after it"""
+    import figure_model
+    if figure_model.workspace(photos):                 # a figure with a locked model: that model, whoever calls. Missing: an
+        figure_model.use(photos=photos)                # error out loud (ModelError), not a guide on another body
     try:
         import shape_guide
         P = Photos(photos)
@@ -1137,25 +1140,17 @@ def misnamed(folder, names):
     return {n: have[n.lower()] for n in names if n.lower() in have and have[n.lower()] != n + '.jpg'}
 
 
-def the_model(build=None, cache=None, front=None):
-    """the model this figure is drawn on (model_build): the one in the repository, the one of its own build (made
-    once in `cache`), or, for a figure whose model follows its front photo ({'follow': True} in the build), the model
-    fitted to that photo once it was made (model_build.fit, by next_step when the photo is released). Returns its
-    record ({'build', 'measured', ..., 'fitted_to' when it is the fitted one}) or None when it cannot be had"""
+def the_model(build=None, cache=None, front=None, photos=None):
+    """the model this figure is drawn on: chosen by figure_model.use, the one place that does (the person, 2026-12-03:
+    「定版後，所有的模型呼叫都要是使用調過的模型」). A figure whose model is locked (model_lock.json in the workspace the
+    photos are in) gets that model whatever `build` says; before the lock, the one `build` asks for. Returns its record,
+    or None when a model of a build cannot be made here (no Blender). A locked or fitted model that is missing is an
+    error (figure_model.ModelError), not the default body"""
+    import figure_model
     try:
-        import model_build
-        import shape_guide
-        build = dict(build or {}); follow = bool(build.pop('follow', False)); fitted = build.pop('fitted', None)
-        npz, record = model_build.ensure(build or None, cache)
-        place = None
-        if follow and fitted and cache:               # the newest model of this figure: the one fitted to front photo `fitted`
-            d = os.path.join(cache, 'fitted_' + str(fitted))
-            if os.path.exists(os.path.join(d, 'mh_template.npz')) and os.path.exists(os.path.join(d, 'model.json')):
-                npz, record = os.path.join(d, 'mh_template.npz'), json.load(open(os.path.join(d, 'model.json'), encoding='utf-8'))
-                place = record.get('place')
-        if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE) or place != shape_guide.PLACE:
-            shape_guide.use_model(npz, place=place)
-        return record
+        return figure_model.use(build, cache, photos=photos or (os.path.dirname(front) if front else None))
+    except figure_model.ModelError:
+        raise
     except Exception:
         return None
 
@@ -1165,7 +1160,7 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
     'results': this stage's measurements, 'waived': photos let through after MAX_TRIES}. log: {photo: [digests of
     the versions that failed]} from earlier calls, updated here"""
     P = Photos(photos); log = log if log is not None else {}
-    record = the_model(model, cache, P.path(FULL[0]))   # before anything is measured against it
+    record = the_model(model, cache, P.path(FULL[0]), photos=photos)   # before anything is measured against it
     # the user, 2026-11-30: a pretty front photo comes first and the model is fitted to it; then neither changes. Until
     # the model is fitted the front photo is measured against the spec alone (its frame and pose), not against a model
     follow = bool(model and model.get('follow')); fitted = bool(record and record.get('fitted_to'))
