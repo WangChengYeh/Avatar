@@ -8,12 +8,14 @@
 
 ## 快速開始
 
-需要 Python 3.10–3.12 和 Blender 4.2 以上。在 repo 根目錄執行：
+需要 [uv](https://docs.astral.sh/uv/)、Python 3.14 和 Blender 4.2 以上。在 repo 根目錄執行：
 
 ```sh
-python -m pip install -r requirements.txt
-python body3d/run_all.py ./photos ./output --name body
+uv sync --python 3.14          # 建 .venv、裝套件（清單在 pyproject.toml，版本鎖在 uv.lock）
+uv run python body3d/run_all.py ./photos ./output --name body
 ```
+
+環境變數 `UV_PYTHON` 設成別的版本時會蓋過 repo 的 `.python-version`，所以指令裡寫明 `--python 3.14`。不用 uv 也可以：`python -m pip install -r requirements.txt`（Python 3.10 以上）。
 
 `./photos` 放入 33 張 1024 × 1024 的 JPEG（生圖工具直接輸出的大小；2048 × 2048 也收），使用小寫 `.jpg`。完整角度與檔名見[流程與驗收](docs/Workflow-and-Validation.md#輸入照片)，生圖時的相機距離、構圖與提示詞見[生圖規格](docs/Workflow-and-Validation.md#生圖規格)。
 
@@ -59,7 +61,7 @@ python -m pytest -q
 python -m pytest -q --photos=./photos
 ```
 
-可單獨分享 `check_turnaround.py`。照片初篩基本功能需要 `numpy` 和 `opencv-python`，第 11 / 11b 項的臉部檢查必須安裝 MediaPipe（`mediapipe==0.10.14`），沒裝時判 FAIL。
+可單獨分享 `check_turnaround.py`。照片初篩基本功能需要 `numpy` 和 `opencv-python`，第 11 / 11b 項的臉部檢查必須安裝 MediaPipe（`mediapipe`，見 `body3d/facemesh.py`），沒裝時判 FAIL。
 
 ## Loop engineering（Claude 排查問題的方法）
 

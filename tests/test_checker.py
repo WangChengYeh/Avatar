@@ -466,7 +466,7 @@ def test_head_yaw_check(monkeypatch):
     m = np.zeros((100, 100), bool); m[10:90, 40:60] = True
     views = {a: {'im': ('body', a), 'm': m} for a in (0, 45, 315)}
     extra = {'head': {a: {'im': ('head', a)} for a in (0, 45, 315)}}
-    yaw = {('head', 0): 0, ('body', 0): 1, ('head', 45): 30, ('body', 45): 44, ('head', 315): 44, ('body', 315): 42}
+    yaw = {('head', 0): 0, ('body', 0): 1, ('head', 45): 28, ('body', 45): 44, ('head', 315): 44, ('body', 315): 42}
     monkeypatch.setattr(checker, 'body_head_crop', lambda im, mask: im)
     monkeypatch.setattr(checker, 'face_yaw', lambda im: yaw[im])
     res = {lab: lvl for lvl, lab, _ in checker.head_yaw_check(views, extra)}

@@ -34,7 +34,7 @@ Claude Code 進到 repo 會讀 [`CLAUDE.md`](../CLAUDE.md)，裡面有一條：�
 | --- | --- | --- |
 | GitHub 帳號，和這個 repo 的 **fork** | 人 | 負責人要能合併到你自己的 `main`（指令 `orders.json` 是靠合併送出去的） |
 | `gh` 指令並登入 | 負責人 | 開 PR、合併 |
-| Python 3.10–3.12、`pip install -r requirements.txt` | 每一台跑流程的機器 | 流程本身；`mediapipe==0.10.14` 是必要的 |
+| [uv](https://docs.astral.sh/uv/) 和 Python 3.14：`uv sync --python 3.14` | 每一台跑流程的機器 | 流程本身（套件清單在 `pyproject.toml`）；之後的指令用 `uv run python …` 或 `.venv/bin/python …` |
 | Blender 4.2 以上 | 每一台跑流程的機器 | 建模、匯出；MakeHuman 擴充（MPFB）沒有的話流程會自己裝 |
 | 約 3 GiB 記憶體；每一版 5–45 分鐘，看機器 | 每一台跑流程的機器 | `run_all.py` |
 | 會生圖的 agent：能收 3 張圖當參考、直接輸出 1024 × 1024 | 執行者 | 畫 33 張照片 |
@@ -61,7 +61,7 @@ Claude Code 進到 repo 會讀 [`CLAUDE.md`](../CLAUDE.md)，裡面有一條：�
 4. 跑一次短測試確認環境是好的：
 
    ```sh
-   python -m pytest tests/test_guides.py tests/test_next_step.py tests/test_papers.py -q
+   uv run python -m pytest tests/test_guides.py tests/test_next_step.py tests/test_papers.py -q
    ```
 
 5. 設一個每 10 分鐘的定時檢查：看每個 avatar 的 `message/` 有沒有執行者的新訊息，沒有就什麼都不做。執行者放了訊息沒有人會被通知，全靠這個。
@@ -119,7 +119,7 @@ Claude Code 進到 repo 會讀 [`CLAUDE.md`](../CLAUDE.md)，裡面有一條：�
 
 - [ ] `python body3d/run_all.py --version` 印得出版本。
 - [ ] 短測試全過（上面那一行）。
-- [ ] 完整測試全過：`BODY3D_E2E_MAKEHUMAN=1 python -m pytest tests -q`（約一小時；會用到 Blender 和 MakeHuman 擴充）。
+- [ ] 完整測試全過：`BODY3D_E2E_MAKEHUMAN=1 uv run python -m pytest tests -q`（約一小時；會用到 Blender 和 MakeHuman 擴充）。
 - [ ] 負責人的連結器能在 `avatar/` 底下建一個資料夾、放一個 `message.md`，執行者的連結器讀得到。
 - [ ] 執行者跑 `next_step.py --workspace avatar-run/AGENT/avatar_001`，印出 DRAW 階段 1.1 和一份 `guides.md`。
 - [ ] 執行者的生圖工具照 `guides.md` 畫得出一張 1024 × 1024 的正面照，`next_step` 量得到它。
