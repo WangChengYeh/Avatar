@@ -92,6 +92,19 @@ def solid(mesh, lo, n, samples=1500000):
     ijk = np.round((P - lo) / VS).astype(int)
     ok = ((ijk >= 0) & (ijk < n)).all(1)
     S = np.zeros(n, bool); S[tuple(ijk[ok].T)] = True
+    # the rim of the open neck is not flat: it stands up to 7 mm above the cut, and where it does the surface ends
+    # above the floor. Each point of the rim is taken straight down to the floor, a skirt that closes the gap (Gemini
+    # avatar_001 v123, 2026-12-04: the gap was wide enough at the back of the neck for the outside to run in, no voxel
+    # was left inside, and marching cubes stopped the run on an empty volume)
+    e = mesh.edges_sorted
+    u, c = np.unique(e, axis=0, return_counts=True)
+    rim = u[c == 1]
+    if len(rim):
+        a, b = mesh.vertices[rim[:, 0]], mesh.vertices[rim[:, 1]]
+        R = np.concatenate([a + (b - a) * t for t in np.linspace(0, 1, 8)])
+        rj = np.round((R - lo) / VS).astype(int)
+        for i, j, k in rj[((rj >= 0) & (rj < n)).all(1)]:
+            S[i, :j + 1, k] = True
     S = ndi.binary_dilation(S, iterations=1)
     wall = S.copy(); wall[:, 0, :] = True
     lab, _ = ndi.label(~wall)
