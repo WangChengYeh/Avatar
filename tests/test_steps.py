@@ -350,3 +350,25 @@ def test_a_side_view_does_not_paint_around_the_arm():
     assert not shadow[100, 100 + int(radius) + 8] and not shadow[40, 40]    # the rest of the torso keeps the photo
     assert 20 < radius < 35
     assert not whopaints.arm_shadow(np.zeros((50, 50), bool), radius).any() # no arm in the picture: nothing excluded
+
+
+def test_a_carved_head_with_a_tilted_neck_rim_is_still_solid():
+    """Gemini avatar_001 v123, 2026-12-04: the rim of the carved head's open neck stood 7 mm above the cut at the back,
+    the outside ran in through the gap between the rim and the floor, no voxel was left inside and marching cubes
+    stopped the run (headfuse.py, `Surface level must be within volume data range`)"""
+    import trimesh
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'steps'))
+    import headfuse
+    ball = trimesh.creation.icosphere(subdivisions=4, radius=0.09)
+    ball.apply_translation([0, 0.10, 0])
+    # cut by a plane that rises 12 mm from the front of the neck to its back; the floor of the box is its lowest point
+    nrm = np.array([0.0, 1.0, 0.12]); nrm /= np.linalg.norm(nrm)
+    above = ((ball.vertices - [0, 0.04, 0]) @ nrm) > 0
+    head = trimesh.Trimesh(ball.vertices, ball.faces[above[ball.faces].all(1)], process=False)
+    head.remove_unreferenced_vertices()
+    floor = float(head.vertices[:, 1].min())
+    lo = np.array([-0.135, floor, -0.20]); hi = np.array([0.135, head.vertices[:, 1].max() + 0.012, 0.15])
+    n = np.ceil((hi - lo) / headfuse.VS).astype(int) + 1
+    inside = headfuse.solid(head, lo, n)
+    litres = inside.sum() * headfuse.VS ** 3 * 1000
+    assert 2.5 < litres < 3.3, litres                  # the ball is 3.05 L, a cap of it is cut off
