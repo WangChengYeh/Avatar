@@ -1076,6 +1076,14 @@
    "where": "畫照片 1.2–1.4",
    "what": "指尖到指尖的寬度，對正面照"
   },
+  "stage.SIDE_THICK_FAIL": {
+   "limit": 12.0,
+   "unit": "mm",
+   "kind": "最多",
+   "factor": 1,
+   "where": "畫照片 1.3",
+   "what": "左、右側面在胸、腰、臀、大腿、小腿的前後厚度，對模型的側面（差最多的那一段）"
+  },
   "stage.STANCE_FAIL": {
    "limit": 8.0,
    "unit": "mm",

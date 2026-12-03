@@ -250,6 +250,8 @@ def orders():
     "front_ok": "<digest>" (+ "front_ok_why"): Claude releases that front photo; "front_redo": {"digest", "note"}:
     Claude sends that front photo back with what to change
     "canvas": N: the image tool draws on an N x N canvas (guides and reference photos are laid on it)
+    "keep": [] also takes the avatar back to the first rung of the ladder of check coefficients (another set of photos
+        starts where a new avatar starts); "ladder": "<any word>" does the same once per word
     "ease_to": K: the avatar may go down the ladder of check coefficients as far as K (2026-12-02; without it a passed
         rung waits for Claude, who looks at the result beside the photos first)
     "garments": "vNNN" (not developed further, 2026-12-03: a model that wears its clothes needs none): the image tool
@@ -988,6 +990,19 @@ def ease_now(order, state):
     rungs = ease.rungs()
     if state.get('ease_for') != rungs:                 # another ladder: from its first rung
         state['ease_for'] = rungs; state['ease_i'] = 0
+    # all 33 drawn again is another set of photos: it starts where a new avatar starts, on the first rung (the person,
+    # 2026-12-04: 「整個重畫的時候，就要回到最初的狀態」). Gemini avatar_001 passed x4 at v073 and x2 at v079 on its old
+    # photos; all 33 were drawn again on the dressed model (2026-12-03, v116-v118) and the new set's first run was
+    # measured at x1, the rung the old set had reached. "ladder": "<word>" does the same once per word, for a set
+    # that was drawn again before this was so
+    order = order or {}
+    again = order.get('do') == 'staged' and order.get('keep') is not None and not order.get('keep') \
+        and (state.get('staged') or {}).get('order') != order.get('id')
+    word = order.get('ladder')
+    if again or (word and state.get('ladder') != word):
+        state['ease_i'] = 0
+    if word:
+        state['ladder'] = word
     return rungs[min(state.get('ease_i', 0), len(rungs) - 1)], rungs
 
 

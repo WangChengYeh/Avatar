@@ -1162,3 +1162,26 @@ def test_a_message_claude_must_see_is_registered_once_it_is_on_the_drive(tmp_pat
     ns.main(['--workspace', str(ws), '--posted', '0163_chatgpt_正面照請複核'])
     st = json.load(open(ws / 'avatar_state.json'))
     assert st['posted_log'][-1]['name'] == '0163_chatgpt_正面照請複核'
+
+
+def test_all_33_drawn_again_starts_on_the_first_rung(tmp_path, monkeypatch):
+    """the person, 2026-12-04: 「整個重畫的時候，就要回到最初的狀態」. Gemini avatar_001 passed x4 and x2 on its old
+    photos; all 33 were drawn again on the dressed model and the new set's first run was measured at x1"""
+    ws = avatar(tmp_path)
+    import ease
+    monkeypatch.setattr(ease, 'rungs', lambda: [4.0, 2.0, 1.0])
+    version(ws, 1, G1, deliverable=False)
+    for order, rung in ((dict(do='staged', id='redraw-all', stance=True, keep=[]), 0),
+                        (dict(do='staged', id='copy-and-measure', stance=True, ladder='new-set'), 0),
+                        (dict(do='staged', id='only-some', stance=True, keep=['01_000deg_front']), 2),
+                        (dict(do='staged', id='copy', stance=True), 2)):
+        monkeypatch.setattr(ns, 'orders', lambda order=order: {'chatgpt/avatar_001': order})
+        state = dict(ease_for=[4.0, 2.0, 1.0], ease_i=2)
+        r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+        assert r['state'] == 'DRAW' and state['ease_i'] == rung, order['id']
+    # the word is used once: the rung it climbs to afterwards stays
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(ladder='new-set')})
+    state = dict(ease_for=[4.0, 2.0, 1.0], ease_i=2)
+    assert ns.ease_now(ns.orders()['chatgpt/avatar_001'], state)[0] == 4.0
+    state['ease_i'] = 1
+    assert ns.ease_now(ns.orders()['chatgpt/avatar_001'], state)[0] == 2.0

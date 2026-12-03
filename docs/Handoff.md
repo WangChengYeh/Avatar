@@ -20,8 +20,8 @@
 
 **方向（人在 2026-12-03 定的，照順序）**：模型自己戴頭髮、穿衣服 → 正面照先畫、模型整個配合、再畫、兩個一起鎖住 → 輪廓圖上不要照片 → 頭髮和衣服由模型承接，從照片找它們的做法不再開發。現在的流程寫在[流程與驗收的「分段畫」](Workflow-and-Validation.md)，道理在[技術報告第 11 篇](https://wangchengyeh.github.io/Avatar/papers/11-guides-first.html)。
 
-- **Gemini avatar_001**（人的 Mac；在 Antigravity 裡跑，base dir `~/Documents/Claude`，程式 `gemini/Avatar/`，工作區 `avatar-run/gemini/avatar_001`，Claude 只讀）：v118，訂單 `redraw-on-leggings-model-2026-12-03`。正面照 9e10a76dd786 和模型鎖住了；階段 1.1–1.6 每一段第一次就量過，正在畫 1.7（俯角仰角 16 張），畫完會把四關跑到底。
-- **ChatGPT avatar_001**（人的 Mac；在 ChatGPT 的「工作」裡跑，base dir `~/Documents/ChatGPT`，程式 `avatar/`，工作區 `avatar-run/chatgpt/avatar_001`，Claude 只讀）：v116，訂單 `redraw-on-dressed-model-2026-12-03`，和 Gemini 同一組頭髮和衣服，33 張從正面照重畫。舊模型的鎖留成 `model_lock_before_v116.json`。
+- **Gemini avatar_001**（人的 Mac；在 Antigravity 裡跑，base dir `~/Documents/Claude`，程式 `gemini/Avatar/`，工作區 `avatar-run/gemini/avatar_001`，Claude 只讀）：v122 跑完四關後停在 5 輪（第 1 關剩 2 項，都指向俯角照）；原因是兩張水平側面照比模型厚 12–13%，1.3 沒量到（[第 11 篇第十二顆雷](https://wangchengyeh.github.io/Avatar/papers/11-guides-first.html)）。訂單 `restart-ladder-thick-sides-2026-12-04`：33 張複製到 v123，回到係數 4 重新爬（人，2026-12-04：整組重畫就回到最初的狀態；新照片沒有過過係數 4、2）。每過一級等 Claude 看成品；兩張側面照要到係數 1 才會被叫去重畫。正面照 9e10a76dd786 和模型還是鎖住的。**還沒驗證**：側面照重畫之後第 1 關那兩項量到多少；`stage.SIDE_THICK_FAIL` 12 mm 是初值。ChatGPT 的兩張側面照有同樣的問題（係數 2 過、係數 1 不過）。
+- **ChatGPT avatar_001**（人的 Mac；在 ChatGPT 的「工作」裡跑，base dir `~/Documents/ChatGPT`，程式 `avatar/`，工作區 `avatar-run/chatgpt/avatar_001`，Claude 只讀）：v116，訂單 `redraw-on-dressed-model-2026-12-03`，和 Gemini 同一組頭髮和衣服，33 張從正面照重畫。這一組新照片也回到係數 4（`ladder`），`ease_to` 拿掉了；正在畫 1.7。舊模型的鎖留成 `model_lock_before_v116.json`。
 - **兩個執行者會自己停**：ChatGPT 的工作一輪大約一個半小時就結束。每次看訊息順便看：機器上有沒有 `next_step` 在跑、`message/` 超過半小時有沒有進度訊息。停了就告訴人去哪個工具、貼哪一句 `/goal`（[runbook](Agent-Runbook.md#啟動一句-goal第一次交給-agent-時)）。
 
 ### 下一步（照這個順序）
@@ -61,7 +61,7 @@ uv run python body3d/run_all.py <工作區>/vNNN/photos <自己的輸出資料�
 | 項目 | 下一步 | 在哪裡 |
 | --- | --- | --- |
 | **搬家的做法沒有寫進流程（Gemini 2026-12-01 搬到人的 Mac）** | 這次是手動：狀態檔（`avatar_state.json`、`stage_log.json`、`trace.json`、`model_lock.json`）＋最新一版的照片＋**最新一版的 `output/gates.json`**。少了最後這個檔，`next_step` 以為照片還沒量過，用係數 1 把每一段重量一遍，叫重畫左側面（外形 11.8 mm，門檻 8）。**下一步**：寫成 `next_step` 的一個選項（打包／還原工作資料夾）；分段的檢查在係數 1 比第 1 關嚴這件事也在這裡露出來 | `body3d/next_step.py`、雲端硬碟 Gemini `message/0156`–`0159` |
-| **門檻檔與係數（`body3d/checks.json`、`ease.py`，2026-12-01）** | 155 條有名字的規則和階梯 `[4, 2, 1]` 都在檔案裡，清單頁 `docs/Checks.md`；放行改成第 4 次起那一項每次 ×1.2。**還沒看到的**：① 兩個人物走到係數 2、1 各剩什麼；② ×1.2 還沒有在實際的照片上發生過，發生時看各放寬到幾倍才過；③ 係數 1 全過之後要不要加 0.8，問人 | `body3d/checks.json`、`body3d/ease.py`、`body3d/guides.py`（`GROW`、`ITEMS`） |
+| **門檻檔與係數（`body3d/checks.json`、`ease.py`，2026-12-01）** | 156 條有名字的規則和階梯 `[4, 2, 1]` 都在檔案裡，清單頁 `docs/Checks.md`；放行改成第 4 次起那一項每次 ×1.2。**還沒看到的**：① 兩個人物走到係數 2、1 各剩什麼；② ×1.2 還沒有在實際的照片上發生過，發生時看各放寬到幾倍才過；③ 係數 1 全過之後要不要加 0.8，問人 | `body3d/checks.json`、`body3d/ease.py`、`body3d/guides.py`（`GROW`、`ITEMS`） |
 | **人定的：重建成品用鎖住的模型（2026-12-01，body3d 2.43.0）** | 已做：`model_lock.json` → `run_all` → `steps/mh_prep.py`。**還沒做**：量「貼合外殼之後離鎖住的模型多遠」並設上限；頭還是用外殼的頭，不是模型的頭 | `body3d/run_all.py`、`body3d/steps/mh_prep.py`、`body3d/next_step.py`（寫 `model_lock.json`） |
 | **2026-11-30 的檢視：理論上還開著的洞** | 列在 `docs/Loop-Engineering-Theory.md#尚未符合本理論的地方`（七項）。等人決定的一項：程式造成的重跑要不要算輪數（建議不算）。沒驗證的：Linux 上找模板 targets 的路徑（Gemini 走新流程才會遇到）；配合過的模型接到頭部重建 | `docs/Loop-Engineering-Theory.md` |
 | **水平環的斜角照各自偏、成對平均不偏（Gemini 2026-11-30 發現）** | `02_045` 和 `06_225` 各偏中線 25–30 px、方向相反，第 1 關的成對置中量平均所以過；雕外殼時削掉一隻手的指尖（綠線比橘色手臂窄 5–6%）。1.7 的檢查已改成綠線和手臂取近的。階段 1.4 已補單張的量法（對模型，15 mm，guides 1.3.3，人同意的）。**還沒解**：第 1 關還是只量成對的平均；15 mm 是初值 | `body3d/guides.py`（`check_tilted`）、雲端硬碟 Gemini `message/0057_gemini…` |

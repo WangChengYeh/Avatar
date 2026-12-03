@@ -47,7 +47,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.14.2'
+__version__ = '1.14.3'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -119,6 +119,7 @@ FRONT_SHAPE_FAIL = ease.rule('stage.FRONT_SHAPE_FAIL', 8.0, scale=False)        
 POSE_FAIL = ease.rule('stage.POSE_FAIL', 10.0, scale=False)                 # mm: the middle of each leg in the front photo against the template's in its guide (an initial value)
 DIAG_CENTRE_FAIL = ease.rule('stage.DIAG_CENTRE_FAIL', 15.0, scale=False)          # mm: the middle of a diagonal photo (hand tip to hand tip) against the model's seen from that angle
 STANCE_FAIL = ease.rule('stage.STANCE_FAIL', 8.0, scale=False)                # mm: the left side photo's outline below the shoulders against the template's side outline
+SIDE_THICK_FAIL = ease.rule('stage.SIDE_THICK_FAIL', 12.0, scale=False)           # mm: how thick a side photo's figure is at chest, waist, hip, thigh, calf against the model's side picture (a dressed model)
                                  # (photos not drawn on it: 13-40 mm; no photo was drawn on it yet, so the limit is a first guess)
 # the user, 2026-12-01: "都ok" (from 3 to 6). The image tools reach 3.5-14 %; at 3 % the back and the right side were let
 # through after three tries every time (Gemini avatar_001: 4.85 % and 5.23 %, photos that pass gate 1; ChatGPT: 8.5 %)
@@ -548,6 +549,27 @@ def check_level(P, angle, L, stance=False):
                     out.append(_r(name, '模板的側面外形（最差的部位）', w[0], BAND_FAIL, 'mm',
                                   f'從側面看，「{w[1]}」這一段的外形離模型圖 {w[0]:.0f} mm：胸往前多少、臀往後多少都要和模型一樣'))
         except Exception:                              # no template, no scipy: the lines alone
+            pass
+    if stance and angle in (90, 270) and model_only():
+        # how thick she is from the side, at the chest, waist, hip, thigh and calf, against the model's own side picture,
+        # in mm. Gemini avatar_001 v122, 2026-12-04: both side photos passed
+        # 「模板的側面外形」 (6.0 mm on average, the worst part 7.4 of 12 mm; the right side only by its flipped outline)
+        # and were 12-13 % thicker than the model at the waist and 8-9 % at the thigh. The tilted photos are drawn on
+        # the model's own picture: the one seen from the side at +30 deg, 0-4 mm from the model, then cut 5.4 % of the
+        # shape carved from the level photos and failed gate 1 after all 33 were drawn (3.3 % with the model's own two
+        # side pictures in their place), and five rounds went into the tilted photos, which were right. An average
+        # distance of the outline lets a part that is too thick on both edges through; a width does not
+        try:
+            import shape_guide
+            mm_ = shape_guide.model_picture(m.shape[0], FRONT_HEIGHT[0], float(angle), parts=True)[1] > 0
+            rm_ = np.flatnonzero(mm_.any(1))
+            # in mm, not in %: from the side a calf is 11 cm deep, and 5 % of it is 3 px of a 1024 px photo
+            devs = 1000 * (ct.build_widths(m) * (rows[-1] - rows[0]) - ct.build_widths(mm_) * (rm_[-1] - rm_[0])) / s
+            k_ = int(np.argmax(np.abs(devs))); d = float(devs[k_]); lv = ct.BUILD_LEVELS[k_]
+            out.append(_r(name, '側面的厚度（對模型）', d, SIDE_THICK_FAIL, 'mm',
+                          f'從側面看，「{lv}」那一段比模型{"厚" if d > 0 else "薄"} {abs(d):.0f} mm（胸、腰、臀、大腿、小腿的前後厚度都要和模型一樣）：'
+                          f'那一段的前緣和後緣都照底圖的模型畫，{"不要畫到模型的外面" if d > 0 else "要畫到模型的邊"}'))
+        except Exception:
             pass
     if stance and angle in (45, 135, 225, 315):
         # one diagonal photo at a time (the user, 2026-11-30: "1 要加"). Gate 1 measures the middle of a pair, which
