@@ -77,7 +77,7 @@ SOP 只有一份，在 main：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/W
 
 ### 執行者（ChatGPT／Gemini）每一輪
 
-**實際做法很簡單：照 [執行者 runbook](Agent-Runbook.md) 反覆跑 `python Avatar/body3d/next_step.py --workspace avatar-run/<chatgpt|gemini>/<avatar_NNN>`（路徑相對於 agent 啟動的資料夾，見 runbook 的「啟動」），照它說的做，跑完的版本先放上雲端硬碟並登記（UPLOAD）才有下一步；只有 DONE 才停；REVIEW、WAITING、STOP 是等 Claude，每 10 分鐘再問一次（REVIEW：正面照量過之後等 Claude 複核，放行才畫後面的，退回就重畫；人親自說也算。STOP：跑完 5 輪還沒交付，或同一個答案連問 5 次都沒變，停下來等 Claude 看（2026-11-30 起不找人：真的都是照片沒畫好，Claude 就在 `body3d/orders.json` 寫 go）；人在 issue 留言第一個字寫 go 才繼續，每次 go 最多再 5 輪。AI 不可以自己留 go 開頭的留言）。**（操作摘要見上面「三個角色怎麼操作」） 下面是 next_step 背後的規則。AGENTS.md（ChatGPT／Codex）、GEMINI.md（Gemini）會自動讀到這些指示。
+**實際做法很簡單：照 [執行者 runbook](Agent-Runbook.md) 反覆跑 `python Avatar/body3d/next_step.py --workspace avatar-run/<chatgpt|gemini>/<avatar_NNN>`（路徑相對於 agent 啟動的資料夾，見 runbook 的「啟動」），照它說的做，跑完的版本先放上雲端硬碟並登記（UPLOAD）才有下一步；只有 DONE 才停；REVIEW、WAITING、STOP 是等 Claude，每 10 分鐘再問一次（REVIEW：正面照量過之後等 Claude 複核，放行才畫後面的，退回就重畫；人親自說也算。STOP：跑完 5 輪還沒交付，或同一個答案連問 5 次都沒變，停下來等 Claude 看（2026-11-30 起不找人：真的都是照片沒畫好，Claude 就在 `body3d/orders.json` 寫 go）；或人直接在執行者的對話框說 go，執行者用 `--said` 登記。每次 go 最多再 5 輪。GitHub 的 issue 不讀也不寫）。**（操作摘要見上面「三個角色怎麼操作」） 下面是 next_step 背後的規則。AGENTS.md（ChatGPT／Codex）、GEMINI.md（Gemini）會自動讀到這些指示。
 
 1. `git pull` main（next_step 每次都會自動檢查，main 比本機新就給 UPDATE：pull、再跑一次 next_step），記下 SOP 版本：`python body3d/run_all.py --version` 與 `python body3d/check_turnaround.py --version`，以及 commit。
 2. 照 [SOP](SOP.md) 做：生圖（階段 1.1–1.7，照 `next_step` 的 DRAW 給的輪廓圖）→ `run_all.py`（新的輸出資料夾）→ 看客戶頁。
@@ -189,7 +189,7 @@ SOP 只有一份，在 main：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/W
 照片與結果放兩個地方：
 
 - **執行者自己的機器**：工作區，每個執行者一個資料夾、每個 avatar 一個資料夾、每一輪一個版本（下圖）。
-- **雲端硬碟** `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`：每個版本做完，執行者用 Google Drive 連結器放上**兩個壓縮檔**（人在 2026-11-29 定的）：`<name>_vNNN_photos.zip` 只有 33 張原圖；`<name>_vNNN_results.zip`（有關卡沒過時是 `_results_FAIL`）是處理產生的全部東西（各階段的報告、重建、模型、驗收、`gates.json`、分段紀錄）。另外放無光照 GLB（檔名帶版本）、`gates.json`、`next_step.md`，以及 `review/` 裡驗收的幾個小檔（Claude 透過連結器只讀得到 10 MB 以下的檔案，結果包通常超過）（`next_step.md` 的「雲端硬碟」一段會列出來；四個階段各自的結果包留在本機 `output/deliver/`）。這是三個 agent 之間交換照片與結果的地方，所有人都用連結器讀寫。GitHub repo 是公開的：照片不放 GitHub、不附在 issue。
+- **雲端硬碟** `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`：每個版本做完，執行者用 Google Drive 連結器放上**兩個壓縮檔**（人在 2026-11-29 定的）：`<name>_vNNN_photos.zip` 只有 33 張原圖；`<name>_vNNN_results.zip`（有關卡沒過時是 `_results_FAIL`）是處理產生的全部東西（各階段的報告、重建、模型、驗收、`gates.json`、分段紀錄）。另外放無光照 GLB（檔名帶版本）、`gates.json`、`next_step.md`，以及 `review/` 裡驗收的幾個小檔（Claude 透過連結器只讀得到 10 MB 以下的檔案，結果包通常超過）（`next_step.md` 的「雲端硬碟」一段會列出來；四個階段各自的結果包留在本機 `output/deliver/`）。這是三個 agent 之間交換照片與結果的地方，所有人都用連結器讀寫。GitHub repo 是公開的：照片和雲端硬碟的連結都不放 GitHub。
 
 
 ```

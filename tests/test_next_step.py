@@ -530,25 +530,23 @@ def test_an_avatar_stops_after_five_rounds_without_a_delivery(tmp_path):
         ns.orders = old
 
 
-def test_only_the_owners_go_on_the_issue_counts(monkeypatch):
-    """the go may be a comment on the avatar's issue: the first word "go" or "繼續", by the repo's owner, after the stop.
-    The repo is public: anyone else's "go" is not one"""
+def test_no_go_is_read_from_a_github_issue(monkeypatch):
+    """Until 2026-12-03 the owner's comment "go" on the avatar's GitHub issue was a go, and every run asked GitHub for
+    the issue's comments. The person, seeing the executor still talk to GitHub: 「為什麼它還在用 GitHub 通訊，找到它」.
+    A go is the order's `go` (Claude) or the person's own words in the executor's chat (--said): GitHub is not asked"""
     monkeypatch.delenv('NEXT_STEP_OFFLINE', raising=False)
-    state = dict(stopped_at='2026-11-29T12:00:00+08:00', report_to=dict(kind='issue', number=84))
-    say = lambda *rows: monkeypatch.setattr(ns, 'gh', lambda *a: '\n'.join('\t'.join(r) for r in rows))
-    say(('someone', '2026-11-29T05:00:00Z', 'go'))
-    assert ns.go_given(state, None) is None                       # not the owner
-    say((ns.OWNER, '2026-11-29T03:00:00Z', 'go'))
-    assert ns.go_given(state, None) is None                       # before the stop
-    say((ns.OWNER, '2026-11-29T05:00:00Z', '我覺得可以再 go 一次嗎'))
-    assert ns.go_given(state, None) is None                       # not the first word
-    say((ns.OWNER, '2026-11-29T05:00:00Z', '> 由 **Claude** 發：go'))
-    assert ns.go_given(state, None) is None                       # an agent's comment, posted from the same account
-    say((ns.OWNER, '2026-11-29T05:00:00Z', 'Go，再試一次'))
-    assert ns.go_given(state, None) == '2026-11-29T05:00:00Z'
-    assert ns.go_given(dict(state, go='2026-11-29T05:00:00Z'), None) is None     # used already
-    say((ns.OWNER, '2026-11-29T06:00:00Z', '繼續'))
-    assert ns.go_given(state, None) == '2026-11-29T06:00:00Z'
+    asked = []
+    monkeypatch.setattr(ns, 'gh', lambda *a: asked.append(a) or '\t'.join((ns.OWNER, '2026-11-29T05:00:00Z', 'Go，再試一次')))
+    state = dict(stopped_at='2026-11-29T12:00:00+08:00', report_to=dict(kind='issue', number=84), waiting=dict(kind='issue', number=84))
+    assert ns.go_given(state, dict(issue=84)) is None and not asked            # the owner's "go" on the issue: not read
+    assert ns.go_given(state, dict(go='2026-12-03 Claude 看過了')) == '2026-12-03 Claude 看過了'
+    said = dict(state, said=dict(text='繼續', at='2026-11-29T13:00:00+08:00'))
+    assert ns.go_given(said, None).startswith('said:') and not asked
+    # a state from the days of the issues: its wait is a wait for a message, and nothing is reported on an issue
+    ns.no_issue(state)
+    assert state['waiting']['kind'] == 'message' and 'report_to' not in state
+    pr = ns.no_issue(dict(waiting=dict(kind='pr', number=7)))                   # a pull request is still on GitHub
+    assert pr['waiting'] == dict(kind='pr', number=7)
     monkeypatch.setenv('NEXT_STEP_OFFLINE', '1')
 
 
@@ -615,8 +613,9 @@ def test_a_finished_version_is_uploaded_before_anything_else(tmp_path, capsys, m
 def test_the_front_photo_waits_for_the_person(tmp_path, monkeypatch):
     """the user, 2026-11-30: the front photo is reviewed by a person until it is pretty, and only then the rest is drawn.
     The stage check measures it against the model; Gemini's v036 passed as another person. REVIEW: put it on the Drive,
-    one comment, stop; the owner's "ok" lets it go on, "重畫 …" moves the photos away and draws the front again with
-    the person's words; an agent's comment never counts; a new front photo is asked about again"""
+    one message; the person's "ok" in the executor's chat (--said) lets it go on, "重畫 …" moves the photos away and
+    draws the front again with the person's words; nothing written on GitHub counts; a new front photo is asked about
+    again"""
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
     (ph / '01_000deg_front.jpg').write_bytes(b'first'); (ws / 'v001' / ns.LOOK).write_bytes(b'look')
     state = dict(report_to=dict(kind='issue', number=84))
@@ -627,22 +626,22 @@ def test_the_front_photo_waits_for_the_person(tmp_path, monkeypatch):
     assert note.startswith('球在：Claude') and '> 由 **Gemini**' in note and 'ok' in note and '重畫' in note      # whose turn it is, first
     again = go()
     assert again['state'] == 'REVIEW' and '/message/' not in ' '.join(again['steps'])     # asked once
-    said = []
-    monkeypatch.setattr(ns, 'gh', lambda *a: '\n'.join('\t'.join(x) for x in said))
+    asked = []                                                          # an "ok" on a GitHub issue is not an answer: not even asked for
+    monkeypatch.setattr(ns, 'gh', lambda *a: asked.append(a) or '\t'.join((ns.OWNER, '2099-01-01T00:00:00Z', 'ok')))
     monkeypatch.delenv('NEXT_STEP_OFFLINE')
-    said.append((ns.OWNER, '2099-01-01T00:00:00Z', '> 由 **Gemini** 回報 ok'))
-    said.append(('someone', '2099-01-01T00:00:01Z', 'ok'))
-    said.append((ns.OWNER, '2000-01-01T00:00:00Z', 'ok'))                # before the ask
+    assert go()['state'] == 'REVIEW' and not asked
+    state['said'] = dict(text='ok', at='2000-01-01T00:00:00+00:00')     # said before the ask: about another photo
     assert go()['state'] == 'REVIEW'
-    said.append((ns.OWNER, '2099-01-02T00:00:00Z', '重畫 眉毛太粗，要微笑'))
+    state['said'] = dict(text='我覺得還可以再 ok 一點', at='2099-01-01T00:00:00+00:00')      # not the first word
+    assert go()['state'] == 'REVIEW'
+    state['said'] = dict(text='重畫 眉毛太粗，要微笑', at='2099-01-02T00:00:00+00:00')        # the person's words in the executor's chat (--said)
     r = go()
     assert r['state'] == 'DRAW' and '眉毛太粗' in r['why'] and 'mv ' in r['steps'][0] and 'rejected_' in r['steps'][0]
     assert '眉毛太粗' in state['front_note']
     (ph / '01_000deg_front.jpg').write_bytes(b'second')                 # drawn again: a new ask, the old words are about the old photo
-    said.clear()
     r = go()
     assert r['state'] == 'REVIEW' and '/message/' in r['steps'][0]
-    said.append((ns.OWNER, '2099-01-03T00:00:00Z', 'OK，可以往下'))
+    state['said'] = dict(text='OK，可以往下', at='2099-01-03T00:00:00+00:00')
     assert go() is None and state['front_ok'] == ns.front_digest(str(ph)) and 'front_note' not in state
     assert go() is None                                                   # passed: not asked again
     (ph / '01_000deg_front.jpg').write_bytes(b'third')
