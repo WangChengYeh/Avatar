@@ -422,6 +422,32 @@ def runs(row):
     return [(r[0], r[-1]) for r in np.split(xs, np.nonzero(np.diff(xs) > 1)[0] + 1)]
 
 
+def build_widths(m, fracs=(0.30, 0.38, 0.47, 0.55, 0.75)):   # ankles: section 7c (per leg, robust)
+    """the width of the figure at the chest, waist, hip, thigh and calf, as a share of its height (section 7). Also
+    measured on the back photo while it is drawn (guides.check_level, stage 1.2), with the same rule"""
+    t, b, _, _ = bbox(m)
+    out = []
+    cx = np.nonzero(m[int(t + 0.6 * (b - t))])[0].mean()
+    for fr in fracs:
+        rr = runs(m[int(t + fr * (b - t))])
+        if fr >= 0.5:
+            # the legs: from the outside of one to the outside of the other. A slit between the thighs that is
+            # open in one photo and closed in the other made this "one thigh against two", 53% (Gemini avatar_001
+            # v044-v048, 1024 px: both photos had the same narrow slit; no redraw could mend it). How far the legs
+            # are apart is section 7b
+            legs = [q for q in rr if q[1] - q[0] > 3 and abs((q[0] + q[1]) / 2 - cx) < 0.2 * (b - t)]
+            if legs:
+                out.append((max(q[1] for q in legs) - min(q[0] for q in legs)) / (b - t))
+                continue
+        body = [q for q in rr if q[0] - 3 <= cx <= q[1] + 3] or rr
+        q = max(body, key=lambda q: q[1] - q[0])
+        out.append((q[1] - q[0]) / (b - t))
+    return np.array(out)
+
+
+BUILD_LEVELS = ('胸', '腰', '臀', '大腿', '小腿')
+
+
 def bbox(m):
     ys, xs = np.nonzero(m)
     return ys.min(), ys.max(), xs.min(), xs.max()
@@ -3661,25 +3687,7 @@ def main():
     # ---- 7. proportions: front width vs back width, side depth left vs right, per body height level
     print('\n7. 身材比例一致性（各高度的寬度 / 厚度）')
 
-    def widths(m, fracs=(0.30, 0.38, 0.47, 0.55, 0.75)):   # ankles: section 7c (per leg, robust)
-        t, b, _, _ = bbox(m)
-        out = []
-        cx = np.nonzero(m[int(t + 0.6 * (b - t))])[0].mean()
-        for fr in fracs:
-            rr = runs(m[int(t + fr * (b - t))])
-            if fr >= 0.5:
-                # the legs: from the outside of one to the outside of the other. A slit between the thighs that is
-                # open in one photo and closed in the other made this "one thigh against two", 53% (Gemini avatar_001
-                # v044-v048, 1024 px: both photos had the same narrow slit; no redraw could mend it). How far the legs
-                # are apart is section 7b
-                legs = [q for q in rr if q[1] - q[0] > 3 and abs((q[0] + q[1]) / 2 - cx) < 0.2 * (b - t)]
-                if legs:
-                    out.append((max(q[1] for q in legs) - min(q[0] for q in legs)) / (b - t))
-                    continue
-            body = [q for q in rr if q[0] - 3 <= cx <= q[1] + 3] or rr
-            q = max(body, key=lambda q: q[1] - q[0])
-            out.append((q[1] - q[0]) / (b - t))
-        return np.array(out)
+    widths = build_widths
     for a, b, label in ((0, 180, '正面 vs 背面 寬度'), (90, 270, '左側 vs 右側 厚度')):
         if a in good and b in good:
             wa, wb = widths(good[a]['m']), widths(good[b]['m'])

@@ -335,3 +335,29 @@ def test_a_guide_says_only_what_is_on_it(dressed, tmp_path, monkeypatch):
     assert g.worn_words(old) == old and g.hair_words(old) == old
     sg.WEAR = keep
     assert '髮型和衣服的邊照底圖' in g.worn_words(old)
+
+
+def test_the_back_is_held_to_the_fronts_width_while_it_is_drawn(dressed, tmp_path, monkeypatch):
+    """Gemini avatar_001 v118, 2026-12-03: the back passed stage 1.2 on its flipped outline (5.5 % non-overlap, limit
+    10 %) and failed gate 1 after all 33 were drawn: 11 % narrower at the chest than the front (seen from behind, the
+    bust does not stand out at the sides). ChatGPT's v116 back: 6 %. Stage 1.2 now asks what gate 1 asks"""
+    monkeypatch.setenv('AVATAR_EASE', '1')
+    photos = tmp_path / 'photos'; os.makedirs(photos); size = 1024
+    front = as_photo(sg.model_picture(size, g.FRONT_HEIGHT[0], 0.0)); back = as_photo(sg.model_picture(size, g.FRONT_HEIGHT[0], 180.0))
+    cv2.imwrite(str(photos / (g.FULL[0] + '.jpg')), front, [cv2.IMWRITE_JPEG_QUALITY, 96])
+    cv2.imwrite(str(photos / (g.FULL[180] + '.jpg')), back, [cv2.IMWRITE_JPEG_QUALITY, 96])
+    P = g.Photos(str(photos)); L = g.front_lines(P.mask(g.FULL[0]))
+    got = {r['item']: r for r in g.check_level(P, 180, L, True)}
+    assert got['正面背面的寬度']['level'] == 'PASS' and got['正面背面的寬度']['value'] < 2
+    # the same back with the bust taken off its sides: the flipped outline still passes, the widths do not
+    m = P.mask(g.FULL[180]); rows = np.flatnonzero(m.any(1)); t, b = rows[0], rows[-1]
+    y0, y1 = int(t + 0.27 * (b - t)), int(t + 0.33 * (b - t))
+    narrow = back.copy()
+    for y in range(y0, y1):
+        cx = int(L['cx']); c = np.flatnonzero(m[y]); runs = np.split(c, np.flatnonzero(np.diff(c) > 1) + 1)
+        r = [x for x in runs if x[0] <= cx <= x[-1]][0]; cut = max(1, int(0.07 * (r[-1] - r[0])))
+        narrow[y, r[0]:r[0] + cut] = 255; narrow[y, r[-1] - cut + 1:r[-1] + 1] = 255
+    cv2.imwrite(str(photos / (g.FULL[180] + '.jpg')), narrow, [cv2.IMWRITE_JPEG_QUALITY, 96])
+    got = {r['item']: r for r in g.check_level(g.Photos(str(photos)), 180, L, True)}
+    assert got['翻轉的輪廓']['level'] == 'PASS'
+    assert got['正面背面的寬度']['level'] == 'FAIL' and '胸' in got['正面背面的寬度']['msg'] and '窄' in got['正面背面的寬度']['msg']

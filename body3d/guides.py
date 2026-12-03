@@ -47,7 +47,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.14.1'
+__version__ = '1.14.2'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -573,6 +573,21 @@ def check_level(P, angle, L, stance=False):
         r_ = hair_item(name, m, angle, s)
         if r_:
             out.append(r_)
+    if angle == 180 and P.has(FULL[0]) and P.mask(FULL[0]) is not None:
+        # the back's width at the chest, waist, hip, thigh and calf against the front photo's, with the rule and the
+        # limit of gate 1 (check_turnaround section 7). Until 2026-12-03 the back was measured here by its flipped
+        # outline only (non-overlap, 10 %): Gemini avatar_001 v118's back passed it at 5.5 % and failed gate 1 after
+        # all 33 were drawn, its chest 11 % narrower than the front's (seen from behind, her bust does not stand out at
+        # the sides). The same symmetry, two rules, two answers: the stage now asks what gate 1 will ask
+        try:
+            wa, wb = ct.build_widths(P.mask(FULL[0])), ct.build_widths(m)
+            devs = np.abs(wb / wa - 1); k_ = int(np.argmax(devs)); d = 100 * float(devs[k_])
+            lv = ct.BUILD_LEVELS[k_]; way_ = '窄' if wb[k_] < wa[k_] else '寬'
+            out.append(_r(name, '正面背面的寬度', d, 100 * ct.BUILD_FAIL, '%',
+                          f'背面照在「{lv}」那一段比正面照{way_} {d:.0f}%：從正後方看，身體兩側的外形和正面一樣'
+                          '（胸部也會從兩側凸出來），照藍色的點畫，那一段的兩側要碰到藍點'))
+        except Exception:
+            pass
     if angle in HEAD_MIRROR and P.has(opp) and P.image(opp) is not None:
         pm = ct.head_profile_mirror(head_reference(P, (angle + 180) % 360)[1], head_reference(P, angle)[1])
         if pm:
