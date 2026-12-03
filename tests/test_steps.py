@@ -372,3 +372,27 @@ def test_a_carved_head_with_a_tilted_neck_rim_is_still_solid():
     inside = headfuse.solid(head, lo, n)
     litres = inside.sum() * headfuse.VS ** 3 * 1000
     assert 2.5 < litres < 3.3, litres                  # the ball is 3.05 L, a cap of it is cut off
+
+
+def test_the_open_edge_of_a_hair_is_not_taken_for_the_necks_rim(tmp_path):
+    """the model's hair is a shell that is open underneath. Its edge is not the neck's rim: taken down to the floor it
+    would hang a curtain from the hairline to the shoulders (headfuse.solid, RIM_UP). And a figure without a locked
+    model, or whose model wears no hair, keeps the carved hair"""
+    import trimesh
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'steps'))
+    import headfuse
+    ball = trimesh.creation.icosphere(subdivisions=4, radius=0.09); ball.apply_translation([0, 0.10, 0])
+    above = ball.vertices[:, 1] > 0.04
+    head = trimesh.Trimesh(ball.vertices, ball.faces[above[ball.faces].all(1)], process=False); head.remove_unreferenced_vertices()
+    cap = trimesh.creation.icosphere(subdivisions=4, radius=0.10); cap.apply_translation([0, 0.10, 0])
+    high = cap.vertices[:, 1] > 0.12                                       # a cap over the top of the head, open at 8 cm above the floor
+    hair = trimesh.Trimesh(cap.vertices, cap.faces[high[cap.faces].all(1)], process=False); hair.remove_unreferenced_vertices()
+    floor = float(head.vertices[:, 1].min())
+    lo = np.array([-0.135, floor, -0.20]); hi = np.array([0.135, 0.22, 0.15]); n = np.ceil((hi - lo) / headfuse.VS).astype(int) + 1
+    litre = lambda o: o.sum() * headfuse.VS ** 3 * 1000
+    bare, both = litre(headfuse.solid(head, lo, n)), litre(headfuse.solid(trimesh.util.concatenate([head, hair]), lo, n))
+    assert bare < both < bare + 1.2, (bare, both)                          # the cap adds its own volume (about 0.9 L), not a curtain (3 L and more)
+    assert headfuse.model_hair(str(tmp_path)) is None
+    (tmp_path / 'mh_model.json').write_text('{"build": {"cup": "F"}}'); assert headfuse.model_hair(str(tmp_path)) is None
+    (tmp_path / 'mh_model.json').write_text('{"build": {"hair": "rehmanpolanski_hair_bun_brown"}}')
+    assert headfuse.model_hair(str(tmp_path)) == 'rehmanpolanski_hair_bun_brown'
