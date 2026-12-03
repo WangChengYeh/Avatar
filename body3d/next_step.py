@@ -427,11 +427,24 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
         f'人要的話也可以直接在對話框對 {agent} 說 ok 或「重畫＋要改什麼」。\n')
     files = [front] + ([sheet_] if os.path.isfile(sheet_) else [])
     return dict(state='REVIEW', why='正面照量過了，等 Claude 複核：漂不漂亮、像不像這個人，程式量不到。放行之前不畫後面的照片', claude=True,
-                steps=([message_step(ws, agent, note, files, '正面照請複核')] if first else ['（已經放過訊息：不用再放）'])
+                steps=posted_steps(fr.get('posted'), message_step(ws, agent, note, files, '正面照請複核'), me)
                 + [f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘再問一次。Claude 每 {MESSAGE_WAIT} 分鐘看一次訊息，複核後從 GitHub 放行或退回：'
                    '這個指令印 UPDATE 就照做（git pull），再跑一次就會拿到下一步',
                    '還是 REVIEW：回到上一步繼續等。不要畫後面的照片。人直接在對話框對你說 ok 或「重畫 …」也算：'
                    f'用 {me} --said "<人的原話，一字不改>" 登記；人沒說的不可以登記'])
+
+
+def posted_steps(posted, post, me):
+    """the steps of a message Claude has to see (a front photo to review, a stop): post it and register its folder's
+    name with --posted, on every answer until it is registered. The program cannot see the Drive. Until 2026-12-03 it
+    printed the step once and took the message for posted: ChatGPT avatar_001 v116 never put its 「正面照請複核」 on
+    the Drive, was told 「已經放過訊息：不用再放」 at its next run, and waited for a review nobody had been asked for
+    (Claude found the photo in its work folder 20 minutes later, looking for something else). The person: 「趕快把
+    bug 修掉，go next 到 Google drive」"""
+    if posted:
+        return [f'（訊息 `{posted}` 已經登記放上雲端硬碟：不用再放）']
+    return [post, f'{me} --posted "<你剛才開的子資料夾名稱，例如 0163_chatgpt_正面照請複核>"   # 放好了才登記；沒登記，下一次還會叫你放。'
+                  '連結器放不上去：不要登記，把錯誤訊息原文告訴人']
 
 
 def stop(ws, state, agent, avatar, why, me, kind='rounds'):
@@ -449,10 +462,10 @@ def stop(ws, state, agent, avatar, why, me, kind='rounds'):
     state['stopped'] = why; state['stopped_kind'] = kind
     if first:
         state['stopped_at'] = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+        state.pop('stop_posted', None)                 # a new stop: its message is not on the Drive yet
     # the user, 2026-11-30: "5 輪停下來，Claude 看一下狀況，真的都是畫沒畫好，就繼續要他 go，不要找人". The stop is a
     # wait on Claude now: Claude writes `go` into the avatar's entry in body3d/orders.json (go_given)
-    return dict(state='STOP', why=why, claude=True, steps=(
-        [post] if first else ['（已經放過訊息：不用再放）'])
+    return dict(state='STOP', why=why, claude=True, steps=posted_steps(state.get('stop_posted'), post, me)
         + ['先不要重畫、不要再跑 run_all',
            f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘再問一次。Claude 每 {MESSAGE_WAIT} 分鐘看一次訊息，看過後從 GitHub 說 go 或改做法：'
            f'這個指令印 UPDATE 就照做（git pull），再跑一次就會拿到下一步（go 之後最多再 {TOTAL_ROUNDS} 輪）',
@@ -1562,6 +1575,8 @@ def main(argv=None):
     ap.add_argument('--waiting-message', action='store_true', help='登記：求救的訊息已經放到雲端硬碟 message/，等 Claude')
     ap.add_argument('--said', metavar='人的原話', help='人直接在對話框對你說的話（ok／可以／重畫 …／go／繼續），一字不改地登記；人沒說的不可以登記')
     ap.add_argument('--review-issue', type=int, help='不再使用（2026-12-03）：正面照的複核走雲端硬碟的 message/')
+    ap.add_argument('--posted', metavar='NNNN_名字_標題', help='登記：這一則訊息已經放到雲端硬碟的 message/（正面照請複核、停下來等 Claude 看）。'
+                    '放好了才登記')
     ap.add_argument('--uploaded', metavar='vNNN', help='登記這一版已經放到雲端硬碟（放好了才登記）')
     ap.add_argument('--wait', type=float, nargs='?', const=0, default=None, metavar='分鐘',
                     help='WAITING（等 Claude）時不馬上結束：每分鐘檢查一次，最多等這麼久就回來；不給數字就自己學沙盒的時限')
@@ -1577,6 +1592,16 @@ def main(argv=None):
         state['waiting'] = dict(kind='pr' if a.waiting_pr else 'message', number=a.waiting_pr or 0,     # --waiting-issue: a message now
                                 code=current_code())   # the wait is over once the code changes (wait_answered)
         state.pop('report_to', None)
+    if a.posted:
+        name_ = a.posted.strip().strip('/')
+        if not re.fullmatch(rf'\d{{4}}_{re.escape(a.agent.lower())}(_.*)?', name_):
+            print(f'--posted {a.posted}：要寫你放到雲端硬碟的那個子資料夾的名稱（四位數編號＋你的名字，例如 0163_{a.agent.lower()}_正面照請複核）'); return 2
+        at_ = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+        state.setdefault('posted_log', []).append(dict(name=name_, at=at_))
+        if state.get('front_review') and not state['front_review'].get('posted'):
+            state['front_review']['posted'] = name_
+        if state.get('stopped') and not state.get('stop_posted'):
+            state['stop_posted'] = name_
     if a.said:
         state['said'] = dict(text=a.said, at=datetime.datetime.now().astimezone().isoformat(timespec='seconds'))
         state.setdefault('said_log', []).append(state['said'])      # kept: what was registered as the person's words, and when

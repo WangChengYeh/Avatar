@@ -708,7 +708,9 @@ def test_a_go_after_the_front_photo_stopped_gives_more_tries(synth_set, tmp_path
     assert r['state'] == 'STOP' and '正面照畫了' in r['why'] and state['stopped_at']
     at = state['stopped_at']
     r2 = go()
-    assert r2['state'] == 'STOP' and state['stopped_at'] == at and '/message/' not in r2['steps'][0]      # asked again: the same stop, posted once
+    assert r2['state'] == 'STOP' and state['stopped_at'] == at and '--posted' in r2['steps'][1]      # asked again: the same stop; its message until it is registered
+    state['stop_posted'] = '0009_chatgpt_停下來等Claude看'
+    assert '/message/' not in go()['steps'][0]
     state['said'] = dict(text='go', at='2099-01-01T00:00:00+00:00')
     r = go()
     assert r['state'] == 'DRAW' and 'stopped' not in state and state['go'].startswith('said:')

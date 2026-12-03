@@ -505,7 +505,12 @@ def test_an_avatar_stops_after_five_rounds_without_a_delivery(tmp_path):
     x = dict(r); ns.record_way(str(ws), x, None)
     assert state_page.visits(json.load(open(ws / 'trace.json')))[-1]['node'] == 'stop'
     again = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)
-    assert again['state'] == 'STOP' and '/message/' not in again['steps'][0]          # the message is posted once
+    # the stop's message is asked for until the executor registers that it is on the Drive (--posted): the program
+    # cannot see the Drive, and a step printed is not a message posted
+    assert again['state'] == 'STOP' and '/message/' in again['steps'][0] and '--posted' in again['steps'][1]
+    state['stop_posted'] = '0007_chatgpt_停下來等Claude看'
+    once = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)
+    assert once['state'] == 'STOP' and '/message/' not in once['steps'][0] and '0007_chatgpt' in once['steps'][0]
     # a delivery is never a stop; an avatar that was already far along starts counting where it is
     version(ws, ns.TOTAL_ROUNDS + 1, gates=G0, deliverable=True)
     assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] == 'DONE'
@@ -625,7 +630,12 @@ def test_the_front_photo_waits_for_the_person(tmp_path, monkeypatch):
     note = (ws / 'front_review.md').read_text(encoding='utf-8')
     assert note.startswith('球在：Claude') and '> 由 **Gemini**' in note and 'ok' in note and '重畫' in note      # whose turn it is, first
     again = go()
-    assert again['state'] == 'REVIEW' and '/message/' not in ' '.join(again['steps'])     # asked once
+    # ChatGPT avatar_001 v116, 2026-12-03: the request never reached the Drive, the next answer said "already posted",
+    # and nobody was asked to review. It is asked for until the executor registers the folder it posted (--posted)
+    assert again['state'] == 'REVIEW' and '/message/' in again['steps'][0] and '--posted' in again['steps'][1]
+    state['front_review']['posted'] = '0002_gemini_正面照請複核'
+    again = go()
+    assert again['state'] == 'REVIEW' and '/message/' not in ' '.join(again['steps']) and '0002_gemini' in again['steps'][0]     # registered: asked once
     asked = []                                                          # an "ok" on a GitHub issue is not an answer: not even asked for
     monkeypatch.setattr(ns, 'gh', lambda *a: asked.append(a) or '\t'.join((ns.OWNER, '2099-01-01T00:00:00Z', 'ok')))
     monkeypatch.delenv('NEXT_STEP_OFFLINE')
@@ -696,7 +706,7 @@ def test_claudes_double_check_lets_the_front_photo_through(tmp_path):
     state = {}
     go = lambda order=None: ns.front_review(str(ws), 1, str(ph), state, 'ChatGPT', 'avatar_001', order, 'next_step')
     r = go()
-    assert r['state'] == 'REVIEW' and r['claude'] and f'--wait {ns.MESSAGE_WAIT}' in r['steps'][1] and 'Claude' in r['why']
+    assert r['state'] == 'REVIEW' and r['claude'] and '--posted' in r['steps'][1] and f'--wait {ns.MESSAGE_WAIT}' in r['steps'][2] and 'Claude' in r['why']
     assert d in (ws / 'front_review.md').read_text(encoding='utf-8')          # the number Claude answers with
     assert go(dict(front_ok='another photo'))['state'] == 'REVIEW'
     r = go(dict(front_redo=dict(digest=d, note='要微笑')))
@@ -1137,3 +1147,18 @@ def test_an_order_that_dresses_the_model_lifts_the_lock_of_the_bare_one(tmp_path
         assert state['model_fit'] == 'aaaaaaaaaaaa' and (ws / 'model_lock.json').exists()
     finally:
         ns.orders = was
+
+
+def test_a_message_claude_must_see_is_registered_once_it_is_on_the_drive(tmp_path, capsys):
+    """--posted takes the name of the folder the executor made on the Drive: four digits and its own name. It marks the
+    review request (or the stop) that is waiting as posted; anything else is refused"""
+    ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
+    (ph / '01_000deg_front.jpg').write_bytes(b'first')
+    json.dump(dict(front_review=dict(digest='x', version=1, asked_at='2026-12-03T19:44:11+08:00')), open(ws / 'avatar_state.json', 'w'))
+    assert ns.main(['--workspace', str(ws), '--posted', '0163_claude_正面照請複核']) == 2          # not its own name
+    assert ns.main(['--workspace', str(ws), '--posted', '正面照請複核']) == 2
+    assert 'posted' not in json.load(open(ws / 'avatar_state.json'))['front_review']
+    capsys.readouterr()
+    ns.main(['--workspace', str(ws), '--posted', '0163_chatgpt_正面照請複核'])
+    st = json.load(open(ws / 'avatar_state.json'))
+    assert st['posted_log'][-1]['name'] == '0163_chatgpt_正面照請複核'
