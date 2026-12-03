@@ -50,6 +50,7 @@
 | `body3d/data_repo.py publish／fetch／list` | GitHub 資料 repo `WangChengYeh/avatar_data` 的 Release（備用，預設不用：repo 是公開的；只在 `AVATAR_DATA_PUBLISH=1` 時上傳） |
 | `body3d/diagnose.py photos|prebake …` | 單獨看一次診斷樹 |
 | `dashboard/`（Google Apps Script） | 專案總覽網頁：每個 avatar、每一版、四關 FAIL／WARN／PASS、最終結果圖；部署在使用者的 Google 帳號，直接讀雲端硬碟（`dashboard/README.md`） |
+| `docs/Communication.md` | 三方怎麼說話：指令檔（Claude → 執行者）、雲端硬碟的訊息（執行者 → Claude）、控制台（人 ↔ Claude），各怎麼用 |
 | `dashboard/decisions/index.html` | 「Avatar 控制台」那一頁：人在手機上選答案、送出，Claude 讀得到（做法在 `CLAUDE.md` 第 10 節） |
 | `python -m pytest tests` | 全部測試（約 35 分鐘）；`tests/test_steps.py`、`test_next_step.py`、`test_escalate.py` 幾秒 |
 | `python tests/face_truth.py <真實模型.glb> <work>` | 量具，不是測試：完美照片重建出來的臉和渲染它的模型差多少（468 個特徵點的深度誤差）。改臉或頭的形狀之前先跑（`tests/data/luna-v1.glb`、`tests/data/body_rigged.glb`） |

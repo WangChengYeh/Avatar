@@ -34,7 +34,7 @@
 - 人的回答（ok、重畫、go）不走這裡：人直接在對話框說，執行者用 `--said` 登記。
 - 程式和指令（`orders.json`）照舊走 GitHub：`git pull` 就拿到。PR 也照舊。
 
-2026-11-30 以前用的是 GitHub issue；舊的 issue 留著當紀錄，不再更新。**沒有人會被通知**：執行者放了求救訊息後照 `next_step` 等（程式一變就繼續）；Claude 每次開工先看各 avatar 的 `message/`。
+三方之間三條線的全貌（Claude 用指令檔叫你做事、你用訊息回報、人和 Claude 之間另有一頁）在 [Communication.md](Communication.md)。2026-11-30 以前用的是 GitHub issue；舊的 issue 留著當紀錄，不再更新。**沒有人會被通知**：執行者放了求救訊息後照 `next_step` 等（程式一變就繼續）；Claude 每次開工先看各 avatar 的 `message/`。
 
 ## 唯一的迴圈
 

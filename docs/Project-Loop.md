@@ -10,6 +10,8 @@
 
 每個 agent 都有 **GitHub**（`gh` 或 GitHub 連結器）和 **Google Drive**（Google Drive 連結器）。GitHub 放 SOP、程式、PR；雲端硬碟 `avatar/` 放照片、結果包，和三方之間的訊息（`message/`，2026-11-30 起取代 GitHub issue）。GitHub repo 是公開的：照片和雲端硬碟的連結不放 GitHub，只寫雲端硬碟的路徑。
 
+三方之間怎麼說話整理成一頁：[Communication.md](Communication.md)（指令檔、雲端硬碟的訊息、人和 Claude 之間的控制台）。
+
 | 誰 | 用 GitHub 做什麼 | 用雲端硬碟做什麼 | 什麼時候停 |
 | --- | --- | --- | --- |
 | **ChatGPT／Gemini**（執行者） | `git pull` main（next_step 自動檢查）；程式改動開 PR | 處理不掉時**放一則求救訊息**到 `message/`，回報結果也放訊息；每一版跑完，把結果包、無光照 GLB、`gates.json`、`next_step.md` 放到 `avatar/<自己>/<avatar_NNN>/vNNN/`（`next_step.md` 最後一段列出來） | 只有 DONE（等 Claude 時一直跑 `--wait`） |

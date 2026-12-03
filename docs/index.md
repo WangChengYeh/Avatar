@@ -59,4 +59,5 @@ Avatar 把一個虛擬人物的 33 張 AI 生成照片，重建成可以擺姿�
 - [流程與驗收]({{ site.repo }}/blob/main/docs/Workflow-and-Validation.md)：每一項檢查的門檻。
 - [Loop engineering 的理論基礎]({{ site.repo }}/blob/main/docs/Loop-Engineering-Theory.md)：七條推論的原文。
 - [標準作業流程（SOP）]({{ site.repo }}/blob/main/docs/SOP.md)與[專案迴圈]({{ site.repo }}/blob/main/docs/Project-Loop.md)：三個 AI 怎麼分工。
+- [三方怎麼說話]({{ site.repo }}/blob/main/docs/Communication.md)：人、Claude、執行者之間的三條線，各怎麼用。
 - [交接清單]({{ site.repo }}/blob/main/docs/Handoff.md)：目前還沒做完的事。
