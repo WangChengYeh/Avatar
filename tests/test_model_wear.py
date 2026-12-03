@@ -112,3 +112,19 @@ def test_the_garments_edges_on_a_guide_are_the_models_own(dressed):
     # her trousers' outer seam against the white background carries no point
     cols = np.flatnonzero((lab == 4).any(0)); row = int(np.flatnonzero((lab == 4).any(1)).mean())
     assert not red[row - 3:row + 4, cols[0] - 4:cols[0] + 3].any()
+
+
+def test_a_front_photo_is_as_wide_as_the_dressed_model_not_the_bare_one(dressed, tmp_path, monkeypatch):
+    """Gemini avatar_001 v117, 2026-12-03: the first front photo drawn on the dressed model. Ten items passed and one
+    did not: "hips 6.0 % wider than the model" (limit 5 %). The model it was held against was the bare body under the
+    trousers; against the model as it is drawn, with its clothes on, the same photo is 2.4 % wider"""
+    monkeypatch.setenv('AVATAR_EASE', '1')
+    photos = tmp_path / 'photos'; os.makedirs(photos)
+    cv2.imwrite(str(photos / (g.FULL[0] + '.jpg')), sg.model_picture(1024, g.FRONT_HEIGHT[0]), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    got = {r['item']: r for r in g.check_front(g.Photos(str(photos)), stance=True)}
+    assert got['模板的寬度']['level'] == 'PASS' and abs(got['模板的寬度']['value']) < 1.5      # the model's own picture: as wide as itself
+    assert got['模板的正面外形']['value'] < 2 and got['頭髮的外形（對模型）']['value'] < 1
+    keep = sg.WEAR; sg.WEAR = {}                         # the same picture against the bare body: her trousers make her 'wider'
+    bare = {r['item']: r for r in g.check_front(g.Photos(str(photos)), stance=True)}
+    sg.WEAR = keep
+    assert bare['模板的寬度']['value'] > got['模板的寬度']['value'] + 1.5
