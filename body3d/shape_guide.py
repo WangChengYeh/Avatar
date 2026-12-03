@@ -283,7 +283,7 @@ def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 20
         ht = hv[hf]; hn = np.cross(ht[:, 1] - ht[:, 0], ht[:, 2] - ht[:, 0]); hn /= np.maximum(np.linalg.norm(hn, axis=1, keepdims=True), 1e-12)
         hc, hr = camera.project(hv, cam); lit = np.abs(hn @ f) if kind != 'hair' else np.abs(hn[:, 1])
         P = np.r_[P, np.round(np.stack([hc, hr], 1)[hf] * 4).astype(np.int32)]
-        fill = np.r_[fill, np.array(WORN[kind], float)[None] * (0.74 + 0.26 * lit)[:, None]]
+        fill = np.r_[fill, np.array(TINT.get(kind, WORN[kind]), float)[None] * (0.74 + 0.26 * lit)[:, None]]
         depth = np.r_[depth, ht.mean(1) @ f + 5e-3]; shown = np.r_[shown, np.ones(len(hf), bool)]      # a garment lies on the skin: it is the nearer of the two
         what = np.r_[what, np.full(len(hf), LABEL[kind], np.uint8)]
     if labels:
@@ -352,12 +352,16 @@ HAIR_GREY = WORN['hair']
 LABEL = {'hair': 2, 'top': 3, 'bottom': 4}           # model_picture(labels=True)
 
 
-def use_model(template, face=None, place=None, wear=None):
+TINT = {}                        # the colours of what this figure's model wears (model_wear.colours): {kind: (b, g, r)}
+
+
+def use_model(template, face=None, place=None, wear=None, colours=None):
     """draw on another model than the one in the repository (a figure with its own build: model_build.ensure, or the
     model that follows its front photo: model_build.fit, which also says where it stands in the frame). Its facial
     landmarks are found once and kept beside it. wear: what this figure's model wears (model_wear.worn of its build)"""
-    global TEMPLATE, FACE, PLACE, WEAR
+    global TEMPLATE, FACE, PLACE, WEAR, TINT
     TEMPLATE = template; FACE = face or os.path.join(os.path.dirname(template), 'mh_face.npz'); PLACE = place; WEAR = dict(wear or {})
+    TINT = {k: tuple(v) for k, v in (colours or {}).items()}
 
 
 def hidden_under(V0, points):

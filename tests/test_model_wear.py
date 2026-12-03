@@ -68,7 +68,7 @@ def test_the_first_guide_is_the_dressed_model_and_says_so(dressed, tmp_path):
     st = g.make(str(tmp_path / 'photos'), str(tmp_path / 'guides'), stance=True, model=dict(BUILD))
     assert st['stage'] == 1 and st['draw'] == [g.FULL[0]] and st['model']['build']['top'] == WEAR['top']
     said = open(st['guides'], encoding='utf-8').read()
-    assert '模型有頭髮（深灰色那一塊）：頭髮照它畫' in said and '粉紅色是上衣、深灰色是褲子' in said and '光頭' not in said
+    assert '模型有頭髮（頭上有顏色的那一塊）：頭髮照它畫' in said and '身上有顏色的兩塊是上衣和褲子' in said and '光頭' not in said
     # her old look says who she is, not how her hair and clothes are cut: those are the model's
     old = '臉、表情、眉毛、髮型髮色、膚色、衣服的款式和顏色照它'
     assert g.hair_words('x ' + old + '；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖** y').count('髮型、衣服的款式、身材') == 1
@@ -163,3 +163,38 @@ def test_the_leggings_in_the_repository_are_tight_and_reach_the_ankle():
         assert {1, 2, 3, 4} <= set(np.unique(lab))
     finally:
         g.the_model(None)
+
+
+def test_the_model_wears_her_own_colours_when_the_build_gives_them(tmp_path):
+    """Gemini avatar_001 v118, 2026-12-03: the model's hair was a dark grey tint and the front photo made from that
+    picture came out with greyer, darker hair than hers. The build can say her colours; the picture shows them"""
+    assert model_wear.colours(dict(colours={'hair': '#50392b', 'top': '9e7377', 'shoes': '#000000', 'bottom': 'nope'})) == {'hair': (0x2b, 0x39, 0x50), 'top': (0x77, 0x73, 0x9e)}
+    rec = g.the_model(dict(BUILD, colours={'hair': '#50392b', 'bottom': '#403f44'}))
+    try:
+        assert rec['build']['colours'] == {'hair': '#50392b', 'bottom': '#403f44'} and sg.TINT['hair'] == (0x2b, 0x39, 0x50)
+        im = sg.model_picture(512, g.FRONT_HEIGHT[0], 180.0); lab = sg.model_picture(512, g.FRONT_HEIGHT[0], 180.0, labels=True)
+        hair = im[lab == 2].astype(float).mean(0)
+        assert hair[2] > hair[1] > hair[0] and hair[2] - hair[0] > 15           # brown: more red than blue, no longer a grey
+        top = im[lab == 3].astype(float).mean(0)
+        assert np.abs(top - np.array(sg.WORN['top']) * 0.87).max() < 25         # the kind it does not name keeps the model's tint
+    finally:
+        g.the_model(None)
+    assert sg.TINT == {} and sg.WEAR == {}
+
+
+def test_a_dressed_model_follows_only_the_face_of_its_front_photo():
+    """Gemini avatar_001 v117, 2026-12-03: fitted whole to a photo drawn on the dressed model, the head grew to reach
+    the outline of her face and her hair grew with it (hair 2.9 -> 9.0 mm from the photo). The photo was drawn on the
+    model: where she stands, how wide she is and where her hair ends are the model's already. Only her face follows"""
+    import model_build
+    g.the_model(dict(BUILD))
+    try:
+        fr = model_build._Frame(sg.TEMPLATE, 512); place = dict(top=0.077, floor=0.923, cx=0.5)
+        dressed_ = fr.mask(fr.mesh({}, {}), place)
+        keep = sg.WEAR; sg.WEAR = {}
+        bare = fr.mask(fr.mesh({}, {}), place); sg.WEAR = keep
+        assert (bare & ~dressed_).sum() == 0 and (dressed_ & ~bare).sum() > 200   # the model it is fitted with wears its hair and clothes
+    finally:
+        g.the_model(None)
+    src = open(model_build.__file__, encoding='utf-8').read()
+    assert "face_only = bool(shape_guide.WEAR)" in src and "k.startswith(('head-', 'chin-'))" in src

@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.11.1'
+__version__ = '1.12.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -1241,12 +1241,13 @@ def add_garments(im, shape, angle, tilt=0.0, body=False):
 # what a guide says of the head when the model wears a hair (model_wear): the sentences written for a bald model, and
 # what they become. The hair is the model's: its shape, where it ends, its bun. Its colour and strands are the figure's
 HAIR_WORDS = (
-    ('（灰色、沒有頭髮、沒有衣服）', '（灰色；頭上深灰色的是它的頭髮，有穿衣服時粉紅色是上衣、深灰色是褲子：衣服的款式和邊的位置也照模型）'),
-    ('（沒有頭髮、沒有衣服）', '（頭上深灰色的是它的頭髮，粉紅色是上衣、深灰色是褲子）'),
+    ('（灰色、沒有頭髮、沒有衣服）', '（身體是灰色；頭上有顏色的那一塊是它的頭髮，身上有顏色的兩塊是上衣和褲子：髮型、衣服的款式和邊的位置照模型，'
+                                   '它們的顏色就是這個人物的髮色和衣服的顏色）'),
+    ('（沒有頭髮、沒有衣服）', '（頭上有顏色的那一塊是它的頭髮，身上有顏色的兩塊是上衣和褲子）'),
     ('頭髮畫在模型的頭外面（模型是光頭，所以畫好之後頭頂會比模型高一點，這是對的；不要把臉往下移）。',
-     '**模型有頭髮（深灰色那一塊）：頭髮照它畫。** 髮型、頭髮的外緣、髮髻的位置和大小都和模型一樣，不要畫大、畫小或換髮型；'
-     '髮色和髮絲照這個人物（會量：頭和頭髮的外形離模型平均超過 10 mm 就要重畫）。'),
-    ('頭髮畫在模型的頭外面。', '**模型有頭髮（深灰色那一塊）：頭髮照它畫**，髮型、外緣、髮髻的位置和大小都和模型一樣（會量）；髮色和髮絲照前面的照片。'),
+     '**模型有頭髮（頭上有顏色的那一塊）：頭髮照它畫。** 髮型、頭髮的外緣、髮髻的位置和大小都和模型一樣，不要畫大、畫小或換髮型；'
+     '髮色照模型頭髮的顏色（和長相表的髮色一樣），畫成真的髮絲（會量：頭和頭髮的外形離模型平均超過 10 mm 就要重畫）。'),
+    ('頭髮畫在模型的頭外面。', '**模型有頭髮（頭上有顏色的那一塊）：頭髮照它畫**，髮型、外緣、髮髻的位置和大小都和模型一樣（會量）；髮色和髮絲照前面的照片。'),
     ('**頭（脖子以上）在底圖上是灰色的模型**：臉、頭髮照一起交給你的那張照片畫，位置和大小照灰色的頭，頭髮長在頭的外面。',
      '**頭（脖子以上）在底圖上是灰色的模型，戴著模型的頭髮**（有髮色的那一塊）：頭髮的外形、髮髻的位置和大小照底圖，'
      '髮絲照一起交給你的那張照片；臉照那張照片畫，位置和大小照灰色的頭。'),
@@ -1263,6 +1264,15 @@ HAIR_WORDS = (
      '（模型的頭髮和衣服是這個人物現在的樣子：原本的瀏海、髮髻的位置、領口和褲腳和模型不一樣的地方，照模型）'),
     ('**頭部那一圈青色的點不是模型的光頭，是', '**頭部那一圈青色的點是'),
 )
+
+
+def wears():
+    """the model wears anything at all (a hair, a top, a bottom: model_wear)"""
+    try:
+        import shape_guide
+        return bool(shape_guide.WEAR)
+    except Exception:
+        return False
 
 
 def dressed():
@@ -1346,6 +1356,7 @@ def the_model(build=None, cache=None, front=None):
         build = dict(build or {}); follow = bool(build.pop('follow', False)); fitted = build.pop('fitted', None)
         import model_wear
         wear = model_wear.worn(build)                  # what her model wears: names, beside cup, kg and cm
+        tint = model_wear.colours(build); shown = build.pop('colours', None)
         for k in model_wear.KINDS:
             build.pop(k, None)
         npz, record = model_build.ensure(build or None, cache)
@@ -1355,11 +1366,11 @@ def the_model(build=None, cache=None, front=None):
             if os.path.exists(os.path.join(d, 'mh_template.npz')) and os.path.exists(os.path.join(d, 'model.json')):
                 npz, record = os.path.join(d, 'mh_template.npz'), json.load(open(os.path.join(d, 'model.json'), encoding='utf-8'))
                 place = record.get('place')
-        if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE) or place != shape_guide.PLACE or wear != shape_guide.WEAR:
+        if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE) or place != shape_guide.PLACE or wear != shape_guide.WEAR or tint != shape_guide.TINT:
             for k, n in wear.items():
                 model_wear.load(k, n)                  # a name that is not in the repository: no model, said by whoever asked
-            shape_guide.use_model(npz, place=place, wear=wear)
-        return dict(record, build=dict(record.get('build') or {}, **wear)) if wear else record
+            shape_guide.use_model(npz, place=place, wear=wear, colours=tint)
+        return dict(record, build=dict(record.get('build') or {}, **wear, **({'colours': shown} if shown else {}))) if wear else record
     except Exception:
         return None
 
@@ -1379,7 +1390,8 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
         if key == 'front':             # locked with its model once released: measured as written, on whatever rung the flow is
             was = os.environ.get('AVATAR_EASE'); os.environ['AVATAR_EASE'] = '1'
             try:
-                res = check_stage(P, key, stance and not follow)
+                # a model that wears a hair or clothes: its front photo is drawn on it, so it is held to it from the first one
+                res = check_stage(P, key, stance and (not follow or wears()))
             finally:
                 os.environ.pop('AVATAR_EASE') if was is None else os.environ.__setitem__('AVATAR_EASE', was)
         else:
@@ -1466,7 +1478,9 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                       '人物高佔畫面 84.6%、上下左右置中、白色背景、沒有方向性的光。', '']
         for n in st['draw']:
             if st['key'] == 'front':
-                im, kind = guide_frame() if st.get('follow') and not st.get('fitted') else guide_first()
+                # the first front photo of a figure whose model follows it is drawn in the bare frame; unless its model
+                # wears a hair or clothes: then the photo is drawn on the dressed model, and the model's face follows it
+                im, kind = guide_frame() if st.get('follow') and not st.get('fitted') and not wears() else guide_first()
             elif st['key'] in LEVEL_KEYS and L:
                 a = next(a for a in ANGLES if FULL[a] == n); im, kind = guide_level(P, a, L)
             elif st['key'] == 'heads':
@@ -1572,7 +1586,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # better used for a second photo she is drawn from
                 old_head = os.path.join(look['heads'], n + '.jpg') if look.get('heads') else None
                 more = []
-                if st['key'] == 'front' and st.get('follow') and not st.get('fitted'):
+                if st['key'] == 'front' and st.get('follow') and not st.get('fitted') and not wears():
                     if look.get('sheet'):
                         more = [(look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情、眉毛、髮型髮色、膚色、'
                                                  '衣服的款式和顏色照它；姿勢和在畫面裡的位置照底圖的線')]
