@@ -1163,3 +1163,37 @@ def test_every_photo_is_told_where_its_camera_stands_in_the_one_studio():
     assert '正後方 180°' in g.scene_words('05_180deg_back') and '平視' in g.scene_words('05_180deg_back')
     assert '往下 30°' in g.scene_words('el30_045deg') and '往上 20°' in g.scene_words('low20_270deg')
     assert '和頭同高' in g.scene_words('head_090deg') and '正上方' in g.scene_words('top')
+
+
+def test_a_right_diagonal_with_another_head_is_named_when_it_is_drawn(synth_set, tmp_path, monkeypatch):
+    """Gemini avatar_001 v114, 2026-12-03: her bun at the back of her head in the 45 and 135 deg photos, at her nape in
+    the 225 and 315 deg ones. The stage passed; the four close-ups and sixteen tilted photos were drawn from those
+    heads, and gate 1 then failed the close-ups, which are those heads enlarged. Seen from straight opposite one head
+    has one outline, flipped: a right diagonal's head is held against the flipped head of the photo opposite"""
+    monkeypatch.setenv('AVATAR_EASE', '1')
+    photos = some(synth_set, tmp_path / 'photos', [g.FULL[a] for a in (0, 180, 90, 270, 45, 135, 225, 315)])
+    P = g.Photos(photos); L = g.front_lines(P.mask(g.FULL[0]))
+    assert not [r for r in g.check_stage(P, 'diagonals') if r['level'] == 'FAIL']            # as drawn, one head
+    assert {r['photo'] for r in g.check_stage(P, 'diagonals') if r['item'] == '頭的輪廓（對正對面那一張）'} == {g.FULL[225], g.FULL[315]}
+    p = os.path.join(photos, g.FULL[225] + '.jpg'); im = cv2.imread(p)
+    s = L['s']; cv2.circle(im, (int(L["cx"] - 0.13 * s), int(L["top"] + 0.15 * s)), int(0.06 * s), (40, 60, 90), -1)      # a bun where the photo opposite has none
+    cv2.imwrite(p, im, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    st = g.make(photos, str(tmp_path / 'guides'))
+    bad = {(r['photo'], r['item']) for r in st['results'] if r['level'] == 'FAIL'}
+    assert st['stage'] == 4 and st['redo'] == [g.FULL[225]] and bad == {(g.FULL[225], '頭的輪廓（對正對面那一張）')}
+    said = open(st['guides'], encoding='utf-8').read()
+    # the guide it is redrawn on carries the head it is to have: the photo opposite, flipped, above the neck
+    assert '頭部那一圈青色的點' in said and f'`{g.FULL[45]}.jpg` 的頭左右翻轉後的輪廓' in said and '髮髻的高度和大小' in said
+    # and the tool is told to redraw in place (Gemini, 2026-12-03: the front diagonals came out as wide as the front photo)
+    assert '在底圖上原地重畫' in said and 'Redraw in place on the base image' in said
+    P = g.Photos(photos); figure = np.zeros(P.mask(g.FULL[0]).shape, bool); figure[int(L['top']) + 5:int(L['floor']), int(L['cx']) - 20:int(L['cx']) + 20] = True
+    head = g.opposite_head(P, g.FULL[225], L, figure)
+    import shape_guide
+    neck = int(round(L['floor'] - shape_guide.NECK * (L['floor'] - L['top'])))
+    assert (head[neck:] == figure[neck:]).all()                                              # the model below the neck
+    flipped = (P.mask(g.FULL[45]) > 0)[:, ::-1]
+    near = slice(int(L['cx'] - 0.12 * s), int(L['cx'] + 0.12 * s))
+    assert g.differ(head[:neck, near], flipped[:neck, near]) < 3                           # her head opposite, flipped
+    assert g.opposite_head(P, g.FULL[45], L, figure) is None                                 # the left ones are drawn first
+    os.remove(os.path.join(photos, g.FULL[45] + '.jpg'))
+    assert g.opposite_head(g.Photos(photos), g.FULL[225], L, figure) is None                 # nothing opposite yet

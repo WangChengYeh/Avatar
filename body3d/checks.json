@@ -1028,6 +1028,14 @@
    "where": "第 2 關",
    "what": "頭部相機對準點：不合格"
   },
+  "stage.HEAD_MIRROR_FAIL": {
+   "limit": 8.0,
+   "unit": "%",
+   "kind": "最多",
+   "factor": 1,
+   "where": "畫照片 1.4",
+   "what": "右後、右前斜角照的頭（含頭髮、髮髻），對正對面那張的頭左右翻轉（不重疊的部分）"
+  },
   "stage.HEAD_FAIL": {
    "limit": 5.0,
    "unit": "比例",
