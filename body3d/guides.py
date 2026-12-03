@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.9.0'
+__version__ = '1.10.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -80,6 +80,12 @@ LEFT_OF = {FULL[a]: a < 180 for a in ANGLES}          # the photos of her left s
 # against a limit of 3 %; ChatGPT avatar_001 v100: 7.4 % and 27.4 %, let through after three tries, and the 315 deg
 # photo then spoilt a dozen items of gate 1). They are drawn like the left ones, on the level photos laid on the model
 FLIPS = (180, 270)
+# the diagonals whose head is held against the flipped head of the one opposite: the two of her right side, drawn after
+# those of her left. Seen from straight opposite, one head has one outline, flipped. Gemini avatar_001 v114,
+# 2026-12-03: the bun at the back of her head in the 45 and 135 deg photos, at her nape in the 225 and 315 deg ones;
+# the stage passed, four close-ups and sixteen tilted photos were drawn from them, and gate 1 then failed the
+# close-ups (0.892 and 0.835 against 0.92), which are those heads enlarged (0.888 and 0.837 in the full-body photos)
+HEAD_MIRROR = (225, 315)
 ITEMS = '#items'                  # in the tries log: per photo and item, the versions that missed the item
 MAX_TRIES = 3                    # tries of a photo at an item as it is written; after them the item grows easier
 # the user, 2026-12-01: "放行是3次之後這項規格 每多一次就new factor = factor * 1.2". Until then a photo that failed
@@ -115,6 +121,7 @@ STANCE_FAIL = ease.rule('stage.STANCE_FAIL', 8.0, scale=False)                # 
 # ... and to 10 the same day (the user: "修很多次圖修不出來的規格，Claude 這邊要放寬"): ChatGPT avatar_001's right side stood at
 # 8.5 % over three versions and more than six drawings; gate 1 holds the same pair by the body below the arms and passes it
 FLIP_FAIL = ease.rule('stage.FLIP_FAIL', 10.0, scale=False)                 # %: outline against the opposite photo flipped (not shared / union)
+HEAD_MIRROR_FAIL = ease.rule('stage.HEAD_MIRROR_FAIL', 8.0, scale=False)          # %: the head of a right diagonal against the flipped head of the photo opposite (1 - overlap; gate 1 fails the close-ups under 0.92)
 HEAD_FAIL = ease.rule('stage.HEAD_FAIL', 5.0, scale=False)                  # %: close-up outline above the shoulders against the full-body head enlarged 4x
 HEAD_AIM_FAIL = ease.rule('stage.HEAD_AIM_FAIL', 10.0, scale=False)             # mm: where the head sits in a close-up against the full-body head enlarged 4x
 TOP_SPAN_FAIL = ease.rule('stage.TOP_SPAN_FAIL', 3.0, scale=False)              # %: the top view's width against the front view's
@@ -261,6 +268,34 @@ def head_reference(P, angle):
     im = cv2.warpAffine(full, M, (W, H), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
     mm = cv2.warpAffine(m.astype(np.uint8), M, (W, H), flags=cv2.INTER_LINEAR) > 0
     return im, mm
+
+
+def opposite_head(P, name, L, figure):
+    """`figure` (the model's outline in the guide of a right diagonal) with, above the neck, the outline of the photo
+    opposite flipped about the axis: the head she is to have in this photo, hair and bun included. None when the
+    photo opposite is not drawn yet (the first time the four diagonals are drawn) or this is not a right diagonal"""
+    a = next((a for a in ANGLES if FULL[a] == name), None)
+    if a not in HEAD_MIRROR:
+        return None
+    opp = FULL[(a + 180) % 360]
+    if not P.has(opp) or P.image(opp) is None:
+        return None
+    m = P.mask(opp) > 0
+    if m.shape != figure.shape:
+        return None
+    H, W = m.shape
+    shift = int(round(2 * L['cx'] - (W - 1)))            # flipped about the axis, not about the middle of the picture
+    flip = np.zeros_like(m); src = m[:, ::-1]
+    if shift >= 0:
+        flip[:, shift:] = src[:, :W - shift]
+    else:
+        flip[:, :shift] = src[:, -shift:]
+    import shape_guide
+    neck = int(round(L['floor'] - shape_guide.NECK * (L['floor'] - L['top'])))
+    near = np.abs(np.arange(W) - L['cx']) < 0.16 * (L['floor'] - L['top'])      # the head, not a raised hand
+    out = figure > 0
+    out[:neck] = np.where(near[None, :], flip[:neck], out[:neck])
+    return out
 
 
 def head_rows(mm):
@@ -491,6 +526,14 @@ def check_level(P, angle, L, stance=False):
                           '兩隻手伸得一樣長；身體中心在畫面正中央'))
         except Exception:
             pass
+    if angle in HEAD_MIRROR and P.has(opp) and P.image(opp) is not None:
+        pm = ct.head_profile_mirror(head_reference(P, (angle + 180) % 360)[1], head_reference(P, angle)[1])
+        if pm:
+            d = 100 * (1 - pm[0])
+            out.append(_r(name, '頭的輪廓（對正對面那一張）', d, HEAD_MIRROR_FAIL, '%',
+                          f'頭和頭髮的輪廓，和 {opp} 的頭左右翻轉後不重疊的部分佔 {d:.1f}%（這一張的頭面積{"大" if pm[1] > 0 else "小"} '
+                          f'{100 * abs(pm[1]):.1f}%）：這兩張是從正對面看同一顆頭，輪廓互為鏡像。只改頭：後腦勺的形狀、'
+                          f'髮髻的高度和大小、瀏海和下巴的位置照 {opp}（輪廓圖上頭部那一圈點，就是它左右翻轉後的輪廓）'))
     if flipped:
         d = differ(m, P.mask(opp)[:, ::-1])
         out.append(_r(name, '翻轉的輪廓', d, FLIP_FAIL, '%',
@@ -957,6 +1000,8 @@ def guide_tilted(P, name, L, hull):
 SAY = {
     'curves': '衣服的輪廓用一排很小的紅點標出來（比青色的點密）。這些點是這個人物模型上固定的一組 3D 點，從正面、背面、左側面、右側面的衣服圖找出來的：衣服貼著皮膚的邊上有點，衣服外面只有背景的地方沒有點。每一張輪廓圖都是同一組點從這個角度看。衣服的邊要通過這些點。',
     'model_outline': '青色的一排小點是模型從這個角度看的輪廓：身體的外形照它。',
+    'head_mirror': '**頭部那一圈青色的點不是模型的光頭，是 `{opp}.jpg` 的頭左右翻轉後的輪廓**（頭髮和髮髻都在裡面；這兩張從正對面看同一顆頭）：'
+                   '這一張的頭、頭髮、髮髻照這一圈點畫，髮髻的高度和大小要一樣（會量）。',
     'exact': '**準確的輪廓：照著畫。** 藍線是對面那張照片左右翻轉的輪廓，人物的外形要和藍線重合（填滿淺色區域，不要超出）。'
              '虛線是正面照量到的高度：頭頂、手臂的上下緣、腳底都要落在線上。',
     'lines': '**準確的線：照著畫。** 橫的虛線是正面照量到的高度（頭頂 head top、手臂上緣／下緣、腳底 floor），每一條都要對上；'
@@ -1005,6 +1050,7 @@ SAY = {
     'pasted_prompt': '**把下面這一段原文交給生圖工具（中文或英文擇一，一字不改；可以再加你自己的話，不可以少）：**\n\n'
                      '```text\n'
                      '這張底圖不是照片，是把幾張照片投影到人體模型上算出來的草圖。請把它重畫成一張乾淨的照片：同一個人、同樣的位置、同樣的大小、同樣的姿勢。\n'
+                     '- 在底圖上原地重畫：底圖兩邊的留白要留著，手臂照底圖的長度（斜著看的手臂比正面照短），不要畫成正面照那麼寬。\n'
                      '- 灰色的頭是沒有資料的地方：換成參考照片裡這個人的臉和頭髮，大小和位置照灰色的頭。\n'
                      '- 身體上的灰色塊（手臂上緣、肩膀上面、腳背、腿的內側）也是沒有資料的地方：照旁邊的膚色或衣服補上。\n'
                      '- 顏色交界的接縫、條紋、鋸齒、雜點都是計算留下的，不是衣服或皮膚的一部分：全部去掉。\n'
@@ -1015,6 +1061,7 @@ SAY = {
                      '```text\n'
                      'This base image is not a photograph. It is a rough projection of several photos onto a body model. '
                      'Redraw it as one clean photograph of the same person in exactly the same position, size and pose.\n'
+                     '- Redraw in place on the base image: keep its empty margins on both sides and the arms as long as the base image shows them (seen at an angle they are shorter than in the front photo); do not widen her to the front photo.\n'
                      '- The grey head has no data: replace it with her face and hair from the reference photo, at the size and place of the grey head.\n'
                      '- Grey patches on the body (tops of the arms, shoulders, insteps, inner legs) have no data: fill them with the skin or clothing around them.\n'
                      '- Seams, streaks, jagged colour borders and speckles are artefacts of the projection, not part of her skin or clothes: remove them all.\n'
@@ -1350,7 +1397,10 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     # the outline of the model as its newest picture has it, from this camera (the person, 2026-12-03: 「畫最新
                     # 的畫模型圖的輪廓線」): a thin line, over the pasted picture
                     import figure_garments
-                    figure_garments.outline_dots(im, under[1], TEAL); extra.append(SAY['model_outline'])
+                    mirrored = opposite_head(P, n, L, under[1]) if st['key'] == 'diagonals' else None
+                    figure_garments.outline_dots(im, under[1] if mirrored is None else mirrored, TEAL); extra.append(SAY['model_outline'])
+                    if mirrored is not None:
+                        extra.append(SAY['head_mirror'].format(opp=FULL[(a_ + 180) % 360]))
                     if shape.curves:                        # the garments' edges over the pasted picture: the one set on her model
                         shape.draw(im, a_, th_, colours={'上身的衣物': PINK, '下身的衣物': DARK})
                         extra.append(SAY['curves'])
