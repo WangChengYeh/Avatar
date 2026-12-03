@@ -85,6 +85,7 @@
 - **guides 1.11.0、body3d 2.60.0**：`body3d/model_wear.py`。模型設定多 `hair`、`top`、`bottom` 三個名字；每一張輪廓圖都是戴頭髮、穿衣服的模型從那台相機看，衣服的邊是模型自己的衣服畫成的紅點。有穿衣服的模型不再要衣服圖。
 - **這台機器的 MakeHuman 擴充裝了素材**（70 款頭髮、132 款衣服、髮型編輯器）：壓縮檔在 `~/Documents/Claude/assets/mpfb_packs/`，安裝和試套的工具在 `~/Documents/Claude/assets/tools/`。repo 裡只放選定的三款（`body3d/data/wear/`，授權見那裡的 `CREDITS.md`；頭髮那款兩處寫的授權不一致，照 AGPL3 看待；人：「AGPL ok」）。
 - **Gemini 的訂單 `redraw-on-dressed-model-2026-12-03`**：hold 拿掉，`keep` 是空的（33 張都重畫），從正面照開始；舊的正面照只當長相的參考。正面照畫好會停在 REVIEW 等 Claude 複核。
+- **v117 的正面照（2026-12-03 下午）**：照新模型畫得很準（頭髮 2.9 mm、外形 3.1 mm、寬度 2.4%）。當時被「臀寬 6.0%」擋下來是檢查的錯（比的是沒穿衣服的身體），guides 1.11.1 修了，照片不用重畫。
 - **新模型的 3D 檔**（給人看的，不進 repo）：`~/Documents/Claude/runs/hair/model/`。
 - **還沒做的**：`stage.HAIR_FAIL`（10 mm）還沒校正；俯視、俯仰角沒有量頭髮；衣服的邊只畫不量；斜角以後的底圖還是「照片貼到模型上」加模型的頭髮，人說輪廓可以直接從模型拿，這一段可以再簡化成純模型圖；ChatGPT 的人物還沒有選頭髮和衣服。
 

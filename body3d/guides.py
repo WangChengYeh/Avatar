@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.11.0'
+__version__ = '1.11.1'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -408,6 +408,11 @@ def check_front(P, stance=False):
             # the guide is the frame the photo is drawn in: the photo is compared with it where it lies, not after
             # being laid on its own head top and floor (hair stands above the template's bare head)
             t, (t0, t1), _ = shape_guide.first_outline(H, FRONT_HEIGHT[0])
+            if dressed():
+                # a model that wears clothes is drawn with them on: the photo is as wide as the dressed model, not as the
+                # bare one under it (Gemini avatar_001 v117, 2026-12-03: the first front photo on the dressed model, every
+                # item passed but "hips 6.0 % wider than the model", the model being the bare body under the trousers)
+                t = shape_guide.model_picture(H, FRONT_HEIGHT[0], 0.0, parts=True)[1]
             want = leg_centres(t, t0, t1, W / 2, s); got = leg_centres(m, t0, t1, W / 2, s)
             d = float(np.nanmean(np.abs(got - want)))
             wide = float(np.nanmean((got[:, 1] - got[:, 0]) - (want[:, 1] - want[:, 0])))
