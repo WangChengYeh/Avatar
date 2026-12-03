@@ -55,6 +55,7 @@ ARM_NEAR = 0.22                              # m around the model's arm in such 
                                              # 15-20 cm down the chest in Gemini v092's side photos)
 PIECE, SPECK_FAR = 0.03, 40                  # a speck: a piece under this share of a garment and over this many px (8 cm) from the other picture's
 FIRST = 3                                    # the parts that differ most are the ones to fix this round
+HAIR_NEAR = 0.06                             # m around the head's region: the hair's colour further from her head than this is not judged as hair
 HEAD_FLOOR = 1.40                            # m: a close-up is compared above the shoulders (1.65 m figure)
 SIZE = 1024
 
@@ -375,6 +376,18 @@ def names(cen, fam, front_head, back_head, front_body):
     return [out[k] for k in range(n)]
 
 
+def _hair_on_the_head(L, hair, head_zone):
+    """a label picture in which hair is only on and around her head (`head_zone`): a pixel labelled hair elsewhere
+    takes the label nearest to it that is not hair"""
+    off = (L == hair) & ~head_zone; other = (L > 0) & (L != hair)
+    if not off.any() or not other.any():
+        return L
+    _, lb = cv2.distanceTransformWithLabels((~other).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    src = np.zeros(lb.max() + 1, L.dtype); src[lb[other]] = L[other]
+    out = L.copy(); out[off] = src[lb[off]]
+    return out
+
+
 def compare(work, photos, glb, picture=None):
     """{'parts': [names], 'views': [{view, kind, level, worst, parts: {name: (photo %, model %, differs %)}}], 'level'}"""
     cams = json.load(open(os.path.join(work, 'cams33.json')))
@@ -419,6 +432,19 @@ def compare(work, photos, glb, picture=None):
     for n, (Lp, Lr) in lab.items():
         head = kind(n) == 'head'
         tot = max(1, int((Lp > 0).sum()))
+        full = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0).shape[0]
+        R = region_map(V, F, region, cams[n], Lp > 0, shots[n][3], full)
+        # the hair's colour away from her head is not judged as hair. The shaded part of a dusty-pink top fell into
+        # the auburn hair's colour group, in the photo in one place and in the product in another, and the trunk
+        # 'differed' by 2.5-4.9 % of the figure in every diagonal view (Gemini avatar_001: 4 FAIL and 5 WARN of gate 4
+        # were this). Within HAIR_NEAR of the head's region the labels stand; further away a pixel of that colour is
+        # what lies around it, in the photo and in the product alike. (Long hair lying on the trunk is then not
+        # compared as hair there: its outline still is, by the figure's outline)
+        if region is not None and not head and '頭髮' in nm[kind(n)]:
+            rad = max(1, int(round(HAIR_NEAR * cams[n]['s'] * Lp.shape[0] / full)))
+            zone = cv2.dilate((R == 1).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * rad + 1, 2 * rad + 1))) > 0
+            h_ = nm[kind(n)].index('頭髮') + 1
+            Lp, Lr = _hair_on_the_head(Lp, h_, zone), _hair_on_the_head(Lr, h_, zone); lab[n] = (Lp, Lr)
         # 1. the difference over the whole figure: where a part lies in one picture and not in the other
         bad = np.zeros(Lp.shape, bool); by_part = {}
         for k, word in enumerate(nm[kind(n)]):
@@ -428,9 +454,7 @@ def compare(work, photos, glb, picture=None):
             d = unmatched(a, b)
             bad |= d; by_part[word] = d
         bad = cv2.morphologyEx(bad.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
-        # 2. split by the regions of the body the model's joints give
-        full = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0).shape[0]
-        R = region_map(V, F, region, cams[n], Lp > 0, shots[n][3], full)
+        # 2. split by the regions of the body the model's joints give (R, above)
         # a photo that looks along the arms draws its arm across the chest where the model's arm is a small disc at the
         # shoulder: what differs there is the arm's place, not the torso (the bake does not paint the torso right around the
         # model's arm either: whopaints.py). Gemini v091 / v092: the trunk 4-8% off in every side view, all of it around the arm
