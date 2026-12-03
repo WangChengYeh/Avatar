@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.12.2'
+__version__ = '1.13.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -1053,6 +1053,8 @@ def guide_tilted(P, name, L, hull):
 SAY = {
     'curves': '衣服的輪廓用一排很小的紅點標出來（比青色的點密）。這些點是這個人物模型上固定的一組 3D 點，從正面、背面、左側面、右側面的衣服圖找出來的：衣服貼著皮膚的邊上有點，衣服外面只有背景的地方沒有點。每一張輪廓圖都是同一組點從這個角度看。衣服的邊要通過這些點。',
     'model_outline': '青色的一排小點是模型從這個角度看的輪廓：身體的外形照它。',
+    'hair_outline': '**紫色的一排小點是模型頭髮的輪廓**（髮際線、鬢角、後頸的髮根、髮髻、頭頂的外緣），每一張都是同一頭頭髮從這個角度看：'
+                    '頭髮照這一圈點畫，髮際線和髮髻的位置、大小都一樣；髮色和髮絲照前面的照片。點不可以留在照片上。',
     'worn': '**模型穿著衣服：紅色的一排小點是衣服貼著身體的邊（領口、肩帶、下襬、褲頭、褲腳），每一張都是同一件衣服從這個角度看。** '
             '衣服的款式和邊的位置照模型：邊要通過這些點，不要畫長、畫短或換款式；顏色和布料照前面的照片。點不可以留在照片上。',
     'head_mirror': '**頭部那一圈青色的點不是模型的光頭，是 `{opp}.jpg` 的頭左右翻轉後的輪廓**（頭髮和髮髻都在裡面；這兩張從正對面看同一顆頭）：'
@@ -1331,6 +1333,33 @@ def worn_dots(im, lab, apart=None):
     return n
 
 
+HAIR_DOT = (190, 40, 150)        # BGR: the points of the model's hair (violet: not the body's teal, the garments' red or a flipped outline's blue)
+
+
+def hair_dots(im, lab, apart=None):
+    """the outline of the model's hair on a guide, as a row of small points of its own colour: all the way round it,
+    where it ends against her skin (the hairline, the nape) and where it ends against the background (the bun, the
+    top of her head). The person, 2026-12-03: 「頭髮是不是另一個輪廓？」. Until then her hair was part of the body's
+    outline and a mass of colour: nothing drew where the hair ends on her forehead and her neck.
+    lab: shape_guide.model_picture(labels=True) from the guide's camera. Returns the number of points"""
+    import figure_garments
+    import shape_guide
+    apart = apart or max(3.0, im.shape[0] / 340); n = 0
+    h = (lab == shape_guide.LABEL['hair']).astype(np.uint8)
+    if h.sum() < 30:
+        return 0
+    h = cv2.morphologyEx(h, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))      # strands a pixel apart are one head of hair
+    cs, _ = cv2.findContours(h, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+    for c in cs:
+        c = c[:, 0, :].astype(float)
+        if len(c) < 20:
+            continue
+        d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
+        for t in np.arange(0, d[-1], apart):
+            figure_garments.dot(im, np.interp(t, d, c[:, 0]), np.interp(t, d, c[:, 1]), HAIR_DOT); n += 1
+    return n
+
+
 def hair_words(text):
     """the text of a guide for a model that wears a hair; unchanged for a bald one"""
     try:
@@ -1572,13 +1601,17 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         extra.append(SAY['curves'])
                 except Exception:
                     pass
-            if im is not None and under is not None and dressed() and st['key'] not in ('front', 'heads'):
-                # the edges of what the model wears, from this photo's camera: the one set every photo is drawn on
+            if im is not None and under is not None and wears() and st['key'] not in ('front', 'heads'):
+                # the edges of what the model wears, from this photo's camera: the one set every photo is drawn on.
+                # Its hair is an outline of its own (the person, 2026-12-03: 「頭髮是不是另一個輪廓？」)
                 try:
                     import shape_guide
                     a_, th_ = model_camera(n)
                     lab_ = shape_guide.model_picture(im.shape[0], FRONT_HEIGHT[0], a_, th_, L=None if stance else L, labels=True)
-                    worn_dots(im, lab_); extra = extra + [SAY['worn']]
+                    if dressed():
+                        worn_dots(im, lab_); extra = extra + [SAY['worn']]
+                    if hair_dots(im, lab_):
+                        extra = extra + [SAY['hair_outline']]
                 except Exception:
                     pass
             if im is not None:

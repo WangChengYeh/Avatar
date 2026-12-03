@@ -807,11 +807,7 @@ class Shape:
         shaped = four if {0, 180} & set(four) and {90, 270} & set(four) and len(four) >= MIN_SIDE else masks
         self.V, self.F = fit(shaped, L, cache)
         # the hair of her model (model_wear), on the template as it was fitted to her photos: it follows that head
-        self.hair = None; self.hair_colour = HAIR_GREY
-        if WEAR.get('hair'):
-            import model_wear
-            self.hair = model_wear.on('hair', WEAR['hair'], self.V)
-            self.hair_colour = hair_colour(photos, masks, L) or HAIR_GREY
+        self.hair_colour = hair_colour(photos, masks, L) or HAIR_GREY      # her hair in her photos (for whoever asks)
         if arms is not None:                          # where the top photo puts the arms (floor-based heights)
             self.V = arms_onto(self.V, np.unique(self.F), arms)
         self.V, self.F = finer(self.V, self.F)
@@ -867,7 +863,8 @@ class Shape:
         looks at it most squarely and is not hidden from it. Above the neck nothing is laid on: the model is bald,
         hair has no surface to lie on, and a face laid on from eight sides is crooked; the head is drawn from the
         photo that is handed over with the guide. What no level photo sees (the tops of the arms, the top of the
-        head, the insteps) is the shape itself, shaded grey"""
+        head, the insteps) is the shape itself, shaded grey. base: the model's own picture from this camera
+        (model_picture); when the model wears a hair, the head above the neck is taken from it"""
         size = self.size; cam = self.cam(angle, tilt)
         X, cosv = surface(self.V, self.F, cam, (size, size)); ok = ~np.isnan(X[..., 0]); pts = X[ok]
         if self._level is None:
@@ -888,16 +885,19 @@ class Shape:
         out = np.full((size, size, 3), 255, np.uint8)
         grey = (205 * (0.42 + 0.58 * np.clip(np.abs(cosv[ok]), 0, 1)))[:, None].repeat(3, 1)
         use = got & body; out[ok] = np.where(use[:, None], col, grey).astype(np.uint8)
-        if self.hair is not None:
-            # her model's hair over the grey head, in the colour of her hair: where her hair is, how large, its bun.
-            # The face under it stays the grey model: it is drawn from the photo handed over with the guide
-            Xh, ch = surface(self.hair[0], self.hair[1], cam, (size, size)); okh = ~np.isnan(Xh[..., 0])
-            db = np.full((size, size), -np.inf); db[ok] = camera.depth(pts, cam)
-            dh = np.full((size, size), -np.inf); dh[okh] = camera.depth(Xh[okh], cam)
-            below = np.zeros((size, size), bool); below[ok] = body       # a shoulder or an arm before her hair hides it; her own head does not
-            show = okh & ~(below & (db > dh))
-            out[show] = (np.array(self.hair_colour, float)[None] * (0.70 + 0.30 * np.abs(ch[show]))[:, None]).astype(np.uint8)
-            ok = ok | show
+        if WEAR.get('hair') and base is not None and base.shape[:2] == (size, size):
+            # above the neck the picture is the model's own: its head with its hair on, as its picture from this camera
+            # has it (`base`). This shape is the template fitted to her photos, and her photos have her hair: its head
+            # is as large as head and hair together, and the model's hair laid on it stood a second time round it
+            # (Gemini avatar_001 v118, 2026-12-03: a mass of hair a third larger than the hair's own outline)
+            head = np.zeros((size, size), bool); head[ok] = ~body
+            under_body = np.zeros((size, size), bool); under_body[ok] = body
+            out[head] = 255
+            k = 2 * int(round(0.08 * self.L['s'])) + 1
+            near = cv2.dilate(head.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
+            take = (base.min(2) < 250) & near & ~under_body
+            out[take] = base[take]
+            ok = (ok & ~head) | take
         return out, ok, float((got & body).sum() / max(1, body.sum()))
 
     def label(self, image, mask):
