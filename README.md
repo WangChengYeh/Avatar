@@ -108,7 +108,8 @@ node scripts/compare_turnaround.mjs --photos ./photos \
 
 ## 文件
 
-- [技術報告](https://wangchengyeh.github.io/Avatar/) · 每個難題一篇（目前 12 篇；第 12 篇是全部檢查項目和門檻的總表）：原先的做法、遇到的問題、新的做法、結果、還沒解決的部分（原始檔在 `docs/papers/`）
+- [技術報告](https://wangchengyeh.github.io/Avatar/) · 每個難題一篇（目前 13 篇；第 13 篇是人、Claude、執行者怎麼說話；第 12 篇是全部檢查項目和門檻的總表）：原先的做法、遇到的問題、新的做法、結果、還沒解決的部分（原始檔在 `docs/papers/`）
+- [三方怎麼說話](docs/Communication.md) · 人、Claude、執行者之間的三條線：指令檔、雲端硬碟的訊息、控制台，各怎麼用
 - [交接清單](docs/Handoff.md) · 還沒做完的事（每個新的 Claude session 先讀）
 - [重要檔案清單](docs/File-List.md) · 要讀哪些文件、程式入口、每一輪產生的檔案、各 avatar 目前的狀態與交接清單
 - [AI agent 建置說明書](docs/Agent-Setup.md) · 從 GitHub 抓下來，要準備什麼、改哪裡、怎麼啟動負責人和執行者，才能重現整套流程

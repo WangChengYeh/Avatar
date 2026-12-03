@@ -1,0 +1,21 @@
+<figure class="viz-root diagram">
+<svg viewBox="0 0 780 200" role="img" aria-label="同一句話寫在訊息裡，程式不會照做；寫在指令檔裡，程式下一次就照做">
+<text x="195" y="24" text-anchor="middle" class="dg-c-ai">寫在訊息裡</text>
+<rect class="dg-frame" x="30" y="40" width="330" height="56" rx="8"/>
+<text x="195" y="64" text-anchor="middle">Claude：「這兩張不要重畫，等我」</text>
+<text x="195" y="84" text-anchor="middle" class="dg-s">執行者讀得到，但程式不看訊息</text>
+<line class="dg-ray2" x1="195" y1="96" x2="195" y2="130"/>
+<rect class="dg-box-ai" x="30" y="130" width="330" height="56" rx="8"/>
+<text x="195" y="154" text-anchor="middle">程式下一次還是印：重畫這兩張</text>
+<text x="195" y="174" text-anchor="middle" class="dg-s">執行者只照程式印的做</text>
+<text x="585" y="24" text-anchor="middle" class="dg-c-fix">寫在指令檔裡</text>
+<rect class="dg-frame" x="420" y="40" width="330" height="56" rx="8"/>
+<text x="585" y="64" text-anchor="middle">指令：33 張凍結，等 Claude</text>
+<text x="585" y="84" text-anchor="middle" class="dg-s">合併之後程式自己讀到</text>
+<line class="dg-move" x1="585" y1="96" x2="585" y2="130"/>
+<rect class="dg-box-ref" x="420" y="130" width="330" height="56" rx="8"/>
+<text x="585" y="154" text-anchor="middle">程式印：等，10 分鐘後再問</text>
+<text x="585" y="174" text-anchor="middle" class="dg-s">訊息只用來說明為什麼</text>
+</svg>
+<figcaption><strong>圖 2</strong>　同一件事寫在哪裡，結果不一樣。執行者只照程式印的下一步做；程式只讀指令檔，不讀訊息。所以要它停、放行、重畫，一定寫指令檔，訊息只用來說明原因。</figcaption>
+</figure>
