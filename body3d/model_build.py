@@ -325,59 +325,51 @@ def fit(photo, build=None, cache=None, say=print):
     digest = hashlib.sha1(open(photo, 'rb').read()).hexdigest()[:12]
     base, have = ensure(build, cache, say=say)
     d = os.path.join(cache, 'fitted_' + digest); npz, rec = os.path.join(d, 'mh_template.npz'), os.path.join(d, 'model.json')
-    if os.path.exists(npz) and os.path.exists(rec):
-        return npz, json.load(open(rec, encoding='utf-8'))
+    if os.path.exists(npz) and os.path.exists(rec) and json.load(open(rec, encoding='utf-8')).get('fitted') != 'face':
+        return npz, json.load(open(rec, encoding='utf-8'))      # (one fitted by its face alone, guides 1.12.0, is fitted again, whole)
     im = cv2.imread(photo); size = im.shape[0]; m = ct.segment(im)[0] > 0
     L = guides.front_lines(m)
     if L is None:
         raise RuntimeError('the front photo is no T-pose figure on white: nothing to fit the model to')
     fr = _Frame(base, size); share = guides.FRONT_HEIGHT[0]
     place = dict(top=(1 - share) / 2, floor=(1 + share) / 2, cx=0.5)
-    # a model that wears a hair or clothes (model_wear): its front photo was drawn on it, dressed, so where she stands,
-    # how wide she is and where her hair ends are the model's already; only her face is the photo's. Fitted whole to
-    # such a photo, the head grew to reach the outline of her face and the hair grew with it (Gemini avatar_001 v117,
-    # 2026-12-03: features 8.5 -> 3.5 mm, but hair 2.9 -> 9.0 mm and the body's outline 3.1 -> 5.2 mm). The face only:
-    # the features, not the size of the head
-    face_only = bool(shape_guide.WEAR)
-    w_body = {k: 0.0 for k in BODY_SLIDERS}; cx = place['cx'] * size
-    if not face_only:
-        # 1. where it stands: the floor, the crotch and the arms of the model onto the photo's (not the head top: hair)
-        M = guides.front_lines(fr.mask(fr.mesh({}, {}), place))
-        if M is None:
-            raise RuntimeError('the model has no T-pose outline')
-        rows = [(M['floor'], L['floor']), ((M['arm_top'] + M['arm_bot']) / 2, (L['arm_top'] + L['arm_bot']) / 2)]
-        if M.get('crotch') and L.get('crotch'):
-            rows.append((M['crotch'], L['crotch']))
-        a, b = np.polyfit([r[0] for r in rows], [r[1] for r in rows], 1)
-        torso = np.flatnonzero(m[int(L['arm_bot'] + 0.05 * L['s']):int(L['arm_bot'] + 0.25 * L['s'])].any(0))
-        place = dict(top=(a * place['top'] * size + b) / size, floor=(a * place['floor'] * size + b) / size,
-                     cx=((torso[0] + torso[-1]) / 2 if len(torso) else size / 2) / size)
-        # 2. the body: its outline from under the arms to the ankles
-        top_r, floor_r = place['top'] * size, place['floor'] * size; h = floor_r - top_r
-        rws = np.linspace(floor_r - 0.86 * h * 0.94, floor_r - 0.05 * h, 60); half = 0.16 * h; cx = place['cx'] * size
-        want = _edges(m, rws, cx, half); names = list(BODY_SLIDERS)
-        feat = lambda w: _edges(fr.mask(fr.mesh(w, BODY_SLIDERS), place), rws, cx, half).ravel()
-        for _ in range(2):
-            f0 = feat(w_body)
-            A = np.stack([(feat(dict(w_body, **{k: min(1.0, w_body[k] + 0.5)})) - feat(dict(w_body, **{k: max(-1.0, w_body[k] - 0.5)})))
-                          / (min(1.0, w_body[k] + 0.5) - max(-1.0, w_body[k] - 0.5)) for k in names], 1)
-            x = _solve(A, want.ravel() - f0 + np.nan_to_num(A) @ np.array([w_body[k] for k in names]), RIDGE['body'])
-            w_body = dict(zip(names, np.clip(x, -1, 1)))
+    # 1. where it stands: the floor, the crotch and the arms of the model onto the photo's (not the head top: hair)
+    M = guides.front_lines(fr.mask(fr.mesh({}, {}), place))
+    if M is None:
+        raise RuntimeError('the model has no T-pose outline')
+    rows = [(M['floor'], L['floor']), ((M['arm_top'] + M['arm_bot']) / 2, (L['arm_top'] + L['arm_bot']) / 2)]
+    if M.get('crotch') and L.get('crotch'):
+        rows.append((M['crotch'], L['crotch']))
+    a, b = np.polyfit([r[0] for r in rows], [r[1] for r in rows], 1)
+    torso = np.flatnonzero(m[int(L['arm_bot'] + 0.05 * L['s']):int(L['arm_bot'] + 0.25 * L['s'])].any(0))
+    place = dict(top=(a * place['top'] * size + b) / size, floor=(a * place['floor'] * size + b) / size,
+                 cx=((torso[0] + torso[-1]) / 2 if len(torso) else size / 2) / size)
+    # 2. the body: its outline from under the arms to the ankles (the model with what it wears on: _Frame.mask)
+    top_r, floor_r = place['top'] * size, place['floor'] * size; h = floor_r - top_r
+    rws = np.linspace(floor_r - 0.86 * h * 0.94, floor_r - 0.05 * h, 60); half = 0.16 * h; cx = place['cx'] * size
+    want = _edges(m, rws, cx, half); w_body = {k: 0.0 for k in BODY_SLIDERS}; names = list(BODY_SLIDERS)
+    feat = lambda w: _edges(fr.mask(fr.mesh(w, BODY_SLIDERS), place), rws, cx, half).ravel()
+    for _ in range(2):
+        f0 = feat(w_body)
+        A = np.stack([(feat(dict(w_body, **{k: min(1.0, w_body[k] + 0.5)})) - feat(dict(w_body, **{k: max(-1.0, w_body[k] - 0.5)})))
+                      / (min(1.0, w_body[k] + 0.5) - max(-1.0, w_body[k] - 0.5)) for k in names], 1)
+        x = _solve(A, want.ravel() - f0 + np.nan_to_num(A) @ np.array([w_body[k] for k in names]), RIDGE['body'])
+        w_body = dict(zip(names, np.clip(x, -1, 1)))
     # 3. the face: its features where the photo has them
     found = guides.face_in_photo(im, L['top'], L['floor'], cx)
     w_face = {k: 0.0 for k in FACE_SLIDERS}
     if found is not None and os.path.exists(shape_guide.FACE if os.path.dirname(base) == os.path.dirname(shape_guide.TEMPLATE)
                                              else os.path.join(os.path.dirname(base), 'mh_face.npz')):
         fd = np.load(os.path.join(os.path.dirname(base), 'mh_face.npz'))
-        ids = [np.unique(fd[k]) for k in ('eye_l', 'eye_r', 'brow_l', 'brow_r', 'nose', 'lips')]; more = [] if face_only else [152, 234, 454]
+        ids = [np.unique(fd[k]) for k in ('eye_l', 'eye_r', 'brow_l', 'brow_r', 'nose', 'lips')]; more = [152, 234, 454]
         def marks(w):
             V = fr.mesh(dict(w_body, **w), dict(BODY_SLIDERS, **FACE_SLIDERS))
             pts = (V[fd['tri']] * fd['w'][..., None]).sum(1); xy, _ = fr.project(pts, place)
             return np.concatenate([xy[i].mean(0) for i in ids] + [0.5 * xy[i] for i in more])
         tgt = np.concatenate([found[i].mean(0) for i in ids] + [0.5 * found[i] for i in more]); f0 = marks({})
-        fnames = [k for k in FACE_SLIDERS if not (face_only and k.startswith(('head-', 'chin-')))]      # the head keeps its size: her hair lies on it
+        fnames = list(FACE_SLIDERS)
         A = np.stack([(marks({k: 1.0}) - marks({k: -1.0})) / 2 for k in fnames], 1)
-        w_face.update(zip(fnames, _solve(A, tgt - f0, RIDGE['face'])))
+        w_face = dict(zip(fnames, _solve(A, tgt - f0, RIDGE['face'])))
     targets = dict(as_targets(w_body, BODY_SLIDERS), **as_targets(w_face, FACE_SLIDERS))
     sliders = {k: v for k, v in have['sliders'].items() if k not in FIXED}
     os.makedirs(d, exist_ok=True); say(f'making the model that follows front photo {digest} (Blender, a minute)')
@@ -396,7 +388,7 @@ def fit(photo, build=None, cache=None, say=print):
         now = None
     # the sliders the fitted model was built with: those of its build that are not FIXED, and FIXED (in_blender)
     record = dict(build=have['build'], sliders=dict(have['sliders'], **FIXED), measured=now, started_from=have.get('measured'), fitted_to=digest, targets=targets,
-                  place={k: round(float(v), 5) for k, v in place.items()}, fitted='face' if face_only else 'all',
+                  place={k: round(float(v), 5) for k, v in place.items()}, fitted='all',
                   weights=dict(body={k: round(float(v), 3) for k, v in w_body.items()}, face={k: round(float(v), 3) for k, v in w_face.items()}))
     json.dump(record, open(rec, 'w'), ensure_ascii=False, indent=1)
     return npz, record

@@ -506,10 +506,16 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         if state is not None and fd and not front_released(ws, n, photos, state):
             P_ = guides.Photos(photos); guides.the_model(model, cache)
             if not any(x['level'] == 'FAIL' for x in guides.check_stage(P_, 'front', False)):       # in the frame of the spec
-                # the model its guide showed; None: no model. A model that wears a hair or clothes is the guide of the
-                # very first front photo too (the person, 2026-12-03: the photo aligns to the model's hair and clothes;
-                # then the model's face follows the photo), so that photo is not set aside for having had no model
-                seen = loop.setdefault('seen', {}); on = seen.setdefault(fd, loop.get('guide') or ('build' if guides.wears() else None))
+                # the model its guide showed; None: no fitted model. The person, 2026-12-03: 「先有漂亮的正面照、模型去配合、
+                # 正面照再去配合、最後兩個都鎖住」「讓模型跟圖更吻合，不只臉」. A model that wears a hair or clothes is under the
+                # first front photo too (her hair and clothes are the model's), but it is the model of her build, not yet
+                # fitted: that photo is the pretty one the model is fitted to, whole, and the next is drawn on the fitted
+                # model. ('build': a photo seen while the model followed the face alone, guides 1.12.0: fitted again)
+                seen = loop.setdefault('seen', {}); on = seen.setdefault(fd, loop.get('guide'))
+                if on == 'build':
+                    on = seen[fd] = None; loop.pop('matched', None)
+                    if loop.get('model') == fd:
+                        loop.pop('model'); model.pop('fitted', None); guides.the_model(model, cache)
                 left = lambda: [x for x in guides.check_front(P_, True) if x['item'].startswith('模板')]
                 try:
                     import model_build
@@ -517,7 +523,9 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                         _, rec = model_build.fit(front, {k: v for k, v in model.items() if k not in ('follow', 'fitted')} or None, cache, say=lambda *_: None)
                         loop['model'] = model['fitted'] = fd; guides.the_model(model, cache)
                         return rec
-                    if not loop.get('model'):
+                    if not loop.get('model') or (on is None and loop['model'] != fd):
+                        # no model yet; or a photo not drawn on a fitted model while an older photo's model is still on
+                        # record (that photo was sent back): this photo is the one the model follows
                         fit_note = fit_to()
                     res = left(); ok = not any(x['level'] == 'FAIL' for x in res)
                     if on is not None and not ok and loop['model'] != fd:
@@ -540,11 +548,16 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                                     f'正面照畫了 {len(seen)} 張，模型也跟著調了，照片和最新的模型還是對不上（{numbers}）。', me, kind='front')
                     # this photo is set aside (kept, not deleted) and the next one is drawn on the newest model
                     tries_ = os.path.join(vdir(ws, n), 'front_tries'); os.makedirs(tries_, exist_ok=True)
-                    if not os.path.isfile(look):
-                        shutil.copyfile(front, look)   # the 1st front photo is how she looks: the next ones are drawn like her
+                    if not os.path.isfile(look) or (on is None and guides.wears()):
+                        # the 1st front photo is how she looks: the next ones are drawn like her. Drawn on the dressed
+                        # model, it is the pretty one the model was just fitted to: it replaces an older look
+                        shutil.copyfile(front, look)
+                        if os.path.isfile(sheet):
+                            os.remove(sheet)
                     os.replace(front, os.path.join(tries_, f'{len(seen):02d}_{fd}.jpg'))
                     loop['guide'] = loop['model']
-                    loop_say = (f'第 {len(seen)} 張正面照（沒有模型圖畫的）收下了，模型照它調好了（{numbers}）。' if on is None else
+                    loop_say = (f'第 {len(seen)} 張正面照（{"照還沒配合的模型畫的" if guides.wears() else "沒有模型圖畫的"}）收下了，'
+                                f'模型整個照它調好了（{numbers}）。' if on is None else
                                 f'第 {len(seen)} 張正面照和模型沒有對上，模型又照它調了一次，還是差（{numbers}）。') \
                         + '下一張正面照拿最新的模型圖當底圖畫；這一張留在 front_tries/，沒有刪。'
                 else:

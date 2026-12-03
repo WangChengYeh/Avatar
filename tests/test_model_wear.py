@@ -182,10 +182,11 @@ def test_the_model_wears_her_own_colours_when_the_build_gives_them(tmp_path):
     assert sg.TINT == {} and sg.WEAR == {}
 
 
-def test_a_dressed_model_follows_only_the_face_of_its_front_photo():
-    """Gemini avatar_001 v117, 2026-12-03: fitted whole to a photo drawn on the dressed model, the head grew to reach
-    the outline of her face and her hair grew with it (hair 2.9 -> 9.0 mm from the photo). The photo was drawn on the
-    model: where she stands, how wide she is and where her hair ends are the model's already. Only her face follows"""
+def test_a_dressed_model_is_fitted_whole_and_with_its_clothes_on():
+    """the person, 2026-12-03: 「讓模型跟圖更吻合，不只臉」「先有漂亮的正面照、模型去配合、正面照再去配合、最後兩個都鎖住」.
+    For one afternoon (guides 1.12.0) a dressed model followed the face of its photo alone, because fitted whole to a
+    photo drawn on it the head and its hair grew away from that photo. The answer is the loop, not a smaller fit: the
+    model follows the whole photo, and the next front photo is drawn on the fitted model"""
     import model_build
     g.the_model(dict(BUILD))
     try:
@@ -197,4 +198,7 @@ def test_a_dressed_model_follows_only_the_face_of_its_front_photo():
     finally:
         g.the_model(None)
     src = open(model_build.__file__, encoding='utf-8').read()
-    assert "face_only = bool(shape_guide.WEAR)" in src and "k.startswith(('head-', 'chin-'))" in src
+    assert 'face_only' not in src and "fitted='all'" in src and ".get('fitted') != 'face'" in src      # a face-only model of 1.12.0 is fitted again
+    import next_step
+    loop = open(next_step.__file__, encoding='utf-8').read()
+    assert "on is None and loop['model'] != fd" in loop and "on is None and guides.wears()" in loop
