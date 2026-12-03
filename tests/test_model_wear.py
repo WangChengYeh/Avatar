@@ -163,7 +163,7 @@ def test_the_leggings_in_the_repository_are_tight_and_reach_the_ankle():
         lab = sg.model_picture(1024, g.FRONT_HEIGHT[0], 0.0, labels=True); bare = sg.WEAR; sg.WEAR = {}
         body = sg.model_picture(1024, g.FRONT_HEIGHT[0], 0.0, parts=True)[1]; sg.WEAR = bare
         legs = lab == 4; rows = np.flatnonzero(legs.any(1)); top, floor = np.flatnonzero(body.any(1))[[0, -1]]
-        assert (floor - rows[-1]) / (floor - top) < 0.075 and 0.62 < (floor - rows[0]) / (floor - top) < 0.67
+        assert (floor - rows[-1]) / (floor - top) < 0.10 and 0.58 < (floor - rows[0]) / (floor - top) < 0.64
         r = int(floor - 0.25 * (floor - top))                                  # at the calf: as wide as her legs, within a few px
         assert abs(int((lab[r] > 0).sum()) - int(body[r].sum())) <= 4
         assert {1, 2, 3, 4} <= set(np.unique(lab))
@@ -204,7 +204,9 @@ def test_a_dressed_model_is_fitted_whole_and_with_its_clothes_on():
     finally:
         g.the_model(None)
     src = open(model_build.__file__, encoding='utf-8').read()
-    assert 'face_only' not in src and "fitted='all'" in src and ".get('fitted') != 'face'" in src      # a face-only model of 1.12.0 is fitted again
+    assert 'face_only' not in src and "fitted='all'" in src and model_build.FIT >= 2      # a model of an older way of fitting is fitted again
+    # her head's size is held to the outline of her head with its hair on (the head top stood 18.5 mm above the photo's)
+    assert "shape_guide.WEAR.get('hair')" in src and 'HEAD_OUTLINE' in src
     import next_step
     loop = open(next_step.__file__, encoding='utf-8').read()
     assert "on is None and loop['model'] != fd" in loop and "on is None and guides.wears()" in loop

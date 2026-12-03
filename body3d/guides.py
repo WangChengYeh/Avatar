@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.13.0'
+__version__ = '1.13.1'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -1404,6 +1404,15 @@ def the_model(build=None, cache=None, front=None):
             d = os.path.join(cache, 'fitted_' + str(fitted))
             if os.path.exists(os.path.join(d, 'mh_template.npz')) and os.path.exists(os.path.join(d, 'model.json')):
                 npz, record = os.path.join(d, 'mh_template.npz'), json.load(open(os.path.join(d, 'model.json'), encoding='utf-8'))
+                if int(record.get('fit') or 1) < model_build.FIT and front and os.path.isfile(front) \
+                        and hashlib.sha1(open(front, 'rb').read()).hexdigest()[:12] == str(fitted):
+                    # kept from an older way of fitting (model_build.FIT): fitted again to the same front photo, which
+                    # is still here. The photo does not change; the model that follows it is put right (Gemini
+                    # avatar_001 v118, 2026-12-03: a locked model whose head top stood 18.5 mm above its photo's)
+                    if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE) or wear != shape_guide.WEAR or tint != shape_guide.TINT or shape_guide.PLACE:
+                        base_npz, _ = model_build.ensure(build or None, cache)
+                        shape_guide.use_model(base_npz, wear=wear, colours=tint)        # the fit starts from the model of her build
+                    npz, record = model_build.fit(front, dict(build or {}), cache, say=lambda *_: None)
                 place = record.get('place')
         if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE) or place != shape_guide.PLACE or wear != shape_guide.WEAR or tint != shape_guide.TINT:
             for k, n in wear.items():
