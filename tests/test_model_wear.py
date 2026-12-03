@@ -208,3 +208,29 @@ def test_a_dressed_model_is_fitted_whole_and_with_its_clothes_on():
     import next_step
     loop = open(next_step.__file__, encoding='utf-8').read()
     assert "on is None and loop['model'] != fd" in loop and "on is None and guides.wears()" in loop
+
+
+def test_the_models_hair_is_an_outline_of_its_own(dressed, tmp_path):
+    """the person, 2026-12-03: 「頭髮是不是另一個輪廓？」. Her hair was part of the body's teal outline and a mass of colour;
+    nothing drew where it ends on her forehead and her neck. It has its own row of points now, all the way round it"""
+    for angle in (0, 90, 180):
+        lab = sg.model_picture(1024, g.FRONT_HEIGHT[0], float(angle), labels=True)
+        im = np.full((1024, 1024, 3), 255, np.uint8); n = g.hair_dots(im, lab)
+        dots = np.abs(im.astype(int) - np.array(g.HAIR_DOT)[None, None]).sum(2) < 120
+        hair = lab == 2; edge = hair & (cv2.erode(hair.astype(np.uint8), np.ones((3, 3), np.uint8)) == 0)
+        near = cv2.dilate(edge.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+        assert n > 60 and dots.sum() > 60 and (dots & ~near).sum() < 0.05 * dots.sum()      # on the edge of her hair
+        skin_side = edge & (cv2.dilate((lab == 1).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
+        reach = cv2.dilate(dots.astype(np.uint8), np.ones((25, 25), np.uint8)) > 0
+        assert skin_side.sum() > 20 and reach[skin_side].mean() > 0.9                       # the hairline against her skin too, not only the silhouette
+    sg_wear = sg.WEAR; sg.WEAR = {}
+    bald = sg.model_picture(512, g.FRONT_HEIGHT[0], 0.0, labels=True); sg.WEAR = sg_wear
+    assert g.hair_dots(np.full((512, 512, 3), 255, np.uint8), bald) == 0                    # a bald model has none
+    # and a guide carries it, with the sentence that says what it is
+    photos = tmp_path / 'photos'; os.makedirs(photos)
+    cv2.imwrite(str(photos / (g.FULL[0] + '.jpg')), sg.model_picture(1024, g.FRONT_HEIGHT[0]), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    st = g.make(str(photos), str(tmp_path / 'guides'), stance=True, model=dict(BUILD), released=(g.FULL[0],))
+    assert st['stage'] == 2
+    guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][g.FULL[180]]))
+    assert (np.abs(guide.astype(int) - np.array(g.HAIR_DOT)[None, None]).sum(2) < 120).sum() > 60
+    assert '紫色的一排小點是模型頭髮的輪廓' in open(st['guides'], encoding='utf-8').read()
