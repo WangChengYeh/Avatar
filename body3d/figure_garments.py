@@ -78,7 +78,7 @@ BESIDE = 0.005           # of her height: how far outside the garment the photo 
 OUTSIDE = 0.025          # of her height: how far outside the garment the model's body is looked for (4 cm: the model
                          # stands within 1-2 cm of the photo, and a garment's side looked at 2 cm out found the model's body)
 EDGE_SIGMA = 0.002       # of her height: how far an edge's fitted curve may leave the garment's outline (rms, 3 mm)
-GRAZE = 0.30             # cos: (the 3D curves' key points only) a key point the picture's camera sees more edge-on than this is left out
+GRAZE = 0.55             # cos: (the 3D curves' key points only) a key point the picture's camera sees more edge-on than this is left out
 TRUNK = (0.58, 0.20)     # the top is the trunk's: above this height, within this of the axis; below the neck
 
 

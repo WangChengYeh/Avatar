@@ -1134,7 +1134,9 @@ def garment_set(P, L, cache=None):
     try:
         import figure_garments
         G = figure_garments.of(P, L, cache)
-        return (G, '') if G and G.get('curves') else (None, '衣服的邊線沒有找出來')
+        if G is None:                                  # a figure without garment pictures: its guides as before, and no word about it
+            return None, ''
+        return (G, '') if G.get('dots') else (None, '衣服圖裡找不到衣服的邊')
     except Exception as error:
         return None, f'衣服的邊線沒有算出來（{type(error).__name__}: {error}）'
 
