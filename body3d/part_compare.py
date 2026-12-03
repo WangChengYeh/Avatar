@@ -376,6 +376,69 @@ def names(cen, fam, front_head, back_head, front_body):
     return [out[k] for k in range(n)]
 
 
+def garment_zones(photos, work, V, F):
+    """which garment every face of the product lies under, by the figure's garment outline (figure_garments: the one
+    set of garment edges on her model, found from her garment pictures): per face 0 none, 1 the top, 2 the trousers;
+    None when the figure has no garment pictures. The person, 2026-12-03: 「使用剛剛的輪廓圖處理分區」. The model, cut
+    along the outline, is stood where the product stands (same height, same axis, same middle of the trunk) and every
+    face of the product takes what the nearest point of the model wears"""
+    try:
+        import figure_garments
+        import guides
+        import shape_guide
+        from scipy.spatial import cKDTree
+        d = os.path.abspath(photos); lock = None
+        for _ in range(4):                             # the figure's own model, when its folder has one locked
+            if os.path.isfile(os.path.join(d, 'model_lock.json')):
+                lock = json.load(open(os.path.join(d, 'model_lock.json'), encoding='utf-8')); break
+            d = os.path.dirname(d)
+        if lock:
+            guides.the_model(dict(lock.get('build') or {}, follow=bool(lock.get('fitted_to')), fitted=lock.get('fitted_to')), os.path.join(d, 'model'))
+        P = guides.Photos(photos); m0 = P.mask(guides.FULL[0])
+        if m0 is None:
+            return None
+        L = guides.front_lines(m0); G = figure_garments.of(P, L, os.path.join(work, 'garment_cache'))
+        if not G or not G.get('curves'):
+            return None
+        (Vm, Fm), _ = figure_garments.model_level(L); Vc, Fc, faces = figure_garments.cut(G, Vm, Fm)
+        wear = np.zeros(len(Vc), np.uint8)
+        for i, kind in enumerate(figure_garments.KINDS):
+            if kind in faces:
+                wear[np.unique(Fc[faces[kind]])] = i + 1
+        body = np.unique(F); lo = V[body, 1].min(); tall = float(np.ptp(V[body, 1]))
+        X = (V - [(V[body, 0].min() + V[body, 0].max()) / 2, lo, 0]) / tall
+        trunk = X[body][np.abs(X[body, 0]) < 0.06][:, 2]; X[:, 2] -= (trunk.min() + trunk.max()) / 2
+        _, near = cKDTree(Vc).query(X[F].mean(1))
+        return wear[near]
+    except Exception as error:                         # no garment pictures, no model: the parts by their colours alone
+        print(f'  （分區：沒有衣服輪廓可用，只照顏色分：{type(error).__name__}: {error}）')
+        return None
+
+
+def zone_map(V, F, zone, cam, figure, full):
+    """every pixel of the figure -> the garment zone it lies in (0 none, 1 the top, 2 the trousers): the product's zones
+    drawn with the camera; a pixel only the photo has takes the nearest"""
+    lut = np.stack([np.arange(0, 3)] * 3, 1).astype(np.uint8) + 1
+    im, mk = render(V, F, lut[zone], cam, figure.shape[0], full)
+    Z = np.where(mk, im[..., 0], 0).astype(np.uint8)
+    if not Z.any():
+        return np.zeros(figure.shape, np.uint8)
+    _, lb = cv2.distanceTransformWithLabels((Z == 0).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    ys, xs = np.nonzero(Z); src = np.zeros(lb.max() + 1, np.uint8); src[lb[ys, xs]] = Z[ys, xs]
+    return np.where(figure, np.where(Z > 0, Z, src[lb]), 1).astype(np.uint8) - 1
+
+
+def _by_zone(L, Z, names_):
+    """a label picture read with the garment outline: inside a garment's zone a pixel is that garment unless it has the
+    colour of her skin (her skin showing where the garment should be is a difference; a shade of the garment that fell
+    into another colour group is not)"""
+    out = L.copy(); skin = names_.index('皮膚') + 1 if '皮膚' in names_ else -1
+    for z, word in ((1, '上身的衣物'), (2, '下身的衣物')):
+        if word in names_:
+            out[(Z == z) & (L > 0) & (L != skin)] = names_.index(word) + 1
+    return out
+
+
 def _hair_on_the_head(L, hair, head_zone):
     """a label picture in which hair is only on and around her head (`head_zone`): a pixel labelled hair elsewhere
     takes the label nearest to it that is not hair"""
@@ -428,6 +491,7 @@ def compare(work, photos, glb, picture=None):
         region = face_regions(V, F, glb_joints(glb))
     except Exception:                                  # a model without a readable skeleton: one region, the figure
         region = None
+    worn = garment_zones(photos, work, V, F)
     rows, garments = [], []
     for n, (Lp, Lr) in lab.items():
         head = kind(n) == 'head'
@@ -440,6 +504,11 @@ def compare(work, photos, glb, picture=None):
         # were this). Within HAIR_NEAR of the head's region the labels stand; further away a pixel of that colour is
         # what lies around it, in the photo and in the product alike. (Long hair lying on the trunk is then not
         # compared as hair there: its outline still is, by the figure's outline)
+        # the parts by the garment outline first (the person, 2026-12-03: 「使用剛剛的輪廓圖處理分區」): what lies inside a
+        # garment's outline, on the model, is that garment in the photo and in the product alike
+        if worn is not None and not head:
+            Z = zone_map(V, F, worn, cams[n], (Lp > 0) | (Lr > 0), full)
+            Lp, Lr = _by_zone(Lp, Z, nm[kind(n)]), _by_zone(Lr, Z, nm[kind(n)]); lab[n] = (Lp, Lr)
         if region is not None and not head and '頭髮' in nm[kind(n)]:
             rad = max(1, int(round(HAIR_NEAR * cams[n]['s'] * Lp.shape[0] / full)))
             zone = cv2.dilate((R == 1).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * rad + 1, 2 * rad + 1))) > 0

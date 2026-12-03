@@ -183,6 +183,28 @@ def all_round_light(V, F, n, body):
     return _LIGHT[key]
 
 
+def picture_frame(size, share=None, L=None):
+    """where model_picture stands the model in a picture `size` large: the lines L of a front photo, or, without
+    them, where the spec puts the model (`share` of the frame; the model that follows a front photo: where that
+    photo's figure stands). With 's', the figure being 1 unit tall"""
+    if L is None:
+        top = size * (1 - share) / 2; L = dict(top=top, floor=top + share * size, cx=size / 2, shape=(size, size))
+        if PLACE:
+            L = dict(top=PLACE['top'] * size, floor=PLACE['floor'] * size, cx=PLACE['cx'] * size, shape=(size, size))
+    return dict(L, s=float(L['floor'] - L['top']))
+
+
+def model_surface(L):
+    """the model as model_picture stands it where a photo has the figure: (vertices, faces, the lines L in the model's
+    units) so that spec_camera(angle, tilt, L') sees it as that photo's camera does. The figure is 1 unit tall, its
+    lowest point at 0, its axis at x = 0, the middle of its trunk's depth at z = 0"""
+    d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
+    V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; body = np.unique(F)
+    move = np.array([(V[body, 0].min() + V[body, 0].max()) / 2, V[body, 1].min(), 0]); V = (V - move) / np.ptp(V[body, 1])
+    trunk = V[body][np.abs(V[body, 0]) < 0.06][:, 2]; V[:, 2] -= (trunk.min() + trunk.max()) / 2
+    return V, F, dict(L, s=float(L['floor'] - L['top']))
+
+
 def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 205, 205), parts=False):
     """the model picture seen from any camera of the spec: the template in its T-pose, shaded, on white. The user,
     2026-11-29: every guide carries the picture of the model as well, faintly; the front photo has nothing drawn
