@@ -77,7 +77,7 @@ uv run python body3d/run_all.py <工作區>/vNNN/photos <自己的輸出資料�
 | 中間角度與擺姿勢後的貼圖沒有直接的自動檢查 | 目前靠臉頰亮度、五官投影間接抓（R31 的臉部接縫就是在 App 裡才看到） | 第 3／4 關 |
 | 兩腿內側暗線 | 兩種模板都有，照片與烘焙的問題，還沒查。肩帶附近的第二條肩帶在 2.37.0 處理了 | `bake33.py` |
 | 雲端硬碟上兩份不再使用的 `file_list.md` | 連結器對這些檔沒有編輯權限，由人刪掉 `avatar/chatgpt/file_list.md`、`avatar/gemini/file_list.md` | 雲端硬碟 |
-| ChatGPT 在 #117、#130 的留言貼了雲端硬碟資料夾的連結（共 5 個） | repo 是公開的、`avatar/` 開了連結分享，所以那幾輪的照片任何人都看得到。執行者的說明原本只寫「照片不放 GitHub」，已補上「只寫路徑、不貼連結」（AGENTS.md、GEMINI.md、runbook）。已經貼出去的連結沒有動：要不要把留言裡的連結改成路徑，等人說 | #117、#130 |
+| #117、#130 裡有雲端硬碟資料夾的連結：7 則留言（#117 四則、#130 三則）和 #130 的內文（2026-12-03 重新數過） | repo 是公開的、`avatar/` 開了連結分享，所以那幾輪的照片任何人都看得到。兩個 issue 已經關閉，連結還在。把留言裡的連結改掉要動到別人的留言，而且改過的留言還看得到修改前的版本；真正有效的是人把那幾個資料夾的「知道連結的人都能看」關掉。**等人說要不要改留言** | #117、#130；雲端硬碟 `avatar/chatgpt/avatar_001/` |
 
 ## 持續任務：技術報告
 
@@ -107,7 +107,7 @@ https://wangchengyeh.github.io/Avatar/（`docs/papers/`）。規則見[專案迴
 ## 怎麼拿到東西
 
 - 照片與結果包：雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`，用 Google Drive 連結器讀（連結器在 session 開始時載入，剛設定好的要開新 session）。
-- 問題與討論：雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/message/NNNN_<發言者>_<標題>/message.md`（2026-11-30 起，不再發 issue）；舊的 GitHub issue #65、#79、#84、#103、#117 還開著，只當紀錄。
+- 問題與討論：雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/message/NNNN_<發言者>_<標題>/message.md`（2026-11-30 起，不再發 issue）；舊的 GitHub issue 在 2026-12-03 全部關閉了（#65、#79、#84、#103、#117、#130、#143、#168，每一個留了關閉的原因），只當紀錄；repo 沒有開著的 issue。
 - 跑流程：預設模板是 MakeHuman（2.36.0）；Blender 沒有 MakeHuman 擴充（MPFB）時 `run_all` 會自動安裝，裝不了才退回外殼。本機已裝 MPFB；環境用 `uv sync --python 3.14`（套件清單在 `pyproject.toml`）。
 - 技術報告（每個難題一篇，理論與量測）：https://wangchengyeh.github.io/Avatar/，原始檔在 `docs/papers/`，版面在 `docs/_layouts/`、`docs/_includes/chart.html`、`docs/assets/paper.css`。GitHub Pages 從 main 的 `/docs` 建置。
 - 專案總覽（每個 avatar、每一版、四關 FAIL／WARN／PASS、最終結果圖）：`dashboard/` 的 Google Apps Script，部署在使用者的 Google 帳號，直接讀雲端硬碟（安裝步驟見 `dashboard/README.md`）。
