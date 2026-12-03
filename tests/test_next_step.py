@@ -1185,3 +1185,28 @@ def test_all_33_drawn_again_starts_on_the_first_rung(tmp_path, monkeypatch):
     assert ns.ease_now(ns.orders()['chatgpt/avatar_001'], state)[0] == 4.0
     state['ease_i'] = 1
     assert ns.ease_now(ns.orders()['chatgpt/avatar_001'], state)[0] == 2.0
+
+
+def test_the_road_page_shows_the_photos_the_avatar_has_now():
+    """the person, 2026-12-04, on Gemini avatar_001's page (313 entries from v001 on, 3.7 MB): 「這個弄太複雜了，包含太多之前」.
+    All 33 drawn again is another set of photos: the page begins there, the record keeps everything"""
+    import state_page
+    run = lambda n: dict(state_page.run_event(n, {'1 照片檢查': dict(FAIL=0, WARN=0, PASS=9)}, [], 'RUN', ''), at='2026-12-01T10:00:00+08:00')
+    draw = lambda n, st, have=(): dict(kind='draw', version=n, stage=st, title='', draw=['x'], redo=[], waived=[], results=[], before=[], pics={},
+                                       have=list(have), state='DRAW', why='', at='2026-12-03T10:00:00+08:00')
+    old = [run(1), run(2), run(3)]
+    # an order that draws all 33 again says so in its answer
+    trace = old + [dict(kind='note', version=4, state='DRAW', why=state_page.FRESH + '：換了模型', at='2026-12-03T09:00:00+08:00'), draw(4, 1), draw(4, 2), run(4)]
+    cur, before = state_page.this_set(trace)
+    assert before == 3 and [e.get('version') for e in cur] == [4, 4, 4, 4]
+    page = state_page.page('/x/avatar/gemini/avatar_001', trace)
+    assert '只畫現在這一組照片走過的路（從 v004 整組重畫開始）' in page and '之前的 3 筆' in page and 'v001' not in page
+    # ... and so does a version that begins at the front photo, with no note of its own (ChatGPT avatar_001 v116)
+    cur, before = state_page.this_set(old + [draw(5, 1), draw(5, 2)])
+    assert before == 3 and len(cur) == 2
+    # a front photo drawn again inside a version, and a version that copies its photos, are the same set
+    assert state_page.this_set([draw(1, 1), draw(1, 1), draw(1, 2, ['a']), run(1), draw(2, 4, ['a', 'b']), run(2)])[1] == 0
+    # ... and so is a version that goes back to the front photo after a failed run: its photos were copied
+    assert state_page.this_set([draw(1, 1), run(1), draw(2, 1, ['a', 'b'])])[1] == 0
+    assert '只畫現在這一組' not in state_page.page('/x/avatar/gemini/avatar_001', old)
+    assert 'state_page.FRESH' in open(ns.__file__, encoding='utf-8').read()       # next_step's answer begins with the same words

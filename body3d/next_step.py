@@ -1183,7 +1183,8 @@ def decide(ws, avatar, agent, name, template, state):
             if not heads:
                 older = [os.path.join(d, 'photos') for n_, d in vs if (not first or n_ < first[0]) and has_photos(os.path.join(d, 'photos'))]
                 heads = [older[-1] if older else photos]
-            return dict(state='DRAW', why='Claude 要這個 avatar 從正面照開始整組重畫：' + order.get('why', '')
+            import state_page
+            return dict(state='DRAW', why=state_page.FRESH + '：' + order.get('why', '')
                                           + f' {os.path.basename(new)} 不複製任何照片；舊的正面照和 8 張舊的頭部放大圖只留一份當長相的參考（不是輪廓，不要照它的站姿）',
                         steps=[f'mkdir -p {q(new + "/photos")} {q(os.path.join(new, LOOK_HEADS))} && cp {q(src)} {q(look)} && '
                                f'cp {q(heads[0])}/head_*.jpg {q(os.path.join(new, LOOK_HEADS))}/', me])

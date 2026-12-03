@@ -31,6 +31,7 @@ RUN_NODES = (('g1', '1 照片檢查'), ('g2', '2 重建'), ('g3', '3 模型'), (
 DONE, CLAUDE, STOP = 'done', 'claude', 'stop'
 SIDE = (CLAUDE, STOP)
 ASKS_NOTED = 3                          # the same answer this many times is worth a line on the page
+FRESH = 'Claude 要這個 avatar 從正面照開始整組重畫'      # how next_step's answer begins when all 33 are drawn again (keep: [])
 STAGE_TITLES = ('正面', '背面', '左右側面', '四個斜角', '頭部放大圖', '俯視', '俯角與仰角')
 
 
@@ -532,7 +533,28 @@ document.getElementById('zoom').addEventListener('click',function(){this.style.d
 '''
 
 
+def this_set(trace):
+    """(the part of the trace that is about the photos the avatar has now, how many entries came before it). All 33
+    drawn again is another set of photos: what the sets before it went through is not this one's road. The person,
+    2026-12-04, on Gemini avatar_001's page (313 entries, 124 versions, 1343 thumbnails, 3.7 MB, the first 266 entries
+    about photos that no longer exist): 「這個弄太複雜了，包含太多之前」. The whole record stays in trace.json"""
+    starts, seen = [0], set()
+    for i, e in enumerate(trace):
+        v = e.get('version')
+        if e.get('kind') == 'note' and str(e.get('why') or '').startswith(FRESH):
+            starts.append(i)
+        elif e.get('kind') == 'draw' and e.get('stage') == 1 and e.get('have') == [] and v and v not in seen and seen:
+            # a version that begins at the front photo with no photo in it: nothing was copied into it. ChatGPT
+            # avatar_001's v116 has no note of its own (the answer that began it was the same as the one before and
+            # was counted, not added). A version that goes back to the front photo after a failed run has its photos
+            starts.append(i)
+        if v:
+            seen.add(v)
+    return trace[starts[-1]:], starts[-1]
+
+
 def page(ws, trace):
+    trace, before = this_set(trace)
     vs = visits(trace)
     ws = os.path.abspath(ws)
     agent, avatar = os.path.basename(os.path.dirname(ws)), os.path.basename(ws)
@@ -581,6 +603,8 @@ def page(ws, trace):
             f'<title>{html.escape(agent)}/{html.escape(avatar)} 走過的路</title><style>{CSS}</style></head><body><main>'
             f'<h1>{html.escape(agent)} / {html.escape(avatar)}　走過的路</h1>'
             f'<p class="sub">每問一次「下一步做什麼」記一筆。更新於 {now()[:16].replace("T", " ")}，共 {len(trace)} 筆。</p>'
+            + (f'<p class="sub">只畫現在這一組照片走過的路（從 v{vers[0]:03d} 整組重畫開始）。之前的 {before} 筆是已經換掉的照片，'
+               f'不畫在這一頁；完整的記錄在 {TRACE}。</p>' if before and vers else '') +
             '<div class="tiles">' + ''.join(f'<div class="tile"><b>{html.escape(str(a))}</b><span>{b}</span></div>' for a, b in tiles) + '</div>'
             '<h2>狀態圖</h2><div class="box">' + diagram(vs) +
             '<div class="legend"><span><i style="color:var(--pass)"></i>往前（過了）</span><span><i style="color:var(--fail)"></i>退回前面（沒過）</span>'
