@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.12.1'
+__version__ = '1.12.2'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -794,6 +794,16 @@ FACE_COLOUR = {'eye_l': (170, 60, 0), 'eye_r': (170, 60, 0), 'brow_l': (40, 110,
                'nose': (0, 130, 190), 'lips': (40, 40, 200), 'oval': (150, 0, 150)}
 
 
+def _dotted(im, mask, colour, fill=None):
+    """an outline as a row of small points over a light fill: the flipped outline of the back view and of the right
+    side. The person, 2026-12-03: 「輪廓圖應該一個一個點」; asked whether these two, still drawn as a blue line, should be
+    points too: 「要」. The fill stays: it shows which side of the row of points is her"""
+    import figure_garments
+    if fill is not None:
+        im[mask] = (0.25 * im[mask] + 0.75 * np.array(fill)).astype(np.uint8)
+    figure_garments.outline_dots(im, mask, colour)
+
+
 def draw_face(im, pts, parts, thick=None):
     """the lines of a face (shape_guide.face_points) on a guide image: pts (468, 2) in its pixels"""
     thick = thick or max(1, im.shape[1] // 1000)
@@ -1002,7 +1012,7 @@ def guide_level(P, angle, L):
     _hline(im, L['top'], 'head top'); _hline(im, L['floor'], 'floor'); _vline(im, L['cx'], 'axis')
     if kind == 'exact' and angle != 180:
         # the flipped outline says where the arms are: no second set of lines beside it
-        _outline(im, P.mask(opp)[:, ::-1], BLUE, fill=(245, 225, 200))
+        _dotted(im, P.mask(opp)[:, ::-1], BLUE, fill=(245, 225, 200))
         return im, kind
     if abs(c) > 0.6:
         _hline(im, L['arm_top'], 'arm upper edge'); _hline(im, L['arm_bot'], 'arm lower edge')
@@ -1013,7 +1023,7 @@ def guide_level(P, angle, L):
     if L.get('crotch') and angle in (0, 180):
         _hline(im, L['crotch'], 'crotch')
     if kind == 'exact':                 # the outline last, on top of the lines
-        _outline(im, P.mask(opp)[:, ::-1], BLUE, fill=(245, 225, 200))
+        _dotted(im, P.mask(opp)[:, ::-1], BLUE, fill=(245, 225, 200))
     return im, kind
 
 
@@ -1047,7 +1057,7 @@ SAY = {
             '衣服的款式和邊的位置照模型：邊要通過這些點，不要畫長、畫短或換款式；顏色和布料照前面的照片。點不可以留在照片上。',
     'head_mirror': '**頭部那一圈青色的點不是模型的光頭，是 `{opp}.jpg` 的頭左右翻轉後的輪廓**（頭髮和髮髻都在裡面；這兩張從正對面看同一顆頭）：'
                    '這一張的頭、頭髮、髮髻照這一圈點畫，髮髻的高度和大小要一樣（會量）。',
-    'exact': '**準確的輪廓：照著畫。** 藍線是對面那張照片左右翻轉的輪廓，人物的外形要和藍線重合（填滿淺色區域，不要超出）。'
+    'exact': '**準確的輪廓：照著畫。** 藍色的一排小點是對面那張照片左右翻轉的輪廓，人物的外形要和這排點重合（填滿淺色區域，不要超出）。'
              '虛線是正面照量到的高度：頭頂、手臂的上下緣、腳底都要落在線上。',
     'lines': '**準確的線：照著畫。** 橫的虛線是正面照量到的高度（頭頂 head top、手臂上緣／下緣、腳底 floor），每一條都要對上；'
              '直的虛線是旋轉軸（axis）與雙手指尖該到的位置（hand tip）：兩條指尖線之間的距離是準確的，左右位置假設手臂在身體正中間的平面上，整體差 1–2 cm 沒關係。側面照的手臂正對鏡頭，只看得到手掌的端面在肩膀上（像模型圖那樣），不要畫出往前或往後伸的前臂。線只定高度與指尖，身體的寬度照這個人物畫。',
