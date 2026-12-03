@@ -236,3 +236,72 @@ def test_the_models_hair_is_an_outline_of_its_own(dressed, tmp_path):
     guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][g.FULL[180]]))
     assert (np.abs(guide.astype(int) - np.array(g.HAIR_DOT)[None, None]).sum(2) < 120).sum() > 60
     assert '紫色的一排小點是模型頭髮的輪廓' in open(st['guides'], encoding='utf-8').read()
+
+
+def as_photo(picture):
+    """a model picture as a photo drawn exactly on it: her skin in a skin colour (the model's is a light grey)"""
+    im = picture.copy()
+    grey = (im.max(2).astype(int) - im.min(2) < 12) & (im.min(2) < 250) & (im.min(2) > 110)
+    im[grey] = (im[grey].astype(float) * np.array([0.62, 0.74, 0.92])).astype(np.uint8)
+    return im
+
+
+def test_a_guide_of_a_model_that_wears_everything_has_no_photo_on_it(dressed, tmp_path, monkeypatch):
+    """The person, 2026-12-03, looking at a 45 deg guide (the level photos laid on the model: seams down her top, white
+    specks between her legs, a grey head on a photographed neck): 「引導圖為什麼還要照片？」「輪廓圖不要照片了」.
+    The guide of a diagonal, of the top view and of a tilted photo is the model's own picture with its points"""
+    monkeypatch.setenv('AVATAR_EASE', '1')
+    assert g.model_only()
+    photos = tmp_path / 'photos'; os.makedirs(photos); size = 1024
+    level = [g.FULL[a] for a in (0, 90, 180, 270)]
+    for a in (0, 90, 180, 270):
+        cv2.imwrite(str(photos / (g.FULL[a] + '.jpg')), as_photo(sg.model_picture(size, g.FRONT_HEIGHT[0], float(a))), [cv2.IMWRITE_JPEG_QUALITY, 96])
+    st = g.make(str(photos), str(tmp_path / 'guides'), stance=True, model=dict(BUILD), released=tuple(level))
+    assert st['key'] == 'diagonals' and len(st['draw']) == 4
+    said = open(st['guides'], encoding='utf-8').read()
+    assert '底圖上沒有照片' in said and '貼到模型上' not in said and '貼出來的' not in said and '綠線' not in said
+    assert 'This base image is not a photo: it is a body model' in said          # the words for the image tool itself
+    assert not os.path.exists(tmp_path / 'guides' / 'shape_cache')               # no shape is fitted to her photos for it
+    for n in st['draw']:
+        guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][n]))
+        assert np.array_equal(guide, g.model_guide(n, size))                     # the model's picture and its points: nothing else
+        im, mask = sg.model_picture(size, g.FRONT_HEIGHT[0], *g.model_camera(n), parts=True)[:2]
+        inside = cv2.erode(mask.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+        dots = (np.abs(guide.astype(int) - im).sum(2) > 0) & inside              # inside her outline only the points differ
+        assert dots.mean() < 0.02
+        assert (guide[~cv2.dilate(mask.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)] == 255).all()
+    pic, share = g.pasted_guide(str(photos), st['draw'][0], True)                # the retouch sheet's base is the same picture
+    assert share == 1.0 and np.array_equal(pic, g.model_guide(st['draw'][0], size))
+    keep = dict(sg.WEAR); sg.WEAR = dict(keep, bottom=None)                      # a model without trousers: her photos still say where they end
+    assert not g.model_only()
+    sg.WEAR = keep
+
+
+def test_a_tilted_photo_and_the_top_view_are_held_to_the_model_they_are_drawn_on(dressed, tmp_path, monkeypatch):
+    """a guide that is the model's picture has no green line (the hull carved from the level photos) and no orange
+    arms: a photo drawn on it is measured against the model from that camera. Measured on Gemini avatar_001 before
+    this: its own guide, taken as the photo, stood at 2.47 % of the 3 % a tilted side view may be wider than the hull
+    (the model's bun stands 7 mm further out than the bun of her side photo)"""
+    monkeypatch.setenv('AVATAR_EASE', '1')
+    photos = tmp_path / 'photos'; os.makedirs(photos); size = 1024
+    names = [g.FULL[0], 'top', 'el30_090deg', 'low20_315deg']
+    for n in names:
+        cv2.imwrite(str(photos / (n + '.jpg')), as_photo(sg.model_picture(size, g.FRONT_HEIGHT[0], *g.model_camera(n))), [cv2.IMWRITE_JPEG_QUALITY, 96])
+    P = g.Photos(str(photos)); L = g.front_lines(P.mask(g.FULL[0]))
+    for n in names[2:]:
+        got = {r['item']: r for r in g.check_tilted(P, n, L, None, True)}
+        assert set(got) == {'在模型的輪廓裡面', '頭頂的高度', '最低點的高度', '寬度', '左右置中'}
+        assert all(r['level'] == 'PASS' for r in got.values()), got
+        assert got['在模型的輪廓裡面']['value'] < 0.2 and abs(got['寬度']['value']) < 0.7 and abs(got['頭頂的高度']['value']) < 6
+        assert all('綠線' not in r['msg'] and '橘色' not in r['msg'] for r in got.values())
+    top = {r['item']: r for r in g.check_top(P, L, None, True)}
+    assert top['在模型的輪廓裡面']['level'] == 'PASS' and top['在模型的輪廓裡面']['value'] < 0.2 and '在綠線裡面' not in top
+    # the same photo 4 cm to the side, and 6 % larger: both are seen
+    im = cv2.imread(str(photos / 'el30_090deg.jpg')); s = L['s']
+    cv2.imwrite(str(photos / 'el30_090deg.jpg'), np.roll(im, int(0.04 * s), 1), [cv2.IMWRITE_JPEG_QUALITY, 96])
+    moved = {r['item']: r for r in g.check_tilted(g.Photos(str(photos)), 'el30_090deg', L, None, True)}
+    assert moved['左右置中']['level'] == 'FAIL' and 30 < moved['左右置中']['value'] < 50
+    big = cv2.warpAffine(im, cv2.getRotationMatrix2D((size / 2, size / 2), 0, 1.06), (size, size), borderValue=(255, 255, 255))
+    cv2.imwrite(str(photos / 'el30_090deg.jpg'), big, [cv2.IMWRITE_JPEG_QUALITY, 96])
+    grown = {r['item']: r for r in g.check_tilted(g.Photos(str(photos)), 'el30_090deg', L, None, True)}
+    assert grown['寬度']['level'] == 'FAIL' and grown['在模型的輪廓裡面']['level'] == 'FAIL'

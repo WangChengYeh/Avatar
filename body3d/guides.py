@@ -24,6 +24,9 @@
 階段 1.3 分兩輪：先畫左側面，量過了才畫右側面（右邊照左邊翻轉，左邊沒量過就不能當來源）。階段 1.4 的四張斜角一起畫：
 右邊的斜角不再照左邊翻轉（2026-12-01，人定的：生圖工具照不準翻轉的斜角輪廓），和左邊一樣照貼圖底圖。
 
+模型戴著頭髮、穿著上衣和褲子時（model_only；人定的，2026-12-03：「輪廓圖不要照片了」），1.4、1.6、1.7 的輪廓圖是模型圖
+本身加上三種點，上面沒有照片；1.6、1.7 量的是模型從那台相機看的樣子，不是外殼。上表的貼圖底圖只剩少了一樣的模型在用。
+
 每一段畫完就量那一段（check）：沒照著線的照片點名重畫，量過才往下。同一張的同一項，前 MAX_TRIES 次用原本的門檻；
 之後每多畫一次，那一項對這一張放寬 GROW 倍（次數記在 stage_log.json）。正面照不放寬。
 每一條門檻的名字和數字在 checks.json（ease.py）；整個流程的係數也在那裡。
@@ -43,7 +46,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.13.1'
+__version__ = '1.14.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -648,6 +651,13 @@ def check_top(P, L, hull, stance=False):
         bound = cv2.dilate(seen(hull[0], hull[1], 0, 90.0, m.shape).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
         o = 100 * (m & ~bound).sum() / max(1, m.sum())
         out.append(_r('top', '在綠線裡面', o, TOP_OUT_FAIL, '%', f'人物有 {o:.1f}% 畫到綠線外面'))
+    elif model_only():                 # no green line on this guide: the model's own outline from above (its teal points)
+        try:
+            bound = cv2.dilate(model_seen('top', m.shape[0], None if stance else L).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+            o = 100 * (m & ~bound).sum() / max(1, m.sum())
+            out.append(_r('top', '在模型的輪廓裡面', o, TOP_OUT_FAIL, '%', f'人物有 {o:.1f}% 畫到模型的輪廓（青色的點）外面'))
+        except Exception:
+            pass
     if stance:
         # where the arms lie before or behind the trunk is the top view's to say (the arms are rebuilt from the front
         # and the top photo, and the guides of the tilted rings take them from it), and nothing held it to the model
@@ -667,7 +677,20 @@ def check_top(P, L, hull, stance=False):
     return out
 
 
-def check_tilted(P, name, L, hull):
+_MODEL_SEEN = {}
+
+
+def model_seen(name, size, L=None):
+    """the model as the camera of a photo sees it, with what it wears: the mask its guide's teal points go round"""
+    import shape_guide
+    key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), str(shape_guide.WEAR), name, size, None if L is None else (L['top'], L['floor'], L['cx']))
+    if key not in _MODEL_SEEN:
+        a, th = model_camera(name)
+        _MODEL_SEEN[key] = shape_guide.model_picture(size, FRONT_HEIGHT[0], a, th, L=L, parts=True)[1] > 0
+    return _MODEL_SEEN[key]
+
+
+def check_tilted(P, name, L, hull, stance=False):
     """a photo of a tilted ring against the level ring's hull seen from its own camera (the green line of its guide).
     The hull is an upper bound, fatter than the person, but its outermost points are the person's: the head top, the
     lowest point, the hand tips. A photo drawn at another angle, another distance or another height shows there, and
@@ -679,7 +702,11 @@ def check_tilted(P, name, L, hull):
     rows, cols = np.flatnonzero(m.any(1)), np.flatnonzero(m.any(0))
     if len(rows) < 50 or len(cols) < 50:
         return [dict(photo=name, item='人物', value=0, limit=0, unit='', level='FAIL', msg='照片裡找不到人物（背景要白）')]
-    h = seen(hull[0], hull[1], a, ct.RING_TILT[ring], m.shape)
+    whole = hull is None               # a model that wears everything (model_only): the photo is drawn on its picture alone
+    try:
+        h = model_seen(name, m.shape[0], None if stance else L) if whole else seen(hull[0], hull[1], a, ct.RING_TILT[ring], m.shape)
+    except Exception:
+        return []
     hr, hc = np.flatnonzero(h.any(1)), np.flatnonzero(h.any(0))
     if len(hr) < 50 or len(hc) < 50:
         return []
@@ -691,7 +718,7 @@ def check_tilted(P, name, L, hull):
     # time (on the synthetic set the rebuilt arms sit 25 mm off at the diagonals and the hull is right), so a photo's
     # width and middle are held against the one it is nearer to: a photo that is wrong is off both
     arms = None
-    if P.has('top'):
+    if P.has('top') and not whole:      # the model has its arms: nothing is rebuilt from photos
         try:
             got = ct.rebuilt_arms(P.mask(FULL[0]), P.mask('top'))
             arms = ct.arms_seen(got[0], got[1], a, ct.RING_TILT[ring], m.shape) > 0 if got else None
@@ -711,6 +738,12 @@ def check_tilted(P, name, L, hull):
     w = min((100.0 * ((cols[-1] - cols[0]) - (x[-1] - x[0])) / (x[-1] - x[0]) for x in sides), key=abs)
     c = min((mm((cols[0] + cols[-1]) / 2 - (x[0] + x[-1]) / 2) for x in sides), key=abs)
     way = lambda v, up, down: up if v < 0 else down
+    if whole:
+        return [_r(name, '在模型的輪廓裡面', o, TILT_OUT_FAIL, '%', f'人物有 {o:.1f}% 畫到模型的輪廓（青色的點）外面'),
+                _r(name, '頭頂的高度', top, TILT_ROW_FAIL, 'mm', f'頭頂比模型的頭頂{way(top, "高", "低")} {abs(top):.0f} mm（要一樣高：相機的俯仰角和對準的高度照底圖）'),
+                _r(name, '最低點的高度', low, TILT_ROW_FAIL, 'mm', f'人物的最低點比模型的最低點{way(low, "高", "低")} {abs(low):.0f} mm（要一樣高）'),
+                _r(name, '寬度', w, TILT_SPAN_FAIL, '%', f'人物比模型{way(w, "窄", "寬")} {abs(w):.1f}%（最左到最右照青色的點：不要把人畫大或畫小）'),
+                _r(name, '左右置中', c, TILT_CENTRE_FAIL, 'mm', f'人物的中間比模型的中間偏{way(c, "左", "右")} {abs(c):.0f} mm（左右照青色的點）')]
     return [_r(name, '在綠線裡面', o, TILT_OUT_FAIL, '%', f'人物有 {o:.1f}% 畫到綠線和橘色手臂的外面（它們是上限：整個人要在裡面）'),
             _r(name, '頭頂的高度', top, TILT_ROW_FAIL, 'mm', f'頭頂比綠線的頂端{way(top, "高", "低")} {abs(top):.0f} mm（要一樣高：相機的俯仰角和對準的高度照規格）'),
             _r(name, '最低點的高度', low, TILT_ROW_FAIL, 'mm', f'人物的最低點比綠線的最低點{way(low, "高", "低")} {abs(low):.0f} mm（要一樣高）'),
@@ -749,13 +782,14 @@ def check_stage(P, key, stance=False):
         return [r for a in ANGLES if FULL[a] in names and P.has(FULL[a]) for r in check_level(P, a, L, stance)]
     if key == 'heads':
         return [r for a in ANGLES if P.has(f'head_{a:03d}deg') for r in check_head(P, a)]
+    whole = model_only()               # the guides of these photos are the model's own picture: they are held to it
     if key == 'top' and P.has('top'):
-        return check_top(P, L, level_hull(P), stance)
+        return check_top(P, L, None if whole else level_hull(P), stance)
     if key == 'tilted':
-        hull = level_hull(P)
-        if hull is None:
+        hull = None if whole else level_hull(P)
+        if hull is None and not whole:
             return []
-        return [r for n in STAGES_BY_KEY[key] if P.has(n) for r in check_tilted(P, n, L, hull)]
+        return [r for n in STAGES_BY_KEY[key] if P.has(n) for r in check_tilted(P, n, L, hull, stance)]
     return []
 
 
@@ -866,6 +900,8 @@ def pasted_guide(photos, name, stance=False, cache=None):
         if not P.has(FULL[0]) or P.mask(FULL[0]) is None:
             return None, '沒有正面照'
         L = front_lines(P.mask(FULL[0]))
+        if model_only():                 # no photo is laid on a model that wears everything: its own picture, with its points
+            return model_guide(name, P.image(FULL[0]).shape[0], None if stance else L), 1.0
         level = name in FULL.values()
         have = [a for a in ANGLES if P.has(FULL[a]) and P.image(FULL[a]) is not None and (not level or a % 90 == 0)]
         if not L or any(a not in have for a in (0, 180)) or not {90, 270} & set(have):
@@ -881,6 +917,21 @@ def pasted_guide(photos, name, stance=False, cache=None):
         return pic, float(share)
     except Exception as error:
         return None, f'{type(error).__name__}: {error}'
+
+
+def model_guide(name, size, L=None):
+    """the guide of a photo drawn on a model that wears everything (model_only): the model's picture from the photo's
+    camera in its own colours, the row of teal points round it, the red points of its garments' edges and the violet
+    points of its hair. Nothing in it comes from a photo"""
+    import shape_guide
+    import figure_garments
+    a_, th_ = model_camera(name)
+    under = shape_guide.model_picture(size, FRONT_HEIGHT[0], a_, th_, L=L, parts=True)
+    im = under[0].copy()
+    figure_garments.outline_dots(im, under[1], TEAL)
+    lab = shape_guide.model_picture(size, FRONT_HEIGHT[0], a_, th_, L=L, labels=True)
+    worn_dots(im, lab); hair_dots(im, lab)
+    return im
 
 
 MAX_IMAGES = 3                   # images handed to the image AI for one photo: Gemini's tool takes three, no more
@@ -1098,6 +1149,39 @@ SAY = {
               '平舉的手臂正對鏡頭：只看得到手掌的端面在肩膀上，就像模型那樣，不要畫出前臂。'
               '粉紅色那一圈是上衣、深灰色那一圈是褲子：它們的上緣和下緣是正面照與背面照量到的高度，'
               '衣服的邊要落在這些線上（上衣的肩帶和袖口這張圖沒有畫出來，照正面照與背面照的樣子接上）。',
+    'whole': '**底圖是模型從這張照片的相機看到的樣子：照它畫。** 底圖上沒有照片：它是人體模型，戴著它的頭髮、穿著它的上衣和褲子'
+             '（有顏色的三塊），皮膚和臉是灰色。人物的位置、大小、手臂和腿的方向、身體每個部位的粗細、頭髮的外形、衣服的邊都照底圖；'
+             '**不要畫大、不要移動、不要換姿勢**。平舉的手臂斜著看比正面照短：照底圖的長度。'
+             '臉、膚色、髮色和髮絲、衣服的顏色和布料照一起交給你的照片：畫成同一個人。成品上不可以留下灰色、任何點或模型的表面。',
+    # the words for the image tool itself, as the pasted guides had them (the user, 2026-12-01: "要用描述的")
+    'whole_prompt': '**把下面這一段原文交給生圖工具（中文或英文擇一，一字不改；可以再加你自己的話，不可以少）：**\n\n'
+                    '```text\n'
+                    '這張底圖不是照片，是一個人體模型從這個角度看的樣子。請把它畫成一張真人的照片：同樣的位置、同樣的大小、同樣的姿勢、同一個相機角度。\n'
+                    '- 在底圖上原地畫：底圖四周的留白要留著，手臂照底圖的長度（斜著看的手臂比正面照短），不要畫成正面照那麼寬。\n'
+                    '- 灰色的皮膚和臉是沒有上色的地方：換成參考照片裡這個人的臉和膚色。臉的位置、大小、朝向照灰色的頭。\n'
+                    '- 有顏色的三塊是頭髮、上衣、褲子：外形和邊的位置照底圖，顏色、髮絲和布料照參考照片。\n'
+                    '- 青色、紅色、紫色的小點只是標記（身體的輪廓、衣服的邊、頭髮的輪廓）：照著它們畫，成品上不可以留下任何點。\n'
+                    '- 成品上不可以留下任何灰色或模型的表面。\n'
+                    '- 光線照參考照片：均勻、沒有方向，不要畫暗、不要畫亮、不要加陰影。\n'
+                    '- 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾。\n'
+                    '- 背景純白。\n'
+                    '```\n\n'
+                    '```text\n'
+                    'This base image is not a photo: it is a body model seen from this camera. Turn it into a photo of a real person, '
+                    'in the same place, at the same size, in the same pose, from the same camera angle.\n'
+                    '- Draw in place: keep the white margins of the base image; the arms are as long as in the base image '
+                    '(arms seen at an angle are shorter than in the front photo).\n'
+                    '- The grey skin and face are not coloured yet: replace them with the face and skin of the person in the reference photo. '
+                    'The face keeps the place, size and direction of the grey head.\n'
+                    '- The three coloured areas are the hair, the top and the trousers: keep their shape and their edges where the base image has them; '
+                    'take their colour, the strands of hair and the fabric from the reference photo.\n'
+                    '- The small teal, red and violet points are only marks (the outline of the body, the edges of the clothes, the outline of the hair): '
+                    'follow them, and leave no point in the result.\n'
+                    '- No grey and no model surface may remain.\n'
+                    '- Light as in the reference photo: even, with no direction; not darker, not brighter, no added shadows.\n'
+                    '- No accessories: no earphones, earrings, necklace, watch or hair ornaments.\n'
+                    '- Pure white background.\n'
+                    '```',
     'pasted': '**底圖是這個人從這個角度看的樣子：照它畫。** 程式把已經畫好的水平全身照貼到模型上，再從這張照片的相機看過去。'
               '人物的位置、大小、手臂和腿的方向、衣服的邊都照底圖；**不要畫大、不要移動、不要換姿勢**。'
               '**頭（脖子以上）在底圖上是灰色的模型**：臉、頭髮照一起交給你的那張照片畫，位置和大小照灰色的頭，頭髮長在頭的外面。'
@@ -1283,6 +1367,19 @@ def wears():
     try:
         import shape_guide
         return bool(shape_guide.WEAR)
+    except Exception:
+        return False
+
+
+def model_only():
+    """the model wears a hair, a top and a bottom (model_wear): everything a photo shows is on it, and the guide of a
+    photo is the model's own picture from that photo's camera, with nothing laid on it. The person, 2026-12-03:
+    「輪廓圖不要照片了」. Until then the diagonals, the top view and the tilted rings were drawn on the level photos laid
+    on the model: the seams, the white specks and the grey patches of those guides were all that layer's, and it had a
+    shape of its own (the template fitted to her photos) beside the model's in the same picture"""
+    try:
+        import shape_guide
+        return all(shape_guide.WEAR.get(k) for k in ('hair', 'top', 'bottom'))
     except Exception:
         return False
 
@@ -1504,7 +1601,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     look = look or {}          # {'sheet': the look sheet of a figure drawn again, 'heads': the folder of her old enlarged heads}
     if st['stage']:
         L = front_lines(P.mask(FULL[0])) if P.has(FULL[0]) else None
-        hull = level_hull(P) if st['key'] in ('top', 'tilted') else None
+        whole = model_only() and st['key'] in ('diagonals', 'top', 'tilted')     # the guide is the model's picture alone
+        hull = level_hull(P) if st['key'] in ('top', 'tilted') and not whole else None
         # the garments' lines: the front and the back photo on the fitted template (1.1.0), for the diagonals (the
         # front, the back and both side photos are there by then) and the tilted rings
         shape, shape_why = (None, '')
@@ -1512,7 +1610,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
         if L and st['key'] in ('sides', 'diagonals', 'top', 'tilted') and st['draw']:
             if not dressed():                          # a model that wears its clothes has their edges itself (worn_dots)
                 curves, curves_why = garment_set(P, L, os.path.join(out, 'shape_cache'))
-        if L and st['key'] in ('diagonals', 'top', 'tilted') and st['draw']:
+        if L and st['key'] in ('diagonals', 'top', 'tilted') and st['draw'] and not whole:
             shape, shape_why = body_shape(P, L, os.path.join(out, 'shape_cache'), top=st['key'] != 'diagonals')
             if shape is not None:
                 shape.curves = curves
@@ -1529,6 +1627,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # the first front photo of a figure whose model follows it is drawn in the bare frame; unless its model
                 # wears a hair or clothes: then the photo is drawn on the dressed model, and the model's face follows it
                 im, kind = guide_frame() if st.get('follow') and not st.get('fitted') and not wears() else guide_first()
+            elif whole and L:
+                im, kind = _canvas(L['shape']), 'whole'
             elif st['key'] in LEVEL_KEYS and L:
                 a = next(a for a in ANGLES if FULL[a] == n); im, kind = guide_level(P, a, L)
             elif st['key'] == 'heads':
@@ -1549,11 +1649,15 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     import shape_guide
                     a_, th_ = model_camera(n)
                     under = shape_guide.model_picture(im.shape[0], FRONT_HEIGHT[0], a_, th_, L=None if stance else L, parts=True)
-                    im[:] = np.minimum(im, faint(under[0]))
+                    im[:] = under[0] if kind == 'whole' else np.minimum(im, faint(under[0]))
                 except Exception as error:
                     under = None; extra = [f'（這一張沒有模型圖：{type(error).__name__}: {error}。照線畫。）']
             if under is not None:
                 extra = [SAY['model']]
+            if under is not None and kind == 'whole':
+                import figure_garments
+                figure_garments.outline_dots(im, under[1], TEAL)
+                extra = [SAY['whole_prompt'], SAY['model_outline']]
             if under is not None and st['key'] == 'sides' and kind == 'lines':
                 # two make four: no photo says how deep the body is, so the left side is the model's side, with the
                 # outlines of the garments as the front and the back photo have them (the right side is drawn on the
@@ -1653,7 +1757,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         src = [r for r in src if not r[:2].isdigit() or r == FULL[0]]     # the same-angle photo is the guide itself
                         if old_head and os.path.isfile(old_head):
                             more = [(old_head, '這個人原本同一個角度的頭部放大圖：長相、髮型、膚質、光影、寫實的程度照它')]
-                    if kind == 'pasted' and st['key'] == 'tilted':
+                    if kind in ('pasted', 'whole') and st['key'] == 'tilted':
                         # a tilted photo on a pasted guide: her body is in the guide in her colours, and what is missing
                         # is the head. Handed the level full-body photo of the same angle, the image tool gave that
                         # photo back (Gemini avatar_001 v069: 8 of 9 drawings were the level photo, to the pixel; with
@@ -1664,6 +1768,14 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                          '這個人同一個角度的頭部放大圖：**只用它補底圖上灰色的頭**（臉、頭髮、髮型）。'
                                          '身體、衣服、位置、大小、相機的角度全部照底圖，不要照這一張的構圖'))
                             src = []
+                            if kind == 'whole':
+                                # the model's skin is grey and its clothes are flat colour: her skin and the cloth are in
+                                # a photo. Not the level photo of this angle (the tool gave it back: v069): the one 45 deg on
+                                near_ = FULL[(int(n.split('_')[1][:3]) + 45) % 360]
+                                if P.has(near_) and P.image(near_) is not None:
+                                    more.append((os.path.join(os.path.abspath(photos), near_ + '.jpg'),
+                                                 '已經畫好的照片（從旁邊 45 度看的水平照）：**這是同一個人**，膚色、衣服的顏色和布料照它；'
+                                                 '相機的角度、人物的位置和大小不要照它，照底圖'))
                     for r in src:
                         ref = os.path.join(os.path.abspath(photos), r + '.jpg')
                         if canvas and im is not None and canvas > im.shape[0] and os.path.isfile(ref):
@@ -1679,6 +1791,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                           + ('（放在和底圖一樣大的畫布上：人物的大小和位置也和底圖一致）' if os.path.basename(ref).startswith('ref_') else '')))
                 hand[n] = [(os.path.join(os.path.abspath(out), f), '底圖：只有規格的線（頭頂、腳底、中線），人物站在線上' if kind == 'frame'
                             else '底圖：已經畫好的水平照貼到模型上、從這個角度看的樣子，照它畫' if kind == 'pasted'
+                            else '底圖：模型（戴著頭髮、穿著衣服）從這張照片的相機看到的樣子，位置、大小、姿勢、頭髮和衣服的邊都照它' if kind == 'whole'
                             else '底圖：身體照它的模型，位置照它的線')] + more
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \

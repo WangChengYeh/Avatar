@@ -1454,7 +1454,14 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None):
                 continue
             os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
             cv2.imwrite(os.path.join(req, 'reference', f'{n}_貼圖底圖.png'), pic); done.append(n)
-        if done:
+        if done and guides.model_only():
+            # a model that wears everything: no photo is laid on it (the person, 2026-12-03: 「輪廓圖不要照片了」)
+            open(md, 'a', encoding='utf-8').write(
+                f'\n\n{mark}\n\n' + '、'.join(f'`reference/{n}_貼圖底圖.png`' for n in done) + '：'
+                '模型（戴著頭髮、穿著衣服）從這張照片的相機看到的樣子，和畫這張照片時的輪廓圖一樣，上面沒有照片。**重畫時把它當底圖交給生圖工具**，'
+                '連同上一次畫的這張：身體的大小和位置、頭髮的外形、衣服的邊都照底圖；「怎麼修」那幾句是在說底圖和上一次畫的差在哪裡。'
+                '交給生圖工具的話和階段 1.4／1.7 一樣：\n\n' + guides.SAY['whole_prompt'] + '\n')
+        elif done:
             open(md, 'a', encoding='utf-8').write(
                 f'\n\n{mark}\n\n' + '、'.join(f'`reference/{n}_貼圖底圖.png`' for n in done) + '：'
                 '已經畫好的水平照貼到模型上、從這張照片的相機看到的樣子（灰色是照片沒有顏色的地方）。**重畫時把它當底圖交給生圖工具**，'
