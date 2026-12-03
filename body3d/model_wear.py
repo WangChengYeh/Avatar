@@ -15,6 +15,7 @@ build of the figure and the template fitted to its photos.
 
     python body3d/model_wear.py                            # what is in the repository
     python body3d/model_wear.py KIND NAME FOLDER           # copy an asset of this machine's MakeHuman extension into it
+    python body3d/model_wear.py --tight KIND NAME LOW HIGH # make a skin-tight garment from the model itself (shares of her height)
 
 An asset has no sliders: a figure picks each by name ("hair", "top", "bottom" in the build of its model, beside cup,
 kg and cm). KIND is one of those three words.
@@ -137,8 +138,66 @@ def install(kind, name, source):
     return rec
 
 
+def tight(kind, name, low, high, lift=0.003, template=None):
+    """a skin-tight garment made from the model itself: the skin of the body between two heights (shares of her
+    height from the floor), lifted `lift` m off it. The person, 2026-12-03: 「瑜伽緊身褲」; the nearest garment among
+    MakeHuman's was a straight-legged trouser, and leggings are the shape of the legs. Written as an asset like any
+    other (each vertex is one vertex of the base mesh and an offset), so it follows every build and every fitted
+    template, and it lists the skin under it to hide"""
+    d = np.load(template or os.path.join(HERE, 'data', 'mh_template.npz')); p = d['posed'].astype(float)
+    V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; f4, n4 = d['faces'], d['nfv']
+    F = np.vstack([f4[n4 == 3][:, :3], f4[n4 == 4][:, [0, 1, 2]], f4[n4 == 4][:, [0, 2, 3]]]); F = F[d['body'][F].all(1)]
+    body = np.unique(F); floor = V[body, 1].min(); h = np.ptp(V[body, 1]); y = (V[:, 1] - floor) / h
+    inside = np.zeros(len(V), bool); inside[body] = (y[body] >= low) & (y[body] <= high)
+    G = F[inside[F].all(1)]
+    if len(G) < 50:
+        raise ValueError('nothing of the body lies between these heights')
+    used = np.unique(G); idx = np.full(len(V), -1); idx[used] = np.arange(len(used))
+    tri = V[G]; fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); vn = np.zeros((len(V), 3))
+    for k in range(3):
+        np.add.at(vn, G[:, k], fn)
+    vn /= np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12)
+    cen = V[used].mean(0)                               # outward: away from the axis of the leg or trunk it is on, roughly away from the middle
+    if (np.einsum('ij,ij->i', vn[used][:, [0, 2]], (V[used] - [0.0, 0.0, cen[2]])[:, [0, 2]] - np.c_[np.sign(V[used, 0]) * 0.0, np.zeros(len(used))]) > 0).mean() < 0.5:
+        vn = -vn
+    # the scale lines make one unit of offset one metre on this model; on a larger model the lift grows with it
+    far = lambda k: (int(body[np.argmin(V[body, k])]), int(body[np.argmax(V[body, k])]))
+    scale = {k: far(i) + (float(np.ptp(V[body, i])),) for i, k in enumerate('xyz')}
+    edge = {}                                           # the vertices on the garment's own border keep their skin: the skin ends under the cloth, not beside it
+    for a, b in np.vstack([G[:, [0, 1]], G[:, [1, 2]], G[:, [2, 0]]]):
+        edge[(min(a, b), max(a, b))] = edge.get((min(a, b), max(a, b)), 0) + 1
+    border = np.unique([v for e, c in edge.items() if c == 1 for v in e])
+    hide = np.setdiff1d(used, border)
+    out = os.path.join(FOLDER, kind, name); os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, name + '.mhclo'), 'w', encoding='utf-8') as f:
+        f.write(f'# made by body3d/model_wear.py tight: the skin of the MakeHuman base mesh between {low:g} and {high:g} of her height, lifted {1000 * lift:g} mm\n')
+        f.write('# author Avatar project (from the MakeHuman base mesh)\n# license CC0\n')
+        f.write(f'basemesh hm08\nname {name}\nobj_file {name}.obj\n')
+        for k in 'xyz':
+            f.write(f'{k}_scale {scale[k][0]} {scale[k][1]} {scale[k][2]:.6f}\n')
+        f.write('verts 0\n')
+        for v in used:
+            o = vn[v] * lift
+            f.write(f'{v} {v} {v} 1.00000 0.00000 0.00000 {o[0]:.6f} {o[1]:.6f} {o[2]:.6f}\n')
+        f.write('delete_verts\n')
+        for i in range(0, len(hide), 16):
+            f.write(' '.join(str(int(v)) for v in hide[i:i + 16]) + '\n')
+    with open(os.path.join(out, name + '.obj'), 'w', encoding='utf-8') as f:
+        f.write('# made by body3d/model_wear.py tight\n')
+        for v in used:
+            q = V[v] + vn[v] * lift; f.write(f'v {q[0]:.4f} {q[1]:.4f} {q[2]:.4f}\n')
+        for t in idx[G] + 1:
+            f.write(f'f {t[0]} {t[1]} {t[2]}\n')
+    rec = dict(kind=kind, name=name, author='Avatar project (from the MakeHuman base mesh)', license='CC0', source=f'body3d/model_wear.py --tight {kind} {name} {low:g} {high:g}')
+    json.dump(rec, open(os.path.join(out, 'asset.build'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    _ASSETS.pop((kind, name), None)
+    return rec
+
+
 if __name__ == '__main__':
-    if len(sys.argv) == 4:
+    if len(sys.argv) == 6 and sys.argv[1] == '--tight':
+        print(json.dumps(tight(sys.argv[2], sys.argv[3], float(sys.argv[4]), float(sys.argv[5])), ensure_ascii=False))
+    elif len(sys.argv) == 4:
         print(json.dumps(install(sys.argv[1], sys.argv[2], sys.argv[3]), ensure_ascii=False))
     else:
         for k in KINDS:

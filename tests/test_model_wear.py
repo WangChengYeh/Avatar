@@ -128,3 +128,38 @@ def test_a_front_photo_is_as_wide_as_the_dressed_model_not_the_bare_one(dressed,
     bare = {r['item']: r for r in g.check_front(g.Photos(str(photos)), stance=True)}
     sg.WEAR = keep
     assert bare['模板的寬度']['value'] > got['模板的寬度']['value'] + 1.5
+
+
+def test_a_skin_tight_garment_is_the_models_own_skin_between_two_heights(tmp_path, monkeypatch):
+    """the person, 2026-12-03: 「瑜伽緊身褲」. The nearest trouser among MakeHuman's was straight-legged; leggings are the
+    shape of the legs, so they are made from the model: its skin from the ankle to the waist, lifted 3 mm"""
+    monkeypatch.setattr(model_wear, 'FOLDER', str(tmp_path)); model_wear._ASSETS.clear()
+    rec = model_wear.tight('bottom', 'leggings', 0.058, 0.645)
+    assert rec['license'] == 'CC0' and 'tight bottom leggings' in rec['source']
+    V0, d = base(); body = d['body']; floor = V0[body, 1].min(); tall = np.ptp(V0[body, 1])
+    h = model_wear.load('bottom', 'leggings'); X, F = model_wear.on('bottom', 'leggings', V0)
+    y = (X[:, 1] - floor) / tall
+    assert 0.05 < y.min() < 0.07 and 0.63 < y.max() < 0.66                    # ankle to waist, her feet bare
+    skin = V0[h['ref'][:, 0]]
+    lift = np.linalg.norm(X - skin, axis=1)
+    assert np.allclose(lift, 0.003, atol=2e-4)                                 # on her skin: tight
+    assert len(h['delete']) > 0.8 * len(X) and np.isin(h['delete'], h['ref'][:, 0]).all()      # the skin under it is hidden, not the skin beside it
+    big = model_wear.on('bottom', 'leggings', 2 * V0)[0]                       # it follows the size of the model
+    assert np.abs(big - 2 * X).max() < 1e-6
+    with pytest.raises(ValueError):
+        model_wear.tight('bottom', 'nothing', 1.5, 1.6)
+    model_wear._ASSETS.clear()
+
+
+def test_the_leggings_in_the_repository_are_tight_and_reach_the_ankle():
+    g.the_model(dict(cup='F', kg=45, cm=165, hair=WEAR['hair'], top=WEAR['top'], bottom='yoga_leggings'))
+    try:
+        lab = sg.model_picture(1024, g.FRONT_HEIGHT[0], 0.0, labels=True); bare = sg.WEAR; sg.WEAR = {}
+        body = sg.model_picture(1024, g.FRONT_HEIGHT[0], 0.0, parts=True)[1]; sg.WEAR = bare
+        legs = lab == 4; rows = np.flatnonzero(legs.any(1)); top, floor = np.flatnonzero(body.any(1))[[0, -1]]
+        assert (floor - rows[-1]) / (floor - top) < 0.075 and 0.62 < (floor - rows[0]) / (floor - top) < 0.67
+        r = int(floor - 0.25 * (floor - top))                                  # at the calf: as wide as her legs, within a few px
+        assert abs(int((lab[r] > 0).sum()) - int(body[r].sum())) <= 4
+        assert {1, 2, 3, 4} <= set(np.unique(lab))
+    finally:
+        g.the_model(None)
