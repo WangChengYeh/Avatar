@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '25'                # a set found by an older way of finding it is found again
+VERSION = '26'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -49,6 +49,8 @@ LIFT = 0.004             # of her height: how far a garment stands off the body 
 OUTLINE_SIGMA = 0.0015   # of her height: how far a garment's fitted outline may leave its pixel outline (1.3 px)
 SIDE = 3                 # (on the sheets) the colour of a key point where an edge reaches her body's outline
 NEIGH = 0.025            # of her height: the points of one edge are nearer to each other than this (4 cm)
+LINK = 0.018             # of her height: two points of one edge that follow each other are nearer than this (3 cm)
+GROUP = 8                # a group of linked points smaller than this is away from every edge
 ALONE = 3                # a point with fewer other points than this within NEIGH is by itself
 SKIN = 3.5               # how far (in spreads of her arms' colour) a pixel of her body may be from that colour and be her skin
 AGREE = 0.02             # of her height: a point is on a garment's outline in another picture when it is this near it there (3 cm)
@@ -357,11 +359,19 @@ def dots_of(P, L, V, F, say=lambda *a: None):
     # since a pair of stray points keep each other the first time only if they are a pair
     from scipy.spatial import cKDTree
     out = {k: np.concatenate(v) if v else np.zeros((0, 3)) for k, v in out.items()}; lone = 0
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
     for k in out:
         for _ in range(2):
             if len(out[k]) > ALONE:
                 near = np.array([len(x) - 1 for x in cKDTree(out[k]).query_ball_point(out[k], NEIGH)])
                 lone += int((near < ALONE).sum()); out[k] = out[k][near >= ALONE]
+        # ... and a few points away from the rest are no edge either (the person, 2026-12-03: 「幫我清除離群的幾個點」): the
+        # points are linked to those within LINK of them, and a group of fewer than GROUP is dropped
+        if len(out[k]) > GROUP:
+            pairs = cKDTree(out[k]).query_pairs(LINK, output_type='ndarray')
+            n = len(out[k]); _, comp = connected_components(coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n)), directed=False)
+            big = np.bincount(comp)[comp] >= GROUP; lone += int((~big).sum()); out[k] = out[k][big]
     say(f'位置是猜的、側面圖沒有證實而丟掉的點：{unsure} 個；落單、丟掉的點：{lone} 個')
     return out, count
 
@@ -926,14 +936,36 @@ def dots_seen(G, Vf, Ff, V, F, cam, size, shape=None, surface=None):
     return out
 
 
+def dot(im, x, y, colour, r=None):
+    """one very small dot: `colour`, a hair of dark round it so that it shows on any ground (the person, 2026-12-03:
+    「點再小一倍」: 1 px across the colour at 1024, 3 px in all)"""
+    r = r or max(1.0, im.shape[0] / 1024)
+    c = (int(round(x * 4)), int(round(y * 4)))
+    cv2.circle(im, c, int(round((r + 0.6) * 4)), (30, 30, 30), -1, cv2.LINE_AA, shift=2)
+    cv2.circle(im, c, int(round(r * 4)), colour, -1, cv2.LINE_AA, shift=2)
+
+
 def draw_dots(im, seen_, colours=None, r=None):
-    """the points of dots_seen on a picture: very small dots of one colour, a dark rim one pixel wide round each (the
-    person, 2026-12-03: 「點再更小更密，不用分顏色」; 「在輪廓圖中，用這個當做衣服的輪廓」)"""
-    r = r or max(1, im.shape[0] // 500)
+    """the points of dots_seen on a picture: very small dots of one colour (the person, 2026-12-03: 「點再更小更密，不用
+    分顏色」; 「在輪廓圖中，用這個當做衣服的輪廓」)"""
     for kind, pts in seen_.items():
         for x, y in pts:
-            c = (int(round(x)), int(round(y)))
-            cv2.circle(im, c, r + 1, (30, 30, 30), -1, cv2.LINE_AA); cv2.circle(im, c, r, DOT, -1, cv2.LINE_AA)
+            dot(im, x, y, DOT, r)
+    return im
+
+
+def outline_dots(im, mask, colour, apart=None, r=None):
+    """the outline of a figure (a mask as large as the picture) as a row of the same very small dots (the person,
+    2026-12-03: 「青色也改成是點」), `apart` px from one to the next"""
+    apart = apart or max(4.0, im.shape[0] / 170)
+    cs, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    for c in cs:
+        c = c[:, 0, :].astype(float)
+        if len(c) < 20:
+            continue
+        d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
+        for t in np.arange(0, d[-1], apart):
+            dot(im, np.interp(t, d, c[:, 0]), np.interp(t, d, c[:, 1]), colour, r)
     return im
 
 
@@ -1064,8 +1096,7 @@ def rule_sheet(P, L, out, outside=None, on='photo'):
             pts = _by_bend(c, d, s)
             for i, q in enumerate(pts):
                 meet = (i == 0 and ends[0]) or (i == len(pts) - 1 and ends[1]); n_meet += meet; n_edge += not meet
-                cv2.circle(im, tuple(np.round(q).astype(int)), r + 1, (0, 0, 0), -1, cv2.LINE_AA)
-                cv2.circle(im, tuple(np.round(q).astype(int)), r, DOT, -1, cv2.LINE_AA)
+                dot(im, q[0], q[1], DOT)
         count[key] = (n_edge, n_meet)
         ys, xs = np.nonzero(g); pad = int(0.06 * s)
         if tilt:                                       # from above: the picture round the garment

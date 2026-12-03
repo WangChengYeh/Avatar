@@ -992,8 +992,8 @@ def guide_tilted(P, name, L, hull):
 
 
 SAY = {
-    'curves': '衣服的輪廓用一排很小的紅點標出來。這些點是這個人物模型上固定的一組 3D 點，從正面、背面、左側面、右側面、俯視的衣服圖找出來的：衣服貼著皮膚的邊上有點，衣服外面只有背景的地方沒有點。每一張輪廓圖都是同一組點從這個角度看。衣服的邊要通過這些點。',
-    'model_outline': '青色的細線是模型從這個角度看的輪廓：身體的外形照它。',
+    'curves': '衣服的輪廓用一排很小的紅點標出來（比青色的點密）。這些點是這個人物模型上固定的一組 3D 點，從正面、背面、左側面、右側面、俯視的衣服圖找出來的：衣服貼著皮膚的邊上有點，衣服外面只有背景的地方沒有點。每一張輪廓圖都是同一組點從這個角度看。衣服的邊要通過這些點。',
+    'model_outline': '青色的一排小點是模型從這個角度看的輪廓：身體的外形照它。',
     'exact': '**準確的輪廓：照著畫。** 藍線是對面那張照片左右翻轉的輪廓，人物的外形要和藍線重合（填滿淺色區域，不要超出）。'
              '虛線是正面照量到的高度：頭頂、手臂的上下緣、腳底都要落在線上。',
     'lines': '**準確的線：照著畫。** 橫的虛線是正面照量到的高度（頭頂 head top、手臂上緣／下緣、腳底 floor），每一條都要對上；'
@@ -1346,7 +1346,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # two make four: no photo says how deep the body is, so the left side is the model's side, with the
                 # outlines of the garments as the front and the back photo have them (the right side is drawn on the
                 # left side's flip)
-                _outline(im, under[1], TEAL, thick=max(2, im.shape[0] // 500))     # the model's outline, as a line
+                import figure_garments
+                figure_garments.outline_dots(im, under[1], TEAL)                # the model's outline, as a row of small dots
                 if curves is not None:                  # the garments' edges: the one set on her model, seen from the side
                     import figure_garments
                     figure_garments.on_model(curves, im, a_, th_, FRONT_HEIGHT[0], None if stance else L,
@@ -1383,7 +1384,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     im, kind = pic, 'pasted'; extra = [SAY['pasted_seen'].format(seen=round(100 * share_), n=len(shape.photos)), SAY['pasted_prompt']]
                     # the outline of the model as its newest picture has it, from this camera (the person, 2026-12-03: 「畫最新
                     # 的畫模型圖的輪廓線」): a thin line, over the pasted picture
-                    _outline(im, under[1], TEAL, thick=max(2, im.shape[0] // 500)); extra.append(SAY['model_outline'])
+                    import figure_garments
+                    figure_garments.outline_dots(im, under[1], TEAL); extra.append(SAY['model_outline'])
                     if shape.curves:                        # the garments' edges over the pasted picture: the one set on her model
                         shape.draw(im, a_, th_, colours={'上身的衣物': PINK, '下身的衣物': DARK})
                         extra.append(SAY['curves'])
