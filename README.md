@@ -65,15 +65,15 @@ python -m pytest -q --photos=./photos
 
 ## Loop engineering（Claude 排查問題的方法）
 
-執行者的日常工作照 [runbook](docs/Agent-Runbook.md) 與 `next_step.py` 進行；這一節是 Claude（或任何人）深入排查一個問題時的做法。照片與結果包在雲端硬碟 `avatar/`，Issue 裡寫路徑與量測、放對照圖，不放人物原圖。
+執行者的日常工作照 [runbook](docs/Agent-Runbook.md) 與 `next_step.py` 進行；這一節是 Claude（或任何人）深入排查一個問題時的做法。
 
-**一輪對應一個 GitHub Issue。** 開工時建立 Issue，寫下觀察到的差異、輸入與 GLB 版本、重現步驟及驗收條件。這一輪的分析、試修和回驗都記在同一個 Issue 或其留言。
+**一輪留一份紀錄**：觀察到的差異、輸入與 GLB 版本、重現步驟、驗收條件、試修和回驗。紀錄放在哪裡：
 
-- **問題分析與證據**：在 Issue 內嵌 Three.js 渲染、對照圖或回投疊圖，標明角度和版本；原圖與結果包放雲端硬碟，Issue 寫路徑。記錄差異最早在哪一步出現，以及支撐判斷的量測和門檻。
-- **重要中間結果與修改**：保留 checker 重現的結果、會影響判斷的試修與取捨，以及實際修改的照片、checker 或 3D 步驟。將相關 commit、PR 和檢查報告連回該 Issue。
-- **驗收與下一輪**：在 Issue 內嵌同條件下的修正前後圖，記錄 KPI、PASS／FAIL 與 GLB 版本。GLB 只需記錄版本和驗收結果。驗收後關閉 Issue。下一輪開一個新 Issue，連回上一輪並說明延續的問題或新目標。
+- **改了程式**：那個 PR 和 CHANGELOG 的那一則，寫原因、修正前後的數字、驗收結果。
+- **和執行者之間的往來**（求救、回報、回覆）：雲端硬碟上那個 avatar 的 `message/`。對照圖、渲染、人物照片只能放雲端硬碟；這個 repo 是公開的，照片和雲端硬碟的連結都不放，只寫路徑。
+- **道理和量測**：對應的[技術報告](https://wangchengyeh.github.io/Avatar/)。
 
-範例見 [耳部重影的分析、試修與驗收 #17](https://github.com/WangChengYeh/Avatar/issues/17)。下列步驟背後的理由見 [Loop engineering 的理論基礎](docs/Loop-Engineering-Theory.md)：人物是不動的虛擬人物，任何兩張圖對不上，不是 AI 畫錯就是程式估錯。
+2026-11-30 以前是一輪一個 GitHub Issue（範例見 [耳部重影的分析、試修與驗收 #17](https://github.com/WangChengYeh/Avatar/issues/17)），舊的留著當紀錄。下列步驟背後的理由見 [Loop engineering 的理論基礎](docs/Loop-Engineering-Theory.md)：人物是不動的虛擬人物，任何兩張圖對不上，不是 AI 畫錯就是程式估錯。
 
 1. **比對 Three.js 與原圖。** 在 Three.js 載入目前的 GLB，輸出正面 0°、左側面 90°、背面 180°，有疑點時加上 45°／315° 或局部放大圖。把模型擺到與原圖相同的姿勢（例如 T-pose），配對角度、相機投影和尺度，再對照同角度的全身照及頭部放大圖。用疊圖和局部放大標出問題位置，記錄角度、部位、量測值及門檻。可依問題量測五官距離、輪廓偏移、亮度差 P90 或肩臂變形。另以 Yoga2 實際站姿和動作確認使用時的外觀。
 2. **找出差異最早出現在哪一步。** 先比對原圖之間的同角度全身照與頭部放大圖，再看不同角度回投到同一視角後的結果。若原圖已有五官比例、輪廓、色澤或亮度差異，走第 3 步。若原圖一致，以同一組照片逐步核對相機對齊、網格、UV 與貼圖烘焙、骨架權重、GLB 匯出與 Three.js 載入後的結果；修正最早出現差異的步驟，並加入能重現問題的檢查。若兩邊都有問題，分別修正及驗證。
@@ -114,7 +114,7 @@ node scripts/compare_turnaround.mjs --photos ./photos \
 - [AI agent 建置說明書](docs/Agent-Setup.md) · 從 GitHub 抓下來，要準備什麼、改哪裡、怎麼啟動負責人和執行者，才能重現整套流程
 - [兩個 demo：瑜伽教練、運動選手](demo/README.md) · three.js 的 3D 空間裡，成品的 GLB 用自己的骨架做 60 秒的動作，可以連聲音一格一格錄成影片（GLB 和 mp4 不在 repo 裡）
 - [執行者 runbook](docs/Agent-Runbook.md) · ChatGPT／Gemini 反覆跑 `body3d/next_step.py`、照它說的做，只有 DONE 才停（REVIEW：正面照等 Claude 複核；STOP：5 輪還沒交付，等 Claude 看要不要繼續；等 Claude 時跑 `--wait`，程式自己等）；結果用 Google Drive 連結器放到雲端硬碟 `avatar/`
-- [專案迴圈](docs/Project-Loop.md) · 三個 AI agent：Claude 維護 SOP 與程式、經 GitHub 交付與 review；ChatGPT、Gemini 照 SOP 各開發一個 avatar；處理不掉發 issue 給 Claude
+- [專案迴圈](docs/Project-Loop.md) · 三個 AI agent：Claude 維護 SOP 與程式、經 GitHub 交付與 review；ChatGPT、Gemini 照 SOP 各開發一個 avatar；處理不掉就在雲端硬碟放一則訊息給 Claude
 - [未通過時的診斷 SOP 與診斷樹](docs/Diagnosis-Tree.md) · 每一個未通過項目問到原因；多個 FAIL 時前面階段、信心高的先修；在所屬階段補檢查再修；照片叫 AI 修圖（含 R14 實例）
 - [標準作業流程（SOP）](docs/SOP.md) · 每個階段的成果（好／_FAIL）、四道關卡、PASS／WARN／FAIL 怎麼處理、交付條件
 - [流程與驗收](docs/Workflow-and-Validation.md) · 輸入規格、重跑步驟、照片與 GLB 檢查、回投 KPI

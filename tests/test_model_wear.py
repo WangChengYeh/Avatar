@@ -305,3 +305,33 @@ def test_a_tilted_photo_and_the_top_view_are_held_to_the_model_they_are_drawn_on
     cv2.imwrite(str(photos / 'el30_090deg.jpg'), big, [cv2.IMWRITE_JPEG_QUALITY, 96])
     grown = {r['item']: r for r in g.check_tilted(g.Photos(str(photos)), 'el30_090deg', L, None, True)}
     assert grown['寬度']['level'] == 'FAIL' and grown['在模型的輪廓裡面']['level'] == 'FAIL'
+
+
+def test_a_guide_says_only_what_is_on_it(dressed, tmp_path, monkeypatch):
+    """The person, 2026-12-03: 「整個把理論文件程式再順一次」. Read as an executor reads them, the guides of Gemini's
+    figure still spoke of things a dressed model's guide does not have: the left side "the pink ring is the top, the
+    dark grey ring the trousers, their edges are the heights measured in the front and back photo" (nothing of it is
+    drawn: the red points are the model's own garments) and "the lines of the arms and the hand tips" (a side guide
+    has two heights and the axis); every reference photo "hairstyle and the cut of the clothes exactly as here" (they
+    are the model's)"""
+    monkeypatch.setenv('AVATAR_EASE', '1')
+    photos = tmp_path / 'photos'; os.makedirs(photos); size = 1024
+    level = [g.FULL[0], g.FULL[180]]
+    for a in (0, 180):
+        cv2.imwrite(str(photos / (g.FULL[a] + '.jpg')), as_photo(sg.model_picture(size, g.FRONT_HEIGHT[0], float(a))), [cv2.IMWRITE_JPEG_QUALITY, 96])
+    st = g.make(str(photos), str(tmp_path / 'guides'), stance=True, model=dict(BUILD), released=tuple(level))
+    assert st['key'] == 'sides' and st['draw'] == [g.FULL[90]]
+    said = open(st['guides'], encoding='utf-8').read()
+    assert '衣服的邊照紅色的小點' in said and '粉紅色那一圈' not in said and '衣服照輪廓' not in said
+    assert '頭頂（head top）和腳底（floor）' in said and 'hand tip' not in said and '手臂上緣' not in said
+    assert '從已經畫好的照片算出來的準確位置（衣服的邊、輪廓）' not in said
+    assert '（髮型和衣服的邊照底圖）' in said and '臉、髮型、膚色、衣服的款式和顏色要和它一模一樣' not in said
+    guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][g.FULL[90]]))
+    pink = (np.abs(guide.astype(int) - np.array(g.PINK)[None, None]).sum(2) < 30).sum()
+    assert pink < 50                                           # and no pink ring is drawn on it
+    # a bare model's guides say what they said: its garments are lines found in the photos
+    old = '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣'
+    keep = dict(sg.WEAR); sg.WEAR = {}
+    assert g.worn_words(old) == old and g.hair_words(old) == old
+    sg.WEAR = keep
+    assert '髮型和衣服的邊照底圖' in g.worn_words(old)

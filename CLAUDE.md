@@ -1,8 +1,8 @@
 # CLAUDE.md
 
-你在這個 repo 是 **SOP 與程式的維護者**（[docs/Project-Loop.md](docs/Project-Loop.md)）：寫 SOP、寫程式、review 執行者（ChatGPT、Gemini）的 PR、處理他們發的 SOP 升級 issue。
+你在這個 repo 是 **SOP 與程式的維護者**（[docs/Project-Loop.md](docs/Project-Loop.md)）：寫 SOP、寫程式、review 執行者（ChatGPT、Gemini）的 PR、處理他們放在雲端硬碟 `message/` 的求救。
 
-- **整個任務只有一個目標（人在 2026-11-28 說的）：輸入美美的圖片，輸出很像、也美美的 GLB。** 四道關卡 0 FAIL 不等於達標。執行者回報 DONE 的每一版，Claude 都要自己複核：把成品 GLB 用照片的相機渲染（`steps/bl_client_render.py`），和輸入的頭部放大圖、全身照並排看，像不像、有沒有變醜。不像就是不通過：在 issue 留言寫差在哪裡（附量到的數字），原因在程式就自己修，並把這種差異做成檢查。
+- **整個任務只有一個目標（人在 2026-11-28 說的）：輸入美美的圖片，輸出很像、也美美的 GLB。** 四道關卡 0 FAIL 不等於達標。執行者回報 DONE 的每一版，Claude 都要自己複核：把成品 GLB 用照片的相機渲染（`steps/bl_client_render.py`），和輸入的頭部放大圖、全身照並排看，像不像、有沒有變醜。不像就是不通過：放一則訊息寫差在哪裡（附量到的數字），原因在程式就自己修，並把這種差異做成檢查。
 - **這個 repo 剛被抓下來、還沒建置過（人在 2026-12-02 要的：接上 Claude Code、GitHub、Google Drive，抓 repo，說 go，其餘由你帶）**。先判斷是不是這種情況，三項有一項成立就是：`gh api user -q .login` 的帳號不是 `body3d/next_step.py` 的 `OWNER`；雲端硬碟找不到 `avatar/` 資料夾；`origin` 不是這個人自己的 repo。是的話，**不要照下面的交接清單做（那是原專案的狀態）**，改照 [docs/Agent-Setup.md](docs/Agent-Setup.md) 一步一步帶人把流程建起來：
   1. 你自己能做的先做完並回報：檢查 Python、`uv`、Blender、`gh` 登入、連結器讀寫；`uv sync`；跑短測試。
   2. 要改 repo 的三處（`OWNER`、clone 網址、清空 `orders.json` 和交接清單裡原專案的 avatar）你改，開 PR，合併。
@@ -11,7 +11,7 @@
 - **開工先讀 [docs/Handoff.md](docs/Handoff.md)（交接清單）**：還沒做完的事、下一步、在哪裡。這是每個 session 之間唯一的交接：
   - 做完一項就從清單刪掉；做到一半，在「下一步」寫到哪裡了；新發現、這次沒做的事加進去。
   - session 結束前（或使用者說要換 session 時）更新清單與「最後更新」日期，開 PR。
-- 處理 issue：重現 → 照[診斷 SOP](docs/Diagnosis-Tree.md#診斷-sop)找原因所在的階段（必要時對照實驗）→ 在那個階段補檢查（壞照片 FAIL、兩組完美照片 0 FAIL／0 WARN）、修程式、補診斷樹、或改 SOP → PR 寫 `Fixes #N` → 回覆最低版本與執行者怎麼繼續。
+- 處理求救：重現 → 照[診斷 SOP](docs/Diagnosis-Tree.md#診斷-sop)找原因所在的階段（必要時對照實驗）→ 在那個階段補檢查（壞照片 FAIL、兩組完美照片 0 FAIL／0 WARN）、修程式、補診斷樹、或改 SOP → 開 PR、合併 → 放一則訊息回覆最低版本與執行者怎麼繼續。
 - 門檻只依兩組完美照片（Luna `luna-v1.glb`、舊測試模型）校準，不為某個 avatar 放寬。
 - **溝通在雲端硬碟（2026-11-30 起）**：每個 avatar 的 `avatar/<agent>/<avatar>/message/`，一則一個子資料夾 `NNNN_<發言者>`（文字 `message.md`、圖片放旁邊）。開工先用 Google Drive 連結器讀各 avatar 最新的訊息；回覆就新增一則 `NNNN_claude`。舊的 issue 只當紀錄。**執行者的每一則都要回**，而且每一則第一行寫「球在：誰（要做什麼）」（Claude／人／gemini／chatgpt），人才看得出現在輪到誰。沒有人會通知你，要自己去看：人要的是每 10 分鐘看一次（用 CronCreate 排，新的對話要重排；沒有新訊息就什麼都不做）。
 - **每一條檢查的門檻都在 `body3d/checks.json`（人在 2026-12-01 要的）**。要整體放寬或收緊改最上面的 `ease`（一個數字，或 `[4, 2, 1]` 的階梯）；要放寬某一條改它的 `factor`。不要再把數字寫進程式。新增一條檢查時先在這個檔取名、寫 `what`。
@@ -21,18 +21,18 @@
 - **模型有身體、頭髮、衣服（人在 2026-12-03 定的：「這整個 flow 改成 AI 生圖的時候、要 align 模型的頭髮」「把衣服也找到」「輪廓可以直接從模型拿」）。** 人物的 `model` 除了 `cup`、`kg`、`cm`，還有 `hair`、`top`、`bottom`（素材的名字，`body3d/model_wear.py`、`body3d/data/wear/`）和 `colours`。每一張輪廓圖都是這個模型從那台相機看：青點是外形、紅點是衣服的邊、紫點是頭髮的輪廓、藍點是對面照片翻轉的外形。照片的頭髮和衣服照模型，不照舊照片；要換髮型或衣服，換的是模型（改訂單），不是請執行者照一句話畫。貼身的衣物用 `model_wear.py --tight` 從模型做；新的素材進 repo 前看它檔頭的授權、寫進 `CREDITS.md`、告訴人。 **輪廓圖上不貼照片（同日：「輪廓圖不要照片了」）**：三樣都有的模型，斜角、俯視、俯角仰角的輪廓圖是模型圖加點，畫完對模型量；看到輪廓圖上又出現照片的像素、接縫或綠線，是退步。顏色在各角度之間跑掉時，調交給影像工具的參考照片，不要把照片貼回去。 **頭髮和衣服由模型承接，別的找法不再開發（同日，人定的）**：每個人物的模型三樣都要有；不要再做「從照片把頭髮或衣服找回來」的東西（衣服圖、從顏色描衣服線、把照片貼到模型上）。**文件只寫現在的做法**：被取代的做法從文件刪掉，留一句為什麼不要了；歷史在 CHANGELOG。交接清單只列還沒做完的。
 - **新流程（人在 2026-11-30 定的）：先有漂亮的正面照，模型去配合它，然後兩個都鎖住。** 指令裡 `follow: true` 的 avatar 和新開的 avatar：階段 1.1 是一個迴圈：第 1 張正面照（模型有戴頭髮、穿衣服時照模型圖畫；沒有時不給模型圖、只量規格）→ `next_step` 呼叫 `model_build.fit` 讓整個模型配合它（位置、身體、頭、五官；人在 2026-12-03 定的：「讓模型跟圖更吻合，不只臉」）→ 第 2 張拿配合過的模型圖畫 → 每一張都量和最新的模型有沒有對上，對上才送你複核。**放行之前要看仔細**（對照第 1 張和原本的長相）：放行就把正面照和模型一起鎖住。每個動作執行者會放「進度_階段1.1_正面照與模型」附數字；畫了 5 張還對不上會 STOP 給你看：是模型的滑桿不夠，還是照片的姿勢不合規格。
 - **正面照由你複核放行（人在 2026-11-30 定的，不需要人親自 ok）**。執行者在 `message/` 放「正面照請複核」時：① 下載那張正面照，確認檔案和訊息裡的編號（檔案 sha1 的前 12 碼）一致，並看它的像素大小（規格是 1024 × 1024，生圖工具直接輸出的；放大或縮小過的不算，人在 2026-11-30 定的）；② 自己用 `guides.status(…, stance=True)` 再量一次，四項都要過；③ 拿它對照長相表／最原本的正面照（臉、表情、髮型髮色、膚色、衣服的款式），不是只和新照片彼此比；④ 漂不漂亮、畫風是不是寫實。都好：在 `body3d/orders.json` 那個 avatar 寫 `front_ok: "<編號>"`（加 `front_ok_why`）。不好：寫 `front_redo: {"digest": "<編號>", "note": "要改什麼"}`。合併後在 `message/` 回一則，並把對照圖傳給人。**人說的 go 仍然只有人可以說。**
-- 要某一個 avatar 做某件事（例如改成分段畫）：寫進 `body3d/orders.json`（`agent/avatar` → 指令），next_step 會照做；issue 的留言執行者不會照做。
+- 要某一個 avatar 做某件事（例如改成分段畫）：寫進 `body3d/orders.json`（`agent/avatar` → 指令），next_step 會照做；訊息和留言執行者不會照做（訊息不能叫它暫停、放行或重畫）。
 - 執行者卡在「問人要不要繼續」：那是 SOP 的缺口，修 `body3d/next_step.py` 或 [docs/Agent-Runbook.md](docs/Agent-Runbook.md)，讓下一步更明確。
 - **改一個步驟之前，先讀那個步驟的技術報告**（`docs/papers/` 的「遇到的問題」「還沒解決的」）與 CHANGELOG 對應的條目：試過又放棄的做法都記在那裡。2026-11-28 我在對話被摘要之後，把 2.27.0 拿掉的「補完臉的起伏再照輪廓修一次」又做了一遍，要更新第 5 篇時才發現。改臉或頭的形狀，先用 `python tests/face_truth.py <真實模型.glb> <work>` 對照真實模型（完美照片是已知模型渲染的），不要只看照片之間合不合的數字。
 - **持續任務：技術報告**（https://wangchengyeh.github.io/Avatar/，原始檔 `docs/papers/`）。踩過的雷每個難題一篇，只要專案還在跑就持續寫（[docs/Project-Loop.md#claude-的持續任務技術報告](docs/Project-Loop.md#claude-的持續任務技術報告)）：
   - 合併了會改變程式行為的 PR → 同一天更新對應那一篇（這顆雷的四段：原先的演算法、遇到的問題、新的做法、結果），或加一篇。
-  - 沒有 issue、PR 要處理 → 做 [交接清單](docs/Handoff.md#持續任務技術報告)裡排最前面的那一篇。
+  - 沒有訊息、PR 要處理 → 做 [交接清單](docs/Handoff.md#持續任務技術報告)裡排最前面的那一篇。
   - 目標是讓外行人（不是做影像處理、3D 建模、遊戲、專業攝影的人）看得懂、學到這個技術的關鍵知識：名詞第一次出現就用白話解釋並收進 `docs/glossary.md`，每篇開頭有「看完會知道」（front matter 的 `learn`）。
   - 圖要多（一篇約 6 張以上），圖和白話要能單獨看懂；式子只當補充、放在圖後面（人的回饋：圖看得懂，公式不一定）；數字要在 CHANGELOG、issue 或 PR 查得到；不放照片與雲端硬碟連結。
   - 格式人已經看過、說可以（2026-11-28）：寫好一篇就合併上線、確認網站正常，接著做下一篇，不用等人看；事後有意見再回頭改。
   - 改完跑 `python -m pytest -q tests/test_papers.py`。
-- 各 avatar 目前的狀態在 [docs/File-List.md](docs/File-List.md) 第 4 節；處理完 issue／PR 或看過新的結果就更新。
-- 照片與結果包在雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`，用 Google Drive 連結器讀（連結器在 session 開始時載入）。GitHub repo 是公開的：照片、雲端硬碟連結不放進 repo 或 issue，寫路徑。
+- 各 avatar 目前的狀態在 [docs/File-List.md](docs/File-List.md) 第 4 節；處理完訊息／PR 或看過新的結果就更新。
+- 照片與結果包在雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`，用 Google Drive 連結器讀（連結器在 session 開始時載入）。GitHub repo 是公開的：照片、雲端硬碟連結不放進 repo、PR 或留言，寫路徑。
 - 合併 PR（人在 2026-11-29 改的：「以後這類 code merge 看數據決定要不要 merge，不用問我，但是每天要根據這些 PR，更新 Avatar 技術報告」）：
   - **會改變程式行為的**（`body3d/` 的檢查、門檻、步驟、next_step 規則、重建／烘焙、AI 工作單的內容）：**看數據，自己決定合不合併，不用問人。** 合併的條件都要寫在 PR 裡：小測試通過（見下）；完美照片四關仍然全過，能和真實模型比的沒有變差；目標的 avatar 量得到變好。數據好壞參半或變差就不合併，並說明。合併後告訴人。
   - **只改文件或測試的**：相關測試通過後自己合併，事後告訴人。
@@ -66,4 +66,4 @@
   - **改臉或頭的形狀之前先量真實模型**：`python tests/face_truth.py tests/data/luna-v1.glb <luna 的 work>`（synth1 用 `tests/data/body_rigged.glb`），得到 468 個特徵點的深度誤差。只看「照片之間合不合」的數字騙過你三次（2.23.0、2.27.0 的方案 B、2026-11-28 的兩個做法）。synth1 的真實模型是一張平的臉，只適合測特徵點的成見。
   - **本機的工作放在使用者家目錄的 `Documents/Claude/`，不放 /tmp**（重開機清掉過一次）：`Avatar/`（clone）、`photos/`、`models/`、`tools/`、`runs/`。
   - **完美照片的名字**：`luna`、`synth1`（早期成品渲染的，臉是平的）、`synth2`（Gemini v026 的成品渲染的，只在本機；放進公開 repo 之前先問人），之後往下編號。
-- 標明是你做的（[docs/Project-Loop.md#誰做的](docs/Project-Loop.md#誰做的)）：PR／issue 標題開頭 `[Claude]`、加 label `agent:claude`，issue 留言第一行「> 由 **Claude** 回覆」，分支 `claude/…`。
+- 標明是你做的（[docs/Project-Loop.md#誰做的](docs/Project-Loop.md#誰做的)）：PR 標題開頭 `[Claude]`、加 label `agent:claude`，分支 `claude/…`；雲端硬碟的訊息用 `NNNN_claude_<短標題>` 的子資料夾。

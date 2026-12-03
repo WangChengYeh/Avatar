@@ -29,10 +29,10 @@ python body3d/next_step.py --workspace ~/avatar/gemini/<avatar_NNN>
 
 - 程式更新了就一定重跑：每份結果記錄是哪一版程式跑的，舊程式跑的結果 next_step 會叫你用新程式重跑。
 - 不用自己記得去 GitHub 抓新的 SOP：next_step 每次都會先 `git fetch`，main 有新的就給 UPDATE（`git pull`，再跑一次 next_step；重建或檢查的程式有變才需要重跑，它會告訴你）。
-- 你的 avatar 工作區在 `~/avatar/gemini/avatar_NNN/`，每一輪一個版本 `vNNN/photos`、`vNNN/output`（docs/Agent-Runbook.md）。每個版本做完，照 `next_step.md` 的「雲端硬碟」用 Google Drive 連結器把結果放到 `avatar/gemini/avatar_NNN/vNNN/`。照片不放 GitHub（repo 是公開的）。**issue、PR、留言裡只寫雲端硬碟的路徑（`avatar/…/vNNN/`），不貼雲端硬碟的連結**：repo 是公開的，貼連結等於把照片公開。
+- 你的 avatar 工作區在 `~/avatar/gemini/avatar_NNN/`，每一輪一個版本 `vNNN/photos`、`vNNN/output`（docs/Agent-Runbook.md）。每個版本做完，照 `next_step.md` 的「雲端硬碟」用 Google Drive 連結器把結果放到 `avatar/gemini/avatar_NNN/vNNN/`。照片不放 GitHub（repo 是公開的）。**PR、留言裡只寫雲端硬碟的路徑（`avatar/…/vNNN/`），不貼雲端硬碟的連結**：repo 是公開的，貼連結等於把照片公開。
 - 角色與升級規則：[docs/Project-Loop.md](docs/Project-Loop.md)。SOP 由 Claude 維護；你不改 SOP、門檻或檢查來讓自己過關。
 - 程式改動開 PR 給 Claude review（`.github/pull_request_template.md`），不直接推 main。
-- 標明是你做的（docs/Project-Loop.md#誰做的）：issue／PR 標題開頭 `[Gemini]`、加 label `agent:gemini`，內文與留言第一行「> 由 **Gemini** 發／回報」，分支 `gemini/…`，commit 結尾 `Agent: Gemini`。
+- 標明是你做的（docs/Project-Loop.md#誰做的）：PR 標題開頭 `[Gemini]`、加 label `agent:gemini`，內文與留言第一行「> 由 **Gemini** 發／回報」，分支 `gemini/…`，commit 結尾 `Agent: Gemini`。
 - **不要後製照片來過關**：照片要是生圖 AI 直接畫的樣子，不可以用自己的程式去陰影、改膚色、把頭貼到別張。過不了就照 next_step 重畫或求救。
 - **REVIEW 是等 Claude 複核正面照，STOP 是等 Claude 看要不要繼續**：REVIEW 放一則訊息後照它印的每 10 分鐘再問一次（Claude 複核後從 GitHub 放行或退回），不要畫後面的；STOP 也是放一則訊息後每 10 分鐘再問一次（Claude 看過後從 GitHub 說 go 或改做法），先不要重畫；兩個都不要停下來問人。人說的 ok、重畫、go 用 `--said` 登記原話，人沒說的不可以登記。
 - 處理不掉的：next_step 會走到 ESCALATE、寫好內文，照它印的放一則訊息到雲端硬碟 `avatar/gemini/<avatar_NNN>/message/`（一則一個子資料夾 `NNNN_gemini`，文字 `message.md`，圖片放旁邊），不用發 GitHub issue。**開工先讀那裡編號最大的 `*_claude`。**

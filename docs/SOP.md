@@ -6,13 +6,13 @@
 
 ## 誰做什麼
 
-三個 agent 怎麼分工、各自怎麼操作 GitHub 與雲端硬碟（Claude 維護 SOP 與程式；ChatGPT、Gemini 各自開發一個 avatar；處理不掉就發 GitHub issue 給 Claude）見[專案迴圈：三個角色怎麼操作](Project-Loop.md#三個角色怎麼操作)。
+三個 agent 怎麼分工、各自怎麼操作 GitHub 與雲端硬碟（Claude 維護 SOP 與程式；ChatGPT、Gemini 各自開發一個 avatar；處理不掉就在雲端硬碟的 `message/` 放一則訊息給 Claude）見[專案迴圈：三個角色怎麼操作](Project-Loop.md#三個角色怎麼操作)。
 
 | 誰 | 做什麼 |
 | --- | --- |
-| **人** | 1. **準備輸入**：人物的參考圖或設定（給 AI 生圖用），以及雲端硬碟的 `avatar/` 資料夾（見[專案迴圈](Project-Loop.md#avatar-放在哪裡)）。<br>2. **提供 token**：AI 生圖、AI 寫程式所需的 API key 與額度；Google Drive 連結器（每個 agent 都要能讀寫 `avatar/`）；每個 agent 都要有 GitHub（`gh auth login` 或 GitHub 連結器），能在 `WangChengYeh/Avatar` 開 issue／PR、留言。<br>其他都不用動手：不改圖、不改程式、不手動修中間檔。 |
+| **人** | 1. **準備輸入**：人物的參考圖或設定（給 AI 生圖用），以及雲端硬碟的 `avatar/` 資料夾（見[專案迴圈](Project-Loop.md#avatar-放在哪裡)）。<br>2. **提供 token**：AI 生圖、AI 寫程式所需的 API key 與額度；Google Drive 連結器（每個 agent 都要能讀寫 `avatar/`）；每個 agent 都要有 GitHub（`gh auth login` 或 GitHub 連結器），能在 `WangChengYeh/Avatar` 開 PR、留言。<br>其他都不用動手：不改圖、不改程式、不手動修中間檔。 |
 | **AI 生圖** | 依[生圖規格](Workflow-and-Validation.md#生圖規格)生 33 張照片：**分七次畫（階段 1.1–1.7）**：階段 1.1 是一個迴圈（第 1 張正面照照模型圖畫：模型有身體、頭髮、衣服；程式讓整個模型配合它；第 2 張起畫在配合過的模型圖上，對上、Claude 複核放行後正面照和模型一起鎖住），之後每一段照 `next_step` 給的輪廓圖（底圖＋小點：青色是模型的外形、紅色是衣服的邊、紫色是頭髮的輪廓、藍色是對面照片翻轉的外形）（[分段畫](Workflow-and-Validation.md#分段畫先給輪廓再畫)）；收到 **AI 修圖單**（`ai_fix_request/`）就照單重畫那幾張。 |
-| **AI 寫程式**（Claude Code、ChatGPT 的工作、Antigravity 等） | 照[執行者 runbook](Agent-Runbook.md) 反覆跑 `next_step.py`（它會跑 `run_all.py`、自動抓新的 SOP，每一版跑完照它說的用連結器把結果放到雲端硬碟）、讀客戶頁與診斷；照片有問題就把 AI 修圖單交給 AI 生圖；程式有問題就照 **AI 改 code 單**（`ai_code_request/`）補檢查、改程式、驗收、開 PR；逐項看需複核（WARN）並記在 Issue；在 Yoga2 做匯入驗收。 |
+| **AI 寫程式**（Claude Code、ChatGPT 的工作、Antigravity 等） | 照[執行者 runbook](Agent-Runbook.md) 反覆跑 `next_step.py`（它會跑 `run_all.py`、自動抓新的 SOP，每一版跑完照它說的用連結器把結果放到雲端硬碟）、讀客戶頁與診斷；照片有問題就把 AI 修圖單交給 AI 生圖；程式有問題就照 **AI 改 code 單**（`ai_code_request/`）補檢查、改程式、驗收、開 PR；逐項看需複核（WARN）並寫進交付的訊息；在 Yoga2 做匯入驗收。 |
 
 ## 東西放在哪裡、怎麼交換（GitHub ＋ 雲端硬碟）
 
@@ -23,14 +23,14 @@ SOP、程式、問題、程式改動在 GitHub；照片與結果包在雲端硬�
 | SOP、程式、檢查 | [`WangChengYeh/Avatar`](https://github.com/WangChengYeh/Avatar) 的 main | Claude 合併 PR | 執行者：`next_step.py` 每次自動 `git fetch`，main 有新的就叫你 `git pull`、再跑一次 next_step（重建或檢查的程式有變才需要重跑）；需要時重跑（UPDATE） |
 | 照片、結果包 | 雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`（一個版本一個資料夾） | 執行者每個版本跑完放上去 | 所有人（Claude、ChatGPT、Gemini）都用 Google Drive 連結器讀寫，依資料夾或檔名找 |
 | 同上（備用，預設不用） | [`WangChengYeh/avatar_data`](https://github.com/WangChengYeh/avatar_data) 的 **Release**（公開 repo） | 只在設 `AVATAR_DATA_PUBLISH=1` 時由 next_step 上傳 | `python body3d/data_repo.py fetch <tag> DIR` |
-| 處理不掉的問題 | `WangChengYeh/Avatar` 的 **Issue**（SOP 升級表單） | 執行者（next_step 走到 ESCALATE 時，內文已寫好、寫這一版在雲端硬碟的路徑；用 gh 或 GitHub 連結器自己發） | Claude：用連結器從雲端硬碟拿結果包重現、修好開 PR `Fixes #N` |
+| 處理不掉的問題、回報、回覆 | 雲端硬碟 `avatar/<chatgpt\|gemini>/<avatar_NNN>/message/`：一則一個子資料夾 `NNNN_<發言者>_<短標題>`，文字是 `message.md`，第一行「球在：誰」 | 執行者（next_step 走到 ESCALATE 時內文已寫好，寫這一版在雲端硬碟的路徑） | Claude：用連結器從雲端硬碟拿結果包重現、修好開 PR、放一則回覆；每一則執行者的訊息都回 |
 | 程式改動 | `WangChengYeh/Avatar` 的 **PR** | 執行者（照 AI 改 code 單）或 Claude | Claude review、合併；執行者下次跑 next_step 自動更新 |
 
 **雲端硬碟的規則**
 
 - 位置：`avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`，對應執行者機器上的 `~/avatar/<agent>/<avatar>/v<NNN>/`；每個執行者的 avatar 各自從 `avatar_001` 編號。
 - 每一版放：四個階段的結果包（好或 `_FAIL`）、無光照 GLB（檔名帶版本：`<name>_vNNN_rigged.glb`，在 `output/deliver/`，有跑到第 3 關才有，讓人直接下載模型）、`gates.json`、`next_step.md`、`state_machine.html`（這個人物走過的路：狀態圖與每一站量到的數字，`next_step` 自動產生；裡面有照片小圖，不放 GitHub）（`next_step.md` 最後一段「雲端硬碟」會列出來）。新的一輪一律是新的版本資料夾，不覆蓋舊的。**上一版先放上雲端硬碟、登記了，才開下一輪**：跑完的版本還沒登記時，`next_step` 的答案是 UPLOAD，放好後跑 `next_step.py … --uploaded vNNN`。
-- 照片與 GLB 不 commit 進 git、不附在 GitHub issue：GitHub repo 是公開的，照片是人物照片。
+- 照片與 GLB 不 commit 進 git、不放在 GitHub 的任何地方（PR、留言）：GitHub repo 是公開的，照片是人物照片。雲端硬碟的連結也不放，只寫路徑。
 - GitHub 資料 repo `WangChengYeh/avatar_data` 的 Release 只在設 `AVATAR_DATA_PUBLISH=1` 時上傳（它也是公開的，預設不用）。
 
 **執行者機器上的工作區**
@@ -201,10 +201,10 @@ python body3d/deliver.py stage1 ./photos ./output-0601
 - [ ] 客戶頁顯示綠色「可以交付」，`gates.json` 的 `deliverable` 為 `true`。
 - [ ] `deliver/` 有四包，沒有任何 `_FAIL`；雲端硬碟 `avatar/<agent>/<avatar>/vNNN/` 也放了這四包與 `gates.json`、`next_step.md`。
 - [ ] 這次是從頭在新的輸出資料夾跑的：沒有 `--force`，沒有 `--from`／`--only`；照片在新的資料夾、沒有改名或覆蓋；用最新版 main。
-- [ ] AI 逐項看過需複核（WARN），記在 Issue。
+- [ ] AI 逐項看過需複核（WARN），寫進交付的那一則訊息。
 - [ ] AI 在 Three.js／Yoga2 匯入 GLB，比對 0°／90°／180°（有疑點加 45°／315° 與放大圖），並測站姿與抬手（README 的 Loop engineering 第 1 步）。
 
-交付內容：雲端硬碟上那個版本的資料夾（四個好的結果包）、`client/` 整個資料夾、Yoga2 站姿／抬手截圖。在 Issue 寫上雲端硬碟的路徑、驗收總表與前後對照圖（不貼人物照片）。**執行者不關閉 Issue**：Claude 複核交付（結果包、對照圖、WARN）後在 Issue 回覆並關閉；複核不過就留言說明要重做什麼（例：Gemini v006 四關 0 FAIL，但頭部側面糊掉，不能交付）。
+交付內容：雲端硬碟上那個版本的資料夾（四個好的結果包）、`client/` 整個資料夾、Yoga2 站姿／抬手截圖。放一則交付的訊息：雲端硬碟的路徑、驗收總表與前後對照圖。**交付要 Claude 複核過才算**：Claude 看結果包、對照圖、WARN，把成品和輸入的照片並排看，放一則回覆；複核不過就寫明要重做什麼（例：Gemini v006 四關 0 FAIL，但頭部側面糊掉，不能交付）。
 
 ---
 
@@ -260,7 +260,7 @@ python body3d/deliver.py stage1 ./photos ./output-0601
 | 結果 | 客戶頁寫法 | 意思 | 處理 |
 | --- | --- | --- | --- |
 | PASS | 通過 | 在完美照片 + 小餘裕的門檻內 | 不用處理 |
-| WARN | 需複核 | 超出完美照片的範圍，但還不會直接造成模型或貼圖缺陷 | 結果包仍是好的。交付前逐項看過、記在 Issue；同一項反覆出現或變多時，回頭修照片 |
+| WARN | 需複核 | 超出完美照片的範圍，但還不會直接造成模型或貼圖缺陷 | 結果包仍是好的。交付前逐項看過、寫進交付的訊息；同一項反覆出現或變多時，回頭修照片 |
 | FAIL | 未通過 | 會直接造成重建缺陷（重影、接縫、錯位、變形），或規格錯誤 | 結果包是 `_FAIL`，一定要清掉。照片的 FAIL 只能重畫照片，不改門檻遷就照片 |
 
 門檻只有一套：照片一律要先經 AI 修正才進來，門檻由完美合成照片（Luna `luna-v1.glb` 與舊測試模型，兩者都必須 0 FAIL／0 WARN）加小餘裕校準。要改門檻，先證明完美照片仍是 0 FAIL／0 WARN。
