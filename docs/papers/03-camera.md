@@ -224,6 +224,6 @@ python -m pytest -q tests/test_camera.py
 
 ## 參考
 
-- [Avatar 正確性審查]({{ site.repo }}/blob/main/docs/Avatar-Correctness-Review.md)（2.3.0）：第一次用完美照片量相機。
+- [版本與量測紀錄]({{ site.repo }}/blob/main/CHANGELOG.md)的「body3d 2.5.0 · 正確性審查修正」：第一次用完美照片量相機（2.3.0 的審查）。
 - [版本與量測紀錄]({{ site.repo }}/blob/main/CHANGELOG.md)：2.2.0（第一顆雷）、2.3.0 與 2.5.0（第二顆）、2.6.0、2.7.0（第三顆）。
 - Issue [#24]({{ site.repo }}/issues/24)（不再猜相機距離）、[#28]({{ site.repo }}/issues/28)（完美照片在烘焙前 FAIL）。
