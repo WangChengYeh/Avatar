@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '18'                # a set found by an older way of finding it is found again
+VERSION = '22'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -48,11 +48,13 @@ WALL = 0.004             # of her height: the vertices this near a curve wall th
 LIFT = 0.004             # of her height: how far a garment stands off the body (7 mm at 165 cm)
 OUTLINE_SIGMA = 0.0015   # of her height: how far a garment's fitted outline may leave its pixel outline (1.3 px)
 SIDE = 3                 # (on the sheets) the colour of a key point where an edge reaches her body's outline
+AGREE = 0.02             # of her height: a point is on a garment's outline in another picture when it is this near it there (3 cm)
 EDGE_ON = 0.35           # |cos|: a vertex the camera sees more edge-on than this is on her outline in its picture
 PULL = 0.5               # a vertex of her outline this far (of her height) from the middle of her body along the line of sight counts as half of it further off in the picture
 SNAP = 0.03              # of her height: such a point is this near the model's own outline in the picture, or it is none (5 cm)
-POINT_RUN = 0.025        # of her height: along a straight edge, a key point every 4 cm (the person, 2026-12-03: 「密度高一倍」)
-POINT_TURN = 12.5        # degrees: and one more for every 12.5 degrees the edge turns
+POINT_RUN = 0.0125       # of her height: along a straight edge, a point every 2 cm (the person, 2026-12-03: 「點再更小更密」)
+POINT_TURN = 6.0         # degrees: and one more for every 6 degrees the edge turns
+DOT = (0, 0, 255)         # BGR: the one colour of the garments' points (the person: 「不用分顏色」)
 MERGE = 0.008            # of her height: two key points closer than this are one (1.3 cm)
 FIT = 0.002              # of her height: how far the 3D curve may pass a key point by (rms, 3 mm)
 MIN_EDGE = 0.01          # of her height: an edge in a picture shorter than this is a speck
@@ -272,7 +274,8 @@ def dots_of(P, L, V, F, say=lambda *a: None):
     import garment_pictures
     import shape_guide
     _, _, Lm = shape_guide.model_surface(L); s = L['floor'] - L['top']; VN, _ = _normals(V, F)
-    views = all_pictures(P); out = {k: [] for k in KINDS}; count = {}
+    from scipy import ndimage
+    views = all_pictures(P); found = []; seen_by = {}
     hues = _pieces(views['front'][0], back=True)[1] if 'front' in views else None
     for key, (pic, photo, angle, tilt) in views.items():
         m = P.mask(photo); size = m.shape[0]
@@ -281,8 +284,14 @@ def dots_of(P, L, V, F, say=lambda *a: None):
         cam = dict(shape_guide.spec_camera(angle, tilt, Lm), size=size); X, cosv = shape_guide.surface(V, F, cam, (size, size))
         _, _, f = camera.axes(cam['phi'], cam['th']); u, v = camera.project(V, cam)
         edge_on = np.abs(VN @ f) < EDGE_ON; fh = np.array([f[0], 0.0, f[2]]); pull = np.abs(V @ fh)
-        body = m & ~garment_pictures.worn(pic); n = 0
+        g = garment_pictures.worn(pic); body = m & ~g
         edges, _ = edges_2d(pic, L, body, size, outside=BESIDE, plain=True, hues=None if key == 'front' else hues)
+        if not tilt and angle in (0.0, 180.0):         # the front and the back picture can say of another picture's point whether it is on a garment's edge
+            # (in a side picture her arm hides the armhole, and the points of the back picture there were dropped):
+            line = np.zeros((size, size), np.uint8)    # its own edges (garment against body), not the garment's outline against the background
+            for _, _, c, _ in edges:
+                cv2.polylines(line, [np.round(c).astype(np.int32)], False, 1, 1)
+            seen_by[key] = (cam, X, ndimage.distance_transform_edt(line == 0), size)
         for kind, _, c, ends in edges:
             d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
             if d[-1] < MIN_EDGE * s:
@@ -294,8 +303,22 @@ def dots_of(P, L, V, F, say=lambda *a: None):
                     j = _on_outline(pts[i], u, v, edge_on, pull, s)
                     if j >= 0:
                         P3[i] = V[j]; ok[i] = True
-            out[kind].append(P3[ok]); n += int(ok.sum())
-        count[key] = n
+            found.append((key, kind, P3[ok]))
+    # one set of points on the model, and every picture a view of it: a point one picture gave must lie on a garment's
+    # outline in every level picture that sees it. What a picture shows of a garment's outline is also where something
+    # nearer hides the garment (her arm in a side picture, her head and hair from above), and those points land far from
+    # any garment's outline in the other pictures (on her thigh, on her chest): they are dropped
+    out = {k: [] for k in KINDS}; count = {}; dropped = {}
+    for key, kind, pts in found:
+        keep = np.ones(len(pts), bool)
+        for other, (cam, X, far, size) in seen_by.items():
+            if other == key or not len(pts):
+                continue
+            u, v = camera.project(pts, cam); ui = np.clip(np.round(u).astype(int), 0, size - 1); vi = np.clip(np.round(v).astype(int), 0, size - 1)
+            sees = np.linalg.norm(np.nan_to_num(X[vi, ui], nan=9e9) - pts, axis=1) < NEAR
+            keep &= ~(sees & (far[vi, ui] > AGREE * s))
+        out[kind].append(pts[keep]); count[key] = count.get(key, 0) + int(keep.sum()); dropped[key] = dropped.get(key, 0) + int((~keep).sum())
+    say('別的方向看不是衣服輪廓、丟掉的點：' + '、'.join(f'{garment_word(k)} {n} 個' for k, n in dropped.items()))
     return {k: np.concatenate(v) if v else np.zeros((0, 3)) for k, v in out.items()}, count
 
 
@@ -858,14 +881,14 @@ def dots_seen(G, Vf, Ff, V, F, cam, size, shape=None, surface=None):
     return out
 
 
-def draw_dots(im, seen_, colours, r=None):
-    """the points of dots_seen on a picture: small filled dots with a thin dark rim (the person, 2026-12-03: 「小點，作為
-    輪廓圖」)"""
-    r = r or max(2, im.shape[0] // 340)
+def draw_dots(im, seen_, colours=None, r=None):
+    """the points of dots_seen on a picture: very small dots of one colour, a dark rim one pixel wide round each (the
+    person, 2026-12-03: 「點再更小更密，不用分顏色」; 「在輪廓圖中，用這個當做衣服的輪廓」)"""
+    r = r or max(1, im.shape[0] // 500)
     for kind, pts in seen_.items():
         for x, y in pts:
             c = (int(round(x)), int(round(y)))
-            cv2.circle(im, c, r + 1, (40, 40, 40), -1, cv2.LINE_AA); cv2.circle(im, c, r, colours[kind], -1, cv2.LINE_AA)
+            cv2.circle(im, c, r + 1, (30, 30, 30), -1, cv2.LINE_AA); cv2.circle(im, c, r, DOT, -1, cv2.LINE_AA)
     return im
 
 
@@ -985,7 +1008,7 @@ def rule_sheet(P, L, out, outside=None, on='photo'):
     for key, (pic, photo, angle, tilt) in views.items():
         m = P.mask(photo); size = m.shape[0]; g = garment_pictures.worn(pic); im = P.original(photo).copy(); body = m & ~g
         edges, _ = edges_2d(pic, L, body, size, outside=BESIDE if outside is None else outside, plain=True, hues=None if key == 'front' else hues)
-        n_edge = n_meet = 0; r = max(2, size // 340)
+        n_edge = n_meet = 0; r = max(1, size // 500)
         for kind, _, c, ends in edges:
             d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
             if d[-1] < MIN_EDGE * s:
@@ -994,7 +1017,7 @@ def rule_sheet(P, L, out, outside=None, on='photo'):
             for i, q in enumerate(pts):
                 meet = (i == 0 and ends[0]) or (i == len(pts) - 1 and ends[1]); n_meet += meet; n_edge += not meet
                 cv2.circle(im, tuple(np.round(q).astype(int)), r + 1, (0, 0, 0), -1, cv2.LINE_AA)
-                cv2.circle(im, tuple(np.round(q).astype(int)), r, (255, 140, 0) if meet else (0, 0, 255), -1, cv2.LINE_AA)
+                cv2.circle(im, tuple(np.round(q).astype(int)), r, DOT, -1, cv2.LINE_AA)
         count[key] = (n_edge, n_meet)
         ys, xs = np.nonzero(g); pad = int(0.06 * s)
         if tilt:                                       # from above: the picture round the garment
