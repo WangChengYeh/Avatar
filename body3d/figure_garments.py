@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '28'                # a set found by an older way of finding it is found again
+VERSION = '29'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -50,6 +50,7 @@ OUTLINE_SIGMA = 0.0015   # of her height: how far a garment's fitted outline may
 SIDE = 3                 # (on the sheets) the colour of a key point where an edge reaches her body's outline
 NEIGH = 0.025            # of her height: the points of one edge are nearer to each other than this (4 cm)
 OFF_LINE = 0.007         # of her height: a point further than this off the line of its neighbours is not on the edge (1.2 cm)
+STANDS_OUT = 3.0         # ... and this many times as far off as its neighbours are from the curve of theirs
 LINK = 0.018             # of her height: two points of one edge that follow each other are nearer than this (3 cm)
 GROUP = 8                # a group of linked points smaller than this is away from every edge
 ALONE = 3                # a point with fewer other points than this within NEIGH is by itself
@@ -71,7 +72,7 @@ BESIDE = 0.005           # of her height: how far outside the garment the photo 
 OUTSIDE = 0.025          # of her height: how far outside the garment the model's body is looked for (4 cm: the model
                          # stands within 1-2 cm of the photo, and a garment's side looked at 2 cm out found the model's body)
 EDGE_SIGMA = 0.002       # of her height: how far an edge's fitted curve may leave the garment's outline (rms, 3 mm)
-GRAZE = 0.55             # cos: a key point the picture's camera sees more edge-on than this is where the garment goes round her
+GRAZE = 0.30             # cos: a key point the picture's camera sees more edge-on than this is where the garment goes round her
 TRUNK = (0.58, 0.20)     # the top is the trunk's: above this height, within this of the axis; below the neck
 
 
@@ -304,11 +305,18 @@ def _off_line(pts, tree=None):
 
 
 def _on_their_line(pts):
-    """(the points without those that lie off the line of their neighbours, how many were taken out)"""
+    """(the points without the few that lie off the curve of their neighbours, how many were taken out). Only a point
+    that stands out is taken: further off than OFF_LINE and more than STANDS_OUT times as far off as its neighbours
+    are from theirs. Where one edge was measured from two pictures its points lie in two rows a centimetre apart: every
+    point there is as far off as its neighbours, none stands out, and all of them stay (the person, 2026-12-03, of a
+    rule that took 65 of 400: 「丟太多點了」; the points are real, only 「離群的幾個」 go)"""
+    from scipy.spatial import cKDTree
     n0 = len(pts)
     while len(pts) > 8:
-        d = _off_line(pts); i = int(d.argmax())
-        if d[i] <= OFF_LINE:
+        tree = cKDTree(pts); d = _off_line(pts, tree); near = tree.query_ball_point(pts, NEIGH)
+        usual = np.array([np.median(d[[j for j in nb if j != i]]) if len(nb) > 1 else 0.0 for i, nb in enumerate(near)])
+        over = np.where(d > np.maximum(OFF_LINE, STANDS_OUT * usual), d, 0.0); i = int(over.argmax())
+        if over[i] <= 0:
             break
         pts = np.delete(pts, i, axis=0)
     return pts, n0 - len(pts)
