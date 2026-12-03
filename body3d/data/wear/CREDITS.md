@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- |
 | 頭髮 | `rehmanpolanski_hair_bun_brown` | Rehman Polanski | AGPL3（檔案開頭寫的；素材包頁面列為 CC0，見下） | Hair 01 |
 | 上衣 | `punkduck_sport_bra` | punkduck | CC BY 3.0 | Underwear 02 |
-| 下身 | `elvs_disco_pants_skinny` | Elvaerwyn | CC-BY | Pants 02 |
+| 下身 | `elvs_disco_pants_skinny`（現在沒有人物穿；留著是因為 `tests/test_model_wear.py` 用它當「不貼身的衣服」來測） | Elvaerwyn | CC-BY | Pants 02 |
 | 下身 | `yoga_leggings` | 這個專案（從 MakeHuman 的身體網格做的） | CC0 | 不是素材包：`python body3d/model_wear.py --tight bottom yoga_leggings 0.086 0.610`（褲腳和褲頭的高度照 Gemini `avatar_001` 放行的正面照量的） |
 
 - CC BY 的兩款：使用時要標示作者（就是這張表）。
