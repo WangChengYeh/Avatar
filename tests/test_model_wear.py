@@ -139,8 +139,14 @@ def test_a_skin_tight_garment_is_the_models_own_skin_between_two_heights(tmp_pat
     V0, d = base(); body = d['body']; floor = V0[body, 1].min(); tall = np.ptp(V0[body, 1])
     h = model_wear.load('bottom', 'leggings'); X, F = model_wear.on('bottom', 'leggings', V0)
     y = (X[:, 1] - floor) / tall
-    assert 0.05 < y.min() < 0.07 and 0.63 < y.max() < 0.66                    # ankle to waist, her feet bare
-    skin = V0[h['ref'][:, 0]]
+    assert abs(y.min() - 0.058) < 0.004 and abs(y.max() - 0.645) < 0.004      # ankle to waist, her feet bare
+    # the two ends are level all the way round: cut through the triangles, not along the mesh's own edges (the
+    # waistband had a step of 2 cm at the middle of her back, and the guides drew it)
+    lifted = lambda level: np.abs(y - level) < 0.004
+    for level in (0.058, 0.645):
+        ring = X[lifted(level)]
+        assert len(ring) > 30 and np.ptp(ring[:, 1]) / tall < 0.006
+    skin = (h['w'][:, :, None] * V0[h['ref']]).sum(1)                         # a vertex of her skin, or a point on an edge of it where an end was cut
     lift = np.linalg.norm(X - skin, axis=1)
     assert np.allclose(lift, 0.003, atol=2e-4)                                 # on her skin: tight
     assert len(h['delete']) > 0.8 * len(X) and np.isin(h['delete'], h['ref'][:, 0]).all()      # the skin under it is hidden, not the skin beside it
