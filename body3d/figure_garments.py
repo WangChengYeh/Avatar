@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '29'                # a set found by an older way of finding it is found again
+VERSION = '31'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -50,6 +50,12 @@ OUTLINE_SIGMA = 0.0015   # of her height: how far a garment's fitted outline may
 SIDE = 3                 # (on the sheets) the colour of a key point where an edge reaches her body's outline
 NEIGH = 0.025            # of her height: the points of one edge are nearer to each other than this (4 cm)
 OFF_LINE = 0.007         # of her height: a point further than this off the line of its neighbours is not on the edge (1.2 cm)
+AROUND = 0.015           # of her height: the points within this of a point say which way the edge runs there (2.5 cm)
+ALONG = 0.02             # of her height: the neighbours that pull a point in are within this of it along the edge (3.3 cm)
+ACROSS = 0.012           # ... and within this of it across the edge (2 cm)
+CATCH = 0.03             # of her height: a point by itself falls onto a row within this of it (5 cm)
+BESIDE_ROW = 0.004       # of her height: ... at most this far along the row from the row's point nearest to it
+SOFT = 0.003             # of her height: a neighbour further than this off the curve pulls less (0.5 cm)
 STANDS_OUT = 3.0         # ... and this many times as far off as its neighbours are from the curve of theirs
 LINK = 0.018             # of her height: two points of one edge that follow each other are nearer than this (3 cm)
 GROUP = 8                # a group of linked points smaller than this is away from every edge
@@ -72,7 +78,7 @@ BESIDE = 0.005           # of her height: how far outside the garment the photo 
 OUTSIDE = 0.025          # of her height: how far outside the garment the model's body is looked for (4 cm: the model
                          # stands within 1-2 cm of the photo, and a garment's side looked at 2 cm out found the model's body)
 EDGE_SIGMA = 0.002       # of her height: how far an edge's fitted curve may leave the garment's outline (rms, 3 mm)
-GRAZE = 0.30             # cos: a key point the picture's camera sees more edge-on than this is where the garment goes round her
+GRAZE = 0.30             # cos: (the 3D curves' key points only) a key point the picture's camera sees more edge-on than this is left out
 TRUNK = (0.58, 0.20)     # the top is the trunk's: above this height, within this of the axis; below the neck
 
 
@@ -304,6 +310,49 @@ def _off_line(pts, tree=None):
     return d
 
 
+def _drawn_in(pts, rounds=3):
+    """the points with every one drawn onto the curve its neighbours along the edge make, as if they pulled it (the
+    person, 2026-12-03: 「有沒有一種演算法可以像引力一樣，把離群的吸引過來？」): moving least squares. For each point:
+    the direction the edge runs in there (the long axis of the points around it); its neighbours along that direction
+    (ALONG to each side, ACROSS to the sides: the other edge of a strap, 2-3 cm away, is not among them); a parabola
+    through them, a neighbour far off it counting little; the point is moved onto the parabola, keeping its place
+    along the edge. A point that stood out comes back to the row; two rows of one edge, measured from two pictures a
+    centimetre apart, come together in one. Nothing is taken out"""
+    from scipy.spatial import cKDTree
+    pts = pts.copy()
+    for _ in range(rounds):
+        tree = cKDTree(pts); new = pts.copy(); row = np.zeros(len(pts), bool); runs = np.zeros_like(pts)
+        for i, around in enumerate(tree.query_ball_point(pts, AROUND)):
+            if len(around) < 4:
+                continue
+            q = pts[around]; _, _, vt = np.linalg.svd(q - q.mean(0)); t = vt[0]
+            cand = tree.query_ball_point(pts[i], 1.3 * ALONG); d = pts[cand] - pts[i]; al = d @ t
+            side = np.linalg.norm(d - al[:, None] * t, axis=1); use = [j for j, a_, s_ in zip(cand, al, side) if abs(a_) <= ALONG and s_ <= ACROSS and j != i]
+            if len(use) < 4:
+                continue
+            q = pts[use]; c = q.mean(0); rel = q - c; u = rel @ t; rest = rel - u[:, None] * t
+            _, _, v2 = np.linalg.svd(rest); e2 = v2[0]; v = rest @ e2
+            if np.ptp(u) < 1e-4:
+                continue
+            p = pts[i] - c; u0 = float(p @ t)
+            if u0 < u.min() - 0.3 * np.ptp(u) or u0 > u.max() + 0.3 * np.ptp(u):       # beyond the end of its neighbours: left where it is
+                continue
+            w = np.ones(len(u)); deg = 2 if len(use) >= 6 else 1
+            for _ in range(3):
+                fit = np.polyfit(u, v, deg, w=w); w = 1 / (1 + ((v - np.polyval(fit, u)) / SOFT) ** 2)
+            new[i] = c + u0 * t + float(np.polyval(fit, u0)) * e2; row[i] = True; runs[i] = t
+        pts = new
+    # a point that is in no row (it stands by itself, a few centimetres from an edge: carried onto the model from a
+    # picture that saw that place at a slant) falls onto the nearest row within CATCH, beside the point of the row it
+    # is nearest to
+    if row.any() and (~row).any():
+        on = np.nonzero(row)[0]; far, j = cKDTree(pts[on]).query(pts[~row]); j = on[j]; loose = np.nonzero(~row)[0]
+        for i, jj, d in zip(loose, j, far):
+            if d <= CATCH:
+                a = float(np.clip((pts[i] - pts[jj]) @ runs[jj], -BESIDE_ROW, BESIDE_ROW)); pts[i] = pts[jj] + a * runs[jj]
+    return pts
+
+
 def _on_their_line(pts):
     """(the points without the few that lie off the curve of their neighbours, how many were taken out). Only a point
     that stands out is taken: further off than OFF_LINE and more than STANDS_OUT times as far off as its neighbours
@@ -346,6 +395,7 @@ def dots_of(P, L, V, F, say=lambda *a: None):
         cam = dict(shape_guide.spec_camera(angle, tilt, Lm), size=size); X, cosv = shape_guide.surface(V, F, cam, (size, size))
         _, _, f = camera.axes(cam['phi'], cam['th']); u, v = camera.project(V, cam)
         edge_on = np.abs(VN @ f) < EDGE_ON; fh = np.array([f[0], 0.0, f[2]]); pull = np.abs(V @ fh)
+        away, (ny, nx) = ndimage.distance_transform_edt(np.isnan(X[..., 0]), return_indices=True)
         g = garment_pictures.worn(pic); body = skin_of(P.original(photo) if hasattr(P, 'original') else P.image(photo), m, g) if tilt else m & ~g
         edges, _ = edges_2d(pic, L, body, size, outside=BESIDE, plain=True, hues=None if key == 'front' else hues, ground=~m)
         line = np.zeros((size, size), np.uint8)
@@ -361,7 +411,12 @@ def dots_of(P, L, V, F, say=lambda *a: None):
             if d[-1] < MIN_EDGE * s:
                 continue
             pts = _by_bend(c, d, s); q = np.round(pts).astype(int); q[:, 0] = q[:, 0].clip(0, size - 1); q[:, 1] = q[:, 1].clip(0, size - 1)
-            P3 = X[q[:, 1], q[:, 0]]; ok = ~np.isnan(P3[:, 0]) & (np.abs(cosv[q[:, 1], q[:, 0]]) > GRAZE)
+            P3 = X[q[:, 1], q[:, 0]]; ok = ~np.isnan(P3[:, 0])
+            # a point of the garment's edge that falls just beside the model in the picture (the photo's figure is a
+            # little wider there than the model) is drawn to the model's nearest point, not dropped (the person,
+            # 2026-12-03: 「輪廓圖的點丟太多」)
+            miss = ~ok & (away[q[:, 1], q[:, 0]] <= SNAP * s)
+            P3[miss] = X[ny[q[miss, 1], q[miss, 0]], nx[q[miss, 1], q[miss, 0]]]; ok |= miss
             guess = np.zeros(len(pts), bool)
             for i, end in ((0, ends[0]), (len(pts) - 1, ends[1])):
                 if end:
@@ -416,7 +471,7 @@ def dots_of(P, L, V, F, say=lambda *a: None):
         # 一個都是真實的，都必須要遵守；離群的要修掉，這樣就會變成一個標準的基石」): a point of an edge lies on the line its
         # neighbours along the edge make. The point furthest off that line is taken out, one at a time, until none is
         # more than OFF_LINE off
-        out[k], off = _on_their_line(out[k]); lone += off
+        out[k] = _drawn_in(out[k])
     say(f'位置是猜的、側面圖沒有證實而丟掉的點：{unsure} 個；落單、丟掉的點：{lone} 個')
     return out, count
 
