@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '17'                # a set found by an older way of finding it is found again
+VERSION = '18'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -48,6 +48,8 @@ WALL = 0.004             # of her height: the vertices this near a curve wall th
 LIFT = 0.004             # of her height: how far a garment stands off the body (7 mm at 165 cm)
 OUTLINE_SIGMA = 0.0015   # of her height: how far a garment's fitted outline may leave its pixel outline (1.3 px)
 SIDE = 3                 # (on the sheets) the colour of a key point where an edge reaches her body's outline
+EDGE_ON = 0.35           # |cos|: a vertex the camera sees more edge-on than this is on her outline in its picture
+PULL = 0.5               # a vertex of her outline this far (of her height) from the middle of her body along the line of sight counts as half of it further off in the picture
 SNAP = 0.03              # of her height: such a point is this near the model's own outline in the picture, or it is none (5 cm)
 POINT_RUN = 0.025        # of her height: along a straight edge, a key point every 4 cm (the person, 2026-12-03: 「密度高一倍」)
 POINT_TURN = 12.5        # degrees: and one more for every 12.5 degrees the edge turns
@@ -172,27 +174,35 @@ def _side(im, m, L, cam, V, F, VN, mesh, garment=None):
     return sees, out
 
 
-def _pieces(garment):
+def _pieces(garment, hues=None, back=False):
     """{'top', 'bot': mask} of a garment picture: what is not white, in two by colour (the two clusters of its
-    colours; the one that sits higher is the top)"""
+    colours; the one that sits higher is the top). hues: {'top', 'bot': the hue of each}, as another picture of the
+    same clothes has them (the front one): a picture that shows one garment only, or the two side by side (from above),
+    is then split by those. back=True: (the masks, the hues found)"""
     import garment_pictures
     m = garment_pictures.worn(garment); lab = cv2.cvtColor(garment, cv2.COLOR_BGR2LAB).reshape(-1, 3).astype(np.float32)
     on = m.reshape(-1); x = np.ascontiguousarray(lab[on][:, 1:])      # the hue only: a shadow on the pink top is darker, not grey
-    _, lbl, _ = cv2.kmeans(x, 2, None, (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.5), 4, cv2.KMEANS_PP_CENTERS)
-    rows = np.nonzero(on)[0] // garment.shape[1]; lbl = lbl.ravel()
-    top = 0 if rows[lbl == 0].mean() < rows[lbl == 1].mean() else 1
+    if hues:
+        lbl = (np.linalg.norm(x - np.array(hues['bot']), axis=1) < np.linalg.norm(x - np.array(hues['top']), axis=1)).astype(int); top = 0
+    else:
+        _, lbl, _ = cv2.kmeans(x, 2, None, (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.5), 4, cv2.KMEANS_PP_CENTERS)
+        rows = np.nonzero(on)[0] // garment.shape[1]; lbl = lbl.ravel()
+        top = 0 if rows[lbl == 0].mean() < rows[lbl == 1].mean() else 1
+        hues = dict(top=x[lbl == top].mean(0).tolist(), bot=x[lbl != top].mean(0).tolist())
     out = {}
     for kind, which in (('top', top), ('bot', 1 - top)):
         k = np.zeros(on.shape, np.uint8); k[np.nonzero(on)[0][lbl == which]] = 1; k = k.reshape(m.shape)
         k = cv2.morphologyEx(k, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
         n, cc, st, _ = cv2.connectedComponentsWithStats(k)                  # the garment is its large pieces; specks go
+        if n < 2:                                      # this view shows none of this garment
+            out[kind] = np.zeros(m.shape, bool); continue
         keep = [i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= 0.05 * st[1:, cv2.CC_STAT_AREA].max()]
         piece = np.isin(cc, keep).astype(np.uint8)
         # a garment has no holes: what is inside its outline is the garment (a fold or a shadow left a speck of the
         # other colour, and a border round it)
         cs, _ = cv2.findContours(piece, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         full = np.zeros_like(piece); cv2.drawContours(full, cs, -1, 1, -1); out[kind] = full > 0
-    return out
+    return (out, hues) if back else out
 
 
 def pictures(P):
@@ -215,6 +225,78 @@ def pictures(P):
             return out, '衣服圖'
         d = os.path.dirname(d)
     return None, '沒有衣服圖'
+
+
+def all_pictures(P):
+    """every garment picture of the figure whose photos P are, drawn from the photo P has now: {'front' | 'back' |
+    'left' | 'right' | 'top': (picture, the photo's name, angle, tilt)} (the person, 2026-12-03: 「衣服的點要正面背面
+    左側右側的點」「還要俯視」)"""
+    import garment_pictures
+    d = os.path.abspath(P.folder); out = {}
+    for _ in range(4):
+        g = os.path.join(d, garment_pictures.FOLDER)
+        if os.path.isdir(g):
+            for key, (photo, name, word) in garment_pictures.NAMES.items():
+                pic = os.path.join(g, name + '.jpg'); src = os.path.join(g, f'source_{key}.jpg')
+                if os.path.isfile(pic) and os.path.isfile(src) and P.has(photo) and open(src, 'rb').read() == open(P.path(photo), 'rb').read():
+                    out[key] = (cv2.imread(pic), photo) + tuple(garment_pictures.ANGLES[key])
+            break
+        d = os.path.dirname(d)
+    return out
+
+
+def _on_outline(q, u, v, edge_on, pull, s):
+    """the vertex of the model a point of her outline in a picture is: among the vertices this camera sees edge-on
+    (`edge_on`) within SNAP of the point in the picture, the nearest, one further from the middle of her body along the
+    camera's line of sight (`pull`) counting as further away. Her outline in a front photo, under her arm, is her
+    flank: on a model with a large bust the nearest outline was the side of the breast, 5 cm forward, and the points
+    of the armhole there ran off (the person, 2026-12-03: 「腋下的點跑掉了」). -1 when there is none"""
+    d = np.hypot(u - q[0], v - q[1]); ok = edge_on & (d <= SNAP * s)
+    if not ok.any():
+        return -1
+    i = np.nonzero(ok)[0]
+    return int(i[np.argmin(d[i] / s + PULL * pull[i])])
+
+
+def garment_word(key):
+    import garment_pictures
+    return garment_pictures.NAMES[key][2]
+
+
+def dots_of(P, L, V, F, say=lambda *a: None):
+    """the garments' points on the model, from every garment picture there is (all_pictures), by the person's rule
+    (2026-12-03): where the garment's outline has her body beside it, points (many where it bends, few where it is
+    straight); where it has the background beside it, none; where the three meet, a point. Her body beside a garment is
+    what the photo shows of her there. Each point is carried onto the model through the camera of its picture.
+    Returns ({kind: points (n, 3)}, {view: how many})"""
+    import garment_pictures
+    import shape_guide
+    _, _, Lm = shape_guide.model_surface(L); s = L['floor'] - L['top']; VN, _ = _normals(V, F)
+    views = all_pictures(P); out = {k: [] for k in KINDS}; count = {}
+    hues = _pieces(views['front'][0], back=True)[1] if 'front' in views else None
+    for key, (pic, photo, angle, tilt) in views.items():
+        m = P.mask(photo); size = m.shape[0]
+        if pic.shape[:2] != m.shape[:2]:
+            continue
+        cam = dict(shape_guide.spec_camera(angle, tilt, Lm), size=size); X, cosv = shape_guide.surface(V, F, cam, (size, size))
+        _, _, f = camera.axes(cam['phi'], cam['th']); u, v = camera.project(V, cam)
+        edge_on = np.abs(VN @ f) < EDGE_ON; fh = np.array([f[0], 0.0, f[2]]); pull = np.abs(V @ fh)
+        body = m & ~garment_pictures.worn(pic); n = 0
+        edges, _ = edges_2d(pic, L, body, size, outside=BESIDE, plain=True, hues=None if key == 'front' else hues)
+        for kind, _, c, ends in edges:
+            d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
+            if d[-1] < MIN_EDGE * s:
+                continue
+            pts = _by_bend(c, d, s); q = np.round(pts).astype(int); q[:, 0] = q[:, 0].clip(0, size - 1); q[:, 1] = q[:, 1].clip(0, size - 1)
+            P3 = X[q[:, 1], q[:, 0]]; ok = ~np.isnan(P3[:, 0]) & (np.abs(cosv[q[:, 1], q[:, 0]]) > GRAZE)
+            for i, end in ((0, ends[0]), (len(pts) - 1, ends[1])):
+                if end:
+                    j = _on_outline(pts[i], u, v, edge_on, pull, s)
+                    if j >= 0:
+                        P3[i] = V[j]; ok[i] = True
+            out[kind].append(P3[ok]); n += int(ok.sum())
+        count[key] = n
+    return {k: np.concatenate(v) if v else np.zeros((0, 3)) for k, v in out.items()}, count
 
 
 EDGES = {'top': ('hem', 'neck', 'arm_r', 'arm_l'), 'bot': ('waist', 'leg_r', 'leg_l')}
@@ -480,7 +562,7 @@ def _edge_of_2d(kind, p, inward, cx, s):
                     np.where(np.abs(p[:, 0] - cx) < NECK_X * s, 1, 2))))
 
 
-def edges_2d(pic, L, body, size, outside=None, plain=False):
+def edges_2d(pic, L, body, size, outside=None, plain=False, hues=None):
     """the edges of the garments in one garment picture, each fitted with its own smooth curve in the picture (the
     person, 2026-12-03: 「Python code 把衣服圖 curve fitting」): [(kind, 0 | 1 | 2 (see _edge_of_2d), points (n, 2))],
     and the outline with the label of every point, for the sheet. body: the model's figure seen by this picture's
@@ -488,7 +570,7 @@ def edges_2d(pic, L, body, size, outside=None, plain=False):
     nothing is, the garment goes on round her side and the outline there is no edge of it"""
     from scipy.interpolate import splev, splprep
     s = L['floor'] - L['top']; cx = L['cx']; out = []; shown = []
-    for kind, mask in _pieces(pic).items():
+    for kind, mask in _pieces(pic, hues).items():
         for p, inward in outline_2d(mask, OUTLINE_SIGMA * s):
             lab = np.zeros(len(p), int) if plain else _edge_of_2d(kind, p, inward, cx, s)      # plain: body outside or not, no more
             q = np.round(p - inward * (OUTSIDE if outside is None else outside) * s).astype(int); q[:, 0] = q[:, 0].clip(0, size - 1); q[:, 1] = q[:, 1].clip(0, size - 1)
@@ -610,11 +692,11 @@ def fit(P, L, say=lambda *a: None):
         wear[k] = np.nonzero(mesh.smooth(mesh.fill(x[k], known), 2) > 0.5)[0].tolist()
     points = {e: np.concatenate(got[k][e]).round(5).tolist() for k in KINDS for e in EDGES[k] if got[k][e]}
     points['meets'] = meets.round(5).tolist()      # those of them that are where an edge reaches her body's outline
-    dots = {}
-    for k in KINDS:                                # each garment's points as (triangle, weights): they lie on the model however it stands
-        pts_ = [np.concatenate(got[k][e]) for e in EDGES[k] if got[k][e]]
-        if pts_:
-            face, bary = _fix(np.concatenate(pts_), V, F); dots[k] = dict(face=face.tolist(), bary=np.round(bary, 5).tolist())
+    dots = {}; found, count = dots_of(P, L, V, F, say)
+    for k, pts_ in found.items():                  # each garment's points as (triangle, weights): they lie on the model however it stands
+        if len(pts_):
+            face, bary = _fix(pts_, V, F); dots[k] = dict(face=face.tolist(), bary=np.round(bary, 5).tolist())
+    say('衣服的點：' + '、'.join(f'{garment_word(k)} {n} 個' for k, n in count.items()))
     say(f'邊碰到身體輪廓（身體和背景交界）的點：{len(meets)} 個')
     return dict(curves=curves, wear=wear, on=int(len(F)), missing=missing, photos=[guides.FULL[0], guides.FULL[180]], points=points, dots=dots,
                 source=source, shown={str(a): dict(outline=[(k, p[::3].round(1).tolist(), lab[::3].tolist()) for k, p, lab in o],
