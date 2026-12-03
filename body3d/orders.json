@@ -11,11 +11,21 @@
    "cm": 165,
    "hair": "rehmanpolanski_hair_bun_brown",
    "top": "punkduck_sport_bra",
-   "bottom": "yoga_leggings"
+   "bottom": "yoga_leggings",
+   "colours": {
+    "hair": "#50392b",
+    "top": "#9e7377",
+    "bottom": "#403f44"
+   }
   },
   "keep": [],
   "through": "2026-12-03-leggings-model",
-  "ease_to": 1
+  "ease_to": 1,
+  "follow": true,
+  "front_redo": {
+   "digest": "4ab480ed9965",
+   "note": "身體、緊身褲、上衣、姿勢都照模型畫得很準（外形 1.7 mm），臉也是同一個人，這些都不要變。只有頭髮要改：這一張的頭髮偏灰偏暗，她的頭髮是暖的紅棕色（和長相表一樣）。原因在我：模型圖把頭髮畫成深灰色。現在模型圖上的頭髮是她的棕色、上衣和褲子也是她衣服的顏色，照新的模型圖重畫這一張：髮型和髮髻的位置照模型，髮色照模型頭髮的顏色，畫成真的髮絲，髮際線自然一點。"
+  }
  },
  "chatgpt/avatar_001": {
   "do": "staged",

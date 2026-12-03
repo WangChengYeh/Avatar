@@ -506,7 +506,10 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         if state is not None and fd and not front_released(ws, n, photos, state):
             P_ = guides.Photos(photos); guides.the_model(model, cache)
             if not any(x['level'] == 'FAIL' for x in guides.check_stage(P_, 'front', False)):       # in the frame of the spec
-                seen = loop.setdefault('seen', {}); on = seen.setdefault(fd, loop.get('guide'))    # the model its guide showed; None: no model
+                # the model its guide showed; None: no model. A model that wears a hair or clothes is the guide of the
+                # very first front photo too (the person, 2026-12-03: the photo aligns to the model's hair and clothes;
+                # then the model's face follows the photo), so that photo is not set aside for having had no model
+                seen = loop.setdefault('seen', {}); on = seen.setdefault(fd, loop.get('guide') or ('build' if guides.wears() else None))
                 left = lambda: [x for x in guides.check_front(P_, True) if x['item'].startswith('模板')]
                 try:
                     import model_build

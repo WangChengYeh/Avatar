@@ -37,6 +37,22 @@ def names(kind):
     return sorted(n for n in (os.listdir(d) if os.path.isdir(d) else []) if os.path.isfile(os.path.join(d, n, n + '.mhclo')))
 
 
+def colours(build):
+    """{kind: (b, g, r)} of the colours a build gives what its model wears ({'colours': {'hair': '#50392b', ...}}): her
+    own hair colour and the colours of her clothes, so the model picture shows them. The kinds it does not name keep
+    the model's plain tints. Gemini avatar_001 v118, 2026-12-03: the model's hair was drawn dark grey and the front
+    photo made from that picture came out with greyer, darker hair than hers"""
+    out = {}
+    for k, v in ((build or {}).get('colours') or {}).items():
+        v = str(v).lstrip('#')
+        if k in KINDS and len(v) == 6:
+            try:
+                out[k] = (int(v[4:6], 16), int(v[2:4], 16), int(v[0:2], 16))
+            except ValueError:
+                pass
+    return out
+
+
 def worn(build):
     """{kind: name} of what a build names ({'hair': ..., 'top': ..., 'bottom': ...}); the kinds it does not name are left out"""
     return {k: str((build or {})[k]) for k in KINDS if (build or {}).get(k)}
