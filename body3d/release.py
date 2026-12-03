@@ -14,6 +14,10 @@ DEST/Release <N>/ gets (the person, 2026-12-02: "Release 內的file name 要有r
     <agent>_<avatar>_release_<N>_poses.jpg           nine yoga poses (gate 4)
     <agent>_<avatar>_release_<N>_yoga_coach_demo.mp4 the yoga coach demo, 60 s, with sound (demo/)
     <agent>_<avatar>_release_<N>_athlete_demo.mp4    the athlete demo, 60 s, with sound (demo/)
+    <agent>_<avatar>_release_<N>_body_compare.jpg    photo beside result, the body from eight sides (run_all's deliver/review)
+    <agent>_<avatar>_release_<N>_head_compare.jpg    photo beside result, the head from eight sides
+    <agent>_<avatar>_release_<N>_REVIEW.md           Claude's review: what is good, what is wrong and whose it is, what
+                                                     happens next (--review; without it the script ends with code 3)
     <agent>_<avatar>_release_<N>_QUALITY.md          the quality out of 100 (release_score.py)
     <agent>_<avatar>_release_<N>_README.md           what this is, the gates, what is in the folder
 
@@ -178,7 +182,9 @@ def readme(pre, who, release, out, res, files, missing, below, notes=None):
              '## 檔案', '']
     what = {'rigged.glb': '帶骨架，無光照材質（照片已含光影，建議用這個）', 'rigged_lit.glb': '帶骨架，一般 PBR 材質', 'preview.jpg': '成品四個方向',
             'arms_down.jpg': '手放下來，六個方向（第 4 關）', 'poses.jpg': '九個瑜伽姿勢（第 4 關）', 'yoga_coach_demo.mp4': '瑜伽教練 demo，60 秒，有聲音',
-            'athlete_demo.mp4': '運動選手 demo，60 秒，有聲音', 'QUALITY.md': '品質分數', 'README.md': '這一頁'}
+            'athlete_demo.mp4': '運動選手 demo，60 秒，有聲音', 'QUALITY.md': '品質分數', 'README.md': '這一頁',
+            'REVIEW.md': 'Claude 的評價：好的地方、毛病是誰的、接下來怎麼做（先看這一份）',
+            'body_compare.jpg': '全身 8 個角度，每一組左邊是照片、右邊是成品', 'head_compare.jpg': '頭 8 個角度，每一組左邊是照片、右邊是成品'}
     lines += [f'- `{pre}{f}`：{what[f]}' + (f'（{notes[f]}）' if notes and f in notes else '') for f in files]
     if missing:
         lines += ['', '## 這一次沒有的', ''] + [f'- `{pre}{f}`：{why}' for f, why in missing]
@@ -186,7 +192,20 @@ def readme(pre, who, release, out, res, files, missing, below, notes=None):
     return '\n'.join(lines)
 
 
-def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print):
+REVIEW_PARTS = ('一句話', '好的地方', '毛病', '決定')       # what Claude's review of a release has to say (docs/Release-Quality.md)
+COMPARE = (('04_body_compare.jpg', 'body_compare.jpg'), ('05_head_compare.jpg', 'head_compare.jpg'))    # run_all's deliver/review: photo beside result
+
+
+def review_gaps(path):
+    """what a review lacks: [] when it can go into the release. The person, 2026-12-04: 「每個 Release Claude 都要給出
+    評價放在 release 目錄」. A score says how far; the review says what is wrong, whose it is and what happens next"""
+    if not path or not os.path.exists(path):
+        return ['沒有評價的檔（--review）']
+    text = open(path, encoding='utf-8').read()
+    return [f'少了「{part}」那一段' for part in REVIEW_PARTS if f'## {part}' not in text] + (['太短，不到 200 個字'] if len(text) < 200 else [])
+
+
+def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print, review=None):
     """put the release together; returns (folder, files, missing, reaches its bar)"""
     pre = prefix(agent, avatar, release); dest = os.path.join(to, f'Release {release}'); os.makedirs(dest, exist_ok=True)
     who = f'{agent[:1].upper() + agent[1:]} {avatar}' if agent != 'chatgpt' else f'ChatGPT {avatar}'
@@ -213,6 +232,16 @@ def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print)
             demo_video(name, page, sound, crf, unlit, agent, os.path.join(dest, pre + f), say=say); files.append(f); notes[f] = note
         except Exception as error:                               # a release without its videos is said to be without them, not half-made
             missing.append((f, f'沒有做成：{error}')); say(f'  {title} 沒有做成：{error}')
+    for src, name in COMPARE:                              # the pictures the review points at
+        f = os.path.join(out, 'deliver', 'review', src)
+        if os.path.exists(f):
+            shutil.copyfile(f, os.path.join(dest, pre + name)); files.append(name)
+        else:
+            missing.append((name, '這一次的輸出沒有照片和成品的對照圖（deliver/review/）'))
+    if review and not review_gaps(review):
+        shutil.copyfile(review, os.path.join(dest, pre + 'REVIEW.md')); files.append('REVIEW.md')
+    else:
+        missing.append(('REVIEW.md', 'Claude 的評價：' + '、'.join(review_gaps(review))))
     open(os.path.join(dest, pre + 'QUALITY.md'), 'w', encoding='utf-8').write(release_score.page(res, release=str(release), who=who)); files.append('QUALITY.md')
     files.append('README.md')
     open(os.path.join(dest, pre + 'README.md'), 'w', encoding='utf-8').write(readme(pre, who, release, out, res, files, missing, below, notes))
@@ -224,8 +253,9 @@ def main(argv=None):
     ap.add_argument('out'); ap.add_argument('--agent', required=True); ap.add_argument('--avatar', default='avatar_001'); ap.add_argument('--release', required=True)
     ap.add_argument('--seen', help='看出來的分數（release_score.py 的 seen.json）'); ap.add_argument('--to', default='.')
     ap.add_argument('--no-demos', action='store_true', help='不錄兩支 demo 影片'); ap.add_argument('--below-bar', action='store_true', help='沒有達到門檻也照發（結束碼 0）')
+    ap.add_argument('--review', help='Claude 對這一份的評價（Markdown；要有「一句話」「好的地方」「毛病」「決定」四段，見 docs/Release-Quality.md）')
     a = ap.parse_args(argv)
-    dest, files, missing, reached = build(a.out, a.agent, a.avatar, a.release, a.seen, a.to, not a.no_demos)
+    dest, files, missing, reached = build(a.out, a.agent, a.avatar, a.release, a.seen, a.to, not a.no_demos, review=a.review)
     print(f'{dest}：{len(files)} 個檔')
     for f in files:
         print('  ' + prefix(a.agent, a.avatar, a.release) + f)
@@ -233,6 +263,10 @@ def main(argv=None):
         print(f'  （沒有）{prefix(a.agent, a.avatar, a.release)}{f}：{why}')
     if not reached:
         print(f'這個 release 沒有達到 {a.release} 的門檻（見 QUALITY.md）。' + ('照發（--below-bar）。' if a.below_bar else '要照發請加 --below-bar。'))
+    gaps = review_gaps(a.review)
+    if gaps:
+        print('這一份不能發：每一個 release 都要有 Claude 的評價（' + '、'.join(gaps) + '）。寫好再用 --review 帶進來。')
+        return 3
     return 0 if reached or a.below_bar else 2
 
 
