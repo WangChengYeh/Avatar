@@ -33,7 +33,7 @@
 | `body3d/run_all.py <photos> <output> --name <名稱>` | 整條流程（照片 → GLB），停或不停都打包各階段結果 |
 | `body3d/check_turnaround.py <photos>` | 只跑照片檢查（第 1 關） |
 | `body3d/run_all.py <photos> <新的輸出> --reuse <上一版的輸出>` | 同一組照片換了程式重跑：沿用上一版裡程式沒變的步驟（每一步的指紋記在 `work/checkpoint.json`），見 [SOP](SOP.md#改了程式之後從哪一步重跑) |
-| `body3d/guides.py <photos> [<out>]` | 分段畫（先給輪廓再畫）：照七段量已有的照片、寫出下一段的輪廓圖與 `guides.md`；`--check` 只量。平常由 next_step 的 DRAW 狀態呼叫 |
+| `body3d/guides.py <photos> [<out>]` | 分段畫（先給輪廓再畫）：照七段量已有的照片、寫出下一段的輪廓圖與 `guides.md`；`--check` 只量。模型的頭髮、上衣、褲子都有時，輪廓圖是模型圖加點，上面沒有照片（guides 1.14.0，`model_only`、`model_guide`、`model_seen`）。平常由 next_step 的 DRAW 狀態呼叫 |
 | `body3d/shape_guide.py`、`body3d/data/mh_template.npz`、`body3d/data/mh_face.npz` | 模型圖與輪廓圖裡的線（guides 1.1.3）：`model_picture` 把人體模板從任一台規格相機畫成灰色人像（正面那張直接拿來生成正面照，其餘墊在輪廓圖底下）；把模板貼合到水平照片的輪廓，正面、背面、側面照貼上去，轉到要畫的角度得到衣服的邊線；`garment_levels` 讀正面照、背面照的衣服高度。由 `guides.py` 呼叫。模板檔是標準的 MakeHuman 網格，T 字姿勢、兩腿筆直（2026-11-29 重擺；原本那份是替 luna 擺的，手臂後斜、身體後仰）；`mh_face.npz` 是模板臉上 468 個特徵點在它表面的位置（`build_face` 跑一次） |
 | `body3d/state_page.py` | 走過的路（guides 1.1.7）：`next_step` 每次決定記一筆到 `<avatar>/trace.json`，畫成 `<avatar>/state_machine.html`；`--workspace` 可以只重畫那一頁。只記錄，不產生結果 |
 | `body3d/model_build.py`、`body3d/data/mh_model.build` | 模型的身材（guides 1.1.5）：把人體模板的拉桿找到量起來是指定的罩杯（胸部體積）、體重、身高；`--measure` 量一個模型。預設 F、45 公斤、165 公分的模型就是 repo 裡的 `mh_template.npz`，它的紀錄在 `mh_model.build`（JSON；不叫 `.json` 是因為 `run_all.code_hash` 會把 `body3d/` 下的 `.json` 都當成會改變結果的程式）。別的身材要 Blender |
