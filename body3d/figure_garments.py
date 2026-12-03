@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '26'                # a set found by an older way of finding it is found again
+VERSION = '27'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -49,6 +49,7 @@ LIFT = 0.004             # of her height: how far a garment stands off the body 
 OUTLINE_SIGMA = 0.0015   # of her height: how far a garment's fitted outline may leave its pixel outline (1.3 px)
 SIDE = 3                 # (on the sheets) the colour of a key point where an edge reaches her body's outline
 NEIGH = 0.025            # of her height: the points of one edge are nearer to each other than this (4 cm)
+OFF_LINE = 0.007         # of her height: a point further than this off the line of its neighbours is not on the edge (1.2 cm)
 LINK = 0.018             # of her height: two points of one edge that follow each other are nearer than this (3 cm)
 GROUP = 8                # a group of linked points smaller than this is away from every edge
 ALONE = 3                # a point with fewer other points than this within NEIGH is by itself
@@ -282,6 +283,31 @@ def skin_of(photo, figure, garment):
     return cv2.morphologyEx(skin.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)) > 0
 
 
+def _off_line(pts, tree=None):
+    """how far each point lies off the straight line through its neighbours (those within NEIGH of it, itself left
+    out): the points of one edge follow one another, so a point of the edge is on that line, give or take the edge's
+    bend. 0 for a point with fewer than three neighbours"""
+    tree = tree or __import__('scipy.spatial', fromlist=['cKDTree']).cKDTree(pts); d = np.zeros(len(pts))
+    for i, near in enumerate(tree.query_ball_point(pts, NEIGH)):
+        near = [j for j in near if j != i]
+        if len(near) < 3:
+            continue
+        q = pts[near]; c = q.mean(0); _, _, vt = np.linalg.svd(q - c); v = pts[i] - c
+        d[i] = float(np.linalg.norm(v - (v @ vt[0]) * vt[0]))
+    return d
+
+
+def _on_their_line(pts):
+    """(the points without those that lie off the line of their neighbours, how many were taken out)"""
+    n0 = len(pts)
+    while len(pts) > 8:
+        d = _off_line(pts); i = int(d.argmax())
+        if d[i] <= OFF_LINE:
+            break
+        pts = np.delete(pts, i, axis=0)
+    return pts, n0 - len(pts)
+
+
 def garment_word(key):
     import garment_pictures
     return garment_pictures.NAMES[key][2]
@@ -372,6 +398,11 @@ def dots_of(P, L, V, F, say=lambda *a: None):
             pairs = cKDTree(out[k]).query_pairs(LINK, output_type='ndarray')
             n = len(out[k]); _, comp = connected_components(coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n)), directed=False)
             big = np.bincount(comp)[comp] >= GROUP; lone += int((~big).sum()); out[k] = out[k][big]
+        # every point that is left has to be one the image tool can be held to (the person, 2026-12-03: 「輪廓線那個點一個
+        # 一個都是真實的，都必須要遵守；離群的要修掉，這樣就會變成一個標準的基石」): a point of an edge lies on the line its
+        # neighbours along the edge make. The point furthest off that line is taken out, one at a time, until none is
+        # more than OFF_LINE off
+        out[k], off = _on_their_line(out[k]); lone += off
     say(f'位置是猜的、側面圖沒有證實而丟掉的點：{unsure} 個；落單、丟掉的點：{lone} 個')
     return out, count
 
