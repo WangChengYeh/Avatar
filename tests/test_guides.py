@@ -86,10 +86,17 @@ def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
     P = g.Photos(photos); L = g.front_lines(P.mask(g.FULL[0]))
     # the back view: the front outline flipped, as a filled shape
     back = cv2.imread(os.path.join(out, st['files'][g.FULL[180]]))
-    line = (np.abs(back.astype(int) - g.BLUE).sum(2) < 90).astype(np.uint8)       # the blue outline, filled in
-    cnt, _ = cv2.findContours(line, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    shape = cv2.erode(cv2.drawContours(np.zeros_like(line), cnt, -1, 1, -1), np.ones((5, 5), np.uint8)) > 0   # the line is 4 px
-    assert g.differ(shape, P.mask(g.FULL[0])[:, ::-1]) < 1.5
+    # a row of small blue points on the flipped front outline (the person, 2026-12-03: 「輪廓圖應該一個一個點」; the back
+    # and the right side too: 「要」), not a line
+    blue = np.abs(back.astype(int) - g.BLUE).sum(2) < 110
+    flipped = (P.mask(g.FULL[0]) > 0)[:, ::-1]
+    edge = flipped & (cv2.erode(flipped.astype(np.uint8), np.ones((3, 3), np.uint8)) == 0)
+    near = cv2.dilate(edge.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    assert blue.sum() > 300 and (blue & ~near).sum() < 0.05 * blue.sum()            # the points lie on that outline
+    reach = cv2.dilate(blue.astype(np.uint8), np.ones((41, 41), np.uint8)) > 0
+    assert reach[edge].mean() > 0.97                                              # all the way round it
+    n_, _ = cv2.connectedComponents(blue.astype(np.uint8))
+    assert n_ > 150                                                               # many separate points
     # two make four: the left side first. No arm lines, a box for the hand seen end-on, and the template's side
     # outline below the shoulders: a front and a back photo do not say how deep the body is or how it stands, so
     # the figure is drawn in the template's stance
@@ -109,7 +116,7 @@ def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
     st = g.make(photos, out)                                                      # then the right side, on the left one's flip
     assert st['stage'] == 3 and st['draw'] == [g.FULL[270]]
     d270 = cv2.imread(os.path.join(out, st['files'][g.FULL[270]]))
-    assert (np.abs(d270.astype(int) - g.BLUE).sum(2) < 40).sum() > 2000 and '身體照模型' not in open(st['guides'], encoding='utf-8').read()
+    assert (np.abs(d270.astype(int) - g.BLUE).sum(2) < 110).sum() > 300 and '身體照模型' not in open(st['guides'], encoding='utf-8').read()
     # four make eight: the four diagonals together, the right ones like the left ones (the user, 2026-12-01: "改！";
     # the image tool does not follow a diagonal's flipped outline)
     some(synth_set, photos, [g.FULL[270]])
@@ -149,7 +156,7 @@ def test_a_level_photo_off_its_flipped_outline_is_named(synth_set, tmp_path):
     items = {r['item'] for r in st['results'] if r['level'] == 'FAIL'}
     assert items == {'翻轉的輪廓'}
     guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][g.FULL[270]]))
-    assert (np.abs(guide.astype(int) - g.BLUE).sum(2) < 40).sum() > 2000          # the outline to redraw it on
+    assert (np.abs(guide.astype(int) - g.BLUE).sum(2) < 110).sum() > 300          # the outline to redraw it on, as points
     assert '沒有照著線' in open(st['guides'], encoding='utf-8').read()
 
 
