@@ -230,7 +230,8 @@
 
 ## 8. Release
 
-- **用 `body3d/release.py` 組**（2026-12-02）：一個指令組出整個資料夾，不要手動拼。裡面有 GLB（不受光、受光）、圖、瑜伽教練和運動選手兩支有聲音的 demo mp4、品質頁、說明頁。
+- **用 `body3d/release.py` 組**（2026-12-02）：一個指令組出整個資料夾，不要手動拼。裡面有 GLB（不受光、受光）、圖、照片和成品的對照圖、瑜伽教練和運動選手兩支有聲音的 demo mp4、你的評價、品質頁、說明頁。
+- **每一份都要有你的評價**（2026-12-04：「每個 Release Claude 都要給出評價放在 release 目錄」）：`…_REVIEW.md`，四段：一句話（能不能交付）、好的地方、毛病（看到什麼、哪幾個角度、照片的還是程式的、怎麼修）、決定（接下來做什麼）。看過成品和照片的對照圖才寫；用 `--review` 帶進 `release.py`，沒有它這一份發不出去。寫法在 [docs/Release-Quality.md](docs/Release-Quality.md)。
 - **放哪裡**：雲端硬碟 `avatar/<執行者>/<avatar>/Release <N>/`，每個 avatar 各一份。不放最上層，不放 GitHub。
 - **檔名都帶 release 號碼**（2026-12-02）：`<執行者>_<avatar>_release_<N>_<內容>`，例如 `…_rigged.glb`、`…_rigged_lit.glb`、`…_preview.jpg`、`…_arms_down.jpg`、`…_README.md`、`…_QUALITY.md`。
 - **同一號換成新的成品**：原本的搬到裡面的 `舊的 <body3d 版本>/`，檔名是 `…_release_<N>_body3d_<版本>_<內容>`。不刪。

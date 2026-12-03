@@ -4,6 +4,14 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 每一份 release 都要有 Claude 的評價（2026-12-04）
+
+人：「每個 Release Claude 都要給出評價放在 release 目錄。」
+
+- `release.py --review <檔>`：評價複製成 `…_REVIEW.md`。沒有、或少了「一句話」「好的地方」「毛病」「決定」任何一段、或不到 200 個字：不讓發（結束碼 3）。
+- 照片和成品的對照圖（`deliver/review/` 的全身、頭各 8 個角度）一起放進資料夾：`…_body_compare.jpg`、`…_head_compare.jpg`。
+- Gemini avatar_001 的 Release 0.3（v124，59 分）已經補上評價和兩張對照圖。
+
 ## 「走過的路」那一頁只畫現在這一組照片（body3d 2.65.8，2026-12-04）
 
 人看 Gemini avatar_001 的 `state_machine.html`：「這個弄太複雜了，包含太多之前」。

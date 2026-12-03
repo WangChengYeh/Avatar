@@ -256,18 +256,27 @@ def test_a_release_is_put_together_with_its_number_in_every_name(tmp_path):
     for f in ('v2_front_FLAT.png', 'v2_back_FLAT.png', 'arms_down.jpg'):
         cv2.imwrite(str(out / f), np.full((40, 30, 3), 200, np.uint8))
     seen = tmp_path / 'seen.json'; json.dump(dict(hair=6, face=6, neck=5, ears=4, arms=4, seams=5, by='the person'), open(seen, 'w'))
-    dest, files, missing, reached = release.build(str(out), 'gemini', 'avatar_001', '0.3', str(seen), str(tmp_path / 'to'), demos=False, say=lambda *a: None)
+    # Claude's review goes into every release (the person, 2026-12-04: 「每個 Release Claude 都要給出評價放在 release 目錄」)
+    review = tmp_path / 'review.md'
+    review.write_text('# 評價\n\n## 一句話\n\n還不能交付。\n\n## 好的地方\n\n- 身體像她。\n\n## 毛病\n\n| 看到什麼 | 是誰的 |\n| --- | --- |\n| 側臉是扁的 | 程式 |\n\n'
+                      '## 決定\n\n不往下一級走，先修頭。' + '這一份是檢查係數 4 的成品。' * 12, encoding='utf-8')
+    os.makedirs(out / 'deliver' / 'review'); cv2.imwrite(str(out / 'deliver' / 'review' / '05_head_compare.jpg'), np.full((40, 30, 3), 200, np.uint8))
+    dest, files, missing, reached = release.build(str(out), 'gemini', 'avatar_001', '0.3', str(seen), str(tmp_path / 'to'), demos=False, say=lambda *a: None, review=str(review))
     assert os.path.basename(dest) == 'Release 0.3' and reached
     names = sorted(os.listdir(dest)); assert all(n.startswith('gemini_avatar_001_release_0.3_') for n in names), names
-    assert {n.split('release_0.3_')[1] for n in names} == {'rigged.glb', 'rigged_lit.glb', 'preview.jpg', 'arms_down.jpg', 'QUALITY.md', 'README.md'}
+    assert {n.split('release_0.3_')[1] for n in names} == {'rigged.glb', 'rigged_lit.glb', 'preview.jpg', 'arms_down.jpg', 'QUALITY.md', 'README.md', 'REVIEW.md', 'head_compare.jpg'}
     assert open(os.path.join(dest, 'gemini_avatar_001_release_0.3_rigged.glb'), 'rb').read() == b'glTFx_avatar_001_rigged.glb'      # the unlit one, not the lit
-    assert {f for f, _ in missing} == {'poses.jpg', 'yoga_coach_demo.mp4', 'athlete_demo.mp4'}
+    assert {f for f, _ in missing} == {'poses.jpg', 'yoga_coach_demo.mp4', 'athlete_demo.mp4', 'body_compare.jpg'}
     text = open(os.path.join(dest, 'gemini_avatar_001_release_0.3_README.md'), encoding='utf-8').read()
     assert '門檻 80 分：達到' in text and '破圖（九個瑜伽姿勢）：沒有' in text and 'yoga_coach_demo.mp4`：沒有做（--no-demos）' in text and 'body3d 2.54.0' in text
     # torn in a pose: 100 points and still not a 0.3; the same result is a 0.2
     fit['poses'] = [dict(pose='前彎', level='FAIL', grew=75.2)]; json.dump(fit, open(out / 'fit_report.json', 'w'))
     args = [str(out), '--agent', 'gemini', '--release', '0.3', '--seen', str(seen), '--to', str(tmp_path / 'torn'), '--no-demos']
+    assert release.main(args + ['--below-bar']) == 3                       # no review: not a release, whatever its score
+    thin = tmp_path / 'thin.md'; thin.write_text('## 一句話\n\n好。', encoding='utf-8')
+    assert release.main(args + ['--below-bar', '--review', str(thin)]) == 3 and '少了「毛病」那一段' in release.review_gaps(str(thin))
+    args += ['--review', str(review)]
     assert release.main(args) == 2 and release.main(args + ['--below-bar']) == 0
     assert '沒有達到' in open(os.path.join(tmp_path, 'torn', 'Release 0.3', 'gemini_avatar_001_release_0.3_README.md'), encoding='utf-8').read()
-    assert release.main([str(out), '--agent', 'chatgpt', '--release', '0.2', '--seen', str(seen), '--to', str(tmp_path / 'two'), '--no-demos']) == 0
+    assert release.main([str(out), '--agent', 'chatgpt', '--release', '0.2', '--seen', str(seen), '--to', str(tmp_path / 'two'), '--no-demos', '--review', str(review)]) == 0
     assert os.path.exists(os.path.join(tmp_path, 'two', 'Release 0.2', 'chatgpt_avatar_001_release_0.2_QUALITY.md'))
