@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '22'                # a set found by an older way of finding it is found again
+VERSION = '23'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -48,6 +48,7 @@ WALL = 0.004             # of her height: the vertices this near a curve wall th
 LIFT = 0.004             # of her height: how far a garment stands off the body (7 mm at 165 cm)
 OUTLINE_SIGMA = 0.0015   # of her height: how far a garment's fitted outline may leave its pixel outline (1.3 px)
 SIDE = 3                 # (on the sheets) the colour of a key point where an edge reaches her body's outline
+SKIN = 3.5               # how far (in spreads of her arms' colour) a pixel of her body may be from that colour and be her skin
 AGREE = 0.02             # of her height: a point is on a garment's outline in another picture when it is this near it there (3 cm)
 EDGE_ON = 0.35           # |cos|: a vertex the camera sees more edge-on than this is on her outline in its picture
 PULL = 0.5               # a vertex of her outline this far (of her height) from the middle of her body along the line of sight counts as half of it further off in the picture
@@ -260,6 +261,23 @@ def _on_outline(q, u, v, edge_on, pull, s):
     return int(i[np.argmin(d[i] / s + PULL * pull[i])])
 
 
+def skin_of(photo, figure, garment):
+    """where a photo shows her skin: of her figure outside the garments, what has the colour of her arms (the part of
+    her figure furthest to the left and to the right, which in every photo of the set is her arms or hands). What is
+    left is her hair. Seen from above her head and hair lie over her top: the garment's outline against them is where
+    they hide it, not an edge of the garment, and has no points (the person, 2026-12-03: 「俯視圖要修」)"""
+    body = figure & ~garment; ys, xs = np.nonzero(body)
+    if len(xs) < 200:
+        return body
+    lo, hi = np.percentile(xs, [12, 88]); arms = body & ((np.arange(body.shape[1])[None, :] < lo) | (np.arange(body.shape[1])[None, :] > hi))
+    lab = cv2.cvtColor(cv2.GaussianBlur(photo, (0, 0), 1.5), cv2.COLOR_BGR2LAB).astype(np.float64)
+    if arms.sum() < 100:
+        return body
+    g = _gauss(lab[arms]); d = lab - g[0]; far = np.einsum('...i,ij,...j->...', d, g[1], d)
+    skin = body & (far < SKIN ** 2)
+    return cv2.morphologyEx(skin.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)) > 0
+
+
 def garment_word(key):
     import garment_pictures
     return garment_pictures.NAMES[key][2]
@@ -284,8 +302,8 @@ def dots_of(P, L, V, F, say=lambda *a: None):
         cam = dict(shape_guide.spec_camera(angle, tilt, Lm), size=size); X, cosv = shape_guide.surface(V, F, cam, (size, size))
         _, _, f = camera.axes(cam['phi'], cam['th']); u, v = camera.project(V, cam)
         edge_on = np.abs(VN @ f) < EDGE_ON; fh = np.array([f[0], 0.0, f[2]]); pull = np.abs(V @ fh)
-        g = garment_pictures.worn(pic); body = m & ~g
-        edges, _ = edges_2d(pic, L, body, size, outside=BESIDE, plain=True, hues=None if key == 'front' else hues)
+        g = garment_pictures.worn(pic); body = skin_of(P.original(photo), m, g) if tilt else m & ~g
+        edges, _ = edges_2d(pic, L, body, size, outside=BESIDE, plain=True, hues=None if key == 'front' else hues, ground=~m)
         if not tilt and angle in (0.0, 180.0):         # the front and the back picture can say of another picture's point whether it is on a garment's edge
             # (in a side picture her arm hides the armhole, and the points of the back picture there were dropped):
             line = np.zeros((size, size), np.uint8)    # its own edges (garment against body), not the garment's outline against the background
@@ -585,7 +603,7 @@ def _edge_of_2d(kind, p, inward, cx, s):
                     np.where(np.abs(p[:, 0] - cx) < NECK_X * s, 1, 2))))
 
 
-def edges_2d(pic, L, body, size, outside=None, plain=False, hues=None):
+def edges_2d(pic, L, body, size, outside=None, plain=False, hues=None, ground=None):
     """the edges of the garments in one garment picture, each fitted with its own smooth curve in the picture (the
     person, 2026-12-03: 「Python code 把衣服圖 curve fitting」): [(kind, 0 | 1 | 2 (see _edge_of_2d), points (n, 2))],
     and the outline with the label of every point, for the sheet. body: the model's figure seen by this picture's
@@ -598,6 +616,7 @@ def edges_2d(pic, L, body, size, outside=None, plain=False, hues=None):
             lab = np.zeros(len(p), int) if plain else _edge_of_2d(kind, p, inward, cx, s)      # plain: body outside or not, no more
             q = np.round(p - inward * (OUTSIDE if outside is None else outside) * s).astype(int); q[:, 0] = q[:, 0].clip(0, size - 1); q[:, 1] = q[:, 1].clip(0, size - 1)
             lab = np.where(body[q[:, 1], q[:, 0]], lab, -1)
+            bg = ground[q[:, 1], q[:, 0]] if ground is not None else np.ones(len(p), bool)      # the background is beside it there
             w = max(3, int(RUN * s)); votes = np.stack([np.convolve(np.r_[lab[-w:], lab, lab[:w]] == k, np.ones(w), 'same')[w:-w] for k in (-1, 0, 1, 2)])
             lab = np.array([-1, 0, 1, 2])[votes.argmax(0)]; shown.append((kind, p, lab)); n = len(p)
             start = np.nonzero(lab != np.roll(lab, 1))[0]
@@ -608,7 +627,7 @@ def edges_2d(pic, L, body, size, outside=None, plain=False, hues=None):
                     continue
                 seg = p[idx]; tck, _ = splprep(seg.T, s=len(seg) * (EDGE_SIGMA * s) ** 2, k=3)
                 # which of its two ends is where her body's outline is: the stretch before it, or after it, is against the background
-                ends = (bool(lab[(b - 1) % n] < 0), bool(lab[e % n] < 0))
+                ends = (bool(lab[(b - 1) % n] < 0 and bg[(b - 1) % n]), bool(lab[e % n] < 0 and bg[e % n]))
                 out.append((kind, int(lab[b]), np.array(splev(np.linspace(0, 1, max(8, len(seg))), tck)).T, ends))
     return out, shown
 
@@ -1006,8 +1025,9 @@ def rule_sheet(P, L, out, outside=None, on='photo'):
     views = all_pictures(P); s = L['floor'] - L['top']; tiles = []; count = {}
     hues = _pieces(views['front'][0], back=True)[1] if 'front' in views else None
     for key, (pic, photo, angle, tilt) in views.items():
-        m = P.mask(photo); size = m.shape[0]; g = garment_pictures.worn(pic); im = P.original(photo).copy(); body = m & ~g
-        edges, _ = edges_2d(pic, L, body, size, outside=BESIDE if outside is None else outside, plain=True, hues=None if key == 'front' else hues)
+        m = P.mask(photo); size = m.shape[0]; g = garment_pictures.worn(pic); im = P.original(photo).copy()
+        body = skin_of(im, m, g) if tilt else m & ~g
+        edges, _ = edges_2d(pic, L, body, size, outside=BESIDE if outside is None else outside, plain=True, hues=None if key == 'front' else hues, ground=~m)
         n_edge = n_meet = 0; r = max(1, size // 500)
         for kind, _, c, ends in edges:
             d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
