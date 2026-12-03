@@ -120,4 +120,3 @@ node scripts/compare_turnaround.mjs --photos ./photos \
 - [流程與驗收](docs/Workflow-and-Validation.md) · 輸入規格、重跑步驟、照片與 GLB 檢查、回投 KPI
 - [Loop engineering 的理論基礎](docs/Loop-Engineering-Theory.md) · 為什麼要先改 checker、以原圖為錨、找最早出現差異的步驟；照片對不上時每個部位誰說了算
 - [版本與量測紀錄](CHANGELOG.md) · 重要修正、實測範圍和歷史限制
-- [Avatar 正確性審查](docs/Avatar-Correctness-Review.md) · body3d 2.3.0 的原始報告及重現方式

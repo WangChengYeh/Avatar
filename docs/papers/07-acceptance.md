@@ -534,7 +534,7 @@ python tests/face_truth.py tests/data/luna-v1.glb ./output/work              # �
 
 ## 參考
 
-- [Avatar 正確性審查]({{ site.repo }}/blob/main/docs/Avatar-Correctness-Review.md)（2.3.0）：畫了黑線的貼圖通過驗證。
+- [版本與量測紀錄]({{ site.repo }}/blob/main/CHANGELOG.md)的「body3d 2.5.0 · 正確性審查修正」：畫了黑線的貼圖通過驗證（2.3.0 的審查）。
 - [Loop engineering 的理論基礎]({{ site.repo }}/blob/main/docs/Loop-Engineering-Theory.md)：推論六「先有檢查，再修正，檢查只增不減」、推論七。
 - [第 2 篇]({{ '/papers/02-visual-hull.html' | relative_url }})（外殼覆蓋）、[第 5 篇]({{ '/papers/05-face-relief.html' | relative_url }})（臉被削平）、[第 6 篇]({{ '/papers/06-texture-bake.html' | relative_url }})（依分區修的兩輪）、[第 11 篇]({{ '/papers/11-guides-first.html' | relative_url }})（修了二十輪的數字）。
 - [版本與量測紀錄]({{ site.repo }}/blob/main/CHANGELOG.md)：模型檔驗證 1.1.0、1.2.0；照片檢查 1.36.0、1.39.0、1.41.0、1.42.0、1.44.0、1.47.0；body3d 2.23.0、2.27.0、2.35.0。
