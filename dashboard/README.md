@@ -28,3 +28,12 @@
 - 每一版最後一關的 zip 裡的 `manifest.json`（各關 FAIL／WARN／PASS）與 `fit_report.json`（最終剪影）。
 - 點一版時：第 4 關的 `04_body_compare.jpg`、`05_head_compare.jpg`，第 3 關的 `v2_three_q*.png`。
 - 只下載 zip 的目錄和這幾個檔案（HTTP Range），不會整包下載；檢查數字存在瀏覽器裡，下次開更快。
+
+## 等你決定的那一頁（`decisions/`）
+
+`decisions/index.html` 是「Avatar 等你決定」那一頁的程式：人在手機上點連結進去，每一件要決定或要動手的事是一張卡片，選一個答案（每一題最後都有「其他」可以自己寫）、按「送出」。答案存在那一頁自己的資料裡，Claude 每 10 分鐘讀一次。
+
+- 它是 claude.ai 的成品頁，不是上面的 Google Apps Script；只有擁有的人看得到。
+- 頁面上沒有任何照片或雲端硬碟連結。連結不寫進 repo：Claude 用成品的工具照標題找。
+- 怎麼加一件事、讀回答、維護：見 [`CLAUDE.md`](../CLAUDE.md) 第 10 節。
+
