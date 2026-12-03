@@ -3,5 +3,5 @@
  "name": "yoga_leggings",
  "author": "Avatar project (from the MakeHuman base mesh)",
  "license": "CC0",
- "source": "body3d/model_wear.py --tight bottom yoga_leggings 0.058 0.645"
+ "source": "body3d/model_wear.py --tight bottom yoga_leggings 0.086 0.61"
 }

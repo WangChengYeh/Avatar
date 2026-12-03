@@ -289,6 +289,10 @@ class _Frame:
         return m > 0
 
 
+FIT = 2                          # the way a model is fitted to its front photo; a model kept from an older way is fitted again
+HEAD_OUTLINE = 3.0               # the weight of a point of her head's outline (hair on) against a facial feature, when her model wears a hair
+
+
 def _edges(m, rows, cx, half):
     """the body's outline where a front photo and the model can be compared: at each row the outer left and right
     edge within `half` of the axis (the arms are outside), and under the crotch the two inner edges; NaN where a row
@@ -325,8 +329,8 @@ def fit(photo, build=None, cache=None, say=print):
     digest = hashlib.sha1(open(photo, 'rb').read()).hexdigest()[:12]
     base, have = ensure(build, cache, say=say)
     d = os.path.join(cache, 'fitted_' + digest); npz, rec = os.path.join(d, 'mh_template.npz'), os.path.join(d, 'model.json')
-    if os.path.exists(npz) and os.path.exists(rec) and json.load(open(rec, encoding='utf-8')).get('fitted') != 'face':
-        return npz, json.load(open(rec, encoding='utf-8'))      # (one fitted by its face alone, guides 1.12.0, is fitted again, whole)
+    if os.path.exists(npz) and os.path.exists(rec) and int(json.load(open(rec, encoding='utf-8')).get('fit') or 1) >= FIT:
+        return npz, json.load(open(rec, encoding='utf-8'))      # (a model of an older way of fitting is fitted again: FIT)
     im = cv2.imread(photo); size = im.shape[0]; m = ct.segment(im)[0] > 0
     L = guides.front_lines(m)
     if L is None:
@@ -368,8 +372,28 @@ def fit(photo, build=None, cache=None, say=print):
             return np.concatenate([xy[i].mean(0) for i in ids] + [0.5 * xy[i] for i in more])
         tgt = np.concatenate([found[i].mean(0) for i in ids] + [0.5 * found[i] for i in more]); f0 = marks({})
         fnames = list(FACE_SLIDERS)
-        A = np.stack([(marks({k: 1.0}) - marks({k: -1.0})) / 2 for k in fnames], 1)
-        w_face = dict(zip(fnames, _solve(A, tgt - f0, RIDGE['face'])))
+        A = np.stack([(marks({k: 1.0}) - marks({k: -1.0})) / 2 for k in fnames], 1); b = tgt - f0
+        if shape_guide.WEAR.get('hair'):
+            # a model that wears a hair: the size of its head is held to the outline of her head with its hair on, not
+            # to her features alone. Fitted to the features, the head was scaled up until the face's outline was
+            # reached, the hair on it grew with it, and the model's head top stood 18.5 mm above the photo's (Gemini
+            # avatar_001 v118, 2026-12-03: every diagonal drawn on that model failed "head top"; found by Gemini)
+            top_r = L['top']; hh = 0.14 * (L['floor'] - L['top']); span = int(0.13 * (L['floor'] - L['top']))
+            rows_h = [int(top_r + f * hh) for f in (0.22, 0.45, 0.68, 0.90)]
+            def outline(mask):
+                near = mask[:, int(cx - span):int(cx + span)]; rr = np.flatnonzero(near.any(1))
+                out = [float(rr[0]) if len(rr) else np.nan]
+                for r in rows_h:
+                    xs = np.flatnonzero(near[r]); out += [float(xs[0]), float(xs[-1])] if len(xs) > 3 and xs[0] > 0 and xs[-1] < near.shape[1] - 1 else [np.nan, np.nan]
+                return np.array(out)
+            sil = lambda w: outline(fr.mask(fr.mesh(dict(w_body, **w), dict(BODY_SLIDERS, **FACE_SLIDERS)), place))
+            want_h = outline(m); s0 = sil({}); heads = [k for k in fnames if k.startswith('head-')]
+            S = np.zeros((len(s0), len(fnames)))
+            for k in heads:
+                S[:, fnames.index(k)] = (sil({k: 1.0}) - sil({k: -1.0})) / 2
+            ok_ = np.isfinite(want_h) & np.isfinite(s0) & np.isfinite(S).all(1)
+            A = np.vstack([A, HEAD_OUTLINE * S[ok_]]); b = np.concatenate([b, HEAD_OUTLINE * (want_h - s0)[ok_]])
+        w_face = dict(zip(fnames, _solve(A, b, RIDGE['face'])))
     targets = dict(as_targets(w_body, BODY_SLIDERS), **as_targets(w_face, FACE_SLIDERS))
     sliders = {k: v for k, v in have['sliders'].items() if k not in FIXED}
     os.makedirs(d, exist_ok=True); say(f'making the model that follows front photo {digest} (Blender, a minute)')
@@ -388,7 +412,7 @@ def fit(photo, build=None, cache=None, say=print):
         now = None
     # the sliders the fitted model was built with: those of its build that are not FIXED, and FIXED (in_blender)
     record = dict(build=have['build'], sliders=dict(have['sliders'], **FIXED), measured=now, started_from=have.get('measured'), fitted_to=digest, targets=targets,
-                  place={k: round(float(v), 5) for k, v in place.items()}, fitted='all',
+                  place={k: round(float(v), 5) for k, v in place.items()}, fitted='all', fit=FIT,
                   weights=dict(body={k: round(float(v), 3) for k, v in w_body.items()}, face={k: round(float(v), 3) for k, v in w_face.items()}))
     json.dump(record, open(rec, 'w'), ensure_ascii=False, indent=1)
     return npz, record
