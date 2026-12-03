@@ -119,12 +119,15 @@ def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
     assert (np.abs(d315.astype(int) - g.BLUE).sum(2) < 40).sum() < 200            # no flipped outline on it
     assert (d315.min(2) < 235).sum() > 0.03 * d315[..., 0].size                    # a picture of her
     # the 45 degree view (guides 1.4.1): the front, the back and the two side photos laid on the model and seen from
-    # there. A picture of her, not lines to stay between: no dashed lines, no outline of the body's shape, no borders
-    # of her garments drawn over it (they are in the picture)
+    # there. A picture of her, not lines to stay between: no dashed lines, no borders of her garments drawn over it
+    # (they are in the picture). Over it, the model's outline as a row of small points (guides 1.9.0; the person,
+    # 2026-12-03: 「畫最新的畫模型圖的輪廓線」「青色也改成是點」), never as a line
     d45 = cv2.imread(os.path.join(out, st['files'][g.FULL[45]]))
     grey = np.abs(d45.astype(int) - g.GREY).sum(2) < 40
     col = int(round(L['cx'] + np.cos(np.radians(45)) * (L['tip_r'] - L['cx'])))
-    assert grey[:, col].sum() < 0.1 * grey.shape[0] and (np.abs(d45.astype(int) - g.TEAL).sum(2) == 0).sum() < 50
+    teal = (np.abs(d45.astype(int) - g.TEAL).sum(2) < 60).astype(np.uint8)
+    n_, _, stats, _ = cv2.connectedComponentsWithStats(teal)
+    assert grey[:, col].sum() < 0.1 * grey.shape[0] and n_ > 200 and stats[1:, cv2.CC_STAT_AREA].max() < 40      # many points, no line
     figure = d45.min(2) < 235; cols_ = np.flatnonzero(figure.any(0))
     # her hand tip is near where cos 45 puts it. Near: the arms of the picture are the model's, as long as the model's
     # (here 72 px, 68 mm, from the synthetic figure's, which is no body of the model's kind)

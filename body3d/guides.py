@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.8.0'
+__version__ = '1.9.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -955,6 +955,8 @@ def guide_tilted(P, name, L, hull):
 
 
 SAY = {
+    'curves': '衣服的輪廓用一排很小的紅點標出來（比青色的點密）。這些點是這個人物模型上固定的一組 3D 點，從正面、背面、左側面、右側面的衣服圖找出來的：衣服貼著皮膚的邊上有點，衣服外面只有背景的地方沒有點。每一張輪廓圖都是同一組點從這個角度看。衣服的邊要通過這些點。',
+    'model_outline': '青色的一排小點是模型從這個角度看的輪廓：身體的外形照它。',
     'exact': '**準確的輪廓：照著畫。** 藍線是對面那張照片左右翻轉的輪廓，人物的外形要和藍線重合（填滿淺色區域，不要超出）。'
              '虛線是正面照量到的高度：頭頂、手臂的上下緣、腳底都要落在線上。',
     'lines': '**準確的線：照著畫。** 橫的虛線是正面照量到的高度（頭頂 head top、手臂上緣／下緣、腳底 floor），每一條都要對上；'
@@ -1116,9 +1118,27 @@ def body_shape(P, L, cache=None, need=(0, 180), top=True):
         # 21 px to the side, and the photos, drawn on them to the pixel, were sent back three times)
         arms = ct.rebuilt_arms(P.mask(FULL[0]), P.mask('top')) if top and P.has('top') and P.image('top') is not None else None
         pts = None if not arms else arms[0] + [0.0, (L['floor'] - L['top']) / L['s'] / 2, 0.0]      # heights from the floor
-        return shape_guide.Shape({a: P.image(FULL[a]) for a in have}, {a: P.mask(FULL[a]) for a in have}, L, cache, arms=pts), ''
+        shape = shape_guide.Shape({a: P.image(FULL[a]) for a in have}, {a: P.mask(FULL[a]) for a in have}, L, cache, arms=pts)
     except Exception as error:                     # no scipy / trimesh, outlines that carve nothing: the old guides stand
         return None, f'沒有算出來（{type(error).__name__}: {error}）'
+    return shape, ''
+
+
+def garment_set(P, L, cache=None):
+    """what she wears, as the one set of curves on her model (figure_garments): every guide's garment lines are that
+    set seen from the guide's camera (the person, 2026-12-03: 「我要的是 3D 模型只有一套，圖形只是它的投影」; 「輪廓圖的
+    衣服就要直接使用這個 curve」). Found from the front and the back photo alone, so it is there from the side guides on.
+    (the set, '') or (None, why): a guide without it says so"""
+    if not all(P.has(FULL[a]) and P.image(FULL[a]) is not None for a in (0, 180)):
+        return None, '還沒有正面照和背面照'
+    try:
+        import figure_garments
+        G = figure_garments.of(P, L, cache)
+        if G is None:                                  # a figure without garment pictures: its guides as before, and no word about it
+            return None, ''
+        return (G, '') if G.get('dots') else (None, '衣服圖裡找不到衣服的邊')
+    except Exception as error:
+        return None, f'衣服的邊線沒有算出來（{type(error).__name__}: {error}）'
 
 
 def add_garments(im, shape, angle, tilt=0.0, body=False):
@@ -1244,8 +1264,13 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
         # the garments' lines: the front and the back photo on the fitted template (1.1.0), for the diagonals (the
         # front, the back and both side photos are there by then) and the tilted rings
         shape, shape_why = (None, '')
+        curves, curves_why = (None, '')
+        if L and st['key'] in ('sides', 'diagonals', 'top', 'tilted') and st['draw']:
+            curves, curves_why = garment_set(P, L, os.path.join(out, 'shape_cache'))
         if L and st['key'] in ('diagonals', 'top', 'tilted') and st['draw']:
             shape, shape_why = body_shape(P, L, os.path.join(out, 'shape_cache'), top=st['key'] != 'diagonals')
+            if shape is not None:
+                shape.curves = curves
         fails = {}
         for r in st['results']:
             if r['level'] == 'FAIL' and r['photo'] in st['redo']:
@@ -1286,15 +1311,29 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # two make four: no photo says how deep the body is, so the left side is the model's side, with the
                 # outlines of the garments as the front and the back photo have them (the right side is drawn on the
                 # left side's flip)
-                side_lines(im, P, L, under[1])
+                import figure_garments
+                figure_garments.outline_dots(im, under[1], TEAL)                # the model's outline, as a row of small dots
+                if curves is not None:                  # the garments' edges: the one set on her model, seen from the side
+                    import figure_garments
+                    figure_garments.on_model(curves, im, a_, th_, FRONT_HEIGHT[0], None if stance else L,
+                                             colours=dict(top=PINK, bot=DARK), thick=max(3, im.shape[0] // 400))
+                else:
+                    side_lines(im, P, L, under[1])
                 extra = [SAY['model'], SAY['stance'] if stance else SAY['stance'].replace('（會量）', '')]
+                extra.append(SAY['model_outline'])
+                if curves is not None:
+                    extra.append(SAY['curves'])
+                elif curves_why:
+                    extra.append(f'（衣服的線是從正面、背面照的高度估的：{curves_why}）')
             if im is not None and shape is not None and st['key'] in ('diagonals', 'tilted'):
                 a_, th_ = (next(a for a in ANGLES if FULL[a] == n), 0.0) if st['key'] != 'tilted' else \
                     (int(n.split('_')[1][:3]), ct.RING_TILT[n.split('_')[0]])
                 if a_ not in (0, 180) or th_:               # the front and the back photo are the definition
                     body = kind != 'exact'                  # a flipped outline is exact: no second outline beside it
                     cover = add_garments(im, shape, a_, th_, body=body)
-                    extra = extra + [SAY['garment'].format(cover=round(100 * cover))] + ([SAY['body']] if body else [])
+                    extra = extra + [SAY['curves'] if shape.curves else SAY['garment'].format(cover=round(100 * cover))] + ([SAY['body']] if body else [])
+                    if curves is None and curves_why:
+                        extra.append(f'（衣服的線是從照片的顏色估的：{curves_why}）')
             if im is not None and shape is not None and under is not None and (
                     st['key'] in ('top', 'tilted') or (st['key'] == 'diagonals' and kind != 'exact')):
                 # the level photos that are there are laid on the model and looked at from this photo's camera: all
@@ -1308,6 +1347,13 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     a_, th_ = model_camera(n)
                     pic, _, share_ = shape.pasted(a_, th_, base=under[0])
                     im, kind = pic, 'pasted'; extra = [SAY['pasted_seen'].format(seen=round(100 * share_), n=len(shape.photos)), SAY['pasted_prompt']]
+                    # the outline of the model as its newest picture has it, from this camera (the person, 2026-12-03: 「畫最新
+                    # 的畫模型圖的輪廓線」): a thin line, over the pasted picture
+                    import figure_garments
+                    figure_garments.outline_dots(im, under[1], TEAL); extra.append(SAY['model_outline'])
+                    if shape.curves:                        # the garments' edges over the pasted picture: the one set on her model
+                        shape.draw(im, a_, th_, colours={'上身的衣物': PINK, '下身的衣物': DARK})
+                        extra.append(SAY['curves'])
                 except Exception:
                     pass
             if im is not None:

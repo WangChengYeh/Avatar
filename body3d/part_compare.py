@@ -55,6 +55,7 @@ ARM_NEAR = 0.22                              # m around the model's arm in such 
                                              # 15-20 cm down the chest in Gemini v092's side photos)
 PIECE, SPECK_FAR = 0.03, 40                  # a speck: a piece under this share of a garment and over this many px (8 cm) from the other picture's
 FIRST = 3                                    # the parts that differ most are the ones to fix this round
+HAIR_NEAR = 0.06                             # m around the head's region: the hair's colour further from her head than this is not judged as hair
 HEAD_FLOOR = 1.40                            # m: a close-up is compared above the shoulders (1.65 m figure)
 SIZE = 1024
 
@@ -375,6 +376,81 @@ def names(cen, fam, front_head, back_head, front_body):
     return [out[k] for k in range(n)]
 
 
+def garment_zones(photos, work, V, F):
+    """which garment every face of the product lies under, by the figure's garment outline (figure_garments: the one
+    set of garment edges on her model, found from her garment pictures): per face 0 none, 1 the top, 2 the trousers;
+    None when the figure has no garment pictures. The person, 2026-12-03: 「使用剛剛的輪廓圖處理分區」. The model, cut
+    along the outline, is stood where the product stands (same height, same axis, same middle of the trunk) and every
+    face of the product takes what the nearest point of the model wears"""
+    try:
+        import figure_garments
+        import guides
+        import shape_guide
+        from scipy.spatial import cKDTree
+        d = os.path.abspath(photos); lock = None
+        for _ in range(4):                             # the figure's own model, when its folder has one locked
+            if os.path.isfile(os.path.join(d, 'model_lock.json')):
+                lock = json.load(open(os.path.join(d, 'model_lock.json'), encoding='utf-8')); break
+            d = os.path.dirname(d)
+        if lock:
+            guides.the_model(dict(lock.get('build') or {}, follow=bool(lock.get('fitted_to')), fitted=lock.get('fitted_to')), os.path.join(d, 'model'))
+        P = guides.Photos(photos); m0 = P.mask(guides.FULL[0])
+        if m0 is None:
+            return None
+        L = guides.front_lines(m0); G = figure_garments.of(P, L, os.path.join(work, 'garment_cache'))
+        if not G or not G.get('curves'):
+            return None
+        (Vm, Fm), _ = figure_garments.model_level(L); Vc, Fc, faces = figure_garments.cut(G, Vm, Fm)
+        wear = np.zeros(len(Vc), np.uint8)
+        for i, kind in enumerate(figure_garments.KINDS):
+            if kind in faces:
+                wear[np.unique(Fc[faces[kind]])] = i + 1
+        body = np.unique(F); lo = V[body, 1].min(); tall = float(np.ptp(V[body, 1]))
+        X = (V - [(V[body, 0].min() + V[body, 0].max()) / 2, lo, 0]) / tall
+        trunk = X[body][np.abs(X[body, 0]) < 0.06][:, 2]; X[:, 2] -= (trunk.min() + trunk.max()) / 2
+        _, near = cKDTree(Vc).query(X[F].mean(1))
+        return wear[near]
+    except Exception as error:                         # no garment pictures, no model: the parts by their colours alone
+        print(f'  （分區：沒有衣服輪廓可用，只照顏色分：{type(error).__name__}: {error}）')
+        return None
+
+
+def zone_map(V, F, zone, cam, figure, full):
+    """every pixel of the figure -> the garment zone it lies in (0 none, 1 the top, 2 the trousers): the product's zones
+    drawn with the camera; a pixel only the photo has takes the nearest"""
+    lut = np.stack([np.arange(0, 3)] * 3, 1).astype(np.uint8) + 1
+    im, mk = render(V, F, lut[zone], cam, figure.shape[0], full)
+    Z = np.where(mk, im[..., 0], 0).astype(np.uint8)
+    if not Z.any():
+        return np.zeros(figure.shape, np.uint8)
+    _, lb = cv2.distanceTransformWithLabels((Z == 0).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    ys, xs = np.nonzero(Z); src = np.zeros(lb.max() + 1, np.uint8); src[lb[ys, xs]] = Z[ys, xs]
+    return np.where(figure, np.where(Z > 0, Z, src[lb]), 1).astype(np.uint8) - 1
+
+
+def _by_zone(L, Z, names_):
+    """a label picture read with the garment outline: inside a garment's zone a pixel is that garment unless it has the
+    colour of her skin (her skin showing where the garment should be is a difference; a shade of the garment that fell
+    into another colour group is not)"""
+    out = L.copy(); skin = names_.index('皮膚') + 1 if '皮膚' in names_ else -1
+    for z, word in ((1, '上身的衣物'), (2, '下身的衣物')):
+        if word in names_:
+            out[(Z == z) & (L > 0) & (L != skin)] = names_.index(word) + 1
+    return out
+
+
+def _hair_on_the_head(L, hair, head_zone):
+    """a label picture in which hair is only on and around her head (`head_zone`): a pixel labelled hair elsewhere
+    takes the label nearest to it that is not hair"""
+    off = (L == hair) & ~head_zone; other = (L > 0) & (L != hair)
+    if not off.any() or not other.any():
+        return L
+    _, lb = cv2.distanceTransformWithLabels((~other).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    src = np.zeros(lb.max() + 1, L.dtype); src[lb[other]] = L[other]
+    out = L.copy(); out[off] = src[lb[off]]
+    return out
+
+
 def compare(work, photos, glb, picture=None):
     """{'parts': [names], 'views': [{view, kind, level, worst, parts: {name: (photo %, model %, differs %)}}], 'level'}"""
     cams = json.load(open(os.path.join(work, 'cams33.json')))
@@ -415,10 +491,29 @@ def compare(work, photos, glb, picture=None):
         region = face_regions(V, F, glb_joints(glb))
     except Exception:                                  # a model without a readable skeleton: one region, the figure
         region = None
+    worn = garment_zones(photos, work, V, F)
     rows, garments = [], []
     for n, (Lp, Lr) in lab.items():
         head = kind(n) == 'head'
         tot = max(1, int((Lp > 0).sum()))
+        full = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0).shape[0]
+        R = region_map(V, F, region, cams[n], Lp > 0, shots[n][3], full)
+        # the hair's colour away from her head is not judged as hair. The shaded part of a dusty-pink top fell into
+        # the auburn hair's colour group, in the photo in one place and in the product in another, and the trunk
+        # 'differed' by 2.5-4.9 % of the figure in every diagonal view (Gemini avatar_001: 4 FAIL and 5 WARN of gate 4
+        # were this). Within HAIR_NEAR of the head's region the labels stand; further away a pixel of that colour is
+        # what lies around it, in the photo and in the product alike. (Long hair lying on the trunk is then not
+        # compared as hair there: its outline still is, by the figure's outline)
+        # the parts by the garment outline first (the person, 2026-12-03: 「使用剛剛的輪廓圖處理分區」): what lies inside a
+        # garment's outline, on the model, is that garment in the photo and in the product alike
+        if worn is not None and not head:
+            Z = zone_map(V, F, worn, cams[n], (Lp > 0) | (Lr > 0), full)
+            Lp, Lr = _by_zone(Lp, Z, nm[kind(n)]), _by_zone(Lr, Z, nm[kind(n)]); lab[n] = (Lp, Lr)
+        if region is not None and not head and '頭髮' in nm[kind(n)]:
+            rad = max(1, int(round(HAIR_NEAR * cams[n]['s'] * Lp.shape[0] / full)))
+            zone = cv2.dilate((R == 1).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * rad + 1, 2 * rad + 1))) > 0
+            h_ = nm[kind(n)].index('頭髮') + 1
+            Lp, Lr = _hair_on_the_head(Lp, h_, zone), _hair_on_the_head(Lr, h_, zone); lab[n] = (Lp, Lr)
         # 1. the difference over the whole figure: where a part lies in one picture and not in the other
         bad = np.zeros(Lp.shape, bool); by_part = {}
         for k, word in enumerate(nm[kind(n)]):
@@ -428,9 +523,7 @@ def compare(work, photos, glb, picture=None):
             d = unmatched(a, b)
             bad |= d; by_part[word] = d
         bad = cv2.morphologyEx(bad.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
-        # 2. split by the regions of the body the model's joints give
-        full = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0).shape[0]
-        R = region_map(V, F, region, cams[n], Lp > 0, shots[n][3], full)
+        # 2. split by the regions of the body the model's joints give (R, above)
         # a photo that looks along the arms draws its arm across the chest where the model's arm is a small disc at the
         # shoulder: what differs there is the arm's place, not the torso (the bake does not paint the torso right around the
         # model's arm either: whopaints.py). Gemini v091 / v092: the trunk 4-8% off in every side view, all of it around the arm
