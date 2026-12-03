@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '27'                # a set found by an older way of finding it is found again
+VERSION = '28'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -60,6 +60,9 @@ PULL = 0.5               # a vertex of her outline this far (of her height) from
 SNAP = 0.03              # of her height: such a point is this near the model's own outline in the picture, or it is none (5 cm)
 POINT_RUN = 0.0125       # of her height: along a straight edge, a point every 2 cm (the person, 2026-12-03: 「點再更小更密」)
 POINT_TURN = 6.0         # degrees: and one more for every 6 degrees the edge turns
+DOT_CM = 0.1             # cm: the radius of a point on a guide
+STANDS = 165.0           # cm: the height the figure stands at
+FIGURE = 0.846           # of a picture's height: the figure, as the spec has it
 DOT = (0, 0, 255)         # BGR: the one colour of the garments' points (the person: 「不用分顏色」)
 MERGE = 0.008            # of her height: two key points closer than this are one (1.3 cm)
 FIT = 0.002              # of her height: how far the 3D curve may pass a key point by (rms, 3 mm)
@@ -284,16 +287,19 @@ def skin_of(photo, figure, garment):
 
 
 def _off_line(pts, tree=None):
-    """how far each point lies off the straight line through its neighbours (those within NEIGH of it, itself left
-    out): the points of one edge follow one another, so a point of the edge is on that line, give or take the edge's
-    bend. 0 for a point with fewer than three neighbours"""
+    """how far each point lies off the curve its neighbours make (those within NEIGH of it, itself left out): the
+    points of one edge follow one another, so a point of the edge is on that curve. The curve is a parabola in the
+    plane the neighbours lie nearest to (a straight line took the points out of every bend: the armhole under her arm,
+    the top of a strap). 0 for a point with fewer than four neighbours"""
     tree = tree or __import__('scipy.spatial', fromlist=['cKDTree']).cKDTree(pts); d = np.zeros(len(pts))
     for i, near in enumerate(tree.query_ball_point(pts, NEIGH)):
         near = [j for j in near if j != i]
-        if len(near) < 3:
+        if len(near) < 4:
             continue
-        q = pts[near]; c = q.mean(0); _, _, vt = np.linalg.svd(q - c); v = pts[i] - c
-        d[i] = float(np.linalg.norm(v - (v @ vt[0]) * vt[0]))
+        q = pts[near]; c = q.mean(0); _, _, vt = np.linalg.svd(q - c)
+        u, v = (q - c) @ vt[0], (q - c) @ vt[1]; p = pts[i] - c
+        fit = np.polyfit(u, v, 2 if len(near) >= 6 and np.ptp(u) > 1e-4 else 1)
+        d[i] = float(np.hypot(p @ vt[1] - np.polyval(fit, p @ vt[0]), p @ vt[2]))
     return d
 
 
@@ -968,12 +974,11 @@ def dots_seen(G, Vf, Ff, V, F, cam, size, shape=None, surface=None):
 
 
 def dot(im, x, y, colour, r=None):
-    """one very small dot: `colour`, a hair of dark round it so that it shows on any ground (the person, 2026-12-03:
-    「點再小一倍」: 1 px across the colour at 1024, 3 px in all)"""
-    r = r or max(1.0, im.shape[0] / 1024)
-    c = (int(round(x * 4)), int(round(y * 4)))
-    cv2.circle(im, c, int(round((r + 0.6) * 4)), (30, 30, 30), -1, cv2.LINE_AA, shift=2)
-    cv2.circle(im, c, int(round(r * 4)), colour, -1, cv2.LINE_AA, shift=2)
+    """one point: a disc DOT_CM in radius at the figure's own scale (the person, 2026-12-03: 「每個點它的半徑要在
+    0.1 cm」; the points of an edge are 0.5 cm apart in a picture, so they stay apart). The figure is FIGURE of the
+    picture's height and STANDS cm tall: at 1024 px the disc is 0.53 px in radius, a little over one pixel across"""
+    r = r or DOT_CM / STANDS * FIGURE * im.shape[0]
+    cv2.circle(im, (int(round(x * 16)), int(round(y * 16))), max(1, int(round(r * 16))), colour, -1, cv2.LINE_AA, shift=4)
 
 
 def draw_dots(im, seen_, colours=None, r=None):
