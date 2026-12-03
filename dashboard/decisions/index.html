@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Avatar 等你決定</title>
+<title>Avatar 控制台</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{ /* one column of cards, phone first: what waits for the person on top, answered below */
-  --bg:#f4f6f5; --card:#ffffff; --ink:#16211d; --muted:#5d6b66; --line:#d5dcd9; --accent:#0d6b57; --accent-ink:#ffffff; --done:#e6f1ed;
+  --bg:#f4f6f5; --card:#ffffff; --ink:#16211d; --muted:#5d6b66; --line:#d5dcd9; --accent:#0d6b57; --accent-ink:#ffffff; --done:#e6f1ed; --warn:#b7791f; --warn-bg:#fbf1dc; --bad:#b3261e; --bad-bg:#fbe4e1;
   --body:"Noto Sans TC",-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ color-scheme:dark;
-  --bg:#101614; --card:#19211e; --ink:#e8eeeb; --muted:#96a59f; --line:#2c3833; --accent:#4cc3a4; --accent-ink:#06231b; --done:#17302a; } }
+  --bg:#101614; --card:#19211e; --ink:#e8eeeb; --muted:#96a59f; --line:#2c3833; --accent:#4cc3a4; --accent-ink:#06231b; --done:#17302a; --warn:#e0b05a; --warn-bg:#33290f; --bad:#f08a80; --bad-bg:#3a1b18; } }
 :root[data-theme="dark"]{ color-scheme:dark;
-  --bg:#101614; --card:#19211e; --ink:#e8eeeb; --muted:#96a59f; --line:#2c3833; --accent:#4cc3a4; --accent-ink:#06231b; --done:#17302a; }
+  --bg:#101614; --card:#19211e; --ink:#e8eeeb; --muted:#96a59f; --line:#2c3833; --accent:#4cc3a4; --accent-ink:#06231b; --done:#17302a; --warn:#e0b05a; --warn-bg:#33290f; --bad:#f08a80; --bad-bg:#3a1b18; }
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.6;padding:20px 16px 48px}
@@ -21,6 +21,26 @@ main{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 h1{font-size:22px;font-weight:700;margin:0;text-wrap:balance}
 .sub{color:var(--muted);font-size:14px;margin:0}
 h2{font-size:14px;font-weight:500;color:var(--muted);margin:10px 0 0}
+
+.stack{display:flex;flex-direction:column;gap:14px}
+.pill{display:inline-block;font-size:13px;font-weight:500;padding:3px 10px;border-radius:999px;border:1px solid var(--line)}
+.pill.run{background:var(--done);border-color:var(--accent);color:var(--ink)}
+.pill.wait{background:var(--warn-bg);border-color:var(--warn);color:var(--ink)}
+.pill.stop{background:var(--bad-bg);border-color:var(--bad);color:var(--ink)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.name{font-size:18px;font-weight:700;margin:0}
+.ladder{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rung{font-size:13px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);color:var(--muted);font-variant-numeric:tabular-nums}
+.rung.passed{background:var(--done);color:var(--ink);border-color:var(--accent)}
+.rung.now{border:2px solid var(--accent);color:var(--ink);font-weight:500}
+.steps{display:flex;gap:3px}
+.steps i{flex:1;height:8px;border-radius:4px;background:var(--line)}
+.steps i.on{background:var(--accent)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px;margin:0}
+.kv dt{color:var(--muted)} .kv dd{margin:0}
+a.link{display:block;text-decoration:none;font-size:16px;padding:12px 14px;border-radius:10px;border:1px solid var(--accent);color:var(--ink);background:var(--card);min-height:48px}
+a.link small{display:block;font-size:13px;color:var(--muted)}
+a.link:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .tag{font-size:13px;color:var(--muted)}
 .q{font-size:18px;font-weight:500;margin:0;text-wrap:balance}
@@ -45,21 +65,65 @@ button.picked{box-shadow:inset 0 0 0 2px var(--accent)}
 </head>
 <body>
 <main>
-  <h1>Avatar 等你決定</h1>
+  <h1>Avatar 控制台</h1>
+  <p class="sub" id="fresh">讀取中…</p>
   <p class="banner" id="banner" role="status" hidden></p>
-  <p class="sub" id="status">讀取中…</p>
-  <div id="open"></div>
-  <h2 id="doneTitle" hidden>已經回答的</h2>
-  <div id="done"></div>
+  <h2>每個 avatar 現在在哪裡</h2>
+  <div id="avatars" class="stack"></div>
+  <h2 id="openTitle">等你的事</h2>
+  <p class="sub" id="status"></p>
+  <div id="open" class="stack"></div>
+  <h2>發行版（點了就開雲端硬碟）</h2>
+  <div id="releases" class="stack"></div>
+  <h2 id="doneTitle" hidden>你已經回答的</h2>
+  <div id="done" class="stack"></div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
 const openBox = $('open'), doneBox = $('done');
-openBox.style.cssText = doneBox.style.cssText = 'display:flex;flex-direction:column;gap:14px';
 let db = null, items = [];
 function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function when(t){ try { return new Date(t).toLocaleString('zh-TW', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'}); } catch (e) { return ''; } }
 let justSent = false;
+let avatars = [], releases = [];
+const STATE = {run: ['進行中', 'run'], claude: ['等 Claude', 'wait'], person: ['等你', 'wait'], stopped: ['停了', 'stop'], lost: ['連絡不到', 'stop'], done: ['完成', 'run']};
+function ago(t){ if (!t) return ''; const m = Math.round((Date.now() - new Date(t).getTime()) / 60000); if (!(m >= 0)) return ''; return m < 1 ? '剛剛' : m < 60 ? m + ' 分鐘前' : m < 1440 ? Math.round(m / 60) + ' 小時前' : Math.round(m / 1440) + ' 天前'; }
+function renderBoards(){
+  const A = $('avatars'), R = $('releases'); A.textContent = ''; R.textContent = '';
+  let newest = 0;
+  for (const x of avatars.slice().sort((a, b) => (a.data.order || 0) - (b.data.order || 0))) {
+    const d = x.data, card = el('section', 'card'); newest = Math.max(newest, new Date(d.updatedAt || 0).getTime() || 0);
+    const head = el('div', 'head'); head.appendChild(el('p', 'name', d.name || x.id));
+    const st = STATE[d.state] || [d.state || '不知道', 'wait']; head.appendChild(el('span', 'pill ' + st[1], st[0])); card.appendChild(head);
+    if (d.now) card.appendChild(el('p', 'q', d.now));
+    const ladder = el('div', 'ladder'); ladder.appendChild(el('span', 'tag', '檢查係數'));
+    for (const r of (d.rungs || [4, 2, 1])) {
+      const passed = (d.passed || []).indexOf(r) >= 0, now = d.rung === r && !passed;
+      ladder.appendChild(el('span', 'rung' + (passed ? ' passed' : now ? ' now' : ''), '×' + r + (passed ? ' 過了' : now ? ' 現在' : '')));
+    }
+    card.appendChild(ladder);
+    if (d.stageTotal) {
+      card.appendChild(el('div', 'tag', `這一級走到第 ${d.stageNow || 0} 步，共 ${d.stageTotal} 步：${d.stageName || ''}`));
+      const bar = el('div', 'steps'); for (let i = 1; i <= d.stageTotal; i++) bar.appendChild(el('i', i <= (d.stageNow || 0) ? 'on' : null)); card.appendChild(bar);
+    }
+    const kv = el('dl', 'kv');
+    const row = (k, v) => { if (v) { kv.appendChild(el('dt', null, k)); kv.appendChild(el('dd', null, v)); } };
+    row('卡在誰', d.blockedBy); row('為什麼', d.why); row('版本', d.version);
+    row('最後一則訊息', d.lastMessage ? `${d.lastMessage}（${ago(d.lastMessageAt)}）` : ago(d.lastMessageAt)); row('連絡', d.reach);
+    card.appendChild(kv); A.appendChild(card);
+  }
+  if (!avatars.length) A.appendChild(el('p', 'sub', '還沒有資料。'));
+  for (const x of releases.slice().sort((a, b) => String(b.data.when || '').localeCompare(String(a.data.when || '')))) {
+    const d = x.data;
+    if (d.url && /^https:\/\//.test(d.url)) {
+      const a = el('a', 'link'); a.href = d.url; a.target = '_blank'; a.rel = 'noopener';
+      a.appendChild(document.createTextNode(`${d.who || ''}　Release ${d.number || ''}　${d.score != null ? d.score + ' 分' : ''}${d.reached === false ? '（沒有達到 ' + (d.bar || '') + '）' : d.reached ? '（達到）' : ''}`));
+      a.appendChild(el('small', null, `${d.note || ''}${d.when ? '　' + String(d.when).slice(0, 10) : ''}`)); R.appendChild(a);
+    } else R.appendChild(el('p', 'sub', `${d.who || ''} Release ${d.number || ''}：還沒有連結`));
+  }
+  if (!releases.length) R.appendChild(el('p', 'sub', '還沒有發行版。'));
+  $('fresh').textContent = newest ? `Claude 最後更新這一頁：${ago(new Date(newest).toISOString())}（${when(new Date(newest).toISOString())}）。超過 20 分鐘沒更新，就是 Claude 這邊停了。` : '還沒有資料。';
+}
 const pick = {};                                   // what is chosen on this screen and not sent yet: {id: {k, label}}
 function render(){
   openBox.textContent = ''; doneBox.textContent = '';
@@ -68,7 +132,7 @@ function render(){
   const dirtyAny = Object.keys(pick).length > 0;
   $('banner').hidden = !(justSent && !dirtyAny);
   $('banner').textContent = waiting.length ? `送出了。還有 ${waiting.length} 件在下面；不想現在答，按左上角的 ✕ 回到對話就好。` : '全部送出了。按左上角的 ✕ 回到對話。';
-  $('status').textContent = waiting.length ? `有 ${waiting.length} 件在等你。選一個答案，再按「送出」。` : '現在沒有等你回答的事。';
+  $('status').textContent = waiting.length ? `有 ${waiting.length} 件。選一個答案，再按「送出」。` : '現在沒有。';
   $('doneTitle').hidden = !answered.length;
   for (const x of waiting.concat(answered)) {
     const d = x.data, card = el('section', 'card' + (d.answer ? ' done' : ''));
@@ -124,6 +188,9 @@ async function write(x, fields, card){
   const timer = setTimeout(() => { if (!items.length) $('status').textContent = '讀不到資料。請確認已經登入 Claude，再重新開這一頁。'; }, 10000);
   try { db = window.claude ? await window.claude.use('db') : null; } catch (e) { db = null; }
   if (!db) { clearTimeout(timer); $('status').textContent = '讀不到資料。請確認已經登入 Claude，再重新開這一頁。'; return; }
+  const take = snap => Array.from(snap.docs || snap, s => ({id: s.id, data: typeof s.data === 'function' ? s.data() : s.data}));
+  db.collection('avatars').onSnapshot(snap => { avatars = take(snap); renderBoards(); }, () => {});
+  db.collection('releases').onSnapshot(snap => { releases = take(snap); renderBoards(); }, () => {});
   db.collection('decisions').onSnapshot(snap => {
     clearTimeout(timer);
     const docs = snap.docs || snap;
