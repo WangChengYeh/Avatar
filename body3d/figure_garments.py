@@ -974,37 +974,39 @@ def key_sheet(G, P, out):
     return out
 
 
-def rule_sheet(P, L, out, outside=0.005, on='photo'):
-    """the garment pictures laid on the model picture, and the points by the person's rule read off that picture alone
-    (2026-12-03: 「衣服&身體 要點，衣服跟背景不要點，衣服&身體&背景要點」): where the garment's outline has the model's
-    body just outside it, points (red; many where it bends, few where it is straight); where it has the background
-    outside it, none; where the three meet, a point (blue, larger)"""
+def rule_sheet(P, L, out, outside=None, on='photo'):
+    """every garment picture's photo with the points by the person's rule (2026-12-03: 「衣服&身體 要點，衣服跟背景不要點，
+    衣服&身體&背景要點」): where the garment's outline has her body beside it, points (red; many where it bends, few
+    where it is straight); where it has the background beside it, none; where the three meet, a point (blue). Small
+    points. Returns (the file, {view: (red, blue)})"""
     import garment_pictures
-    import guides
-    import shape_guide
-    drawn, _ = pictures(P); size = P.mask(guides.FULL[0]).shape[0]; s = L['floor'] - L['top']; tiles = []; count = {}
-    for a in (0, 180):
-        g = garment_pictures.worn(drawn[a])
-        if on == 'photo':                              # her body is what the photo shows of her: the figure that is not garment
-            im = P.original(guides.FULL[a]).copy(); body = P.mask(guides.FULL[a]) & ~g
-        else:
-            mod, body = shape_guide.model_picture(size, None, float(a), 0.0, L=L, parts=True)[:2]
-            im = mod.copy(); im[g] = drawn[a][g]
-        edges, outline = edges_2d(drawn[a], L, body, size, outside=outside, plain=True); n_edge = n_meet = 0
-        for kind, k_, c, ends in edges:
+    views = all_pictures(P); s = L['floor'] - L['top']; tiles = []; count = {}
+    hues = _pieces(views['front'][0], back=True)[1] if 'front' in views else None
+    for key, (pic, photo, angle, tilt) in views.items():
+        m = P.mask(photo); size = m.shape[0]; g = garment_pictures.worn(pic); im = P.original(photo).copy(); body = m & ~g
+        edges, _ = edges_2d(pic, L, body, size, outside=BESIDE if outside is None else outside, plain=True, hues=None if key == 'front' else hues)
+        n_edge = n_meet = 0; r = max(2, size // 340)
+        for kind, _, c, ends in edges:
             d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
             if d[-1] < MIN_EDGE * s:
                 continue
             pts = _by_bend(c, d, s)
             for i, q in enumerate(pts):
                 meet = (i == 0 and ends[0]) or (i == len(pts) - 1 and ends[1]); n_meet += meet; n_edge += not meet
-                r = max(2, size // 340)                 # small points (the person: 「小點」)
                 cv2.circle(im, tuple(np.round(q).astype(int)), r + 1, (0, 0, 0), -1, cv2.LINE_AA)
                 cv2.circle(im, tuple(np.round(q).astype(int)), r, (255, 140, 0) if meet else (0, 0, 255), -1, cv2.LINE_AA)
-        count[a] = (n_edge, n_meet)
-        ys, xs = np.nonzero(g); y0, y1 = max(0, ys.min() - int(0.06 * s)), min(size, ys.max() + int(0.06 * s)); cx = int(L['cx'])
-        im = im[y0:y1, max(0, cx - int(0.3 * s)):cx + int(0.3 * s)]
-        tiles.append(cv2.resize(im, (int(im.shape[1] * 1200 / im.shape[0]), 1200)))
+        count[key] = (n_edge, n_meet)
+        ys, xs = np.nonzero(g); pad = int(0.06 * s)
+        if tilt:                                       # from above: the picture round the garment
+            x0, x1 = max(0, xs.min() - 3 * pad), min(size, xs.max() + 3 * pad); y0, y1 = max(0, ys.min() - 3 * pad), min(size, ys.max() + 3 * pad)
+        else:
+            cx = int((xs.min() + xs.max()) / 2); half = int(0.3 * s) if angle in (0.0, 180.0) else int(0.14 * s)
+            x0, x1 = max(0, cx - half), min(size, cx + half); y0, y1 = max(0, ys.min() - pad), min(size, ys.max() + pad)
+        im = im[y0:y1, x0:x1]; h = 1000 if not tilt else 500
+        im = cv2.resize(im, (max(1, int(im.shape[1] * h / im.shape[0])), h))
+        if im.shape[0] < 1000:
+            im = np.pad(im, ((0, 1000 - im.shape[0]), (0, 0), (0, 0)), constant_values=255)
+        cv2.putText(im, key, (8, 28), 0, 0.9, (0, 0, 0), 2, cv2.LINE_AA); tiles.append(im)
     cv2.imwrite(out, np.hstack(tiles), [cv2.IMWRITE_JPEG_QUALITY, 90])
     return out, count
 
