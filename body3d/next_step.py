@@ -16,18 +16,19 @@ next_step 看最新的版本，讀它的驗收結果、診斷、工作單與過�
     RUN       照片有了、還沒跑；或最新的結果是舊的程式跑的（body3d/ 之後改過）：跑 run_all.py
     RETOUCH   照片的問題：照 AI 修圖單重畫 → 下一個版本 v(N+1)/photos → 跑 run_all.py
     CODE      程式的問題：照 AI 改 code 單改程式 → 開 PR 給 Claude → 等合併
-    ESCALATE  處理不掉：發 GitHub issue 給 Claude（內文已寫好）→ 等
-    WAITING   issue 或 PR 還沒解決：等；Claude 合併了修正（程式變了）或 issue／PR 關閉，就繼續（issue 開著也一樣，跑完回報到 issue）
+    ESCALATE  處理不掉：在雲端硬碟的 message/ 放一則求救訊息給 Claude（內文已寫好）→ 等
+    WAITING   等 Claude 回覆訊息、或等 PR 合併：Claude 合併了修正（程式變了）就繼續，跑完放一則訊息回報
               也用在 Claude 請這個 avatar 先停（orders.json 的 "hold"）：等到 Claude 拿掉
     STOP      停下來等 Claude 看（2026-11-30 起不找人；Claude 在 orders.json 寫 go）：跑完 TOTAL_ROUNDS（5）輪還沒交付，或同一個 DRAW 的答案連問 SAME_ASKS（5）次都沒有變。
-              照它寫的在 issue 留一次言，然後停；不要再重畫、不要再跑。人說 go 才會再動，而且每一次 go 最多再跑 5 輪：
-              repo 的擁有者在這個 avatar 的 issue 留言、第一個字寫 go（或「繼續」），或 body3d/orders.json 有新的 go
+              照它寫的放一則訊息，然後等；不要再重畫、不要再跑。有 go 才會再動，而且每一次 go 最多再跑 5 輪：
+              body3d/orders.json 有新的 go（Claude 寫的），或人直接在執行者的對話框說 go（或「繼續」）、執行者用 --said 登記。
+              GitHub 的 issue 不讀也不寫（2026-12-03）：往來都在雲端硬碟的 message/，GitHub 只放程式、訂單和 PR
     UPLOAD    有一版跑完了、還沒登記放到雲端硬碟：先照它列的放上去，再跑 next_step.py … --uploaded vNNN 登記。
               登記了才會給重畫、重跑、停下來的指示（程式看不到雲端硬碟，所以要你登記）
     DONE      四包都是好的：做交付檢查
 
 每個有結果的版本，執行者用 Google Drive 連結器放到雲端硬碟 avatar/<agent>/<avatar>/vNNN/（next_step.md 會寫要放哪些檔、
-放到哪裡），issue 內文寫雲端硬碟的路徑。GitHub repo 是公開的：照片不上傳到 GitHub（資料 repo 的 Release 只在
+放到哪裡），訊息裡寫雲端硬碟的路徑。GitHub repo 是公開的：照片不上傳到 GitHub（資料 repo 的 Release 只在
 AVATAR_DATA_PUBLISH=1 時上傳）。
 檢查有多嚴由 body3d/checks.json 的 "ease" 決定（1 是原來的門檻；[4, 2, 1] 是階梯）：run_all 的指令帶 --ease K；
 一級四道關卡全過就換下一級、同一組照片再量，只有最後一級全過才是 DONE。
@@ -235,8 +236,8 @@ ALL33 = (['01_000deg_front', '02_045deg_front_left', '03_090deg_left', '04_135de
 
 def orders():
     """what Claude tells an avatar to do, by 'agent/avatar' (body3d/orders.json, read after every pull). The executors
-    act on next_step only, not on issue comments (docs/Handoff.md), so an instruction for one avatar goes here.
-    {"do": "staged", "id": ..., "issue": N, "why": ...}: redraw in stages, keeping every photo that follows its
+    act on next_step only, not on messages or comments (docs/Handoff.md), so an instruction for one avatar goes here.
+    {"do": "staged", "id": ..., "why": ...}: redraw in stages, keeping every photo that follows its
     lines (guides.py finds the first stage that does not).
     "keep": [photo names]: only these are copied into the new version, the rest is drawn again on the guides;
     "keep": []: none is copied, all 33 are drawn again from the front photo (the old one is kept as LOOK).
@@ -297,36 +298,31 @@ def said(state, since, words):
     return ('said:' + x['at'], x['text'].strip()[:400]) if word in words else None
 
 
+def no_issue(state):
+    """a state written while the avatars talked on GitHub issues: its wait is a wait for a message, and nothing is
+    reported on an issue. A wait on a pull request stays: the code is on GitHub"""
+    w = state.get('waiting')
+    if w and w.get('kind') == 'issue':
+        state['waiting'] = dict(w, kind='message')
+    if (state.get('report_to') or {}).get('kind') == 'issue':
+        state.pop('report_to')
+    return state
+
+
 def go_given(state, order):
-    """the id of a go the person gave since this avatar stopped, or None. A go lets it run TOTAL_ROUNDS more rounds, no
-    more (the user, 2026-11-29: "每次 go 最多加 5 輪"), and it is given on GitHub, two ways: the avatar's entry in
-    body3d/orders.json gets a new `go` (any text that was not there before; Claude writes it when the person says
-    so), or the repo's owner comments on the avatar's issue with "go" or "繼續" as the first word. Anyone can comment
-    on a public repo: only the owner's comment counts, and only one made after the stop. Claude and the executors
-    post from the owner's account too: their comments start with the line "> 由 **<agent>** …" (docs/Project-Loop.md),
-    which is never a go, and none of them may write a comment that starts with "go" """
+    """the id of a go given since this avatar stopped, or None. A go lets it run TOTAL_ROUNDS more rounds, no more (the
+    user, 2026-11-29: "每次 go 最多加 5 輪"). It is given two ways: the avatar's entry in body3d/orders.json gets a new
+    `go` (any text that was not there before; Claude writes it), or the person says "go" or "繼續" to the executor in
+    its own chat and the executor registers the words with --said.
+    Until 2026-12-03 a comment of the repo's owner on the avatar's GitHub issue counted too, and every run asked
+    GitHub for that issue's comments. The person, on seeing it: 「為什麼它還在用 GitHub 通訊，找到它」. The talk about an
+    avatar has been on the Drive since 2026-11-30; the issues are closed"""
     if (order or {}).get('go') and str(order['go']) != str(state.get('go')):
         return str(order['go'])
     told = said(state, state.get('stopped_at'), GO_WORDS)
     if told:
         state.setdefault('said_used', []).append(told[0][5:])
         return told[0]
-    rt = state.get('report_to') or state.get('waiting') or ({'kind': 'issue', 'number': order['issue']} if (order or {}).get('issue') else None)
-    since = state.get('stopped_at')
-    if not rt or rt.get('kind') != 'issue' or not since or os.environ.get('NEXT_STEP_OFFLINE'):
-        return None
-    raw = gh('issue', 'view', str(rt['number']), '--repo', 'WangChengYeh/Avatar', '--json', 'comments', '--jq',
-             r'.comments[] | [.author.login, .createdAt, (.body | split("\n")[0])] | @tsv')
-    t0 = datetime.datetime.fromisoformat(since)
-    for line in (raw or '').splitlines():
-        who, at, first = (line.split('\t') + ['', ''])[:3]
-        try:
-            t = datetime.datetime.fromisoformat(at.replace('Z', '+00:00'))
-        except ValueError:
-            continue
-        word = re.split(r'[\s，,。.!！:：]', first.strip(), maxsplit=1)[0].lower()
-        if who == OWNER and t > t0 and word in GO_WORDS and at != state.get('go'):
-            return at
     return None
 
 
@@ -372,11 +368,10 @@ def front_released(ws, n, photos, state):
 
 
 def review_answer(state, order, digest):
-    """what the person said about the front photo that is waiting: ('ok', id), ('redo', id, their words) or None.
-    Given on GitHub like a go (go_given): the owner's comment on the avatar's issue after the ask, first word one of
-    OK_WORDS or REDO_WORDS; or the avatar's entry in body3d/orders.json gets `front_ok: "<digest>"` (Claude writes it
-    when the person says so). An agent's comment (first line "> 由 **<agent>** …") never counts, and no agent may
-    write one that starts with these words: whether the photo is pretty and like the person is the person's call"""
+    """what was said about the front photo that is waiting: ('ok', id), ('redo', id, the words) or None. The avatar's
+    entry in body3d/orders.json gets `front_ok: "<digest>"` or `front_redo` (Claude's double check, or the person told
+    Claude); or the person says ok or 「重畫 …」 to the executor in its own chat, registered with --said. No GitHub
+    issue is read (see go_given)"""
     if str((order or {}).get('front_ok') or '') == digest:
         return ('ok', 'order')                         # Claude's double check passed it (or the person told Claude)
     redo = (order or {}).get('front_redo') or {}
@@ -388,27 +383,7 @@ def review_answer(state, order, digest):
         state.setdefault('said_used', []).append(told[0][5:])
         word = re.split(r'[\s，,。.!！:：]', told[1], maxsplit=1)[0].lower()
         return ('ok', told[0]) if word in OK_WORDS else ('redo', told[0], told[1])
-    rt = state.get('report_to') or state.get('waiting') or ({'kind': 'issue', 'number': order['issue']} if (order or {}).get('issue') else None)
-    if not rt or rt.get('kind') != 'issue' or not fr.get('asked_at') or os.environ.get('NEXT_STEP_OFFLINE'):
-        return None
-    raw = gh('issue', 'view', str(rt['number']), '--repo', 'WangChengYeh/Avatar', '--json', 'comments', '--jq',
-             r'.comments[] | [.author.login, .createdAt, (.body | gsub("[\\n\\r\\t]+"; " "))] | @tsv')
-    t0 = datetime.datetime.fromisoformat(fr['asked_at']); last = None
-    for line in (raw or '').splitlines():
-        who, at, body = (line.split('\t') + ['', ''])[:3]
-        try:
-            t = datetime.datetime.fromisoformat(at.replace('Z', '+00:00'))
-        except ValueError:
-            continue
-        body = body.strip()
-        word = re.split(r'[\s，,。.!！:：]', body, maxsplit=1)[0].lower()
-        if who != OWNER or t <= t0 or body.startswith('>'):
-            continue
-        if word in OK_WORDS:
-            last = ('ok', at)
-        elif word in REDO_WORDS:
-            last = ('redo', at, body[:400])
-    return last                                        # the person's latest word
+    return None
 
 
 def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
@@ -1016,6 +991,7 @@ def passed_words(gates, rungs):
 
 
 def decide(ws, avatar, agent, name, template, state):
+    no_issue(state)                                # nothing waits on a GitHub issue any more
     global EASE
     EASE, rungs = ease_now(orders().get(f'{(agent or "").lower()}/{avatar}'), state)
     os.environ['AVATAR_EASE'] = str(EASE)              # the stage checks of this call (guides.py) and the runs it starts
@@ -1161,9 +1137,9 @@ def decide(ws, avatar, agent, name, template, state):
                     new_['#items'] = {k: v for k, v in old_['#items'].items() if k in keep_}
                 json.dump(new_, open(log_, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         state['rounds_from'] = cn + 1                  # a new order from Claude: its rounds are counted from here
-        if order.get('issue'):
-            state['waiting'] = None
-            state['report_to'] = dict(kind='issue', number=order['issue'])
+        state['waiting'] = None                        # a new order is Claude's answer to whatever the avatar waited for
+        if (state.get('report_to') or {}).get('kind') == 'issue':
+            state.pop('report_to')                     # the issues are closed: reports go to the Drive's message/
         keep = order.get('keep')
         if keep is not None and not keep:              # nothing is kept: all 33 are drawn again, the front photo first
             look = os.path.join(new, LOOK)             # (the user, 2026-11-29: the front photo has to match its guide too)
@@ -1582,10 +1558,10 @@ def main(argv=None):
     ap.add_argument('--name', help='GLB 名稱，預設：avatar 名稱')
     ap.add_argument('--template', default=None, choices=['makehuman', 'hull', 'auto'],
                     help='不寫就是 run_all 的預設：MakeHuman 模板（沒有 MakeHuman 擴充時 run_all 會自動安裝，裝不了才退回外殼）')
-    ap.add_argument('--waiting-issue', type=int); ap.add_argument('--waiting-pr', type=int)
+    ap.add_argument('--waiting-issue', type=int, help='不再使用（2026-12-03）：求救放雲端硬碟的 message/，用 --waiting-message'); ap.add_argument('--waiting-pr', type=int)
     ap.add_argument('--waiting-message', action='store_true', help='登記：求救的訊息已經放到雲端硬碟 message/，等 Claude')
     ap.add_argument('--said', metavar='人的原話', help='人直接在對話框對你說的話（ok／可以／重畫 …／go／繼續），一字不改地登記；人沒說的不可以登記')
-    ap.add_argument('--review-issue', type=int, help='正面照請人看的 issue 編號（沒有 issue 時新開的那一個）')
+    ap.add_argument('--review-issue', type=int, help='不再使用（2026-12-03）：正面照的複核走雲端硬碟的 message/')
     ap.add_argument('--uploaded', metavar='vNNN', help='登記這一版已經放到雲端硬碟（放好了才登記）')
     ap.add_argument('--wait', type=float, nargs='?', const=0, default=None, metavar='分鐘',
                     help='WAITING（等 Claude）時不馬上結束：每分鐘檢查一次，最多等這麼久就回來；不給數字就自己學沙盒的時限')
@@ -1598,14 +1574,12 @@ def main(argv=None):
     sp = os.path.join(ws, 'avatar_state.json')
     state = load(sp, {}) or {}
     if a.waiting_issue or a.waiting_pr or a.waiting_message:
-        state['waiting'] = dict(kind='message' if a.waiting_message else 'issue' if a.waiting_issue else 'pr', number=a.waiting_issue or a.waiting_pr or 0,
+        state['waiting'] = dict(kind='pr' if a.waiting_pr else 'message', number=a.waiting_pr or 0,     # --waiting-issue: a message now
                                 code=current_code())   # the wait is over once the code changes (wait_answered)
         state.pop('report_to', None)
     if a.said:
         state['said'] = dict(text=a.said, at=datetime.datetime.now().astimezone().isoformat(timespec='seconds'))
         state.setdefault('said_log', []).append(state['said'])      # kept: what was registered as the person's words, and when
-    if a.review_issue:
-        state['report_to'] = dict(kind='issue', number=a.review_issue)
     if a.uploaded:
         m = re.fullmatch(r'v?0*(\d+)', a.uploaded.strip())
         if not m or not os.path.exists(os.path.join(vdir(ws, int(m.group(1))), 'output', 'gates.json')):

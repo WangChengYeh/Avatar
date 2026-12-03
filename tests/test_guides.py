@@ -265,7 +265,9 @@ def test_claudes_order_moves_an_avatar_to_stages(synth_set, tmp_path, monkeypatc
     go = lambda: ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
     r = go()
     assert r['state'] == 'DRAW' and 'v002' in r['steps'][0] and 'cp ' in r['steps'][0] and '理由' in r['why']
-    assert state['waiting'] is None and state['report_to'] == dict(kind='issue', number=130)
+    # a new order is Claude's answer: nothing is waited for; and no GitHub issue is reported on (2026-12-03: the
+    # issues are closed, the talk is on the Drive), whatever an old state or an old order still names
+    assert state['waiting'] is None and 'report_to' not in state
     assert go()['steps'][0] == r['steps'][0]                                      # not copied yet: asked again
     some(v1 / 'photos', str(ws / 'v002' / 'photos'))
     r = go()
