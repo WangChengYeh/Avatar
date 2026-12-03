@@ -6,26 +6,27 @@
 
 整個專案只有一套編號：階段 1 照片、階段 2 重建、階段 3 模型、階段 4 驗收（第 N 關收階段 N）。畫 33 張照片是階段 1，
 分成 1.1–1.7 七次畫（docs/papers/11-guides-first.md）。水平那一圈是「一生二、二生四、四生八」：每一次都照前面已經
-定下來的東西畫。準確的輪廓只靠規格就能從已有的照片算出來；俯視與俯角仰角只有「上限」。
+定下來的東西畫。
 
-    流程（2026-11-29）：模型圖 → AI 正面照 → 背面輪廓圖 → AI 背面照 → ……。每一張輪廓圖是兩層：淡灰色的模型圖
-    （人體模板從那張照片的相機看到的樣子：身體照它），加上從已經畫好的照片算出來的線（衣服、翻轉的輪廓、上限）。
+人物的模型有身體、頭髮、上衣、褲子（model_build、model_wear；人定的，2026-12-03）。形狀全部是模型的：每一張輪廓圖都是
+這個模型從那張照片的相機看到的樣子，加上小點（青：身體的外形；紅：衣服貼著身體的邊；紫：頭髮的輪廓；藍：對面那張照片
+左右翻轉的外形）。照片只定義長相：臉、膚色、髮色、布料。
 
-    階段  畫什麼                          輪廓圖                                                    種類
-    1.1   正面全身照                      模型圖（模板的 T 字姿勢，沒有線）：直接當底圖生成           照模型（會量）
-    1.2   背面                            正面輪廓左右翻轉＋高度橫線；墊模型圖                       準確
-    1.3   左側面，再右側面                左：模型圖＋上衣、褲子各一圈；右：左側面翻轉；墊模型圖       照模型（會量）／準確
-    1.4   左前、左後、右後、右前          四張一起畫：正面、背面、兩張側面貼到模型上、從那個角度看的樣子      照它畫（會量）
-                                          （貼圖底圖），加衣服的邊線、高度與指尖的線
-    1.5   頭部放大圖 8 張                   同角度全身照的頭放大 4 倍（當底圖，只補細節）               準確
-    1.6   俯視                            8 張水平照貼到模型上、從正上方看（貼圖底圖）；量的是外殼（綠線）  照它畫（會量）
-    1.7   俯角、仰角 16 張                8 張水平照貼到模型上、從那個角度看（貼圖底圖）；附同角度的頭部放大圖  照它畫（會量）
+    階段  畫什麼                    輪廓圖的底圖                                        畫完對什麼量
+    1.1   正面全身照                模型圖本身，直接當底圖生成；模型再整個配合它，        模型（外形、寬度、腿、五官、頭髮）
+                                    下一張畫在配合過的模型上，對上了兩個一起鎖住
+    1.2   背面                      正面照左右翻轉的外形（藍點），底下墊淡淡的模型        正面照的翻轉、高度、手臂
+    1.3   左側面，再右側面          左：淡淡的模型；右：左側面翻轉的外形（藍點）          左：模型的側面、頭髮；右：翻轉
+    1.4   左前、左後、右後、右前    模型圖本身（上面沒有照片），四張一起畫                高度、手臂、對模型的左右位置、頭髮
+    1.5   頭部放大圖 8 張           同角度全身照的頭放大 4 倍（當底圖，只補細節）         頭的位置、和全身照的頭同一個輪廓
+    1.6   俯視                      模型圖本身，從正上方看                                指尖、模型的輪廓、手臂的前後
+    1.7   俯角、仰角 16 張          模型圖本身，從那台相機看；附同角度的頭部放大圖        模型的輪廓、高度、寬度、置中
 
-階段 1.3 分兩輪：先畫左側面，量過了才畫右側面（右邊照左邊翻轉，左邊沒量過就不能當來源）。階段 1.4 的四張斜角一起畫：
-右邊的斜角不再照左邊翻轉（2026-12-01，人定的：生圖工具照不準翻轉的斜角輪廓），和左邊一樣照貼圖底圖。
+階段 1.3 分兩輪：先畫左側面，量過了才畫右側面（右邊照左邊翻轉，左邊沒量過就不能當來源）。
 
-模型戴著頭髮、穿著上衣和褲子時（model_only；人定的，2026-12-03：「輪廓圖不要照片了」），1.4、1.6、1.7 的輪廓圖是模型圖
-本身加上三種點，上面沒有照片；1.6、1.7 量的是模型從那台相機看的樣子，不是外殼。上表的貼圖底圖只剩少了一樣的模型在用。
+模型少了頭髮、上衣或褲子的人物（model_only 是 False）走的是舊的幾條路：衣服的邊從照片或衣服圖找、斜角以後把畫好的照片
+貼到模型上當底圖、俯視和俯角仰角對外殼量。這些不再開發（人定的，2026-12-03），也不寫在文件裡；程式還在，只有測試用的
+合成照片會走到。
 
 每一段畫完就量那一段（check）：沒照著線的照片點名重畫，量過才往下。同一張的同一項，前 MAX_TRIES 次用原本的門檻；
 之後每多畫一次，那一項對這一張放寬 GROW 倍（次數記在 stage_log.json）。正面照不放寬。
@@ -46,7 +47,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.14.0'
+__version__ = '1.14.1'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -1114,6 +1115,9 @@ SAY = {
              '虛線是正面照量到的高度：頭頂、手臂的上下緣、腳底都要落在線上。',
     'lines': '**準確的線：照著畫。** 橫的虛線是正面照量到的高度（頭頂 head top、手臂上緣／下緣、腳底 floor），每一條都要對上；'
              '直的虛線是旋轉軸（axis）與雙手指尖該到的位置（hand tip）：兩條指尖線之間的距離是準確的，左右位置假設手臂在身體正中間的平面上，整體差 1–2 cm 沒關係。側面照的手臂正對鏡頭，只看得到手掌的端面在肩膀上（像模型圖那樣），不要畫出往前或往後伸的前臂。線只定高度與指尖，身體的寬度照這個人物畫。',
+    'lines_side': '**準確的線：照著畫。** 橫的虛線是正面照量到的高度：頭頂（head top）和腳底（floor），兩條都要對上；'
+                  '直的虛線是旋轉軸（axis）。側面照的手臂正對鏡頭，只看得到手掌的端面在肩膀上（像模型圖那樣），'
+                  '不要畫出往前或往後伸的前臂。線只定高度：身體的前後位置和粗細照模型。',
     'head': '**底圖：只補細節。** 這張是同一個角度的全身照，頭的部分放大 4 倍（所以模糊）。用它當底圖／參考圖（image-to-image），'
             '畫成清楚的頭部放大圖：頭的外形、髮型的輪廓、眼睛鼻子嘴巴耳朵的位置都不要動，只把細節畫清楚。背景白色。'
             '**它只是放大，不是另一種照片**：同一個人、同一個光線、同一種寫實的程度，和全身照一模一樣，只是頭佔滿畫面。'
@@ -1151,7 +1155,7 @@ SAY = {
               '衣服的邊要落在這些線上（上衣的肩帶和袖口這張圖沒有畫出來，照正面照與背面照的樣子接上）。',
     'whole': '**底圖是模型從這張照片的相機看到的樣子：照它畫。** 底圖上沒有照片：它是人體模型，戴著它的頭髮、穿著它的上衣和褲子'
              '（有顏色的三塊），皮膚和臉是灰色。人物的位置、大小、手臂和腿的方向、身體每個部位的粗細、頭髮的外形、衣服的邊都照底圖；'
-             '**不要畫大、不要移動、不要換姿勢**。平舉的手臂斜著看比正面照短：照底圖的長度。'
+             '**不要畫大、不要移動、不要換姿勢**；手臂照底圖的長度（斜著看比正面照短）。'
              '臉、膚色、髮色和髮絲、衣服的顏色和布料照一起交給你的照片：畫成同一個人。成品上不可以留下灰色、任何點或模型的表面。',
     # the words for the image tool itself, as the pasted guides had them (the user, 2026-12-01: "要用描述的")
     'whole_prompt': '**把下面這一段原文交給生圖工具（中文或英文擇一，一字不改；可以再加你自己的話，不可以少）：**\n\n'
@@ -1360,6 +1364,28 @@ HAIR_WORDS = (
      '（模型的頭髮和衣服是這個人物現在的樣子：原本的瀏海、髮髻的位置、領口和褲腳和模型不一樣的地方，照模型）'),
     ('**頭部那一圈青色的點不是模型的光頭，是', '**頭部那一圈青色的點是'),
 )
+
+
+# a model that wears a top or a bottom: its garments' edges are its own points, not lines found in the photos
+WORN_WORDS = (
+    ('圖上有顏色的線是從已經畫好的照片算出來的準確位置（衣服的邊、輪廓）。',
+     '藍色的一排小點（背面、右側面才有）是對面那張照片左右翻轉的輪廓；衣服的邊和頭髮的輪廓是模型自己的（紅色、紫色的小點）。'),
+    ('**側面：身體照模型（會量），衣服照輪廓。**', '**側面：身體、頭髮、衣服都照模型（身體和頭髮會量）。**'),
+    ('粉紅色那一圈是上衣、深灰色那一圈是褲子：它們的上緣和下緣是正面照與背面照量到的高度，'
+     '衣服的邊要落在這些線上（上衣的肩帶和袖口這張圖沒有畫出來，照正面照與背面照的樣子接上）。',
+     '衣服的邊照紅色的小點：那是模型的衣服從側面看的樣子，肩帶、袖口、下襬、褲頭、褲腳都在上面。'),
+    ('已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣',
+     '已經畫好的照片：**這是同一個人**，臉、膚色、髮色、衣服的顏色和布料要和它一模一樣（髮型和衣服的邊照底圖）'),
+)
+
+
+def worn_words(text):
+    """the text of a guide for a model that wears a top or a bottom; unchanged for a bare one"""
+    if not dressed():
+        return text
+    for a, b in WORN_WORDS:
+        text = text.replace(a, b)
+    return text
 
 
 def wears():
@@ -1731,7 +1757,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas)); files[n] = f
                 if canvas and canvas > im.shape[0]:
                     extra = extra + [SAY['canvas'].format(c=canvas, f=im.shape[0], m=(canvas - im.shape[0]) // 2)]
-                lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', scene_words(n), '', SAY[kind], ''] + [x for e in extra for x in (e, '')]
+                lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', scene_words(n), '', SAY['lines_side' if kind == 'lines' and st['key'] == 'sides' else kind], ''] + [x for e in extra for x in (e, '')]
                 refs[n] = references(n, P)
                 # what is handed to the image AI for this photo, MAX_IMAGES at most (Gemini's tool takes three): its
                 # guide, the model from five sides (the user, 2026-11-30: "模型圖很重要"), and one picture for the look:
@@ -1765,6 +1791,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         head_ = f'head_{int(n.split("_")[1][:3]):03d}deg'
                         if P.has(head_) and P.image(head_) is not None:
                             more.append((os.path.join(os.path.abspath(photos), head_ + '.jpg'),
+                                         '這個人同一個角度的頭部放大圖：**臉、膚色、髮色和髮絲照它**。頭的位置和大小、頭髮的外形（紫色的點）、'
+                                         '身體、衣服、相機的角度全部照底圖，不要照這一張的構圖' if kind == 'whole' else
                                          '這個人同一個角度的頭部放大圖：**只用它補底圖上灰色的頭**（臉、頭髮、髮型）。'
                                          '身體、衣服、位置、大小、相機的角度全部照底圖，不要照這一張的構圖'))
                             src = []
@@ -1792,6 +1820,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 hand[n] = [(os.path.join(os.path.abspath(out), f), '底圖：只有規格的線（頭頂、腳底、中線），人物站在線上' if kind == 'frame'
                             else '底圖：已經畫好的水平照貼到模型上、從這個角度看的樣子，照它畫' if kind == 'pasted'
                             else '底圖：模型（戴著頭髮、穿著衣服）從這張照片的相機看到的樣子，位置、大小、姿勢、頭髮和衣服的邊都照它' if kind == 'whole'
+                            else '底圖：模型圖，直接拿它生成正面照（姿勢、身材、五官的位置照它）' if kind == 'first'
+                            else '底圖：同角度全身照的頭放大 4 倍，只補細節' if kind == 'head'
                             else '底圖：身體照它的模型，位置照它的線')] + more
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
@@ -1830,7 +1860,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     if st['misnamed']:
         lines += ['**檔名不對的照片（已經畫了，改檔名就好，不用重畫）：**'] + [f'- `{f}` 要改成 `{n}.jpg`（JPEG 格式、小寫 .jpg）'
                                                                     for n, f in sorted(st['misnamed'].items())] + ['']
-    open(os.path.join(out, 'guides.md'), 'w', encoding='utf-8').write(hair_words('\n'.join(lines)))
+    open(os.path.join(out, 'guides.md'), 'w', encoding='utf-8').write(hair_words(worn_words('\n'.join(lines))))
     st['files'] = files; st['guides'] = os.path.join(out, 'guides.md'); st['references'] = refs
     st['hand'] = {n: [path for path, _ in v] for n, v in hand.items()}
     json.dump({k: v for k, v in st.items()}, open(os.path.join(out, 'stage.json'), 'w', encoding='utf-8'),

@@ -241,11 +241,18 @@ def orders():
     "keep": [photo names]: only these are copied into the new version, the rest is drawn again on the guides;
     "keep": []: none is copied, all 33 are drawn again from the front photo (the old one is kept as LOOK).
     "stance": true: drawn on the template (the left side photo is measured against the template's side outline)
-    "model": {"cup": "F", "kg": 45, "cm": 165}: the build of the model this figure is drawn on (model_build.py); left
-    out, the default build, whose model is in the repository
+    "model": {"cup": "F", "kg": 45, "cm": 165, "hair": ..., "top": ..., "bottom": ..., "colours": {...}}: the build of
+    the model this figure is drawn on (model_build.py) and what it wears (model_wear.py: the names of a hair, a top and
+    a bottom in body3d/data/wear, and their colours in the model picture). Every figure's model wears all three
+    "follow": true: the front photo and the model follow each other (draw_step): a front photo on the model of the
+    build, the model fitted to it, the next photo on the fitted model, Claude's review, both locked
+    "front_ok": "<digest>" (+ "front_ok_why"): Claude releases that front photo; "front_redo": {"digest", "note"}:
+    Claude sends that front photo back with what to change
+    "canvas": N: the image tool draws on an N x N canvas (guides and reference photos are laid on it)
     "ease_to": K: the avatar may go down the ladder of check coefficients as far as K (2026-12-02; without it a passed
         rung waits for Claude, who looks at the result beside the photos first)
-    "garments": "vNNN": the image tool draws the two garment pictures (her clothes alone, from the front and the back
+    "garments": "vNNN" (not developed further, 2026-12-03: a model that wears its clothes needs none): the image tool
+    draws the two garment pictures (her clothes alone, from the front and the back
     photo of that version; garment_pictures.py) into <workspace>/garments/. Asked for even under a hold; the 33 photos
     are not touched. Once both are there and pass their check, this asks for nothing more
     "hold": "<why>": the avatar waits (WAITING, asking again every few minutes) until Claude takes this away
@@ -1463,13 +1470,14 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None):
         import cv2
         import guides
         md = os.path.join(req, 'AI修圖單.md'); mark = '## 貼圖底圖'
-        if not os.path.isfile(md) or mark in open(md, encoding='utf-8').read():
+        if not os.path.isfile(md) or any(m_ in open(md, encoding='utf-8').read() for m_ in (mark, '## 模型底圖')):
             return done
         # the figure's own model, before anything is drawn on it. The person, 2026-12-03, on a guide Claude had made with the
         # default body: 「這個不對！」. This sheet had the same fault: guides.pasted_guide draws on whatever model the process
         # holds, and nothing here had loaded this figure's (ChatGPT avatar_001 v114: the base handed to the image tool was
         # the default body's to the pixel, 1.9 % of the figure off the fitted model's)
         guides.the_model(model, cache)
+        base_ = '模型底圖' if guides.model_only() else '貼圖底圖'       # what the file is called is what it is
         for f in sorted(os.listdir(os.path.join(req, 'photos'))):
             n = os.path.splitext(f)[0]
             if not (n == 'top' or n.split('_')[0] in ('el30', 'low20') or (n in guides.FULL.values() and int(n[3:6]) % 90)):
@@ -1478,11 +1486,11 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None):
             if pic is None:
                 continue
             os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
-            cv2.imwrite(os.path.join(req, 'reference', f'{n}_貼圖底圖.png'), pic); done.append(n)
+            cv2.imwrite(os.path.join(req, 'reference', f'{n}_{base_}.png'), pic); done.append(n)
         if done and guides.model_only():
             # a model that wears everything: no photo is laid on it (the person, 2026-12-03: 「輪廓圖不要照片了」)
             open(md, 'a', encoding='utf-8').write(
-                f'\n\n{mark}\n\n' + '、'.join(f'`reference/{n}_貼圖底圖.png`' for n in done) + '：'
+                f'\n\n## 模型底圖\n\n' + '、'.join(f'`reference/{n}_模型底圖.png`' for n in done) + '：'
                 '模型（戴著頭髮、穿著衣服）從這張照片的相機看到的樣子，和畫這張照片時的輪廓圖一樣，上面沒有照片。**重畫時把它當底圖交給生圖工具**，'
                 '連同上一次畫的這張：身體的大小和位置、頭髮的外形、衣服的邊都照底圖；「怎麼修」那幾句是在說底圖和上一次畫的差在哪裡。'
                 '交給生圖工具的話和階段 1.4／1.7 一樣：\n\n' + guides.SAY['whole_prompt'] + '\n')

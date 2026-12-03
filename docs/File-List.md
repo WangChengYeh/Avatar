@@ -37,7 +37,7 @@
 | `body3d/shape_guide.py`、`body3d/data/mh_template.npz`、`body3d/data/mh_face.npz` | 模型圖與輪廓圖裡的線（guides 1.1.3）：`model_picture` 把人體模板從任一台規格相機畫成灰色人像（正面那張直接拿來生成正面照，其餘墊在輪廓圖底下）；把模板貼合到水平照片的輪廓，正面、背面、側面照貼上去，轉到要畫的角度得到衣服的邊線；`garment_levels` 讀正面照、背面照的衣服高度。由 `guides.py` 呼叫。模板檔是標準的 MakeHuman 網格，T 字姿勢、兩腿筆直（2026-11-29 重擺；原本那份是替 luna 擺的，手臂後斜、身體後仰）；`mh_face.npz` 是模板臉上 468 個特徵點在它表面的位置（`build_face` 跑一次） |
 | `body3d/state_page.py` | 走過的路（guides 1.1.7）：`next_step` 每次決定記一筆到 `<avatar>/trace.json`，畫成 `<avatar>/state_machine.html`；`--workspace` 可以只重畫那一頁。只記錄，不產生結果 |
 | `body3d/model_build.py`、`body3d/data/mh_model.build` | 模型的身材（guides 1.1.5）：把人體模板的拉桿找到量起來是指定的罩杯（胸部體積）、體重、身高；`--measure` 量一個模型。預設 F、45 公斤、165 公分的模型就是 repo 裡的 `mh_template.npz`，它的紀錄在 `mh_model.build`（JSON；不叫 `.json` 是因為 `run_all.code_hash` 會把 `body3d/` 下的 `.json` 都當成會改變結果的程式）。別的身材要 Blender |
-| `body3d/orders.json` | Claude 對個別 avatar 的指令（`agent/avatar` → 做什麼）。執行者只照 next_step 做，不照 issue 留言做，所以要某個 avatar 做的事寫在這裡；next_step 每次 pull 之後讀 |
+| `body3d/orders.json` | Claude 對個別 avatar 的指令（`agent/avatar` → 做什麼）。執行者只照 next_step 做，不照訊息或留言做，所以要某個 avatar 做的事寫在這裡；next_step 每次 pull 之後讀 |
 | `docs/Checks.md` | 每一條檢查規則的清單（名字、在量什麼、門檻、單位、倍數），由 `python body3d/ease.py > docs/Checks.md` 從 `checks.json` 產生；測試會檢查兩者一致 |
 | `body3d/checks.json`、`body3d/ease.py` | 每一條檢查的門檻（名字、`limit`、單位、`factor`、白話說明）和整個流程的係數 `ease`（一個數字或 `[4, 2, 1]` 的階梯）。程式不寫數字，從這裡讀；要放寬或收緊改這個檔 |
 | `body3d/fit_report.py`、`body3d/part_compare.py`、`body3d/feature_compare.py` | 第 4 關：成品用照片的相機再畫一次，和照片比（輪廓、依關節分區的差異、衣服的邊界、五官） |
@@ -46,7 +46,7 @@
 | `body3d/photo_size.py` | 生圖工具出不了 1024 × 1024 時，把外圍裁掉（不縮放）；只有這支程式可以動照片的大小 |
 | `body3d/deliver.py`、`body3d/client_report.py` | 把結果包成四個階段的成果（`deliver/`）和給客戶看的頁面（`client/`） |
 | `body3d/camera_benchmark.py` | 量相機估計的誤差（技術報告第 3 篇用） |
-| `body3d/escalate.py <output> --agent … --avatar …` | 整理發給 Claude 的 issue 內文 |
+| `body3d/escalate.py <output> --agent … --avatar …` | 整理求救訊息的內文（給 Claude） |
 | `body3d/data_repo.py publish／fetch／list` | GitHub 資料 repo `WangChengYeh/avatar_data` 的 Release（備用，預設不用：repo 是公開的；只在 `AVATAR_DATA_PUBLISH=1` 時上傳） |
 | `body3d/diagnose.py photos|prebake …` | 單獨看一次診斷樹 |
 | `dashboard/`（Google Apps Script） | 專案總覽網頁：每個 avatar、每一版、四關 FAIL／WARN／PASS、最終結果圖；部署在使用者的 Google 帳號，直接讀雲端硬碟（`dashboard/README.md`） |
@@ -62,9 +62,9 @@
 | `<avatar>/next_step.md` | 下一步 | **人只要看這個**：目前狀態、原因、要做的事；最後一段「雲端硬碟」列出這一版要放到雲端硬碟的檔與位置 |
 | `<avatar>/state_machine.html` | 走過的路 | **複核流程看這個**：狀態圖（階段 1.1 → … → 四道關卡，退回哪裡、各幾次）、沒有往前的每一次為什麼與是哪幾張圖、每一站量到的數字與照片小圖。`next_step` 每跑一次更新（`body3d/state_page.py`）。有照片小圖，只放雲端硬碟 |
 | `<avatar>/trace.json`、`<avatar>/trace/` | 走過的路的原始記錄 | 每一次決定一筆；`trace/` 是量過的照片與輪廓圖的小圖（重畫蓋掉照片後還在） |
-| `<avatar>/avatar_state.json` | next_step 的紀錄 | 每一輪的 FAIL、等待中的 issue／PR、`--wait` 學到的等待時限 |
+| `<avatar>/avatar_state.json` | next_step 的紀錄 | 每一輪的 FAIL、等待中的訊息／PR、`--wait` 學到的等待時限 |
 | `<avatar>/wait_heartbeat.json` | `--wait` 的心跳 | 上一次等待有沒有被沙盒砍掉（沒有「done」＝被砍） |
-| `<avatar>/issue.md`、`issue_title.txt` | 要發給 Claude 的 issue | ESCALATE 時才有；執行者用 gh 或 GitHub 連結器自己發 |
+| `<avatar>/issue.md`、`issue_title.txt` | 求救訊息的內文和標題（存成 `message/` 裡那一則的 `message.md`） | ESCALATE 時才有；執行者用 gh 或 GitHub 連結器自己發 |
 | `<avatar>/vNNN/photos/` | 這一輪的 33 張照片 | 重畫只改要改的幾張，其他複製上一版 |
 | `<avatar>/vNNN/output/deliver/{name}_stage1_photos(_FAIL).zip` | 階段 1 結果包 | 照片、檢查報告、AI 修圖單（有 FAIL 時） |
 | `…/{name}_stage2_reconstruction(_FAIL).zip` | 階段 2 | 相機、網格、頭部對照圖 |
@@ -80,7 +80,7 @@
 
 ## 4. 目前各 avatar 的狀態
 
-由 Claude 在每次處理 issue／PR 時更新（最後更新 2026-12-03，最新的兩列在表的最下面；依雲端硬碟 `avatar/` 實際內容）。每個執行者的 avatar 各自從 `avatar_001` 編號。
+由 Claude 在每次處理訊息／PR 時更新（最後更新 2026-12-03，最新的兩列在表的最下面；依雲端硬碟 `avatar/` 實際內容）。每個執行者的 avatar 各自從 `avatar_001` 編號。
 
 | 執行者／Avatar | 雲端硬碟上的版本 | 最新結果 | 主要問題 | 相關 |
 | --- | --- | --- | --- | --- |

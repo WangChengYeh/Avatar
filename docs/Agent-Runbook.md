@@ -19,7 +19,7 @@
 9. **不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就照它印的放一則訊息到雲端硬碟的 `message/`，不要自己想辦法繞過。
 10. **每一版跑完先放上雲端硬碟並登記（UPLOAD）。** 照片、縮圖、雲端硬碟的連結都不可以放到 GitHub，只寫路徑。
 
-## 溝通放在雲端硬碟的 `message/`（2026-11-30 起，取代 GitHub issue）
+## 溝通放在雲端硬碟的 `message/`
 
 人定的：為每一句話發 GitHub issue 太麻煩，照片也不能放 GitHub。一個 avatar 的溝通都放在雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/message/`：
 
@@ -34,14 +34,7 @@
 - 人的回答（ok、重畫、go）不走這裡：人直接在對話框說，執行者用 `--said` 登記。
 - 程式和指令（`orders.json`）照舊走 GitHub：`git pull` 就拿到。PR 也照舊。
 
-| 以前 | 現在 |
-| --- | --- |
-| ESCALATE：`gh issue create`，`--waiting-issue N` | 放一則訊息，`--waiting-message` |
-| REVIEW／STOP：在 issue 留言請人看 | 放一則訊息（連同照片），在對話框告訴人 |
-| 回報結果、Claude 要的數字：issue 留言 | 放一則訊息 |
-| Claude 回覆：issue 留言 | 放一則 `NNNN_claude`（要執行者照做的事仍然寫進程式或 `orders.json`） |
-
-舊的 issue 留著當紀錄，不再更新。**沒有人會被通知**：執行者放了求救訊息後照 `next_step` 等（程式一變就繼續）；Claude 每次開工先看各 avatar 的 `message/`。
+2026-11-30 以前用的是 GitHub issue；舊的 issue 留著當紀錄，不再更新。**沒有人會被通知**：執行者放了求救訊息後照 `next_step` 等（程式一變就繼續）；Claude 每次開工先看各 avatar 的 `message/`。
 
 ## 唯一的迴圈
 
@@ -60,12 +53,12 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 │       │   ├── guides/           ← 分段畫的輪廓圖與說明（guides.md、*_guide.png；狀態 DRAW 時 next_step 產生）
 │       │   └── output/           ← run_all 的輸出（deliver/、client/…）
 │       ├── v002/ …               ← 重畫或重跑都開下一個版本，複製上一版的照片，不覆蓋舊的
-│       ├── avatar_state.json     ← next_step 的記錄（每一輪的 FAIL、等待中的 issue／PR）
+│       ├── avatar_state.json     ← next_step 的記錄（每一輪的 FAIL、等待中的訊息／PR）
 │       ├── stage_log.json        ← 分段畫：每張照片、每一項沒過的次數（前 3 次用原本的門檻；第 4 次起那一項每次放寬 1.2 倍，量過才往下；跨版本保留）
 │       ├── next_step.md          ← 下一步（人只要看這個）
 │       ├── state_machine.html    ← 走過的路：狀態圖、每一站量到的數字和照片小圖（next_step 每跑一次更新；不用自己做）
 │       ├── trace.json、trace/    ← 上面那一頁的原始記錄和小圖（不要刪）
-│       └── issue.md              ← 要發給 Claude 的 issue 內文（需要時才有；寫雲端硬碟的路徑）
+│       └── issue.md              ← 求救訊息的內文（需要時才有；存成那一則的 message.md，寫雲端硬碟的路徑）
 └── gemini/
     └── avatar_001/ …        ← 每個執行者的 avatar 各自從 001 編號
 ```
@@ -82,12 +75,12 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 | RETOUCH | 把 AI 修圖單交給生圖（你自己的生圖工具），重畫指定的照片；開下一個版本 `v(N+1)/photos`，複製整組再覆蓋重畫的，跑 `run_all.py` | 不行 **修圖單只列最上游沒過的照片**（正面 → 背面 → 左右側面 → 斜角 → 放大圖 → 俯視 → 俯角仰角）；單子上「先不要動的照片」這一輪不要修，等上游的修好、重跑之後再看。**放行的正面照不會在單子上**：別的照片和它對不上，改的是別的照片 |
 | CODE | 照 AI 改 code 單改程式、開 PR 給 Claude，用 `--waiting-pr N` 登記 | 不行，登記後回第 1 步 |
 | ESCALATE | 照它印的**放一則訊息**到雲端硬碟 `message/`（內文它已經寫在 `issue.md`，存成那一則的 `message.md`），再跑它印的 `next_step.py … --waiting-message` 登記等待。不用發 GitHub issue | 不行（登記後照 WAITING 等） |
-| WAITING | 等 Claude 處理 issue／PR：照它印的指令跑 `next_step.py … --wait`，**程式自己等**（每分鐘檢查一次 GitHub，Claude 的修正一合併就回來給下一步；等不到會在沙盒逾時之前回來，還是 WAITING 就再跑一次同一個指令）。沒有任何東西會主動通知你，只有再跑一次才會再檢查。Claude 合併了修正（pull 之後程式變了）就不再等，即使 issue 還開著：照新的 SOP 繼續，這一輪跑完照 next_step.md 的「回報」回覆到 issue。「vNNN 還在跑」的 WAITING 是等自己的重建跑完（超過 30 分鐘沒動靜會判定被中斷，改叫你重跑） | 等 Claude 時不停：一直跑 `--wait` |
+| WAITING | 等 Claude 處理求救的訊息或 PR：照它印的指令跑 `next_step.py … --wait`，**程式自己等**（每分鐘檢查一次 GitHub，Claude 的修正一合併就回來給下一步；等不到會在沙盒逾時之前回來，還是 WAITING 就再跑一次同一個指令）。沒有任何東西會主動通知你，只有再跑一次才會再檢查。Claude 合併了修正（pull 之後程式變了）就不再等，即使 issue 還開著：照新的 SOP 繼續，這一輪跑完照 next_step.md 的「回報」回覆到 issue。「vNNN 還在跑」的 WAITING 是等自己的重建跑完（超過 30 分鐘沒動靜會判定被中斷，改叫你重跑） | 等 Claude 時不停：一直跑 `--wait` |
 | UPLOAD | 有一版跑完了、還沒登記放到雲端硬碟：照它列的把那一版的檔放到雲端硬碟（用 Google Drive 連結器），放好後跑它印的 `next_step.py … --uploaded vNNN` 登記。**放好了才登記**；登記之後才會給下一步（重畫、重跑、停下來都要先過這一關） | 不行 |
 | （每一個 DRAW） | **照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製（去陰影、把膚色拉成固定數值、把頭或別的部位貼到別張照片）來讓檢查通過。某一項怎麼畫都過不了：照 `next_step` 重畫，到了上限它會放行或叫你求救，那是程式或門檻的問題，不是你要想辦法繞過的 | 不行 |
 | REVIEW | **正面照等 Claude 複核。** 正面照量過了（四項都照模型），但漂不漂亮、像不像這個人，程式量不到。照它印的放一則訊息到雲端硬碟 `message/`（內文 `front_review.md`，連同正面照與長相表），然後照它印的 `--wait 10` 等：Claude 每 10 分鐘看一次訊息，自己再量一次、對照原本的長相，從 GitHub 放行或退回（`next_step` 印 UPDATE 就 `git pull`）。**放行之前不要畫後面的照片。** 人直接在對話框說 ok 或「重畫 …」也算，用 `--said` 登記 | 不行（繼續等） |
 | STOP | **停下來等 Claude 看（不找人）。** 三種情況：這個 avatar 跑完 5 輪還沒有可以交付的結果；同一個 DRAW 的答案連問 5 次、照片都沒有變；正面照畫了 5 次都沒有照模型。照它印的放**一則**訊息到雲端硬碟 `message/`（內文 `stop.md`，連同 `state_machine.html`），先不要重畫、不要再跑 `run_all`，照它印的每 10 分鐘用 `--wait 10` 再問一次。Claude 看過：真的都是照片沒畫好就從 GitHub 說 go（最多再跑 5 輪），不是就改做法。人在對話框說 go（或「繼續」）也算，用 `--said` 登記 | 不行（等 Claude，每 10 分鐘再問） |
-| DONE | 做交付檢查（看 WARN 記在 Issue、Yoga2 匯入截圖），交付 | **可以** |
+| DONE | 做交付檢查（看過的 WARN 寫進交付的訊息、Yoga2 匯入截圖），交付 | **可以** |
 
 ## 規則
 
@@ -105,11 +98,11 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 - 只有 **DONE** 可以停下來。等 Claude 的 **WAITING** 一直跑 `--wait`（見上表）；其他狀態一律照做、再跑 next_step。
 - **`--wait` 一次等多久**：沒有哪個執行環境公布一個指令能跑多久，所以程式自己量。第一次等 5 分鐘；每次順利等完，下一次加長 1.5 倍，最多 20 分鐘；如果某一次等到一半被沙盒砍掉（沒有寫下「完成」），之後每次只等它撐過時間的 70%。也可以自己指定：`--wait 3`（分鐘）。記錄在 avatar 資料夾的 `wait_heartbeat.json` 與 `avatar_state.json` 的 `wait`。
 - 每一版跑完，照 `next_step.md` 的「雲端硬碟」把結果放到 `avatar/<agent>/<avatar_NNN>/vNNN/`：Claude 和人都從那裡看。
-- 不要問人「要繼續嗎」「要不要修」「要不要發 issue」：next_step 已經決定了。要決定的事情（例如同一個 FAIL 重畫 2 輪沒進步要不要升級）它都照[專案迴圈](Project-Loop.md#什麼時候發-issue任何一條就發)的規則判斷好了。
-- 不要改 SOP、門檻、檢查來讓自己過關；不要手動修中間檔（`cams33.json`、網格…）。覺得 SOP 或門檻錯，next_step 會走到 ESCALATE，或你自己發 issue。
+- 不要問人「要繼續嗎」「要不要修」「要不要求救」：next_step 已經決定了。要決定的事情（例如同一個 FAIL 重畫 2 輪沒進步要不要升級）它都照[專案迴圈](Project-Loop.md#什麼時候求救任何一條就放訊息)的規則判斷好了。
+- 不要改 SOP、門檻、檢查來讓自己過關；不要手動修中間檔（`cams33.json`、網格…）。覺得 SOP 或門檻錯，next_step 會走到 ESCALATE，或你自己在 `message/` 放一則訊息給 Claude。
 - 每一輪是一個新的版本（`vNNN/photos`、`vNNN/output`），不覆蓋舊的：next_step 靠它們判斷「同一個 FAIL 有沒有一直出現」。
 - 指令照 next_step 印的原樣執行：路徑已經加了引號（路徑有空格也沒問題），Python 也是跑 next_step 的那一個（有裝好套件）。
-- 做不到 next_step 要求的事（例如沒有生圖工具）：這就是 ESCALATE 的理由，發 issue 說明，不要停在原地等人。你有 GitHub（`gh` 或 GitHub 連結器）和 Google Drive 連結器：issue、PR、留言、放檔都自己做。
+- 做不到 next_step 要求的事（例如沒有生圖工具）：這就是 ESCALATE 的理由，放一則訊息說明，不要停在原地等人。你有 GitHub（`gh` 或 GitHub 連結器）和 Google Drive 連結器：PR、訊息、放檔都自己做。
 - 每次回報給人時，附上 avatar 資料夾裡 `next_step.md` 的內容：人只需要看狀態。
 
 ## 啟動：一句 `/goal`（第一次交給 agent 時）

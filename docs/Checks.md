@@ -26,12 +26,12 @@
 | `stage.DIAG_CENTRE_FAIL` | 斜角照人物左右的位置，對模型從那個角度看（畫照片 1.4） | 15 | mm | 1 |
 | `stage.HEAD_MIRROR_FAIL` | 右後、右前斜角照的頭（含頭髮、髮髻），對正對面那張的頭左右翻轉（不重疊的部分）（畫照片 1.4） | 8 | % | 1 |
 | `stage.TOP_ARM_FAIL` | 俯視裡手臂在身體前後的位置，對模型（畫照片 1.6） | 15 | mm | 1 |
-| `stage.TOP_OUT_FAIL` | 俯視畫到外殼外面的部分（畫照片 1.6） | 4 | % | 1 |
+| `stage.TOP_OUT_FAIL` | 俯視畫到模型的輪廓外面的部分（模型從正上方看）（畫照片 1.6） | 4 | % | 1 |
 | `stage.TOP_SPAN_FAIL` | 俯視的寬度，對正面照（畫照片 1.6） | 3 | % | 1 |
-| `stage.TILT_CENTRE_FAIL` | 俯角仰角照左右置中，對外殼（畫照片 1.7） | 12 | mm | 1 |
-| `stage.TILT_OUT_FAIL` | 俯角仰角照畫到外殼外面的部分（畫照片 1.7） | 3 | % | 1 |
-| `stage.TILT_ROW_FAIL` | 俯角仰角照頭頂、最低點的高度，對外殼（畫照片 1.7） | 25 | mm | 1 |
-| `stage.TILT_SPAN_FAIL` | 俯角仰角照的寬度，對外殼（畫照片 1.7） | 3 | % | 1 |
+| `stage.TILT_CENTRE_FAIL` | 俯角仰角照左右置中，對模型從那台相機看的樣子（畫照片 1.7） | 12 | mm | 1 |
+| `stage.TILT_OUT_FAIL` | 俯角仰角照畫到模型的輪廓外面的部分（畫照片 1.7） | 3 | % | 1 |
+| `stage.TILT_ROW_FAIL` | 俯角仰角照頭頂、最低點的高度，對模型（畫照片 1.7） | 25 | mm | 1 |
+| `stage.TILT_SPAN_FAIL` | 俯角仰角照的寬度，對模型（畫照片 1.7） | 3 | % | 1 |
 | `stage.FACE_FAIL` | 臉部一致性：不合格（第 1 關） | 9 | 比例 | 1 |
 | `stage.WIDTH_FAIL` | 相機距離：不合格（水平、俯視）（第 1 關） | 5 | 比例 | 1 |
 | `stage.HEAD_AIM_FAIL` | 頭部相機對準點：不合格（第 2 關） | 10 | m | 1 |
