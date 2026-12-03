@@ -33,12 +33,13 @@
 - 各 avatar 目前的狀態在 [docs/File-List.md](docs/File-List.md) 第 4 節；處理完 issue／PR 或看過新的結果就更新。
 - 照片與結果包在雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`，用 Google Drive 連結器讀（連結器在 session 開始時載入）。GitHub repo 是公開的：照片、雲端硬碟連結不放進 repo 或 issue，寫路徑。
 - 合併 PR（人在 2026-11-29 改的：「以後這類 code merge 看數據決定要不要 merge，不用問我，但是每天要根據這些 PR，更新 Avatar 技術報告」）：
-  - **會改變程式行為的**（`body3d/` 的檢查、門檻、步驟、next_step 規則、重建／烘焙、AI 工作單的內容）：**看數據，自己決定合不合併，不用問人。** 合併的條件都要寫在 PR 裡：完整測試通過；完美照片四關仍然全過，能和真實模型比的沒有變差；目標的 avatar 量得到變好。數據好壞參半或變差就不合併，並說明。合併後告訴人。
+  - **會改變程式行為的**（`body3d/` 的檢查、門檻、步驟、next_step 規則、重建／烘焙、AI 工作單的內容）：**看數據，自己決定合不合併，不用問人。** 合併的條件都要寫在 PR 裡：小測試通過（見下）；完美照片四關仍然全過，能和真實模型比的沒有變差；目標的 avatar 量得到變好。數據好壞參半或變差就不合併，並說明。合併後告訴人。
   - **只改文件或測試的**：相關測試通過後自己合併，事後告訴人。
-  - **跑哪些測試，看改到什麼**（人在 2026-11-29 定的：完整測試一次 45 分鐘，6 分鐘可以接受；實測短的一組 6 分 38 秒）：
-    - 動到**做出模型或把關數字**的程式（`body3d/steps/`、`run_all.py` 的步驟、`check_turnaround.py`、`fit_report.py`、`part_compare.py`、`feature_compare.py`、`verify_glb.py`、`bake` 等）：跑**完整測試**（`pytest tests`，約 45 分鐘）。
-    - 只動**決定下一步或畫輪廓圖**的程式（`run_all.CONTROL_FILES` 列的那幾個：`next_step.py`、`escalate.py`、`data_repo.py`、`guides.py`、`shape_guide.py`、`model_build.py`、`state_page.py`、`photo_size.py`、`orders.json`；以及 `diagnose.py`、`ai_request.py`）：跑**相關的那幾組**（實測 6 分 38 秒、88 項）：`pytest tests/test_guides.py tests/test_next_step.py tests/test_head_overlap.py tests/test_escalate.py tests/test_deliver.py tests/test_papers.py`。
-    - 分不清楚、或兩種都動到：跑完整的。PR 裡寫明跑的是哪一種。
+  - **平時合併只跑小測試**（人在 2026-12-03 定的：「merge code 平時就小測試」。原因：完整測試從 45 分鐘長到 70–105 分鐘，小測試從 6 分半長到 14–16 分鐘，每一次合併都卡在完整測試上）：
+    - **小測試**：`pytest tests/test_guides.py tests/test_next_step.py tests/test_head_overlap.py tests/test_escalate.py tests/test_deliver.py tests/test_papers.py tests/test_part_zones.py`（146 項，約 14 分鐘），再加上**這次改到的程式自己的測試檔**（例如改 `part_compare.py` 加 `tests/test_parts.py`，改 `run_all.py` 的重跑規則加 `tests/test_reuse.py`）。PR 裡寫明跑了哪些。
+    - **完整測試**（`UV_PYTHON=3.14 BODY3D_E2E_MAKEHUMAN=1 uv run python -m pytest tests -q`，約 70 分鐘）不再是每次合併的條件。發 Release 之前跑一次；平常可以放在背景跑，不擋合併，沒過就補修。（「什麼時候跑完整測試」是 Claude 的建議，人還沒有定；人說了就照人的。）
+    - 動到做出模型或把關數字的程式時，合併的條件照舊要有**數據**（完美照片四關仍然全過、目標的 avatar 量得到變好）：這是用實際重建量的，不是靠測試。
+    - 還沒做的：量每一個測試花多久，把跑整條流程的標成 `slow`，小測試改成「排除 `slow`」而不是列檔名。
     - **測試在跑的時候不要改同一份工作目錄裡的程式**（那一輪就不算數了）：要繼續做，另開一份工作副本（`git worktree`），或先把要做的做完再一次測。
   - **每天依當天合併的 PR 更新技術報告**（`docs/papers/`）：會改行為的 PR 合併當天，對應那一篇要有這顆雷；交接清單「持續任務」的表一併更新。
   - 刪除東西、動到 repo 以外的事，仍然先問人。
