@@ -39,6 +39,10 @@ HAIR_VOTE = 120        # neighbours on the carved surface that vote on hair or s
 CORE_BLEND = 0.012     # the carved middle of the face gives way to the template over this width (m)
 BEHIND_EAR = 0.005     # from this far behind the ears' middle backward the carved head is kept whole (m)
 NECK_KEEP = 0.006      # the carved cross-section is kept this far above the neck cut (m)
+SIDE_MAX = 0.012       # the line of the face from the side moves the template's face by this much at most (m)
+SIDE_WIDE = 0.035      # ... whole on the middle line of the face, nothing this far to either side (m)
+SIDE_DEEP = 0.045      # ... and only this far back from the tip of the nose (m)
+SIDE_ENDS = 0.008      # ... fading in over this much at the chin and at the top of the forehead (m)
 RIM_UP = 0.03          # an open edge this far above the neck cut at most is the neck's rim (m)
 WIG_SLIDE = 0.08       # the model's head with its hair is slid front to back by this much at most to lie on the carved head's side outline (m)
 WIG_MORE = 1.5         # the model's head with its hair may hold this many times the carved head's volume at most
@@ -57,8 +61,9 @@ def photo(folder, name):
     return None
 
 
-def fit_template(V, faces, body, fd, px, carved, ycut):
-    """the template's head (vertices V, pipeline frame) onto the face whose landmarks are px (m, frontal x, y)"""
+def fit_template(V, faces, body, fd, px, carved, ycut, side=False):
+    """the template's head (vertices V, pipeline frame) onto the face whose landmarks are px (m, frontal x, y).
+    side: the line of the face seen from the side (forehead, nose, lips, chin) is taken from the carved head too"""
     tri = np.array([t for f in faces if body[f].all() for t in (f[[0, 1, 2]], f[[0, 2, 3]])])
     T = trimesh.Trimesh(V, tri[(V[tri][:, :, 1] > ycut - 0.06).all(1)], process=False)
     Tl = (V[fd['tri']] * fd['w'][..., None]).sum(1)
@@ -84,9 +89,28 @@ def fit_template(V, faces, body, fd, px, carved, ycut):
     d = RBFInterpolator(L, res, kernel='thin_plate_spline', smoothing=2e-5, degree=1)(t0)
     far = cKDTree(L).query(t0)[0]
     d *= np.clip(1 - (far - FADE[0]) / (FADE[1] - FADE[0]), 0, 1)[:, None]
+    line = {}
+    if side:
+        # the line of her face from the side. The landmarks say where her features are seen from the front; how far
+        # each stands out they do not say, and the template's own nose, lips and forehead are another face's. The
+        # carved head knows: along the middle of the face its front is the outline of the two side close-ups. Gemini
+        # avatar_001 v124: against that line the model's lips stood 7-8 mm too far out and its forehead 5 mm too far
+        # in, so her nose stood 5 mm before her lips where the photos have 12-14 (the person: 「五官不夠立體」)
+        ys = np.linspace(px[152, 1] - 0.004, px[:, 1].max() + 0.012, 70)
+        gap = profile(carved.vertices) - profile(t0)
+        ok = np.isfinite(gap)
+        if ok.sum() >= 30:
+            gap = np.interp(ys, ys[ok], gap[ok])
+            gap = np.clip(np.convolve(np.pad(gap, 3, mode='edge'), np.ones(7) / 7, mode='valid'), -SIDE_MAX, SIDE_MAX)
+            gap *= np.clip(np.minimum(ys - ys[0], ys[-1] - ys) / SIDE_ENDS, 0, 1)            # nothing at the chin's and the forehead's end
+            across = 0.5 * (1 + np.cos(np.pi * np.clip(np.abs(t0[:, 0] - my[0]) / SIDE_WIDE, 0, 1)))    # whole on the middle line, none SIDE_WIDE away
+            front = np.clip((t0[:, 2] - (np.nanmax(profile(t0)) - SIDE_DEEP)) / 0.01, 0, 1)   # the front of the face only
+            d[:, 2] += np.interp(t0[:, 1], ys, gap, left=0.0, right=0.0) * across * front
+            at = lambda i: round(1000 * float(np.interp(px[i, 1], ys, gap)), 1)
+            line = dict(side_line_mm=dict(forehead=at(10), nose_bridge=at(168), nose_tip=at(1), upper_lip=at(0), lower_lip=at(17)))
     return trimesh.Trimesh(t0 + d, T.faces, process=False), dict(
         scale=sc, shift_mm=[round(1000 * float(v), 1) for v in (my[0] - mx[0], my[1] - mx[1], dz)],
-        landmarks_off_mm=round(1000 * float(np.median(np.linalg.norm(res[:, :2], axis=1))), 1), eyes=None)
+        landmarks_off_mm=round(1000 * float(np.median(np.linalg.norm(res[:, :2], axis=1))), 1), eyes=None, **line)
 
 
 def solid(mesh, lo, n, samples=1500000):
@@ -139,7 +163,7 @@ def fuse(work, photos, say=print):
     fd = np.load(os.path.join(HERE, '..', 'data', 'mh_face.npz'))
     lm = np.load(need[0]); c0 = cams['head_000deg']
     px = np.c_[(lm[:, 0] - c0['cu']) / c0['s'], (c0['cv'] - lm[:, 1]) / c0['s']]
-    Ta, how = fit_template(gl(prep['posed']), prep['faces'], prep['body'], fd, px, H, ycut)
+    Ta, how = fit_template(gl(prep['posed']), prep['faces'], prep['body'], fd, px, H, ycut, side=bool(model_hair(work)))
     if Ta is None or not SCALE_OK[0] < how['scale'] < SCALE_OK[1]:
         say(f'headfuse: the template does not fit this face ({how}): the carved head is kept')
         shutil.copyfile(keep_, need[2]); return None
@@ -270,6 +294,8 @@ def fuse(work, photos, say=print):
     np.savez(need[2], v=bl(np.asarray(M.vertices)), f=np.asarray(M.faces), cut=HH['cut'])
     json.dump(how, open(os.path.join(work, 'headfuse.json'), 'w'), indent=1)
     if wig is not None:
+        if how.get('side_line_mm'):
+            say('headfuse: the line of the face from the side follows the side close-ups: ' + ', '.join(f'{k} {v:+.1f} mm' for k, v in how['side_line_mm'].items()))
         say(f'headfuse: the head is the model\'s, with the model\'s hair {how["hair"]}; slid {how["wig_slide_mm"]:+.1f} mm front to back '
             f'onto the carved head\'s side outline (overlap {how["wig_side_overlap_before"]:.3f} -> {how["wig_side_overlap"]:.3f})')
     say('headfuse: template head on the face: scale %.3f, shift mm %s, landmarks off %.1f mm before the warp; carved %.2f L -> %.2f L '
