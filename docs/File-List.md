@@ -29,6 +29,7 @@
 | `body3d/next_step.py --workspace <avatar 資料夾>` | 執行者每做完一步就跑；它說下一步做什麼，並更新 `next_step.md`、`avatar_state.json`。等 Claude 時加 `--wait`：程式自己等，在沙盒逾時之前回來 |
 | `body3d/garment_pictures.py` | 衣服圖（影像工具只畫衣服，正面、背面各一張）：要說的話、檢查、`<avatar 資料夾>/garments/`；由 `next_step` 在訂單有 `"garments"` 時用 |
 | `body3d/figure_garments.py PHOTOS FOLDER --model <model_lock.json>` | 衣服的邊：模型上的一套（從衣服圖找，上衣四條、褲子三條），沿著邊切模型（`cut`）、給輪廓圖用的點（`dots_of`）；分區檢查用它分上衣、褲子 |
+| `body3d/model_wear.py`、`body3d/data/wear/<hair\|top\|bottom>/<名稱>/` | 模型戴的頭髮、穿的衣服（2026-12-03）：MakeHuman 的素材用貼合表（`.mhclo`）貼到任何身材的模型上，不用 Blender。人物在模型設定裡用 `hair`、`top`、`bottom` 選；`python body3d/model_wear.py <種類> <名稱> <素材資料夾>` 把這台機器裝的素材複製一款進來。作者與授權：`body3d/data/wear/CREDITS.md` |
 | `body3d/run_all.py <photos> <output> --name <名稱>` | 整條流程（照片 → GLB），停或不停都打包各階段結果 |
 | `body3d/check_turnaround.py <photos>` | 只跑照片檢查（第 1 關） |
 | `body3d/run_all.py <photos> <新的輸出> --reuse <上一版的輸出>` | 同一組照片換了程式重跑：沿用上一版裡程式沒變的步驟（每一步的指紋記在 `work/checkpoint.json`），見 [SOP](SOP.md#改了程式之後從哪一步重跑) |

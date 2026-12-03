@@ -59,15 +59,10 @@ def spec_camera(angle, tilt, L, kind='main'):
     return dict(phi=float(angle), th=float(tilt), s=float(L['s']), cu=float(L['cx']), cv=float(cv), kind=kind)
 
 
-def head_ring(front, side, L, angle, tilt=0.0, side_angle=90):
-    """the outline of the head and hair seen from `angle` (a mask as large as the photos, down to NECK), from the
-    front photo and a side photo. The template has no hair and the hull of four photos is a box (seen from 45 deg it
-    is 22-25 mm wider than the head of a perfect photo). A head is round: each row is taken as an ellipse as wide as
-    the front photo shows it and as deep as the side photo does, and the ellipses are looked at from the angle
-    (perfect photos: 3.0-4.6 mm from the photo's own outline; a bun is the least exact part)"""
+def head_rows(front, side, L, side_angle=90):
+    """her head with its hair, row by row from the head top down to NECK: [(height above the floor in m, x0, x1, z0,
+    z1)], each row as wide as the front photo shows it and as deep as the side photo does (m, from the axis)"""
     s, cx, floor = L['s'], L['cx'], L['floor']; tall = (floor - L['top']) / s
-    cam = spec_camera(angle, tilt, L); out = np.zeros(front.shape, np.uint8)
-    t = np.linspace(0, 2 * np.pi, 72, endpoint=False); c, sn = np.cos(t), np.sin(t)
     back = 1.0 if side_angle == 270 else -1.0          # a column of the left side photo is -z, of the right side +z
     rows = np.arange(int(L['top']), int(floor - NECK * tall * s) + 1); ext = np.full((len(rows), 4), np.nan)
     for i, r in enumerate(rows):
@@ -83,16 +78,58 @@ def head_ring(front, side, L, angle, tilt=0.0, side_angle=90):
         e = ext[ok]; sm = uniform_filter1d(median_filter(e, size=(n, 1), mode='nearest'), n, axis=0, mode='nearest')
         keep = min(len(e), 3 * n); w = np.clip(np.arange(len(e)) / keep, 0, 1)[:, None]      # blend in below the crown
         ext[ok] = (1 - w) * e + w * sm
+    out = []
     for (f0, f1, s0, s1), r in zip(ext, rows):
         if np.isnan(f0):
             continue
-        x0, x1 = (f0 - cx) / s, (f1 - cx) / s
         z0, z1 = sorted((back * (s0 - cx) / s, back * (s1 - cx) / s))
-        X = np.c_[(x0 + x1) / 2 + (x1 - x0) / 2 * c, np.full(len(t), (floor - r) / s), (z0 + z1) / 2 + (z1 - z0) / 2 * sn]
+        out.append(((floor - r) / s, (f0 - cx) / s, (f1 - cx) / s, z0, z1))
+    return out
+
+
+RING = 72                        # points round a row of the head
+
+
+def _ring(row):
+    y, x0, x1, z0, z1 = row
+    t = np.linspace(0, 2 * np.pi, RING, endpoint=False)
+    return np.c_[(x0 + x1) / 2 + (x1 - x0) / 2 * np.cos(t), np.full(RING, y), (z0 + z1) / 2 + (z1 - z0) / 2 * np.sin(t)]
+
+
+def head_ring(front, side, L, angle, tilt=0.0, side_angle=90):
+    """the outline of the head and hair seen from `angle` (a mask as large as the photos, down to NECK), from the
+    front photo and a side photo. The template has no hair and the hull of four photos is a box (seen from 45 deg it
+    is 22-25 mm wider than the head of a perfect photo). A head is round: each row is taken as an ellipse as wide as
+    the front photo shows it and as deep as the side photo does, and the ellipses are looked at from the angle
+    (perfect photos: 3.0-4.6 mm from the photo's own outline; a bun is the least exact part)"""
+    s = L['s']; cam = spec_camera(angle, tilt, L); out = np.zeros(front.shape, np.uint8)
+    for row in head_rows(front, side, L, side_angle):
+        X = _ring(row)
         low = X.copy(); low[:, 1] -= 1.5 / s           # a row has a thickness: it reaches the next one
-        col, row = camera.project(np.r_[X, low], cam)
-        cv2.fillConvexPoly(out, cv2.convexHull(np.c_[col, row].astype(np.float32)).astype(np.int32), 1)
+        col, row_ = camera.project(np.r_[X, low], cam)
+        cv2.fillConvexPoly(out, cv2.convexHull(np.c_[col, row_].astype(np.float32)).astype(np.int32), 1)
     return out > 0
+
+
+def head_solid(front, side, L, side_angle=90):
+    """her head with its hair as a surface on the model (vertices, faces; feet on y = 0), or None: the rows of
+    head_ring, joined. The person, 2026-12-03: 「那個人體模型有辦法加頭髮嗎？」「這整個 flow 改成 AI 生圖的時候、要 align
+    模型的頭髮」. The model is bald, so the guides showed a grey head and nothing said where her hair and her bun are:
+    Gemini avatar_001 v114 drew the bun at the back of her head in two diagonals and at her nape in the other two.
+    The solid is found once, from the front and the left side photo (as her garments are, figure_garments), and every
+    picture of the model after them carries it"""
+    rows = head_rows(front, side, L, side_angle)
+    if len(rows) < 8:
+        return None
+    V = np.vstack([_ring(r) for r in rows]); n = len(rows); F = []
+    for i in range(n - 1):
+        a = i * RING + np.arange(RING); b = a + RING; a2 = np.roll(a, -1); b2 = np.roll(b, -1)
+        F += [np.c_[a, b, a2], np.c_[a2, b, b2]]
+    top = len(V); bottom = top + 1
+    V = np.vstack([V, V[:RING].mean(0), V[-RING:].mean(0)])
+    a = np.arange(RING); F.append(np.c_[np.full(RING, top), a, np.roll(a, -1)])
+    a = (n - 1) * RING + np.arange(RING); F.append(np.c_[np.full(RING, bottom), np.roll(a, -1), a])
+    return V.astype(np.float64), np.vstack(F).astype(np.int64)
 
 
 def carve(masks, L):
@@ -208,13 +245,15 @@ def model_surface(L):
     return V, F, dict(L, s=float(L['floor'] - L['top']))
 
 
-def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 205, 205), parts=False, dress=None):
+def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 205, 205), parts=False, dress=None, labels=False):
     """the model picture seen from any camera of the spec: the template in its T-pose, shaded, on white. The user,
     2026-11-29: every guide carries the picture of the model as well, faintly; the front photo has nothing drawn
     before it, so its guide is the model picture alone (first_picture is this at angle 0). L: the front photo's lines
     (the figure stands where that photo has it); without L, where the spec wants it (`share` of the frame).
     parts=True: (the picture, the figure's mask, the template's facial landmarks (468, 2) in the picture or None,
-    which of them are on the side of the face this camera sees)"""
+    which of them are on the side of the face this camera sees).
+    labels=True: instead of the picture, what each pixel is: 0 nothing, 1 the bare body, then LABEL of what the model
+    wears (2 hair, 3 top, 4 bottom)"""
     d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
     V0 = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; face = face_points(V0) if parts else None
     V, F = finer(*finer(V0, F)); body = np.unique(F)
@@ -235,9 +274,38 @@ def model_picture(size, share=None, angle=0.0, tilt=0.0, L=None, colour=(205, 20
     c = np.tile(np.array(colour, float), (len(F), 1)); facing = n @ f
     for kind, on in worn.items():
         c[on] = DRESSED.get(kind, colour)
-    for i in np.argsort(tri.mean(1) @ f):              # far to near
-        if facing[i] > -0.05:
-            cv2.fillConvexPoly(im, P[i], tuple(int(v) for v in c[i] * shade[i]), lineType=cv2.LINE_AA, shift=2)
+    fill = c * shade[:, None]; depth = tri.mean(1) @ f; shown = facing > -0.05; what = np.ones(len(F), np.uint8)
+    if WEAR:                                           # the skin under a garment is not drawn (it showed through as specks)
+        shown &= ~hidden_under((V0 - move) / scale - [0, 0, back], tri.mean(1))
+    for kind, hv, hf in worn_meshes(V0):
+        # what the model wears (model_wear): meshes of sheets, seen from both sides, each in its own tint
+        hv = (hv - move) / scale; hv[:, 2] -= back
+        ht = hv[hf]; hn = np.cross(ht[:, 1] - ht[:, 0], ht[:, 2] - ht[:, 0]); hn /= np.maximum(np.linalg.norm(hn, axis=1, keepdims=True), 1e-12)
+        hc, hr = camera.project(hv, cam); lit = np.abs(hn @ f) if kind != 'hair' else np.abs(hn[:, 1])
+        P = np.r_[P, np.round(np.stack([hc, hr], 1)[hf] * 4).astype(np.int32)]
+        fill = np.r_[fill, np.array(WORN[kind], float)[None] * (0.74 + 0.26 * lit)[:, None]]
+        depth = np.r_[depth, ht.mean(1) @ f + 5e-3]; shown = np.r_[shown, np.ones(len(hf), bool)]      # a garment lies on the skin: it is the nearer of the two
+        what = np.r_[what, np.full(len(hf), LABEL[kind], np.uint8)]
+    if labels:
+        lab = np.zeros((size, size), np.uint8)
+        for i in np.argsort(depth):
+            if shown[i]:
+                cv2.fillConvexPoly(lab, P[i], int(what[i]), shift=2)
+        # a garment that lies on the skin lets a triangle of skin through here and there: a speck of 'body' inside a
+        # garment is the garment (it was drawn as a ring of points on her chest)
+        small = (size / 40.0) ** 2
+        for v in sorted(set(LABEL.values()) - {LABEL['hair']}):
+            g = lab == v
+            if not g.any():
+                continue
+            n_, cc, stats, _ = cv2.connectedComponentsWithStats((~g).astype(np.uint8), connectivity=4)
+            for j in range(1, n_):
+                if stats[j, cv2.CC_STAT_AREA] < small and (lab[cc == j] > 0).all():
+                    lab[cc == j] = v
+        return lab
+    for i in np.argsort(depth):                        # far to near
+        if shown[i]:
+            cv2.fillConvexPoly(im, P[i], tuple(int(v) for v in fill[i]), lineType=cv2.LINE_AA, shift=2)
     if not parts:
         return im
     mask = im.max(2) < 250
@@ -277,12 +345,43 @@ FACE = os.path.join(HERE, 'data', 'mh_face.npz')
 PLACE = None                     # where the model stands in the frame when it follows a front photo: {'top', 'floor', 'cx'} as shares of the frame
 
 
-def use_model(template, face=None, place=None):
+WEAR = {}                        # what the model wears (model_wear): {'hair' | 'top' | 'bottom': a name}; {}: bald and bare
+# the model's hair and clothes in its picture (BGR): told from its bare grey and from each other
+WORN = {'hair': (96, 96, 96), 'top': (178, 168, 228), 'bottom': (128, 126, 126)}
+HAIR_GREY = WORN['hair']
+LABEL = {'hair': 2, 'top': 3, 'bottom': 4}           # model_picture(labels=True)
+
+
+def use_model(template, face=None, place=None, wear=None):
     """draw on another model than the one in the repository (a figure with its own build: model_build.ensure, or the
     model that follows its front photo: model_build.fit, which also says where it stands in the frame). Its facial
-    landmarks are found once and kept beside it"""
-    global TEMPLATE, FACE, PLACE
-    TEMPLATE = template; FACE = face or os.path.join(os.path.dirname(template), 'mh_face.npz'); PLACE = place
+    landmarks are found once and kept beside it. wear: what this figure's model wears (model_wear.worn of its build)"""
+    global TEMPLATE, FACE, PLACE, WEAR
+    TEMPLATE = template; FACE = face or os.path.join(os.path.dirname(template), 'mh_face.npz'); PLACE = place; WEAR = dict(wear or {})
+
+
+def hidden_under(V0, points):
+    """which of `points` on the body lie under what the model wears: True where the nearest vertex of the base mesh V0
+    is one a garment hides (model_wear 'delete'). The body is not drawn there, so no skin shows through a garment"""
+    if not WEAR:
+        return np.zeros(len(points), bool)
+    import model_wear
+    from scipy.spatial import cKDTree
+    gone = np.zeros(len(V0), bool)
+    for k in model_wear.KINDS:
+        if WEAR.get(k):
+            d = model_wear.load(k, WEAR[k])['delete']; gone[d[d < len(V0)]] = True
+    if not gone.any():
+        return np.zeros(len(points), bool)
+    return gone[cKDTree(V0).query(points)[1]]
+
+
+def worn_meshes(V0):
+    """[(kind, vertices, faces)] of what the model wears, laid on the base mesh V0 (every vertex, the pipeline's frame)"""
+    if not WEAR:
+        return []
+    import model_wear
+    return [(k,) + model_wear.on(k, WEAR[k], V0) for k in model_wear.KINDS if WEAR.get(k)]
     if not os.path.exists(FACE):
         try:
             build_face(FACE)
@@ -675,6 +774,18 @@ def _ink(im, alpha, colour):
     im[:] = (im * (1 - a) + np.array(colour, np.float32) * a + 0.5).astype(np.uint8)
 
 
+def hair_colour(photos, masks, L):
+    """the colour (BGR) of her hair in the photos that are there: the middle colour of the top of her head seen from
+    behind (all hair), else of the very top of it in the front photo; None when neither is there"""
+    for a, part in ((180, 0.07), (0, 0.03)):
+        if a in photos and a in masks:
+            m = np.asarray(masks[a]) > 0; r0 = int(L['top']); r1 = int(L['top'] + part * (L['floor'] - L['top']))
+            px = np.asarray(photos[a])[r0:r1][m[r0:r1]]
+            if len(px) > 50:
+                return tuple(float(v) for v in np.median(px, axis=0))
+    return None
+
+
 class Shape:
     """the fitted template of a set of level photos and the labels of its source photos, for guides.py.
     photos: {angle: BGR image}; masks: {angle: outline}; L: guides.front_lines"""
@@ -691,6 +802,12 @@ class Shape:
         four = {a: m for a, m in masks.items() if a in (0, 90, 180, 270)}
         shaped = four if {0, 180} & set(four) and {90, 270} & set(four) and len(four) >= MIN_SIDE else masks
         self.V, self.F = fit(shaped, L, cache)
+        # the hair of her model (model_wear), on the template as it was fitted to her photos: it follows that head
+        self.hair = None; self.hair_colour = HAIR_GREY
+        if WEAR.get('hair'):
+            import model_wear
+            self.hair = model_wear.on('hair', WEAR['hair'], self.V)
+            self.hair_colour = hair_colour(photos, masks, L) or HAIR_GREY
         if arms is not None:                          # where the top photo puts the arms (floor-based heights)
             self.V = arms_onto(self.V, np.unique(self.F), arms)
         self.V, self.F = finer(self.V, self.F)
@@ -767,6 +884,16 @@ class Shape:
         out = np.full((size, size, 3), 255, np.uint8)
         grey = (205 * (0.42 + 0.58 * np.clip(np.abs(cosv[ok]), 0, 1)))[:, None].repeat(3, 1)
         use = got & body; out[ok] = np.where(use[:, None], col, grey).astype(np.uint8)
+        if self.hair is not None:
+            # her model's hair over the grey head, in the colour of her hair: where her hair is, how large, its bun.
+            # The face under it stays the grey model: it is drawn from the photo handed over with the guide
+            Xh, ch = surface(self.hair[0], self.hair[1], cam, (size, size)); okh = ~np.isnan(Xh[..., 0])
+            db = np.full((size, size), -np.inf); db[ok] = camera.depth(pts, cam)
+            dh = np.full((size, size), -np.inf); dh[okh] = camera.depth(Xh[okh], cam)
+            below = np.zeros((size, size), bool); below[ok] = body       # a shoulder or an arm before her hair hides it; her own head does not
+            show = okh & ~(below & (db > dh))
+            out[show] = (np.array(self.hair_colour, float)[None] * (0.70 + 0.30 * np.abs(ch[show]))[:, None]).astype(np.uint8)
+            ok = ok | show
         return out, ok, float((got & body).sum() / max(1, body.sum()))
 
     def label(self, image, mask):
