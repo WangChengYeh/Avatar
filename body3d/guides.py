@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.10.0'
+__version__ = '1.11.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -121,6 +121,7 @@ STANCE_FAIL = ease.rule('stage.STANCE_FAIL', 8.0, scale=False)                # 
 # ... and to 10 the same day (the user: "修很多次圖修不出來的規格，Claude 這邊要放寬"): ChatGPT avatar_001's right side stood at
 # 8.5 % over three versions and more than six drawings; gate 1 holds the same pair by the body below the arms and passes it
 FLIP_FAIL = ease.rule('stage.FLIP_FAIL', 10.0, scale=False)                 # %: outline against the opposite photo flipped (not shared / union)
+HAIR_FAIL = ease.rule('stage.HAIR_FAIL', 10.0, scale=False)                  # mm: the outline of the head with its hair against the model's (its hair on), where the model stands
 HEAD_MIRROR_FAIL = ease.rule('stage.HEAD_MIRROR_FAIL', 8.0, scale=False)          # %: the head of a right diagonal against the flipped head of the photo opposite (1 - overlap; gate 1 fails the close-ups under 0.92)
 HEAD_FAIL = ease.rule('stage.HEAD_FAIL', 5.0, scale=False)                  # %: close-up outline above the shoulders against the full-body head enlarged 4x
 HEAD_AIM_FAIL = ease.rule('stage.HEAD_AIM_FAIL', 10.0, scale=False)             # mm: where the head sits in a close-up against the full-body head enlarged 4x
@@ -419,6 +420,9 @@ def check_front(P, stance=False):
                 e = 1000 * e / s
                 out.append(_r(name, '模板的正面外形', e, FRONT_SHAPE_FAIL, 'mm',
                               f'脖子以下的身體外形離模型圖平均 {e:.0f} mm：身體、手臂、腿的粗細和位置都要和模型一樣（頭髮照這個人物）'))
+            r_ = hair_item(name, m, 0, s)
+            if r_:
+                out.append(r_)
             half = 0.16 * (t1 - t0)                    # the body, not the arms
             w = worst_band(t, m, t0, t1, s, (int(W / 2 - half), int(W / 2 + half)))
             if w[1]:
@@ -457,6 +461,36 @@ def check_front(P, stance=False):
 
 
 _MODEL_MID = {}                  # (model, where it stands, angle, size) -> the middle of the model's view off its axis, px
+
+
+HAIR_ROWS = 0.20                 # m below the top of the model's hair: the head with its hair, above the shoulders
+_MODEL_HEAD = {}
+
+
+def hair_item(name, m, angle, s):
+    """the head of a photo with its hair against the model's, which wears a hair (model_wear): the mean distance between
+    the two outlines over the head, where the model stands in the frame. None when the model is bald. The person,
+    2026-12-03: 「這整個 flow 改成 AI 生圖的時候、要 align 模型的頭髮」"""
+    try:
+        import shape_guide
+        import part_compare
+        if not shape_guide.WEAR.get('hair'):
+            return None
+        key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), str(sorted(shape_guide.WEAR.items())), angle, m.shape[0])
+        if key not in _MODEL_HEAD:
+            _MODEL_HEAD[key] = shape_guide.model_picture(m.shape[0], FRONT_HEIGHT[0], float(angle), parts=True)[1]
+        model = _MODEL_HEAD[key]; rows = np.flatnonzero(model.any(1))
+        r0 = max(0, int(rows[0] - 0.05 * s)); r1 = int(rows[0] + HAIR_ROWS * s)
+        axis = (shape_guide.PLACE['cx'] if shape_guide.PLACE else 0.5) * m.shape[1]
+        c0, c1 = int(axis - 0.25 * s), int(axis + 0.25 * s)
+        d = part_compare.edge_distance(model[r0:r1, c0:c1], (m > 0)[r0:r1, c0:c1])
+        if d is None:
+            return dict(photo=name, item='頭髮的外形（對模型）', value=0, limit=0, unit='', level='FAIL', msg='模型的頭髮那一帶，照片上沒有東西')
+        d = 1000 * d / s
+        return _r(name, '頭髮的外形（對模型）', d, HAIR_FAIL, 'mm',
+                  f'頭和頭髮的外形離模型（戴著頭髮）平均 {d:.0f} mm：髮型、頭髮的外緣、髮髻的位置和大小都照模型，每一張都一樣')
+    except Exception:
+        return None
 
 
 def check_level(P, angle, L, stance=False):
@@ -526,6 +560,10 @@ def check_level(P, angle, L, stance=False):
                           '兩隻手伸得一樣長；身體中心在畫面正中央'))
         except Exception:
             pass
+    if stance and angle in (90, 45, 135, 225, 315):     # the back and the right side are drawn on a flipped outline
+        r_ = hair_item(name, m, angle, s)
+        if r_:
+            out.append(r_)
     if angle in HEAD_MIRROR and P.has(opp) and P.image(opp) is not None:
         pm = ct.head_profile_mirror(head_reference(P, (angle + 180) % 360)[1], head_reference(P, angle)[1])
         if pm:
@@ -1000,6 +1038,8 @@ def guide_tilted(P, name, L, hull):
 SAY = {
     'curves': '衣服的輪廓用一排很小的紅點標出來（比青色的點密）。這些點是這個人物模型上固定的一組 3D 點，從正面、背面、左側面、右側面的衣服圖找出來的：衣服貼著皮膚的邊上有點，衣服外面只有背景的地方沒有點。每一張輪廓圖都是同一組點從這個角度看。衣服的邊要通過這些點。',
     'model_outline': '青色的一排小點是模型從這個角度看的輪廓：身體的外形照它。',
+    'worn': '**模型穿著衣服：紅色的一排小點是衣服貼著身體的邊（領口、肩帶、下襬、褲頭、褲腳），每一張都是同一件衣服從這個角度看。** '
+            '衣服的款式和邊的位置照模型：邊要通過這些點，不要畫長、畫短或換款式；顏色和布料照前面的照片。點不可以留在照片上。',
     'head_mirror': '**頭部那一圈青色的點不是模型的光頭，是 `{opp}.jpg` 的頭左右翻轉後的輪廓**（頭髮和髮髻都在裡面；這兩張從正對面看同一顆頭）：'
                    '這一張的頭、頭髮、髮髻照這一圈點畫，髮髻的高度和大小要一樣（會量）。',
     'exact': '**準確的輪廓：照著畫。** 藍線是對面那張照片左右翻轉的輪廓，人物的外形要和藍線重合（填滿淺色區域，不要超出）。'
@@ -1193,6 +1233,92 @@ def add_garments(im, shape, angle, tilt=0.0, body=False):
     return shape.draw(im, angle, tilt, colours={'上身的衣物': PINK, '下身的衣物': DARK}, body=TEAL if body else None)
 
 
+# what a guide says of the head when the model wears a hair (model_wear): the sentences written for a bald model, and
+# what they become. The hair is the model's: its shape, where it ends, its bun. Its colour and strands are the figure's
+HAIR_WORDS = (
+    ('（灰色、沒有頭髮、沒有衣服）', '（灰色；頭上深灰色的是它的頭髮，有穿衣服時粉紅色是上衣、深灰色是褲子：衣服的款式和邊的位置也照模型）'),
+    ('（沒有頭髮、沒有衣服）', '（頭上深灰色的是它的頭髮，粉紅色是上衣、深灰色是褲子）'),
+    ('頭髮畫在模型的頭外面（模型是光頭，所以畫好之後頭頂會比模型高一點，這是對的；不要把臉往下移）。',
+     '**模型有頭髮（深灰色那一塊）：頭髮照它畫。** 髮型、頭髮的外緣、髮髻的位置和大小都和模型一樣，不要畫大、畫小或換髮型；'
+     '髮色和髮絲照這個人物（會量：頭和頭髮的外形離模型平均超過 10 mm 就要重畫）。'),
+    ('頭髮畫在模型的頭外面。', '**模型有頭髮（深灰色那一塊）：頭髮照它畫**，髮型、外緣、髮髻的位置和大小都和模型一樣（會量）；髮色和髮絲照前面的照片。'),
+    ('**頭（脖子以上）在底圖上是灰色的模型**：臉、頭髮照一起交給你的那張照片畫，位置和大小照灰色的頭，頭髮長在頭的外面。',
+     '**頭（脖子以上）在底圖上是灰色的模型，戴著模型的頭髮**（有髮色的那一塊）：頭髮的外形、髮髻的位置和大小照底圖，'
+     '髮絲照一起交給你的那張照片；臉照那張照片畫，位置和大小照灰色的頭。'),
+    ('- 灰色的頭是沒有資料的地方：換成參考照片裡這個人的臉和頭髮，大小和位置照灰色的頭。',
+     '- 頭上有髮色的那一塊是模型的頭髮：頭髮的外形、位置、大小照它（髮髻也是），不要換髮型，只把它畫成真的髮絲。\n'
+     '- 灰色的臉是沒有資料的地方：換成參考照片裡這個人的臉，大小和位置照灰色的頭。'),
+    ('- The grey head has no data: replace it with her face and hair from the reference photo, at the size and place of the grey head.',
+     '- The hair-coloured mass on the head is the hair of the model: keep its shape, its place and its size (the bun too), do not change the hairstyle; only render it as real strands.\n'
+     '- The grey face has no data: replace it with her face from the reference photo, at the size and place of the grey head.'),
+    ('頭和頭髮沒有青色線：照淡灰色的模型和前面的照片畫。', '頭和頭髮照模型：模型戴著頭髮。'),
+    # the look of a figure drawn again (look_sheet): her old hairstyle and the cut of her old clothes are not the model's
+    ('臉、表情、眉毛、髮型髮色、膚色、衣服的款式和顏色照它；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**',
+     '臉、表情、眉毛、髮色、膚色、衣服的顏色和布料照它；**髮型、衣服的款式、身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**'
+     '（模型的頭髮和衣服是這個人物現在的樣子：原本的瀏海、髮髻的位置、領口和褲腳和模型不一樣的地方，照模型）'),
+    ('**頭部那一圈青色的點不是模型的光頭，是', '**頭部那一圈青色的點是'),
+)
+
+
+def dressed():
+    """the model wears a top or a bottom (model_wear): its garments' edges are its own"""
+    try:
+        import shape_guide
+        return bool(shape_guide.WEAR.get('top') or shape_guide.WEAR.get('bottom'))
+    except Exception:
+        return False
+
+
+def worn_dots(im, lab, apart=None):
+    """the edges of what the model wears on a guide, as the row of small red points every guide draws a garment's edge
+    with (the person, 2026-12-03: 「衣服＆身體要點，衣服跟背景不要點，衣服＆身體＆背景要點」): where a garment of the model
+    lies against its bare body or its other garment. lab: shape_guide.model_picture(labels=True) from the guide's
+    camera. Returns the number of points"""
+    import figure_garments
+    apart = apart or max(3.0, im.shape[0] / 340); n = 0; k3 = np.ones((3, 3), np.uint8)
+    figure = lab > 0
+    for v in (3, 4):
+        g = lab == v
+        if g.sum() < 30:
+            continue
+        other = cv2.dilate((figure & ~g & (lab != 2)).astype(np.uint8), k3) > 0        # her skin or her other garment beside it (not her hair)
+        cs, _ = cv2.findContours(g.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+        for c in cs:
+            c = c[:, 0, :]
+            if len(c) < 12:
+                continue
+            on = other[c[:, 1], c[:, 0]]
+            if not on.any():
+                continue
+            start = int(np.argmin(on)) if not on.all() else 0      # begin where the edge is against the background: runs are not cut in two
+            c = np.roll(c, -start, 0); on = np.roll(on, -start); i = 0
+            while i < len(c):
+                if not on[i]:
+                    i += 1; continue
+                j = i
+                while j < len(c) and on[j]:
+                    j += 1
+                run = c[i:j].astype(float); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(run, axis=0), axis=1))]
+                for t in np.arange(0, d[-1] + 1e-6, apart):       # both ends of a run are points: where garment, body and background meet
+                    figure_garments.dot(im, np.interp(t, d, run[:, 0]), np.interp(t, d, run[:, 1]), figure_garments.DOT); n += 1
+                figure_garments.dot(im, run[-1, 0], run[-1, 1], figure_garments.DOT); n += 1
+                i = j
+    return n
+
+
+def hair_words(text):
+    """the text of a guide for a model that wears a hair; unchanged for a bald one"""
+    try:
+        import shape_guide
+        if not shape_guide.WEAR.get('hair'):
+            return text
+    except Exception:
+        return text
+    for a, b in HAIR_WORDS:
+        text = text.replace(a, b)
+    return text
+
+
 def misnamed(folder, names):
     """{name: the file in the folder that was meant to be name.jpg}: the same name with another extension or in
     capitals (01_000deg_front.png, HEAD_000DEG.JPG). The photo was drawn; asking to draw it again goes on forever"""
@@ -1213,6 +1339,10 @@ def the_model(build=None, cache=None, front=None):
         import model_build
         import shape_guide
         build = dict(build or {}); follow = bool(build.pop('follow', False)); fitted = build.pop('fitted', None)
+        import model_wear
+        wear = model_wear.worn(build)                  # what her model wears: names, beside cup, kg and cm
+        for k in model_wear.KINDS:
+            build.pop(k, None)
         npz, record = model_build.ensure(build or None, cache)
         place = None
         if follow and fitted and cache:               # the newest model of this figure: the one fitted to front photo `fitted`
@@ -1220,9 +1350,11 @@ def the_model(build=None, cache=None, front=None):
             if os.path.exists(os.path.join(d, 'mh_template.npz')) and os.path.exists(os.path.join(d, 'model.json')):
                 npz, record = os.path.join(d, 'mh_template.npz'), json.load(open(os.path.join(d, 'model.json'), encoding='utf-8'))
                 place = record.get('place')
-        if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE) or place != shape_guide.PLACE:
-            shape_guide.use_model(npz, place=place)
-        return record
+        if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE) or place != shape_guide.PLACE or wear != shape_guide.WEAR:
+            for k, n in wear.items():
+                model_wear.load(k, n)                  # a name that is not in the repository: no model, said by whoever asked
+            shape_guide.use_model(npz, place=place, wear=wear)
+        return dict(record, build=dict(record.get('build') or {}, **wear)) if wear else record
     except Exception:
         return None
 
@@ -1313,7 +1445,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
         shape, shape_why = (None, '')
         curves, curves_why = (None, '')
         if L and st['key'] in ('sides', 'diagonals', 'top', 'tilted') and st['draw']:
-            curves, curves_why = garment_set(P, L, os.path.join(out, 'shape_cache'))
+            if not dressed():                          # a model that wears its clothes has their edges itself (worn_dots)
+                curves, curves_why = garment_set(P, L, os.path.join(out, 'shape_cache'))
         if L and st['key'] in ('diagonals', 'top', 'tilted') and st['draw']:
             shape, shape_why = body_shape(P, L, os.path.join(out, 'shape_cache'), top=st['key'] != 'diagonals')
             if shape is not None:
@@ -1365,7 +1498,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     figure_garments.on_model(curves, im, a_, th_, FRONT_HEIGHT[0], None if stance else L,
                                              colours=dict(top=PINK, bot=DARK), thick=max(3, im.shape[0] // 400))
                 else:
-                    side_lines(im, P, L, under[1])
+                    if not dressed():
+                        side_lines(im, P, L, under[1])
                 extra = [SAY['model'], SAY['stance'] if stance else SAY['stance'].replace('（會量）', '')]
                 extra.append(SAY['model_outline'])
                 if curves is not None:
@@ -1377,8 +1511,11 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     (int(n.split('_')[1][:3]), ct.RING_TILT[n.split('_')[0]])
                 if a_ not in (0, 180) or th_:               # the front and the back photo are the definition
                     body = kind != 'exact'                  # a flipped outline is exact: no second outline beside it
-                    cover = add_garments(im, shape, a_, th_, body=body)
-                    extra = extra + [SAY['curves'] if shape.curves else SAY['garment'].format(cover=round(100 * cover))] + ([SAY['body']] if body else [])
+                    if dressed():                            # the garments' edges are the model's own, drawn last (worn_dots)
+                        extra = extra + ([SAY['body']] if body else [])
+                    else:
+                        cover = add_garments(im, shape, a_, th_, body=body)
+                        extra = extra + [SAY['curves'] if shape.curves else SAY['garment'].format(cover=round(100 * cover))] + ([SAY['body']] if body else [])
                     if curves is None and curves_why:
                         extra.append(f'（衣服的線是從照片的顏色估的：{curves_why}）')
             if im is not None and shape is not None and under is not None and (
@@ -1404,6 +1541,15 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     if shape.curves:                        # the garments' edges over the pasted picture: the one set on her model
                         shape.draw(im, a_, th_, colours={'上身的衣物': PINK, '下身的衣物': DARK})
                         extra.append(SAY['curves'])
+                except Exception:
+                    pass
+            if im is not None and under is not None and dressed() and st['key'] not in ('front', 'heads'):
+                # the edges of what the model wears, from this photo's camera: the one set every photo is drawn on
+                try:
+                    import shape_guide
+                    a_, th_ = model_camera(n)
+                    lab_ = shape_guide.model_picture(im.shape[0], FRONT_HEIGHT[0], a_, th_, L=None if stance else L, labels=True)
+                    worn_dots(im, lab_); extra = extra + [SAY['worn']]
                 except Exception:
                     pass
             if im is not None:
@@ -1500,7 +1646,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     if st['misnamed']:
         lines += ['**檔名不對的照片（已經畫了，改檔名就好，不用重畫）：**'] + [f'- `{f}` 要改成 `{n}.jpg`（JPEG 格式、小寫 .jpg）'
                                                                     for n, f in sorted(st['misnamed'].items())] + ['']
-    open(os.path.join(out, 'guides.md'), 'w', encoding='utf-8').write('\n'.join(lines))
+    open(os.path.join(out, 'guides.md'), 'w', encoding='utf-8').write(hair_words('\n'.join(lines)))
     st['files'] = files; st['guides'] = os.path.join(out, 'guides.md'); st['references'] = refs
     st['hand'] = {n: [path for path, _ in v] for n, v in hand.items()}
     json.dump({k: v for k, v in st.items()}, open(os.path.join(out, 'stage.json'), 'w', encoding='utf-8'),
