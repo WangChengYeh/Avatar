@@ -158,32 +158,75 @@ def tight(kind, name, low, high, lift=0.003, template=None):
     """a skin-tight garment made from the model itself: the skin of the body between two heights (shares of her
     height from the floor), lifted `lift` m off it. The person, 2026-12-03: 「瑜伽緊身褲」; the nearest garment among
     MakeHuman's was a straight-legged trouser, and leggings are the shape of the legs. Written as an asset like any
-    other (each vertex is one vertex of the base mesh and an offset), so it follows every build and every fitted
-    template, and it lists the skin under it to hide"""
+    other (each vertex is vertices of the base mesh, weights and an offset), so it follows every build and every
+    fitted template, and it lists the skin under it to hide.
+    The two ends are cut level through the triangles they cross: taken as whole triangles, the waistband and the hems
+    followed the mesh's own edges, a step of 2 cm at the middle of her waist that the guides drew as her waistband"""
     d = np.load(template or os.path.join(HERE, 'data', 'mh_template.npz')); p = d['posed'].astype(float)
     V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; f4, n4 = d['faces'], d['nfv']
     F = np.vstack([f4[n4 == 3][:, :3], f4[n4 == 4][:, [0, 1, 2]], f4[n4 == 4][:, [0, 2, 3]]]); F = F[d['body'][F].all(1)]
     body = np.unique(F); floor = V[body, 1].min(); h = np.ptp(V[body, 1]); y = (V[:, 1] - floor) / h
-    inside = np.zeros(len(V), bool); inside[body] = (y[body] >= low) & (y[body] <= high)
-    G = F[inside[F].all(1)]
+    # the body's own normals, outward (the garment is lifted along them)
+    tri = V[F]; fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); bn = np.zeros((len(V), 3))
+    for k in range(3):
+        np.add.at(bn, F[:, k], fn)
+    bn /= np.maximum(np.linalg.norm(bn, axis=1, keepdims=True), 1e-12)
+    leg = body[(y[body] > 0.15) & (y[body] < 0.40)]      # a leg is a tube about its own axis: its normals point away from that axis
+    axis = np.where(V[leg, 0] > 0, 1.0, -1.0) * np.abs(V[leg, 0]).mean()
+    if (np.einsum('ij,ij->i', bn[leg][:, [0, 2]], np.c_[V[leg, 0] - axis, V[leg, 2] - V[leg, 2].mean()]) > 0).mean() < 0.5:
+        bn = -bn
+    verts, key = [], {}                                  # (three base vertices, three weights)
+    def vert(a, b=None, t=0.0):
+        k_ = (a,) if b is None else (min(a, b), max(a, b), round(float(t if a < b else 1 - t), 6))
+        if k_ not in key:
+            key[k_] = len(verts); verts.append(((a, a, a), (1.0, 0.0, 0.0)) if b is None else ((a, b, b), (1.0 - t, t, 0.0)))
+        return key[k_]
+    def clip(poly, level, keep_above):
+        out = []
+        for i in range(len(poly)):
+            (a, ya), (b, yb) = poly[i], poly[(i + 1) % len(poly)]
+            ina, inb = (ya >= level) == keep_above or ya == level, (yb >= level) == keep_above or yb == level
+            if ina:
+                out.append((a, ya))
+            if ina != inb:
+                t = (level - ya) / (yb - ya); out.append(((a, b, t), level))
+        return out
+    G = []
+    for f in F:
+        poly = [(int(v), float(y[v])) for v in f]
+        if all(low <= yy <= high for _, yy in poly):
+            ids = [vert(v) for v, _ in poly]
+        elif all(yy < low for _, yy in poly) or all(yy > high for _, yy in poly):
+            continue
+        else:
+            poly = clip(clip(poly, low, True), high, False)
+            if len(poly) < 3:
+                continue
+            ids = []
+            for v, _ in poly:
+                if isinstance(v, tuple):
+                    (pa, pb, t) = v
+                    # an end of an edge may itself be a cut point of the first cut: its base vertices are those two
+                    if isinstance(pa, tuple) or isinstance(pb, tuple):
+                        ids = []; break
+                    ids.append(vert(pa, pb, t))
+                else:
+                    ids.append(vert(v))
+            if len(ids) < 3:
+                continue
+        G += [[ids[0], ids[i], ids[i + 1]] for i in range(1, len(ids) - 1)]
+    G = np.array([g for g in G if len(set(g)) == 3], np.int64)
     if len(G) < 50:
         raise ValueError('nothing of the body lies between these heights')
-    used = np.unique(G); idx = np.full(len(V), -1); idx[used] = np.arange(len(used))
-    tri = V[G]; fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); vn = np.zeros((len(V), 3))
-    for k in range(3):
-        np.add.at(vn, G[:, k], fn)
-    vn /= np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12)
-    cen = V[used].mean(0)                               # outward: away from the axis of the leg or trunk it is on, roughly away from the middle
-    if (np.einsum('ij,ij->i', vn[used][:, [0, 2]], (V[used] - [0.0, 0.0, cen[2]])[:, [0, 2]] - np.c_[np.sign(V[used, 0]) * 0.0, np.zeros(len(used))]) > 0).mean() < 0.5:
-        vn = -vn
+    ref = np.array([r for r, _ in verts], np.int64); w = np.array([x for _, x in verts])
+    P = (w[:, :, None] * V[ref]).sum(1); N = (w[:, :, None] * bn[ref]).sum(1); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
     # the scale lines make one unit of offset one metre on this model; on a larger model the lift grows with it
     far = lambda k: (int(body[np.argmin(V[body, k])]), int(body[np.argmax(V[body, k])]))
     scale = {k: far(i) + (float(np.ptp(V[body, i])),) for i, k in enumerate('xyz')}
-    edge = {}                                           # the vertices on the garment's own border keep their skin: the skin ends under the cloth, not beside it
-    for a, b in np.vstack([G[:, [0, 1]], G[:, [1, 2]], G[:, [2, 0]]]):
-        edge[(min(a, b), max(a, b))] = edge.get((min(a, b), max(a, b)), 0) + 1
-    border = np.unique([v for e, c in edge.items() if c == 1 for v in e])
-    hide = np.setdiff1d(used, border)
+    # the skin to hide: the vertices all of whose triangles are whole inside the garment (the skin ends under the cloth)
+    whole = np.zeros(len(V), bool); whole[body] = (y[body] >= low) & (y[body] <= high)
+    part = np.zeros(len(V), bool); part[np.unique(F[~whole[F].all(1)])] = True
+    hide = np.flatnonzero(whole & ~part)
     out = os.path.join(FOLDER, kind, name); os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, name + '.mhclo'), 'w', encoding='utf-8') as f:
         f.write(f'# made by body3d/model_wear.py tight: the skin of the MakeHuman base mesh between {low:g} and {high:g} of her height, lifted {1000 * lift:g} mm\n')
@@ -192,17 +235,17 @@ def tight(kind, name, low, high, lift=0.003, template=None):
         for k in 'xyz':
             f.write(f'{k}_scale {scale[k][0]} {scale[k][1]} {scale[k][2]:.6f}\n')
         f.write('verts 0\n')
-        for v in used:
-            o = vn[v] * lift
-            f.write(f'{v} {v} {v} 1.00000 0.00000 0.00000 {o[0]:.6f} {o[1]:.6f} {o[2]:.6f}\n')
+        for r, ww, n_ in zip(ref, w, N):
+            o = n_ * lift
+            f.write(f'{r[0]} {r[1]} {r[2]} {ww[0]:.5f} {ww[1]:.5f} {ww[2]:.5f} {o[0]:.6f} {o[1]:.6f} {o[2]:.6f}\n')
         f.write('delete_verts\n')
         for i in range(0, len(hide), 16):
             f.write(' '.join(str(int(v)) for v in hide[i:i + 16]) + '\n')
     with open(os.path.join(out, name + '.obj'), 'w', encoding='utf-8') as f:
         f.write('# made by body3d/model_wear.py tight\n')
-        for v in used:
-            q = V[v] + vn[v] * lift; f.write(f'v {q[0]:.4f} {q[1]:.4f} {q[2]:.4f}\n')
-        for t in idx[G] + 1:
+        for q in P + N * lift:
+            f.write(f'v {q[0]:.4f} {q[1]:.4f} {q[2]:.4f}\n')
+        for t in G + 1:
             f.write(f'f {t[0]} {t[1]} {t[2]}\n')
     rec = dict(kind=kind, name=name, author='Avatar project (from the MakeHuman base mesh)', license='CC0', source=f'body3d/model_wear.py --tight {kind} {name} {low:g} {high:g}')
     json.dump(rec, open(os.path.join(out, 'asset.build'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
