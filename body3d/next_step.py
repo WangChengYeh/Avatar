@@ -1136,6 +1136,7 @@ def decide(ws, avatar, agent, name, template, state):
     if order and order.get('do') == 'staged' and (sg.get('order') != order['id'] or sg.get('version', 0) > cn):
         new = vdir(ws, cn + 1)
         state['staged'] = dict(order=order['id'], version=cn + 1, stance=bool(order.get('stance')), follow=bool(order.get('follow')))
+        unlock_for_wear(ws, state, order, cn + 1)       # another hair or other clothes: the model fitted before is not this figure's
         if order.get('keep') is not None:              # none kept, or only the photos that define her: the rest is drawn anew
             # drawn again from the front photo: the tries of the photos drawn before are not this set's (Gemini's v038
             # front photo was let through on its first try: three tries were left in the log from v033)
@@ -1412,6 +1413,30 @@ def decide(ws, avatar, agent, name, template, state):
         message_step(ws, agent, issue, title='求救'),
         f'確認這一版的結果包已在雲端硬碟 {drive_dir(ws, cn)}',
         f'{me} --waiting-message   # 登記等待；Claude 改好程式後 next_step 會叫你 pull、重跑'])
+
+
+def unlock_for_wear(ws, state, order, n):
+    """True when an order gives the figure another hair or other clothes than the model on record wears, and that
+    model's lock is lifted: the front loop starts over on the model of the order's build, and the model is fitted,
+    whole, to the first front photo drawn on it. A locked model is the model of what it wore when it was fitted.
+    ChatGPT avatar_001, 2026-12-03 (the person: 「Trigger ChatGPT restart」; tried on a copy of its folder before the
+    order was merged): its model was fitted on 2026-11-30 to a front photo drawn on the bald, bare model, with the head
+    made as large as her head and hair together (head-v 1.0, head-h 0.74). The order that gave her the model's hair and
+    clothes drew its first guide on that model: the hair on a head that already had the size of her hair. Gemini's
+    figure had no fitted model when its order came, so nothing showed there"""
+    lock_path = os.path.join(ws, 'model_lock.json'); lock = load(lock_path) or {}
+    fitted = (state.get('front_loop') or {}).get('model') or state.get('model_fit')
+    if not lock and not fitted:
+        return False
+    had = lock.get('build') if lock else (load(os.path.join(ws, 'model', f'fitted_{fitted}', 'model.json')) or {}).get('build')
+    wear = lambda b: tuple((b or {}).get(k) for k in ('hair', 'top', 'bottom'))
+    if wear(order.get('model')) == wear(had):
+        return False
+    for k in ('front_loop', 'model_fit', 'front_ok', 'front_ok_by', 'front_review'):
+        state.pop(k, None)
+    if os.path.isfile(lock_path):                      # kept, not deleted: what the older versions were built on
+        os.replace(lock_path, os.path.join(ws, f'model_lock_before_v{n:03d}.json'))
+    return True
 
 
 def figure_model(order_, state):

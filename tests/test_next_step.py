@@ -1101,3 +1101,40 @@ def test_claude_asks_for_the_garment_pictures_even_under_a_hold(tmp_path, monkey
     assert r['state'] == 'DRAW' and '左側面（還沒畫）' in r['why'] and '正面（' not in r['why'] and (ws / 'garments' / 'source_left.jpg').exists()
     small = np.full_like(photo, 255); small[120:130, 150:250] = (140, 130, 220)          # from above: little garment is enough
     assert '沒有畫出來' in gp.check(small, photo)[0] and gp.check(small, photo, least=gp.TOP_AREA_MIN) == []
+
+
+def test_an_order_that_dresses_the_model_lifts_the_lock_of_the_bare_one(tmp_path):
+    """ChatGPT avatar_001, 2026-12-03: its model was fitted and locked to a front photo drawn on the bald, bare model
+    (the head as large as her head and hair together). The order that gives her the model's hair and clothes must not
+    put that hair on that head: the lock is lifted, the front loop starts over, the old lock is kept beside it"""
+    wear = dict(hair='rehmanpolanski_hair_bun_brown', top='punkduck_sport_bra', bottom='yoga_leggings')
+    bare = dict(cup='F', kg=45.0, cm=165.0)
+
+    def figure(name):
+        ws = tmp_path / name / 'chatgpt' / 'avatar_001'; ws.mkdir(parents=True)
+        version(ws, 1, gates=G1, fails=('x',))
+        json.dump(dict(sliders={}, targets={'head/head-scale-vert-incr': 1.0}, build=bare, fitted_to='aaaaaaaaaaaa'), open(ws / 'model_lock.json', 'w'))
+        state = dict(front_loop=dict(model='aaaaaaaaaaaa', guide='aaaaaaaaaaaa', seen={'aaaaaaaaaaaa': None}, matched='bbbbbbbbbbbb'),
+                     model_fit='aaaaaaaaaaaa', front_ok='bbbbbbbbbbbb', front_ok_by='order', front_review=dict(digest='bbbbbbbbbbbb'))
+        return ws, state
+
+    was = ns.orders
+    try:
+        ws, state = figure('dressed')
+        ns.orders = lambda: {'chatgpt/avatar_001': dict(do='staged', id='dress-her', stance=True, follow=True, keep=[], model=dict(bare, **wear, colours=dict(hair='#5a3523')))}
+        r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+        assert r['state'] == 'DRAW' and state['staged']['order'] == 'dress-her'
+        assert not any(k in state for k in ('front_loop', 'model_fit', 'front_ok', 'front_ok_by', 'front_review'))
+        assert not (ws / 'model_lock.json').exists() and json.load(open(ws / 'model_lock_before_v002.json'))['fitted_to'] == 'aaaaaaaaaaaa'
+        assert ns.figure_model(ns.orders()['chatgpt/avatar_001'], state) == dict(bare, **wear, colours=dict(hair='#5a3523'), follow=True)   # no 'fitted': her build's model
+        # an order that changes nothing she wears leaves the lock alone: the released front photo and its model stay
+        ws, state = figure('same')
+        ns.orders = lambda: {'chatgpt/avatar_001': dict(do='staged', id='again', stance=True, follow=True, keep=[], model=dict(bare))}
+        ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+        assert state['model_fit'] == 'aaaaaaaaaaaa' and state['front_loop']['model'] == 'aaaaaaaaaaaa' and (ws / 'model_lock.json').exists()
+        ws, state = figure('no_model_key')
+        ns.orders = lambda: {'chatgpt/avatar_001': dict(do='staged', id='again2', stance=True, follow=True, keep=[])}
+        ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+        assert state['model_fit'] == 'aaaaaaaaaaaa' and (ws / 'model_lock.json').exists()
+    finally:
+        ns.orders = was
