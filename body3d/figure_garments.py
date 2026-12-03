@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, 'steps'))
 import camera                                           # noqa: E402
 
 FILE = 'garment_curves.json'
-VERSION = '23'                # a set found by an older way of finding it is found again
+VERSION = '25'                # a set found by an older way of finding it is found again
 KINDS = {'top': '上身的衣物', 'bot': '下身的衣物'}
 MIN_LOOP = 0.10          # of her height: a closed border shorter than this is a patch, not the edge of a garment (an ankle is 0.13 round)
 MIN_PATCH = 0.004        # of her height, squared: a patch of worn / not worn smaller than this is taken back (110 cm2 at 165 cm)
@@ -48,6 +48,8 @@ WALL = 0.004             # of her height: the vertices this near a curve wall th
 LIFT = 0.004             # of her height: how far a garment stands off the body (7 mm at 165 cm)
 OUTLINE_SIGMA = 0.0015   # of her height: how far a garment's fitted outline may leave its pixel outline (1.3 px)
 SIDE = 3                 # (on the sheets) the colour of a key point where an edge reaches her body's outline
+NEIGH = 0.025            # of her height: the points of one edge are nearer to each other than this (4 cm)
+ALONE = 3                # a point with fewer other points than this within NEIGH is by itself
 SKIN = 3.5               # how far (in spreads of her arms' colour) a pixel of her body may be from that colour and be her skin
 AGREE = 0.02             # of her height: a point is on a garment's outline in another picture when it is this near it there (3 cm)
 EDGE_ON = 0.35           # |cos|: a vertex the camera sees more edge-on than this is on her outline in its picture
@@ -293,22 +295,24 @@ def dots_of(P, L, V, F, say=lambda *a: None):
     import shape_guide
     _, _, Lm = shape_guide.model_surface(L); s = L['floor'] - L['top']; VN, _ = _normals(V, F)
     from scipy import ndimage
-    views = all_pictures(P); found = []; seen_by = {}
+    views = all_pictures(P); found = []; seen_by = {}; confirm = {}
     hues = _pieces(views['front'][0], back=True)[1] if 'front' in views else None
     for key, (pic, photo, angle, tilt) in views.items():
         m = P.mask(photo); size = m.shape[0]
-        if pic.shape[:2] != m.shape[:2]:
-            continue
+        if pic.shape[:2] != m.shape[:2] or tilt:      # not the picture from above (the person, 2026-12-03: 「不要俯視圖的」): her head
+            continue                                   # and hair lie over her top there, and little of a garment's edge is seen
         cam = dict(shape_guide.spec_camera(angle, tilt, Lm), size=size); X, cosv = shape_guide.surface(V, F, cam, (size, size))
         _, _, f = camera.axes(cam['phi'], cam['th']); u, v = camera.project(V, cam)
         edge_on = np.abs(VN @ f) < EDGE_ON; fh = np.array([f[0], 0.0, f[2]]); pull = np.abs(V @ fh)
         g = garment_pictures.worn(pic); body = skin_of(P.original(photo), m, g) if tilt else m & ~g
         edges, _ = edges_2d(pic, L, body, size, outside=BESIDE, plain=True, hues=None if key == 'front' else hues, ground=~m)
+        line = np.zeros((size, size), np.uint8)
+        for _, _, c, _ in edges:
+            cv2.polylines(line, [np.round(c).astype(np.int32)], False, 1, 1)
+        if angle in (90.0, 270.0):                     # a side picture confirms a point the front or the back picture could only place by guess
+            confirm[key] = (cam, X, ndimage.distance_transform_edt(line == 0), size)
         if not tilt and angle in (0.0, 180.0):         # the front and the back picture can say of another picture's point whether it is on a garment's edge
             # (in a side picture her arm hides the armhole, and the points of the back picture there were dropped):
-            line = np.zeros((size, size), np.uint8)    # its own edges (garment against body), not the garment's outline against the background
-            for _, _, c, _ in edges:
-                cv2.polylines(line, [np.round(c).astype(np.int32)], False, 1, 1)
             seen_by[key] = (cam, X, ndimage.distance_transform_edt(line == 0), size)
         for kind, _, c, ends in edges:
             d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]
@@ -316,19 +320,30 @@ def dots_of(P, L, V, F, say=lambda *a: None):
                 continue
             pts = _by_bend(c, d, s); q = np.round(pts).astype(int); q[:, 0] = q[:, 0].clip(0, size - 1); q[:, 1] = q[:, 1].clip(0, size - 1)
             P3 = X[q[:, 1], q[:, 0]]; ok = ~np.isnan(P3[:, 0]) & (np.abs(cosv[q[:, 1], q[:, 0]]) > GRAZE)
+            guess = np.zeros(len(pts), bool)
             for i, end in ((0, ends[0]), (len(pts) - 1, ends[1])):
                 if end:
                     j = _on_outline(pts[i], u, v, edge_on, pull, s)
                     if j >= 0:
-                        P3[i] = V[j]; ok[i] = True
-            found.append((key, kind, P3[ok]))
+                        P3[i] = V[j]; ok[i] = True; guess[i] = True
+            found.append((key, kind, P3[ok], guess[ok]))
     # one set of points on the model, and every picture a view of it: a point one picture gave must lie on a garment's
     # outline in every level picture that sees it. What a picture shows of a garment's outline is also where something
     # nearer hides the garment (her arm in a side picture, her head and hair from above), and those points land far from
     # any garment's outline in the other pictures (on her thigh, on her chest): they are dropped
     out = {k: [] for k in KINDS}; count = {}; dropped = {}
-    for key, kind, pts in found:
+    unsure = 0
+    for key, kind, pts, guess in found:
         keep = np.ones(len(pts), bool)
+        # where an edge reaches her outline, how deep the point is on the model was a guess (her flank, the top of her
+        # shoulder). Once there are side pictures they show those stretches themselves: a guessed point stays only if
+        # a side picture has a garment's edge there (the person, 2026-12-03: 「有些奇異點有沒有辦法消掉」)
+        if confirm and guess.any():
+            seen_right = np.zeros(len(pts), bool)
+            for cam, X, far, size in confirm.values():
+                u, v = camera.project(pts, cam); ui = np.clip(np.round(u).astype(int), 0, size - 1); vi = np.clip(np.round(v).astype(int), 0, size - 1)
+                seen_right |= (np.linalg.norm(np.nan_to_num(X[vi, ui], nan=9e9) - pts, axis=1) < NEAR) & (far[vi, ui] <= AGREE * s)
+            unsure += int((guess & ~seen_right).sum()); keep &= ~(guess & ~seen_right)
         for other, (cam, X, far, size) in seen_by.items():
             if other == key or not len(pts):
                 continue
@@ -337,7 +352,18 @@ def dots_of(P, L, V, F, say=lambda *a: None):
             keep &= ~(sees & (far[vi, ui] > AGREE * s))
         out[kind].append(pts[keep]); count[key] = count.get(key, 0) + int(keep.sum()); dropped[key] = dropped.get(key, 0) + int((~keep).sum())
     say('別的方向看不是衣服輪廓、丟掉的點：' + '、'.join(f'{garment_word(k)} {n} 個' for k, n in dropped.items()))
-    return {k: np.concatenate(v) if v else np.zeros((0, 3)) for k, v in out.items()}, count
+    # a point by itself is no outline (the person, 2026-12-03: 「有些奇異點有沒有辦法消掉」): the points of an edge follow one
+    # another 2 cm apart, so each has others near it. One with fewer than ALONE others within NEIGH is dropped; twice,
+    # since a pair of stray points keep each other the first time only if they are a pair
+    from scipy.spatial import cKDTree
+    out = {k: np.concatenate(v) if v else np.zeros((0, 3)) for k, v in out.items()}; lone = 0
+    for k in out:
+        for _ in range(2):
+            if len(out[k]) > ALONE:
+                near = np.array([len(x) - 1 for x in cKDTree(out[k]).query_ball_point(out[k], NEIGH)])
+                lone += int((near < ALONE).sum()); out[k] = out[k][near >= ALONE]
+    say(f'位置是猜的、側面圖沒有證實而丟掉的點：{unsure} 個；落單、丟掉的點：{lone} 個')
+    return out, count
 
 
 EDGES = {'top': ('hem', 'neck', 'arm_r', 'arm_l'), 'bot': ('waist', 'leg_r', 'leg_l')}
@@ -1025,6 +1051,8 @@ def rule_sheet(P, L, out, outside=None, on='photo'):
     views = all_pictures(P); s = L['floor'] - L['top']; tiles = []; count = {}
     hues = _pieces(views['front'][0], back=True)[1] if 'front' in views else None
     for key, (pic, photo, angle, tilt) in views.items():
+        if tilt:
+            continue
         m = P.mask(photo); size = m.shape[0]; g = garment_pictures.worn(pic); im = P.original(photo).copy()
         body = skin_of(im, m, g) if tilt else m & ~g
         edges, _ = edges_2d(pic, L, body, size, outside=BESIDE if outside is None else outside, plain=True, hues=None if key == 'front' else hues, ground=~m)
