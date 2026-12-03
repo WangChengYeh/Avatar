@@ -361,3 +361,34 @@ def test_the_back_is_held_to_the_fronts_width_while_it_is_drawn(dressed, tmp_pat
     got = {r['item']: r for r in g.check_level(g.Photos(str(photos)), 180, L, True)}
     assert got['翻轉的輪廓']['level'] == 'PASS'
     assert got['正面背面的寬度']['level'] == 'FAIL' and '胸' in got['正面背面的寬度']['msg'] and '窄' in got['正面背面的寬度']['msg']
+
+
+def test_a_side_photo_is_held_to_the_models_thickness_while_it_is_drawn(dressed, tmp_path, monkeypatch):
+    """Gemini avatar_001 v122, 2026-12-04: both side photos passed stage 1.3 (the outline 6.0 mm from the model's on
+    average) and were 12-13 % thicker than the model at the waist; the tilted side photos, drawn on the model's own
+    picture and 0-4 mm from it, then cut 5.4 % of the shape carved from the level photos and failed gate 1 after all 33
+    were drawn. ChatGPT's v116 sides: 9-14 % at the thigh and calf. Stage 1.3 now measures the thickness"""
+    monkeypatch.setenv('AVATAR_EASE', '1')
+    photos = tmp_path / 'photos'; os.makedirs(photos); size = 1024
+    for a in (0, 90, 270):
+        cv2.imwrite(str(photos / (g.FULL[a] + '.jpg')), as_photo(sg.model_picture(size, g.FRONT_HEIGHT[0], float(a))), [cv2.IMWRITE_JPEG_QUALITY, 96])
+    P = g.Photos(str(photos)); L = g.front_lines(P.mask(g.FULL[0]))
+    for a in (90, 270):
+        got = {r['item']: r for r in g.check_level(P, a, L, True)}
+        assert got['側面的厚度（對模型）']['level'] == 'PASS' and abs(got['側面的厚度（對模型）']['value']) < 4
+    # the left side with 10 mm more before and behind the waist: the outline's average distance still passes
+    side = cv2.imread(str(photos / (g.FULL[90] + '.jpg'))); m = P.mask(g.FULL[90]); rows = np.flatnonzero(m.any(1)); t, b = rows[0], rows[-1]
+    add = int(round(0.010 * L['s'])); thick = side.copy()
+    for y in range(int(t + 0.35 * (b - t)), int(t + 0.41 * (b - t))):
+        c = np.flatnonzero(m[y]); runs = np.split(c, np.flatnonzero(np.diff(c) > 1) + 1); r = max(runs, key=len)
+        thick[y, r[0] - add:r[0] + 2] = side[y, r[0] + 3]; thick[y, r[-1] - 1:r[-1] + add + 1] = side[y, r[-1] - 3]
+    cv2.imwrite(str(photos / (g.FULL[90] + '.jpg')), thick, [cv2.IMWRITE_JPEG_QUALITY, 96])
+    got = {r['item']: r for r in g.check_level(g.Photos(str(photos)), 90, L, True)}
+    assert got['模板的側面外形']['level'] == 'PASS'
+    assert got['側面的厚度（對模型）']['level'] == 'FAIL' and '腰' in got['側面的厚度（對模型）']['msg'] and '厚' in got['側面的厚度（對模型）']['msg']
+    # a bare model has no such item: its clothes are not the model's
+    keep = dict(sg.WEAR); sg.WEAR = {}
+    try:
+        assert '側面的厚度（對模型）' not in {r['item'] for r in g.check_level(P, 270, L, True)}
+    finally:
+        sg.WEAR = keep
