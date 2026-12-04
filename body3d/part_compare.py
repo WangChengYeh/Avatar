@@ -50,6 +50,9 @@ TOLERANCE = 9                                # px at 1024: a part's edge may sit
 RIM = 12                                     # px at 1024 (6 mm in a close-up): the rim of a head, where hair mixes with the background
 GARMENT_PASS, GARMENT_FAIL = ease.rule('gate4.GARMENT_PASS', 8.0), ease.rule('gate4.GARMENT_FAIL', 12.0)       # mm: the mean distance between a garment's outline in the model and in the photo
 PERFECT_GARMENT = 6.9                        # mm: the largest on perfect photos (luna 5.3, synth1 3.5, synth2 6.9)
+EDGE_REACH = 0.03                           # m: how far across the model's edge the picture's edge is looked for
+EDGE_POINTS = 15                             # points of an edge seen in both pictures, at least, to measure it
+EDGE_MIN = 6.0                               # Lab units between neighbours: a weaker change is no edge to measure
 GARMENT_ROI = 0.03                          # m around the trunk (the top) or the trunk and the legs (the trousers) where a garment's colour counts as it
 END_ON = 0.9                                 # |sin(phi)| above this: the photo looks along the arms
 ARM_NEAR = 0.22                              # m around the model's arm in such a photo: the photo's own arm may lie there (the hand
@@ -416,6 +419,115 @@ def garment_zones(photos, work, V, F):
         return None
 
 
+ZONE_NAMES = ['皮膚', '頭髮', '上身的衣物', '下身的衣物']      # model_zones' labels 1-4
+COVERED = 0.008                                 # m: her skin this close under a garment of her model is the garment's
+
+
+def model_zones(work):
+    """her model as it lies in the product (vertices, faces, label per face: 1 her skin, 2 her hair, 3 the top, 4 the
+    trousers), or None when the model wears nothing or the run did not keep it. The person, 2026-12-05: 「不要再用顏色區
+    分」「有輪廓圖」: what part of her a pixel is comes from her model, not from colour groups. The product's body is the
+    fitted body of her model (mh_fit.npz, the same mesh; its head was replaced), so what the model wears lies on it
+    as it lies on the model; the head and the hair are the ones headfuse laid on the product (model_head.npz)"""
+    try:
+        import model_wear
+        import shape_guide
+        from scipy.spatial import cKDTree
+        rec = json.load(open(os.path.join(work, 'mh_model.json'), encoding='utf-8'))
+        build = rec.get('build') or {}; wear = model_wear.worn(build); fit = model_wear.fitted(build)
+        if not wear:
+            return None
+        prep = np.load(os.path.join(work, 'mh_prep.npz'), allow_pickle=True); body = prep['body']
+        p = np.load(os.path.join(work, 'mh_fit.npz'))['posed']; W = np.c_[p[:, 0], p[:, 2], -p[:, 1]]
+        F0 = shape_guide.template_faces(prep); F0 = F0[body[F0].all(1)]
+        head = None
+        if os.path.isfile(os.path.join(work, 'model_head.npz')):
+            head = np.load(os.path.join(work, 'model_head.npz'))
+            F0 = F0[(W[F0][:, :, 1] < float(head['cut'])).any(1)]          # its head is the one laid on the product
+        parts = []
+        sheets = {}
+        for k in ('top', 'bottom'):
+            if wear.get(k):
+                hv, hf = model_wear.on(k, wear[k], W); sheets[k] = (np.asarray(hv), np.asarray(hf))
+        skin = np.ones(len(F0), bool)
+        for hv, hf in sheets.values():                # the skin a garment covers is not drawn (it showed through as specks)
+            pts = np.r_[hv, hv[hf].mean(1)]
+            skin &= cKDTree(pts).query(W[F0].mean(1))[0] > COVERED
+        parts.append((W, F0[skin], 1))
+        if head is not None:
+            parts.append((head['head_v'], head['head_f'], 1))
+            if len(head['wig_f']):
+                parts.append((head['wig_v'], head['wig_f'], 2))
+        elif wear.get('hair'):
+            hv, hf = model_wear.on('hair', wear['hair'], W, fit=fit); parts.append((np.asarray(hv), np.asarray(hf), 2))
+        for k, lab in (('top', 3), ('bottom', 4)):
+            if k in sheets:
+                parts.append(sheets[k] + (lab,))
+        off = np.cumsum([0] + [len(q[0]) for q in parts])
+        Vm = np.vstack([np.asarray(q[0], float) for q in parts]); Fm = np.vstack([np.asarray(q[1]) + o for q, o in zip(parts, off)])
+        return Vm, Fm, np.concatenate([np.full(len(q[1]), q[2], np.uint8) for q in parts])
+    except Exception as error:
+        print(f'  （分區：沒有模型的輪廓可用：{type(error).__name__}: {error}）')
+        return None
+
+
+def zone_picture(model, cam, figure, full):
+    """every pixel of the figure (photo or product, `figure`) -> what part of her model it is (ZONE_NAMES, 1-4; 0 not
+    the figure): her model drawn with the camera; a pixel of the figure the model does not cover takes the nearest"""
+    Vm, Fm, lab = model
+    lut = np.zeros((5, 3), np.uint8); lut[:, 0] = np.arange(5) * 50
+    im, mk = render(Vm, Fm, lut[lab], cam, figure.shape[0], full)
+    Z = np.where(mk, np.round(im[..., 0] / 50.0), 0).astype(np.uint8)
+    if not Z.any():
+        return np.zeros(figure.shape, np.uint8)
+    # the hair is cards and a garment's sheet stands off the skin here and there: the edges come out in steps and the
+    # skin shows through a garment in specks (v151). Smoothed, and a speck of skin inside a part is that part (the
+    # keyhole in the back of her top is a twentieth of it, and stays)
+    k = 2 * max(1, int(round(figure.shape[0] / 300))) + 1
+    Z = np.where(mk, cv2.medianBlur(Z, k), 0).astype(np.uint8)
+    for z in (2, 3, 4):
+        part = (Z == z).astype(np.uint8)
+        if not part.any():
+            continue
+        n_, lab_, st, _ = cv2.connectedComponentsWithStats(((Z != z) & mk).astype(np.uint8), connectivity=4)
+        h_, w_ = Z.shape; filled = part.copy(); fm = np.zeros((h_ + 2, w_ + 2), np.uint8)
+        cv2.floodFill(filled, fm, (0, 0), 1)                         # all that the outside reaches
+        inside = filled == 0                                           # holes of the part
+        for i in range(1, n_):
+            if st[i, cv2.CC_STAT_AREA] < 0.03 * part.sum() and inside[lab_ == i].all():
+                Z[lab_ == i] = z
+    _, lb = cv2.distanceTransformWithLabels((Z == 0).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    ys, xs = np.nonzero(Z); src = np.zeros(lb.max() + 1, np.uint8); src[lb[ys, xs]] = Z[ys, xs]
+    return np.where(figure, np.where(Z > 0, Z, src[lb]), 0).astype(np.uint8)
+
+
+def edge_offsets(img, Z, a, b, keep, reach, step=4):
+    """where the edge between parts a and b of her model (Z) lies in a picture: along the line across the model's edge,
+    the place within `reach` px where the colour changes most (Lab, the change between neighbours, smoothed); per
+    point of the model's edge every `step` px: (x, y, offset in px or nan). The model says where to look; the picture
+    says where the edge is"""
+    A = (Z == a).astype(np.float32); Bm = Z == b
+    edge = (cv2.dilate(A, np.ones((3, 3), np.uint8)) > 0) & Bm & keep
+    ys, xs = np.nonzero(edge)
+    if len(ys) < 10:
+        return np.zeros((0, 3))
+    order = np.lexsort((xs, ys))[::step]; ys, xs = ys[order], xs[order]
+    sm = cv2.GaussianBlur(A, (0, 0), 3); gy, gx = np.gradient(sm)
+    n = np.stack([gx[ys, xs], gy[ys, xs]], 1); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)      # toward a
+    lab_ = cv2.cvtColor(cv2.GaussianBlur(img, (0, 0), 1.2), cv2.COLOR_BGR2LAB).astype(np.float32)
+    t = np.arange(-reach, reach + 1, dtype=np.float32)
+    X = np.clip(xs[:, None] + n[:, :1] * t[None], 0, img.shape[1] - 1); Y = np.clip(ys[:, None] + n[:, 1:] * t[None], 0, img.shape[0] - 1)
+    prof = cv2.remap(lab_, X.astype(np.float32), Y.astype(np.float32), cv2.INTER_LINEAR)        # (points, 2 reach + 1, 3)
+    ch = np.linalg.norm(np.diff(prof, axis=1), axis=2)
+    ch = (ch[:, :-2] + ch[:, 1:-1] + ch[:, 2:]) / 3
+    best = ch.argmax(1); strong = ch.max(1) > EDGE_MIN
+    i = np.clip(best, 1, ch.shape[1] - 2); r_ = np.arange(len(ch))
+    l_, c_, h_ = ch[r_, i - 1], ch[r_, i], ch[r_, i + 1]
+    sub = np.clip(0.5 * (l_ - h_) / np.where(np.abs(l_ - 2 * c_ + h_) > 1e-6, l_ - 2 * c_ + h_, 1e-6), -0.5, 0.5)   # the peak between pixels
+    off = np.where(strong, t[1:-2][i] + 0.5 + sub, np.nan)
+    return np.c_[xs, ys, off]
+
+
 def zone_map(V, F, zone, cam, figure, full):
     """every pixel of the figure -> the garment zone it lies in (0 none, 1 the top, 2 the trousers): the product's zones
     drawn with the camera; a pixel only the photo has takes the nearest"""
@@ -517,34 +629,45 @@ def compare(work, photos, glb, picture=None):
         return dict(parts=[], views=[], level='PASS')
     kind = lambda n: 'head' if cams[n].get('kind') == 'head' else 'tilt' if cams[n].get('kind') in TILT_KINDS else 'main'
     pal, lab, nm, diffmaps = {}, {}, {}, {}
-    for k in ('main', 'head'):
-        mine = [n for n in shots if kind(n) == k]
-        if not mine:
-            continue
-        pal[k] = palette([(shots[n][0], shots[n][1]) for n in mine], colours=2 if k == 'head' else COLOURS)
-        for n in mine + ([m for m in shots if kind(m) == 'tilt'] if k == 'main' else []):      # the tilted rings: the level ring's colours
-            lab[n] = (parts(shots[n][0], shots[n][1], *pal[k]), parts(shots[n][2], shots[n][3], *pal[k]))
-    pick = lambda tag: next((lab[n][0] for n in shots if kind(n) == 'main' and tag in n), None)
-    if 'main' in pal:                                  # the skin and the hair of the full-body photos: where the
-        front = pick('_000deg'); back = pick('_180deg')    # head is (the top 13 % of the figure)
-        top = lambda L: None if L is None else np.where(np.arange(L.shape[0])[:, None] < np.nonzero(L.any(1))[0][0] + 0.13 * np.ptp(np.nonzero(L.any(1))[0]), L, 0)
-        nm['main'] = nm['tilt'] = names(pal['main'][0], pal['main'][1], top(front), top(back), front)
-        # a garment of about her skin's colour: what of her 'skin' has the hue of her model's garment is the garment
-        worn_colours = model_colours(photos); fams = nm['main']
-        if '皮膚' in fams:
-            for key, word in (('top', '上身的衣物'), ('bottom', '下身的衣物')):
-                if worn_colours.get(key) and word in fams:
-                    sk, g_ = fams.index('皮膚'), fams.index(word)
-                    for n in [m for m in lab if kind(m) in ('main', 'tilt')]:
-                        lab[n] = (garment_hue(lab[n][0], shots[n][0], *pal['main'], sk, g_, worn_colours[key]),
-                                  garment_hue(lab[n][1], shots[n][2], *pal['main'], sk, g_, worn_colours[key]))
-    if 'head' in pal:
-        nm['head'] = ['頭髮', '皮膚'][:len(pal['head'][0])]
+    model = model_zones(work); zones = {}
+    if model is not None:
+        # what part of her every pixel is, from her model seen with the photo's own camera (the person, 2026-12-05:
+        # 「不要再用顏色區分」「有輪廓圖」): one label picture for the photo and the product alike, so they differ where
+        # their outlines do; where her garments' and her hair's edges lie in each is measured below, from the pictures
+        for n, (ph_, pm_, rim_, rm_) in shots.items():
+            full_ = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0).shape[0]
+            Z = zone_picture(model, cams[n], pm_ | rm_, full_); zones[n] = Z
+            lab[n] = (np.where(pm_, Z, 0).astype(np.uint8), np.where(rm_, Z, 0).astype(np.uint8))
+        nm = {k: list(ZONE_NAMES) for k in ('main', 'head', 'tilt')}
+    else:                                              # no model of hers to part by: the colour groups, as before 2.66.25
+        for k in ('main', 'head'):
+            mine = [n for n in shots if kind(n) == k]
+            if not mine:
+                continue
+            pal[k] = palette([(shots[n][0], shots[n][1]) for n in mine], colours=2 if k == 'head' else COLOURS)
+            for n in mine + ([m for m in shots if kind(m) == 'tilt'] if k == 'main' else []):      # the tilted rings: the level ring's colours
+                lab[n] = (parts(shots[n][0], shots[n][1], *pal[k]), parts(shots[n][2], shots[n][3], *pal[k]))
+        pick = lambda tag: next((lab[n][0] for n in shots if kind(n) == 'main' and tag in n), None)
+        if 'main' in pal:                                  # the skin and the hair of the full-body photos: where the
+            front = pick('_000deg'); back = pick('_180deg')    # head is (the top 13 % of the figure)
+            top = lambda L: None if L is None else np.where(np.arange(L.shape[0])[:, None] < np.nonzero(L.any(1))[0][0] + 0.13 * np.ptp(np.nonzero(L.any(1))[0]), L, 0)
+            nm['main'] = nm['tilt'] = names(pal['main'][0], pal['main'][1], top(front), top(back), front)
+            # a garment of about her skin's colour: what of her 'skin' has the hue of her model's garment is the garment
+            worn_colours = model_colours(photos); fams = nm['main']
+            if '皮膚' in fams:
+                for key, word in (('top', '上身的衣物'), ('bottom', '下身的衣物')):
+                    if worn_colours.get(key) and word in fams:
+                        sk, g_ = fams.index('皮膚'), fams.index(word)
+                        for n in [m for m in lab if kind(m) in ('main', 'tilt')]:
+                            lab[n] = (garment_hue(lab[n][0], shots[n][0], *pal['main'], sk, g_, worn_colours[key]),
+                                      garment_hue(lab[n][1], shots[n][2], *pal['main'], sk, g_, worn_colours[key]))
+        if 'head' in pal:
+            nm['head'] = ['頭髮', '皮膚'][:len(pal['head'][0])]
     try:
         region = face_regions(V, F, glb_joints(glb))
     except Exception:                                  # a model without a readable skeleton: one region, the figure
         region = None
-    worn = garment_zones(photos, work, V, F)
+    worn = garment_zones(photos, work, V, F) if model is None else None
     rows, garments = [], []
     for n, (Lp, Lr) in lab.items():
         head = kind(n) == 'head'
@@ -562,7 +685,7 @@ def compare(work, photos, glb, picture=None):
         if worn is not None and not head:
             Z = zone_map(V, F, worn, cams[n], (Lp > 0) | (Lr > 0), full)
             Lp, Lr = _by_zone(Lp, Z, nm[kind(n)]), _by_zone(Lr, Z, nm[kind(n)]); lab[n] = (Lp, Lr)
-        if region is not None and not head and '頭髮' in nm[kind(n)]:
+        if model is None and region is not None and not head and '頭髮' in nm[kind(n)]:
             rad = max(1, int(round(HAIR_NEAR * cams[n]['s'] * Lp.shape[0] / full)))
             zone = cv2.dilate((R == 1).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * rad + 1, 2 * rad + 1))) > 0
             h_ = nm[kind(n)].index('頭髮') + 1
@@ -617,7 +740,22 @@ def compare(work, photos, glb, picture=None):
             off = (R == 1) if region is not None else np.zeros(Lp.shape, bool)
             if near is not None:
                 off = off | near
-            for k, word in enumerate(nm['main']):
+            if model is not None:
+                # each edge of her model (the top's, the trousers' against her skin) looked for in the photo
+                # and in the product across the model's edge: how far apart the two are, the median of its points
+                ph_, pm_, rim_, rm_ = shots[n]; Z = zones[n]
+                keep = cv2.erode((pm_ & rm_).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+                if near is not None:
+                    keep &= ~near
+                reach = max(4, int(round(EDGE_REACH * cams[n]['s'] * Lp.shape[0] / full)))
+                # the garments only: on the back of her head the edge found in the photo was her ear's, not her hair's
+                # (v151 180 deg: 15.5 mm, half of it the ear); her hair's outline is in the differences by part above
+                for word, z_ in (('上身的衣物', 3), ('下身的衣物', 4)):
+                    P_ = edge_offsets(ph_, Z, z_, 1, keep, reach); Q_ = edge_offsets(rim_, Z, z_, 1, keep, reach)
+                    ok = np.isfinite(P_[:, 2]) & np.isfinite(Q_[:, 2]) if len(P_) else np.zeros(0, bool)
+                    if ok.sum() >= EDGE_POINTS:
+                        items[word] = round(float(np.median(np.abs(P_[ok, 2] - Q_[ok, 2]))) * mm, 1)
+            for k, word in enumerate(nm['main'] if model is None else []):
                 a, b = (Lp == k + 1) & ~off, (Lr == k + 1) & ~off
                 if '衣物' not in word or a.sum() < MIN_PART * tot or b.sum() < MIN_PART * tot:
                     continue

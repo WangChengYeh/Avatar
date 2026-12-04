@@ -261,3 +261,38 @@ def test_a_garment_is_measured_as_one_piece():
     m = np.zeros((200, 200), bool); m[50:150, 50:150] = True; m[90:110, 90:110] = False; m[5:8, 5:8] = True
     s = pc._solid(m)
     assert s[100, 100] and not s[6, 6] and s[50:150, 50:150].all()
+
+
+def test_an_edge_of_her_model_is_looked_for_across_it_not_by_colour_groups():
+    """the person, 2026-12-05: 「不要再用顏色區分」「有輪廓圖」. What part of her a pixel is comes from her model (Z); where
+    the edge between two parts lies in a picture is looked for across the model's edge, the strongest change of
+    colour within reach. Her dusty-pink top, drawn 10 px lower in the product than in the photo, is
+    10 px off; the same picture is 0 px off; a picture with no edge there gives nothing to measure"""
+    Z = np.zeros((400, 400), np.uint8); Z[50:350, 100:300] = 1; Z[50:200, 100:300] = 3          # her model: top over skin
+    def picture(edge_row):
+        im = np.full((400, 400, 3), 255, np.uint8); im[50:350, 100:300] = (150, 170, 205)     # skin
+        im[50:edge_row, 100:300] = (119, 115, 158)                                              # her top (Gemini: #9e7377)
+        return im
+    keep = np.zeros((400, 400), bool); keep[60:340, 110:290] = True
+    photo, product, plain = picture(205), picture(215), np.full((400, 400, 3), 200, np.uint8)
+    P = pc.edge_offsets(photo, Z, 3, 1, keep, 25); Q = pc.edge_offsets(product, Z, 3, 1, keep, 25)
+    R = pc.edge_offsets(photo.copy(), Z, 3, 1, keep, 25); N = pc.edge_offsets(plain, Z, 3, 1, keep, 25)
+    assert len(P) > 20 and np.isfinite(P[:, 2]).all() and np.isfinite(Q[:, 2]).all()
+    assert abs(np.median(np.abs(P[:, 2] - Q[:, 2])) - 10) < 1 and np.median(np.abs(P[:, 2] - R[:, 2])) < 0.2
+    assert not np.isfinite(N[:, 2]).any()                                                    # no edge in the picture: not measured
+
+
+def test_a_pixel_of_the_figure_the_model_does_not_cover_takes_the_nearest_part(monkeypatch):
+    """the photo's outline is not the model's: a pixel only the photo has takes the part of her model nearest to it"""
+    def render(V, F, C, cam, size, full):
+        im = np.zeros((size, size, 3), np.uint8); mk = np.zeros((size, size), bool)
+        im[100:200, 100:200, 0] = 2 * 50; mk[100:200, 100:200] = True                       # her hair
+        im[200:300, 100:200, 0] = 1 * 50; mk[200:300, 100:200] = True                       # her skin
+        return im, mk
+    monkeypatch.setattr(pc, 'render', render)
+    fig = np.zeros((400, 400), bool); fig[90:300, 100:210] = True                             # the photo: a little larger
+    Z = pc.zone_picture((None, None, None), {}, fig, 400)
+    assert Z[95, 150] == 2 and Z[250, 205] == 1 and Z[150, 205] == 2 and Z[350, 150] == 0
+    assert pc.ZONE_NAMES == ['皮膚', '頭髮', '上身的衣物', '下身的衣物']
+    src = open(pc.__file__, encoding='utf-8').read()
+    assert 'model = model_zones(work)' in src and "if model is None and region is not None" in src   # by her model first
