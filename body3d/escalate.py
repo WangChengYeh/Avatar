@@ -52,7 +52,12 @@ def auto_reason(diagnosis, progress, gates):
     """the escalation rule the evidence matches, if any (the executor confirms)"""
     if progress and progress.get('state') == 'stopped' and not any(v['FAIL'] for v in (gates or {}).get('gates', {}).values()):
         return REASONS[3]
-    if diagnosis and any(d.get('confidence') == '低' for d in diagnosis):
+    # a guess is Claude's to judge, but only when it is the first thing to mend: a photo item before it, sure of itself,
+    # goes back to the image tool first (diagnose SOP: the earlier stage first). Gemini avatar_001 v144 (2026-12-05):
+    # the eight close-ups disagreed (photos, high), and a 5 px nose behind them (program, low) sent the whole round to
+    # Claude instead of the redraw the sheet already held
+    first = sorted(diagnosis or [], key=lambda d: d.get('order', 99))[:1]
+    if first and first[0].get('confidence') == '低':
         return REASONS[0]
     g = (gates or {}).get('gates', {})
     first_fail = next((k for k, v in g.items() if v['FAIL']), None)
