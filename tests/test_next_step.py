@@ -1270,3 +1270,28 @@ def test_an_order_can_start_its_set_at_a_later_rung(tmp_path, monkeypatch):
     assert ns.ease_now(dict(id='a', ease_start=1), state)[0] == 4.0
     assert ns.ease_now(dict(id='b', ease_start=2), state)[0] == 2.0        # another order: its own start
     assert ns.ease_now(dict(id='c'), {})[0] == 4.0                          # none given: the first rung
+
+
+def test_a_sheet_that_hands_back_a_close_up_drawn_the_wrong_way_round_is_written_again(tmp_path, monkeypatch):
+    """ChatGPT avatar_001 v121-v125: the sheet of v125 was written before 2.66.14 and still holds head_270deg drawn
+    facing left as its base. next_step.stale_reversed finds it, so the sheet is written again by the program that
+    puts the spec head there; once written again it is not found any more"""
+    import cv2
+    import numpy as np
+    import ai_request
+
+    def side(flip=False):
+        im = np.full((512, 512, 3), 255, np.uint8)
+        cv2.ellipse(im, (256, 200), (70, 90), 0, 0, 360, (60, 50, 40), -1)
+        cv2.circle(im, (345, 140), 42, (60, 50, 40), -1)
+        cv2.ellipse(im, (186, 215), (22, 12), 0, 0, 360, (150, 170, 200), -1)
+        cv2.rectangle(im, (225, 280), (285, 380), (150, 170, 200), -1)
+        cv2.rectangle(im, (60, 380), (452, 511), (120, 110, 160), -1)
+        return im[:, ::-1].copy() if flip else im
+    monkeypatch.setattr(ai_request, 'closeup_reference', lambda photos, angle: side())
+    sheet = tmp_path / 'ai_fix_request' / 'photos'; sheet.mkdir(parents=True)
+    assert not ns.stale_reversed(str(tmp_path), str(sheet))                         # nothing on it
+    cv2.imwrite(str(sheet / 'head_270deg.jpg'), side(True))
+    assert ns.stale_reversed(str(tmp_path), str(sheet))
+    cv2.imwrite(str(sheet / 'head_270deg.jpg'), side())                             # the base is the spec head now
+    assert not ns.stale_reversed(str(tmp_path), str(sheet))

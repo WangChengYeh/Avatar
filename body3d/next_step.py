@@ -1421,6 +1421,12 @@ def decide(ws, avatar, agent, name, template, state):
         import ai_request
         if ai_request.make(photos, out, diagnosis, released=kept) is None:
             reason = reason or '沒過的只剩放行的正面照：它不可以改（一定要遵守的第 4 條），要 Claude 看是檢查的問題還是要重新複核'
+    if not reason and first and first['owner'] == '照片' and stale_reversed(photos, sheet):
+        # a sheet written before 2.66.13 hands a close-up drawn the wrong way round back as its base (ChatGPT
+        # avatar_001 v121-v125): write it again, so the base is the spec head and the sheet says so
+        sys.path.insert(0, HERE)
+        import ai_request
+        ai_request.make(photos, out, diagnosis, released=kept)
     if not reason and first and first['owner'] == '照片' and os.path.exists(os.path.join(out, 'ai_fix_request', 'AI修圖單.md')):
         new = vdir(ws, cn + 1)
         req = os.path.join(out, 'ai_fix_request')
@@ -1566,6 +1572,26 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None):
     except Exception:
         pass
     return done
+
+
+def stale_reversed(photos, sheet):
+    """a close-up on the sheet (its photos/ folder) that is still the photo drawn the wrong way round
+    (ai_request.facing_reversed against the spec head): the sheet was written by a program that handed it back"""
+    if not os.path.isdir(sheet):
+        return False
+    try:
+        sys.path.insert(0, HERE)
+        import cv2
+        import ai_request
+    except ImportError:
+        return False
+    for f in sorted(os.listdir(sheet)):
+        m = re.match(r'head_(\d{3})deg\.jpg$', f)
+        if m and int(m.group(1)) in ai_request.FULL:
+            ref = ai_request.closeup_reference(photos, int(m.group(1)))
+            if ai_request.facing_reversed(cv2.imread(os.path.join(sheet, f)), ref):
+                return True
+    return False
 
 
 def sheet_on_canvas(req, canvas):
