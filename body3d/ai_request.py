@@ -16,6 +16,7 @@ AI 改 code 單（程式的問題，交給 AI 寫程式）：
 一次只出一個階段的單（診斷 SOP：前面階段先修）：照片有問題時只出 AI 修圖單，程式的單等照片修好、重跑後再出。
 run_all.py 在關卡未通過時自動產生，並放進該階段的結果包；也可以單獨執行：
     python ai_request.py PHOTOS OUT_DIR          # 讀 OUT_DIR/diagnosis.json
+    python ai_request.py --closeup PHOTOS ANGLE OUT.jpg   # 同角度全身圖的頭依規格放大 4 倍（放大圖應該的樣子）
 """
 import json
 import os
@@ -312,9 +313,20 @@ def make(photos, out, leaves, released=()):
         if '置中' in d['item'] and any(p in now for p in ps):
             now.update(ps)
     later = [p for p in later if p not in now]
+    # the close-up of a full-body photo redrawn this round is drawn again from it in the same round: a close-up is the
+    # full-body view's head enlarged. Gemini avatar_001 v138-v140: the diagonals were redrawn and their close-ups stayed
+    # as they were until checks 11b / 11c called them, a round (about an hour) later
+    follow = []
+    for p in sorted(now):
+        a = next((k for k, v in FULL.items() if v == p), None)
+        c = None if a is None else f'head_{a:03d}deg'
+        if c and c not in released and c not in now and os.path.exists(os.path.join(photos, c + '.jpg')):
+            follow.append((p, a, c))
+    later = [p for p in later if p not in {c for _, _, c in follow}]
     by_photo = {p: ds for p, ds in by_photo.items() if p in now}
     todo = [d for d in todo if any(p in by_photo for p in (photos_of(d) or ['（未指定照片）']))]
-    lines += ['**這一輪只修最上游的照片**：' + '、'.join(f'`{p}.jpg`' for p in by_photo) + '。'
+    lines += ['**這一輪只修最上游的照片**：' + '、'.join(f'`{p}.jpg`' for p in by_photo)
+              + ('，和跟著它們重畫的放大圖 ' + '、'.join(f'`{c}.jpg`' for _, _, c in follow) if follow else '') + '。'
               '照片是一張生一張的（正面 → 背面 → 左右側面 → 四張斜角 → 放大圖 → 俯視 → 俯角仰角）：前面的不對，後面的修了也要重來。', '']
     if later:
         lines += ['**先不要動的照片**（它們也沒過，但要等上面的修好、重跑之後再看；有些會跟著變好，有些要照新的重畫）：'
@@ -369,6 +381,15 @@ def make(photos, out, leaves, released=()):
                 lines.append(f'- **參考圖**：`reference/{p}_應該的樣子.jpg` 是同角度全身圖的頭部依規格放大 4 倍：'
                              '五官的高度、左右位置、頭的大小要和它一樣（細節畫清楚即可）。')
         lines.append('')
+    if follow:
+        lines += ['## 跟著重畫的放大圖', '',
+                  '這幾張是上面重畫的全身照的頭放大 4 倍：全身照一改，它就要照新的重畫，不等下一輪。'
+                  '**先把全身照畫好、放進新的 photos 資料夾**，再一張一張做：', '']
+        for p, a, c in follow:
+            shutil.copy2(os.path.join(photos, c + '.jpg'), os.path.join(dst, 'photos', c + '.jpg'))
+            cmd = f'{sys.executable} {os.path.abspath(__file__)} --closeup <新的 photos 資料夾> {a} <新的 photos 資料夾>/../closeup_{a:03d}.jpg'
+            lines += [f'- `{c}.jpg`（跟著 `{p}.jpg`）：跑 `{cmd}`，做出它應該的樣子（新的全身照的頭，依規格放大 4 倍）。'
+                      '照它重畫：五官的高度、左右位置、頭的大小、臉的朝向和它一樣，細節畫清楚。', '']
     open(os.path.join(dst, 'AI修圖單.md'), 'w', encoding='utf-8').write('\n'.join(lines))
     return dst
 
@@ -430,6 +451,13 @@ def make_code(out, leaves, photos=None):
 
 def main(argv=None):
     a = argv or sys.argv[1:]
+    if a and a[0] == '--closeup':
+        if len(a) != 4:
+            print(__doc__); return 2
+        ref = closeup_reference(a[1], int(a[2]))
+        if ref is None:
+            print(f'{a[1]} 裡沒有 {FULL.get(int(a[2]), a[2])}.jpg'); return 1
+        cv2.imwrite(a[3], ref, [cv2.IMWRITE_JPEG_QUALITY, 95]); print(a[3]); return 0
     if len(a) != 2:
         print(__doc__); return 2
     leaves = json.load(open(os.path.join(a[1], 'diagnosis.json')))

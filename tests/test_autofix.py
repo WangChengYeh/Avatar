@@ -192,7 +192,8 @@ def test_the_retouch_sheet_mends_the_photos_furthest_upstream_first(tmp_path):
     pair = dict(leaf('主環 45° / 225° 置中', ''), action='重畫這張：身體中心在畫面正中央')
     for n in ('06_225deg_back_right',):
         (photos / f'{n}.jpg').write_bytes(b'x')
-    text, redo = sheet([pair, leaves[1]], 'e')
-    assert redo == ['02_045deg_front_left.jpg', '06_225deg_back_right.jpg'] and '06_225deg_back_right' not in text.split('先不要動的照片')[1].split('\n')[0]
+    text, redo = sheet([pair, leaves[1]], 'e')                # the 45 deg close-up is drawn again from its new full-body photo
+    assert redo == ['02_045deg_front_left.jpg', '06_225deg_back_right.jpg', 'head_045deg.jpg'] and '先不要動的照片' not in text
+    assert '## 跟著重畫的放大圖' in text and '`head_045deg.jpg`（跟著 `02_045deg_front_left.jpg`）' in text and '--closeup' in text
     text, redo = sheet(leaves[:1], 'd')                       # nothing upstream is wrong: no list of photos to leave
     assert redo == ['el30_090deg.jpg'] and '先不要動的照片' not in text

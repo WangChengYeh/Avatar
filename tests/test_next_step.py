@@ -1043,7 +1043,7 @@ def test_a_released_front_photo_is_never_on_the_retouch_sheet(tmp_path):
     ws = avatar(tmp_path)
     both = [leaf(1, '主環 45° 剪影', '02_045deg_front_left'), leaf(2, '主環 0° 剪影', '01_000deg_front')]
     v, out = made(1, both)
-    assert os.listdir(out / 'ai_fix_request' / 'photos') == ['01_000deg_front.jpg']
+    assert sorted(os.listdir(out / 'ai_fix_request' / 'photos')) == ['01_000deg_front.jpg', 'head_000deg.jpg']   # its close-up follows (2.66.10)
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})   # not released: the front photo is mended first
     assert r['state'] == 'RETOUCH' and '01_000deg_front.jpg' in r['steps'][0]
     state = dict(front_ok=ns.front_digest(str(v / 'photos')))
