@@ -982,6 +982,27 @@ def test_a_passed_rung_waits_for_claude_before_the_next(tmp_path, monkeypatch):
     assert r['state'] == 'WAITING' and state['ease_i'] == 1
 
 
+def test_a_passed_rung_can_go_straight_to_the_last(tmp_path, monkeypatch):
+    """the person, 2026-12-04 (Gemini avatar_001 passed x4 at v135): 「X4 會誤差很大，是不是用X1」「之前不錯的是x1，就用x1」.
+    "ease_straight" with "ease_to": 1: the next run is measured at 1, not at 2 first"""
+    ws = avatar(tmp_path)
+    import ease
+    monkeypatch.setattr(ease, 'rungs', lambda: [4.0, 2.0, 1.0])
+    four = {'1 照片檢查': dict(FAIL=0, WARN=3, PASS=9), '2 烘焙前檢查': dict(FAIL=0, WARN=0, PASS=9),
+            '3 GLB 驗證': dict(FAIL=0, WARN=0, PASS=9), '4 最終驗收': dict(FAIL=0, WARN=0, PASS=9)}
+    v = version(ws, 1, four, deliverable=True)
+    g = json.load(open(v / 'output' / 'gates.json')); g['ease'] = 4; json.dump(g, open(v / 'output' / 'gates.json', 'w'))
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(ease_to=1, ease_straight=True)})
+    state = {}
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    said = ' '.join(r['steps'])
+    assert r['state'] == 'RUN' and '--ease 1 ' in said + ' ' and '係數4全過' in said and state['ease_i'] == 2
+    assert '通過了檢查係數 4' in r['why']
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(ease_to=1)})     # without it: one rung at a time
+    state = {}
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)['state'] == 'RUN' and state['ease_i'] == 1
+
+
 def test_once_a_stopped_run_is_run_to_the_end_for_the_whole_picture(tmp_path, monkeypatch):
     """the user, 2026-12-01: "放寬之後，整個可以跑完，我們可以有全局，知道整個問題是卡在哪裡". A run that stopped at gate 1
     says nothing of the three gates after it. An order's "through": the same photos again with --force, into their own
