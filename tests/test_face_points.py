@@ -117,4 +117,4 @@ def test_the_models_face_edge_is_where_mediapipe_sees_it_not_its_fixed_points():
     fuse = open(os.path.join(os.path.dirname(__file__), '..', 'body3d', 'steps', 'headfuse.py'), encoding='utf-8').read()
     assert 'EDGE_SEEN = True' in fuse and 'face_points.seen_oval(V, faces, body, Tl' in fuse    # and the rebuild's warp of the head
     left = d1[sd][side < 0, 0]; right = d1[sd][side > 0, 0]
-    assert np.ptp(left) == 0 and np.ptp(right) == 0                          # one value a side: no point pulled on its own
+    assert np.ptp(left) == 0 and np.ptp(right) == 0 and abs(left[0] + right[0]) < 1e-9   # one value, out on both sides alike: the face does not slide

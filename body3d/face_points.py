@@ -91,7 +91,7 @@ def seen_oval(W, faces, body, Lm, oval, px_m=6000.0):
     vis = nrm[:, 2] * toward > 0; P, nrm = P[vis], nrm[vis]
     x0, y1 = W[head, 0].min() - 0.02, W[head, 1].max() + 0.02
     wd, hd = int((W[head, 0].max() - x0 + 0.02) * px_m), int((y1 - W[head, 1].min() + 0.02) * px_m)
-    im = np.full((hd, wd, 3), 255, np.uint8); light = np.array([0.2, 0.3, 0.93 * toward]); light /= np.linalg.norm(light)
+    im = np.full((hd, wd, 3), 255, np.uint8); light = np.array([0.0, 0.3, 0.95 * toward]); light /= np.linalg.norm(light)   # straight on: both sides alike
     for i in np.argsort(toward * P[:, :, 2].mean(1)):         # far to near
         g = 60 + 180 * max(0.0, float(nrm[i] @ light))
         cv2.fillConvexPoly(im, np.c_[(P[i, :, 0] - x0) * px_m, (y1 - P[i, :, 1]) * px_m].astype(np.int32),
@@ -104,8 +104,13 @@ def seen_oval(W, faces, body, Lm, oval, px_m=6000.0):
     if L is not None:
         # one value a side, the median of its points: point by point MediaPipe wanders 1-3 mm on a grey drawing, and
         # the warp that puts them on her photo's points bent the jaw and drew a thread down from the ear (v151)
+        # and one value for both: each side's median was 5 and 1.7 mm on r1, and the face slid 1.5 mm sideways off her
+        # eyes (v151). The edge is as far out on both sides; the mean of the two moves them alike
         mp = L[:, 0] * wd / px_m + x0
-        for sd in (oval[Lm[oval, 0] - mid < -0.035], oval[Lm[oval, 0] - mid > 0.035]):
-            if len(sd) >= 3:
-                out[sd, 0] = float(np.median(mp[sd] - Lm[sd, 0]))
+        sides = [oval[Lm[oval, 0] - mid < -0.035], oval[Lm[oval, 0] - mid > 0.035]]
+        out_ = [float(np.median((mp[sd] - Lm[sd, 0]) * np.sign(Lm[sd, 0] - mid))) for sd in sides if len(sd) >= 3]
+        if out_:
+            o = float(np.mean(out_))
+            for sd in sides:
+                out[sd, 0] = o * np.sign(Lm[sd, 0] - mid)
     return out
