@@ -1,0 +1,329 @@
+"""the model's face and neck fitted to the five head close-ups (front: the whole face ring, the lips, the named points; 45, 90, 270,
+315 deg: the outline of the face against the background down to the turn into the neck, and its named points), and the sheet
+Claude reviews before the model is locked (the person, 2026-12-04).
+usage: python body3d/model_face.py WORK OUT.json [START.json|-] [ROUNDS] [PHOTOS_DIR]     writes OUT.json and OUT_turns.jpg, prints the points' table"""
+import sys, os, json
+_HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(_HERE, 'steps')); sys.path.insert(0, _HERE)
+import numpy as np, cv2, trimesh, camera, model_build as mb
+work, out = sys.argv[1], sys.argv[2]; OUT = out; _a = ['x', work, out] + sys.argv[3:4]; ROUNDS = int(sys.argv[4]) if len(sys.argv) > 4 else 6
+P2 = lambda a,b: (a,b,False); L2 = lambda a,b: (a,b,True)
+S = {  # signed sliders: +1 first target, -1 second
+ 'head-fat':P2('head/head-fat-incr','head/head-fat-decr'), 'head-depth':P2('head/head-scale-depth-incr','head/head-scale-depth-decr'),
+ 'head-back':P2('head/head-back-scale-depth-incr','head/head-back-scale-depth-decr'), 'head-h':P2('head/head-scale-horiz-incr','head/head-scale-horiz-decr'),
+ 'head-v':P2('head/head-scale-vert-incr','head/head-scale-vert-decr'), 'head-angle':P2('head/head-angle-in','head/head-angle-out'),
+ 'chin-width':P2('chin/chin-width-incr','chin/chin-width-decr'), 'chin-jaw':P2('chin/chin-jaw-drop-incr','chin/chin-jaw-drop-decr'),
+ 'chin-bones':P2('chin/chin-bones-incr','chin/chin-bones-decr'), 'chin-prom':P2('chin/chin-prominent-incr','chin/chin-prominent-decr'),
+ 'chin-prog':P2('chin/chin-prognathism-incr','chin/chin-prognathism-decr'), 'chin-h':P2('chin/chin-height-incr','chin/chin-height-decr'),
+ 'cheek-bones':L2('cheek/{s}-cheek-bones-incr','cheek/{s}-cheek-bones-decr'), 'cheek-vol':L2('cheek/{s}-cheek-volume-incr','cheek/{s}-cheek-volume-decr'),
+ 'cheek-inner':L2('cheek/{s}-cheek-inner-incr','cheek/{s}-cheek-inner-decr'), 'cheek-y':L2('cheek/{s}-cheek-trans-up','cheek/{s}-cheek-trans-down'),
+ 'fore-z':P2('forehead/forehead-trans-forward','forehead/forehead-trans-backward'), 'fore-nub':P2('forehead/forehead-nubian-incr','forehead/forehead-nubian-decr'),
+ 'fore-v':P2('forehead/forehead-scale-vert-incr','forehead/forehead-scale-vert-decr'), 'fore-temple':P2('forehead/forehead-temple-incr','forehead/forehead-temple-decr'),
+ 'nose-depth':P2('nose/nose-scale-depth-incr','nose/nose-scale-depth-decr'), 'nose-z':P2('nose/nose-trans-forward','nose/nose-trans-backward'),
+ 'nose-point':P2('nose/nose-point-up','nose/nose-point-down'), 'nose-base':P2('nose/nose-base-up','nose/nose-base-down'),
+ 'nose-hump':P2('nose/nose-hump-incr','nose/nose-hump-decr'), 'nose-curve':P2('nose/nose-curve-convex','nose/nose-curve-concave'),
+ 'nose-greek':P2('nose/nose-greek-incr','nose/nose-greek-decr'), 'nose-h':P2('nose/nose-scale-horiz-incr','nose/nose-scale-horiz-decr'),
+ 'nose-v':P2('nose/nose-scale-vert-incr','nose/nose-scale-vert-decr'), 'nose-y':P2('nose/nose-trans-up','nose/nose-trans-down'),
+ 'nose-vol':P2('nose/nose-volume-incr','nose/nose-volume-decr'), 'nose-w1':P2('nose/nose-width1-incr','nose/nose-width1-decr'),
+ 'nose-w2':P2('nose/nose-width2-incr','nose/nose-width2-decr'), 'nose-w3':P2('nose/nose-width3-incr','nose/nose-width3-decr'),
+ 'mouth-depth':P2('mouth/mouth-scale-depth-incr','mouth/mouth-scale-depth-decr'), 'mouth-z':P2('mouth/mouth-trans-forward','mouth/mouth-trans-backward'),
+ 'mouth-h':P2('mouth/mouth-scale-horiz-incr','mouth/mouth-scale-horiz-decr'), 'mouth-v':P2('mouth/mouth-scale-vert-incr','mouth/mouth-scale-vert-decr'),
+ 'mouth-y':P2('mouth/mouth-trans-up','mouth/mouth-trans-down'), 'lip-up-vol':P2('mouth/mouth-upperlip-volume-incr','mouth/mouth-upperlip-volume-decr'),
+ 'lip-lo-vol':P2('mouth/mouth-lowerlip-volume-incr','mouth/mouth-lowerlip-volume-decr'),
+ 'eye-y':L2('eyes/{s}-eye-trans-up','eyes/{s}-eye-trans-down'), 'eye-x':L2('eyes/{s}-eye-trans-out','eyes/{s}-eye-trans-in'), 'eye-scale':L2('eyes/{s}-eye-scale-incr','eyes/{s}-eye-scale-decr'),
+ 'brow-y':P2('eyebrows/eyebrows-trans-up','eyebrows/eyebrows-trans-down'),
+ # one-sided shapes: only 0..1 (second target is the same: the solver is bounded at 0)
+ 'oval':P2('head/head-oval','head/head-oval'), 'round':P2('head/head-round','head/head-round'), 'square':P2('head/head-square','head/head-square'),
+ 'triangular':P2('head/head-triangular','head/head-triangular'), 'inv-tri':P2('head/head-invertedtriangular','head/head-invertedtriangular'),
+ 'diamond':P2('head/head-diamond','head/head-diamond'), 'rect':P2('head/head-rectangular','head/head-rectangular'), 'chin-tri':P2('chin/chin-triangle','chin/chin-triangle')}
+ONE = {'oval','round','square','triangular','inv-tri','diamond','rect','chin-tri'}
+S.update({'philtrum':P2('mouth/mouth-philtrum-volume-incr','mouth/mouth-philtrum-volume-decr'), 'lip-up-h':P2('mouth/mouth-upperlip-height-incr','mouth/mouth-upperlip-height-decr'),
+ 'lip-lo-h':P2('mouth/mouth-lowerlip-height-incr','mouth/mouth-lowerlip-height-decr'), 'lip-up-mid':P2('mouth/mouth-upperlip-middle-up','mouth/mouth-upperlip-middle-down'),
+ 'lip-lo-mid':P2('mouth/mouth-lowerlip-middle-up','mouth/mouth-lowerlip-middle-down'), 'mouth-angles':P2('mouth/mouth-angles-up','mouth/mouth-angles-down'),
+ 'laugh-lines':P2('mouth/mouth-laugh-lines-out','mouth/mouth-laugh-lines-in'),
+ 'smile':P2('expression/units/asian/mouth-corner-puller','expression/units/asian/mouth-corner-puller'), 'retract':P2('expression/units/asian/mouth-retraction','expression/units/asian/mouth-retraction')})
+S.update({'neck-z':P2('neck/neck-trans-forward','neck/neck-trans-backward'), 'neck-depth':P2('neck/neck-scale-depth-incr','neck/neck-scale-depth-decr'),
+ 'neck-back':P2('neck/neck-back-scale-depth-incr','neck/neck-back-scale-depth-decr'), 'neck-w':P2('neck/neck-scale-horiz-incr','neck/neck-scale-horiz-decr'),
+ 'neck-len':P2('neck/neck-scale-vert-incr','neck/neck-scale-vert-decr'), 'neck-y':P2('neck/neck-trans-up','neck/neck-trans-down'),
+ 'neck-double':P2('neck/neck-double-incr','neck/neck-double-decr'), 'head-z':P2('head/head-trans-forward','head/head-trans-backward')})
+ONE = ONE | {'smile','retract'}
+SKIP = ('head-angle','head-h','head-depth','head-back'); names = [k for k in S if not k.startswith(SKIP)]
+CAP = 0.6
+fr = mb._Frame(os.path.join(work,'mh_prep.npz'), 1024)
+fd = np.load(os.path.join(_HERE, 'data', 'mh_face.npz')); cams = json.load(open(os.path.join(work,'cams33.json')))
+c0 = cams['head_000deg']; lm0 = np.load(os.path.join(work,'face_lm33.npy'))
+px = np.c_[(lm0[:,0]-c0['cu'])/c0['s'], (c0['cv']-lm0[:,1])/c0['s']]
+HH = np.load(os.path.join(work,'hull_head_carved.npz')); ycut = float(HH['cut'])
+body = np.load(os.path.join(work,'mh_prep.npz'))['body']
+def landmarks(V): return (V[fd['tri']]*fd['w'][...,None]).sum(1)
+V0 = fr.mesh({}, {}); Tl0 = landmarks(V0); mx, my = Tl0[:,:2].mean(0), px.mean(0)
+sc = float(np.sqrt(((px-my)**2).sum()/((Tl0[:,:2]-mx)**2).sum()))
+side = {n: (cams[n], cv2.imread(os.path.join(work,f'mask_{n}.png'),0) > 127) for n in ('head_090deg','head_270deg')}
+def place(V, dz):   # the similarity that puts the model's head on the frontal close-up; dz: front to back
+    return sc*(V - [mx[0], mx[1], 0]) + [my[0], my[1], dz]
+face = body & (V0[:,1] > Tl0[152,1]-0.02)
+def side_edge_model(Vw, c, rows, dirn):
+    col, row = camera.project(Vw[face], c); out = np.full(len(rows), np.nan)
+    for i, r in enumerate(rows):
+        k = np.abs(row - r) < 3
+        if k.sum() > 3: out[i] = col[k].max() if dirn > 0 else col[k].min()
+    return out
+def side_edge_photo(m, rows, dirn):
+    out = np.full(len(rows), np.nan)
+    for i, r in enumerate(rows):
+        xs = np.flatnonzero(m[int(r)])
+        if len(xs): out[i] = xs[-1] if dirn > 0 else xs[0]
+    return out
+# front to back: where the model's profile lies best on the side photos' (median over the face rows), found once
+def setup():
+    W0 = place(V0, 0.0); L0 = landmarks(W0); info = {}
+    for n, (c, m) in side.items():
+        cn, rn = camera.project(L0[[1, 10, 152]], c); cb, _ = camera.project(np.array([[my[0], L0[1,1], -0.10]]), c)
+        dirn = 1.0 if cn[0] > cb[0] else -1.0
+        rows = np.linspace(rn[1] + 0.012*c['s'], rn[2] - 0.004*c['s'], 80)     # forehead (landmark 10) down to the chin
+        info[n] = (dirn, rows, side_edge_photo(m, rows, dirn))
+    return info
+INFO = setup()
+def dz_of(w):
+    W = place(fr.mesh(w, S), 0.0); ds = []
+    for n, (c, m) in side.items():
+        dirn, rows, ph = INFO[n]; mo = side_edge_model(W, c, rows, dirn)
+        ds.append(np.nanmedian(dirn*(ph - mo))/c['s'])
+    return float(np.mean(ds))
+vis45 = {}
+for n, f in (('head_045deg','face_lm33_045.npy'), ('head_315deg','face_lm33_315.npy')):
+    p = os.path.join(work, f)
+    if os.path.exists(p): vis45[n] = np.load(p)
+# ---- the person's loop: front -> model -> side -> model -> 45 deg -> model -> back to the front
+m45 = {n: cv2.imread(os.path.join(work, f'mask_{n}.png'), 0) > 127 for n in vis45}
+LW = np.full(468, 0.3)
+for k_, v_ in (('oval',2.0),('nose',1.0),('eye_l',0.5),('eye_r',0.5),('brow_l',0.5),('brow_r',0.5),('lips',0.0)): LW[np.unique(fd[k_])] = v_
+M0 = cv2.imread(os.path.join(work, 'mask_head_000deg.png'), 0) > 127; LMW = 0.3
+def edge45(W, Lm, n):
+    """the outline of the face against the background at 45 deg (brow down to the chin, on the nose's side): photo - model, mm"""
+    c = cams[n]; cn, rn = camera.project(Lm[[1, 10, 152]], c); cb, _ = camera.project(np.array([[my[0], Lm[1,1], -0.10]]), c)
+    dirn = 1.0 if cn[0] > cb[0] else -1.0
+    rows = np.linspace(rn[1] + 0.02*c['s'], rn[2] - 0.004*c['s'], 60)
+    return dirn*(side_edge_model(W, c, rows, dirn) - side_edge_photo(m45[n], rows, dirn))/c['s']*1000
+ROWS45 = None
+def parts(w, dz):
+    W = place(fr.mesh(w, S), dz); Lm = landmarks(W); out = {}
+    fe = []
+    for dirn in (1.0, -1.0):                                           # the front: the outline of cheek and jaw, both sides
+        _, rn = camera.project(Lm[[1, 152]], c0); rows = np.linspace(rn[0], rn[1] - 0.006*c0['s'], 40)
+        fe.append(np.clip(np.nan_to_num(dirn*(side_edge_model(W, c0, rows, dirn) - side_edge_photo(M0, rows, dirn))/c0['s']*1000), -20, 20))
+    out['front'] = np.concatenate([LMW*(LW[:,None]*1000*(Lm[:,:2] - px)).ravel(), 2.0*np.concatenate(fe)])
+    s = []
+    for n, (c, m) in side.items():
+        dirn, rows, ph = INFO[n]; s.append(1000*np.nan_to_num(dirn*(side_edge_model(W, c, rows, dirn) - ph)/c['s']))
+    out['side'] = np.concatenate(s)
+    q = []
+    for n, lm in vis45.items():
+        c = cams[n]; col, row = camera.project(Lm, c); near = (Lm[:,0] > my[0]-0.01) if n == 'head_045deg' else (Lm[:,0] < my[0]+0.01)
+        d = np.c_[col - lm[:,0], row - lm[:,1]]/c['s']*1000; d[~near] = 0; q.append(0.5*LMW*(LW[:,None]*np.clip(d, -15, 15)).ravel())
+        q.append(1.5*np.clip(np.nan_to_num(edge45(W, Lm, n)), -20, 20))
+    out['45'] = np.concatenate(q)
+    return out
+def say(tag, w, dz):
+    p = parts(w, dz); fo = np.abs(p['front'][936:])/2.0; p['front'] = p['front'][:936]/LMW; a = np.hypot(*p['front'].reshape(-1,2).T); oval = np.unique(fd['oval']); s = np.abs(p['side']); q = p['45']
+    e = np.abs(np.concatenate([q[936:996], q[-60:]]))/1.5
+    print(f'{tag:>10}: front jaw outline {fo[fo>0].mean():.1f}, worst {fo.max():.1f}; points {a.mean():.1f} | side line {s[s>0].mean():.1f}, worst {s.max():.1f} | 45 outline {e[e>0].mean():.1f}, worst {e.max():.1f}', flush=True)
+# her head is a little tilted in the front photo: turn the photo's points (and mask, and picture) upright, about the face's middle
+_P = np.c_[px[:,0]*c0['s'] + c0['cu'], c0['cv'] - px[:,1]*c0['s']]; _Q = np.c_[Tl0[:,0], -Tl0[:,1]]
+_keep = np.setdiff1d(np.arange(468), np.unique(fd['lips'])); _A = _P[_keep] - _P[_keep].mean(0); _B = _Q[_keep] - _Q[_keep].mean(0)
+_U, _, _Vt = np.linalg.svd(_A.T @ _B); _R = (_U @ _Vt).T
+if np.linalg.det(_R) < 0: _R = (_U @ np.diag([1, -1]) @ _Vt).T
+ROLL = float(np.degrees(np.arctan2(_R[1,0], _R[0,0]))); _c = _P.mean(0); M0 = np.c_[_R, _c - _R @ _c]
+_P2 = _P @ _R.T + (_c - _R @ _c); px[:] = np.c_[(_P2[:,0] - c0['cu'])/c0['s'], (c0['cv'] - _P2[:,1])/c0['s']]
+print(f'front photo: head rolled {ROLL:+.2f} deg; turned upright for the comparison', flush=True)
+from scipy.optimize import lsq_linear
+face = body & (V0[:,1] > Tl0[152,1]-0.07)                             # down to the neck: the turn under the chin is on the outline
+F = np.load(os.path.join(work, 'mh_prep.npz'))['faces']; F = F[face[F].all(1)]
+USE = ('head_045deg', 'head_090deg', 'head_270deg', 'head_315deg'); GUARD = ('head_000deg',); CHECK = ()
+PH = {n: cv2.imread(os.path.join(work, f'mask_{n}.png'), 0) > 127 for n in USE + GUARD + CHECK}
+PH['head_000deg'] = cv2.warpAffine(PH['head_000deg'].astype(np.uint8)*255, M0, PH['head_000deg'].shape[::-1]) > 127
+def model_mask(W, c, shape):
+    col, row = camera.project(W, c); m = np.zeros(shape, np.uint8); P = np.c_[col, row].round().astype(np.int32)
+    cv2.fillPoly(m, list(P[F]), 255); return m > 0
+def edge(m, rows, dirn):
+    out = np.full(len(rows), np.nan)
+    for i, r in enumerate(rows):
+        xs = np.flatnonzero(m[int(r)])
+        if len(xs): out[i] = xs[-1] if dirn > 0 else xs[0]
+    return out
+W0_ = place(V0, dz_of({k: 0.0 for k in names})); L0_ = landmarks(W0_); PLAN = {}
+for n in PH:                                                           # rows and sides are fixed once, from the locked model
+    c = cams[n]; cn, rn = camera.project(L0_[[1, 10, 152]], c); cb, _ = camera.project(np.array([[my[0], L0_[1,1], -0.10]]), c)
+    a = int(n[5:8]); both = a in (0, 180); top = rn[0] if a in (0, 135, 180, 225) else rn[1]       # from the nose down where hair and ears sit above
+    dirs = (1.0, -1.0) if both else ((1.0,) if cn[0] > cb[0] else (-1.0,))
+    rows = np.linspace(top, rn[2] + 0.020*c['s'], 60); PLAN[n] = [(d, rows, edge(PH[n], rows, d)) for d in dirs]
+OV = np.unique(fd['oval']); LIPS = np.array([61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185]); OW = 0.1*LW; OW[OV] = 1.5; OW[LIPS] = 1.5; CHIN = OV[np.argsort(px[OV,1])[:11]]; OW[CHIN] = 2.5
+def lips45(Lm):
+    out = []
+    for n, lm in vis45.items():
+        c = cams[n]; col, row = camera.project(Lm[np.r_[LIPS, CHIN]], c); out.append(np.clip(np.c_[col - lm[np.r_[LIPS, CHIN],0], row - lm[np.r_[LIPS, CHIN],1]]/c['s']*1000, -12, 12).ravel())
+    return np.concatenate(out)
+from scipy.signal import find_peaks
+from scipy.ndimage import gaussian_filter1d
+def curve(m, r0, r1, d):
+    """the edge of a mask on side d, every pixel row r0..r1: protrusion d*col (px), nan where empty"""
+    sub = m[r0:r1]; has = sub.any(1); first = sub.argmax(1); last = sub.shape[1] - 1 - sub[:, ::-1].argmax(1)
+    x = np.where(has, (last if d > 0 else first).astype(float), np.nan)*d; ok = np.isfinite(x)
+    if ok.sum() < 10: return None
+    x = np.interp(np.arange(len(x)), np.flatnonzero(ok), x[ok]); return gaussian_filter1d(x, 2.5)
+def turns(x, s, front):
+    """the turning points of an outline: (kind, row index, protrusion px)"""
+    if x is None: return []
+    if front:                                                          # the jaw's corner: farthest from the chord nose-height -> chin
+        m_ = int(0.76*len(x)); i = np.arange(m_); ch = x[0] + (x[m_-1] - x[0])*i/(m_ - 1); k = int(np.argmax(np.abs(x[:m_] - ch))); return [('k', k, x[k])]
+    out = []
+    for kind, y in (('max', x), ('min', -x)):
+        pk, _ = find_peaks(y, prominence=0.0012*s, distance=max(3, int(0.006*s)))
+        out += [(kind, int(p), x[int(p)]) for p in pk]
+    return out
+TP = {}
+for n in PH:
+    c = cams[n]; TP[n] = []
+    for d, rows, ph in PLAN[n]:
+        r0, r1 = int(rows[0]), int(rows[-1]); x = curve(PH[n], r0, r1, d); TP[n].append((d, r0, r1, x, turns(x, c['s'], n in GUARD)))
+def turn_res(W, n, mm=None):
+    c = cams[n]; mm = model_mask(W, c, PH[n].shape) if mm is None else mm; out = []; pts = []
+    for d, r0, r1, xp, tp in TP[n]:
+        xm = curve(mm, r0, r1, d); tm = turns(xm, c['s'], n in GUARD)
+        for kind, r, v in tp:
+            cand = [(abs(r2 - r), r2, v2) for k2, r2, v2 in tm if k2 == kind and abs(r2 - r) < (0.03 if n in GUARD else 0.012)*c['s']]
+            if cand and xm is not None: _, r2, v2 = min(cand); out += [(r2 - r)/c['s']*1000, (v2 - v)/c['s']*1000]; pts.append((d, r0 + r, v*d, r0 + r2, v2*d))
+            else: out += [0.0, 0.0 if xm is None else float(np.clip((xm[r] - v)/c['s']*1000, -10, 10))]; pts.append((d, r0 + r, v*d, None, None))
+    return np.clip(np.array(out), -10, 10), pts
+def outl(W, n):
+    c = cams[n]; mm = model_mask(W, c, PH[n].shape)
+    return np.concatenate([np.nan_to_num(d*(edge(mm, rows, d) - ph)/c['s']*1000) for d, rows, ph in PLAN[n]])
+def resid(w, dz, views=USE):
+    W = place(fr.mesh(w, S), dz); Lm = landmarks(W)
+    return np.concatenate([np.clip(outl(W, n), -20, 20) for n in views] + [1.0*np.clip(outl(W, g), -20, 20) for g in GUARD] + [(OW[:,None]*1000*(Lm[:,:2] - px)).ravel(), 1.0*lips45(Lm)] + [TW*turn_res(W, n)[0] for n in USE + GUARD])
+def say(tag, w, dz):
+    W = place(fr.mesh(w, S), dz); t = []
+    for n in GUARD + USE + CHECK:
+        d = np.abs(outl(W, n)); d = d[d > 0]; t.append(f'{n[5:8]} {np.median(d):.1f}/{np.percentile(d, 90):.1f}')
+    tr = np.concatenate([turn_res(W, n)[0] for n in USE + GUARD]).reshape(-1,2); th = np.hypot(*tr.T); t.insert(0, f'turning points ({len(th)}) {np.median(th):.1f}/{th.max():.1f}')
+    Lm_ = landmarks(W); l0 = 1000*np.hypot(*(Lm_[LIPS,:2] - px[LIPS]).T); c0_ = 1000*np.hypot(*(Lm_[CHIN,:2] - px[CHIN]).T); l45 = np.hypot(*lips45(Lm_).reshape(-1,2).T); t.insert(0, f'lips front {np.median(l0):.1f}/{l0.max():.1f} chin front {np.median(c0_):.1f}/{c0_.max():.1f} lips+chin 45 {np.median(l45):.1f}/{np.percentile(l45,90):.1f}')
+    o = 1000*np.hypot(*(landmarks(W)[OV,:2] - px[OV]).T); t.insert(0, f'front face shape {np.median(o):.1f}/{np.percentile(o, 90):.1f}')
+    print(f'{tag:>8}: ' + ' | '.join(t), flush=True)
+
+# ---- turning points as corners of the outline itself (a 2-D line), so the chin and the turn under it count too
+XC = {}
+for n in PH:
+    c = cams[n]; cb, _ = camera.project(np.array([[my[0], L0_[1,1], -0.10]]), c); XC[n] = float(cb[0])
+def contour(m, n, d, r0, r1):
+    c = cams[n]; sub = np.ascontiguousarray(m[r0:r1]).astype(np.uint8); cs, _ = cv2.findContours(sub, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not cs: return None
+    P = max(cs, key=len)[:, 0, :].astype(float); keep = (P[:,1] > 0) & (P[:,1] < sub.shape[0]-1) & ((P[:,0] - XC[n])*d > 0)
+    if keep.sum() < 20 or keep.all(): return None
+    i0 = int(np.flatnonzero(~keep)[0]); P = np.roll(P, -i0, 0); keep = np.roll(keep, -i0)
+    edges = np.flatnonzero(np.diff(np.r_[0, keep.astype(int), 0])); runs = edges.reshape(-1, 2); a, b = runs[np.argmax(runs[:,1] - runs[:,0])]; P = P[a:b]
+    if P[0,1] > P[-1,1]: P = P[::-1]
+    s_ = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; u = np.arange(0, s_[-1], 1.0)
+    P = np.c_[np.interp(u, s_, P[:,0]), np.interp(u, s_, P[:,1])]; sg = 0.0025*c['s']
+    return np.c_[gaussian_filter1d(P[:,0], sg), gaussian_filter1d(P[:,1], sg) + r0]
+def corners(P, s, d):
+    if P is None: return []
+    k = max(3, int(0.006*s)); a = P[k:-k] - P[:-2*k]; b = P[2*k:] - P[k:-k]
+    ang = np.arctan2(a[:,0]*b[:,1] - a[:,1]*b[:,0], (a*b).sum(1))*d
+    out = []
+    for sign in (1, -1):
+        pk, _ = find_peaks(sign*ang, height=0.30, distance=k, prominence=0.12)
+        out += [(sign, P[p + k, 0], P[p + k, 1]) for p in pk]
+    return out
+TPC = {}
+for n in USE:
+    c = cams[n]; TPC[n] = []
+    for d, rows, ph in PLAN[n]:
+        r0, r1 = int(rows[0]), int(rows[-1]); P = contour(PH[n], n, d, r0, r1); TPC[n].append((d, r0, r1, corners(P, c['s'], d)))
+_front_turn_res = turn_res
+def turn_res(W, n, mm=None):
+    if n in GUARD: return _front_turn_res(W, n, mm)
+    c = cams[n]; mm = model_mask(W, c, PH[n].shape) if mm is None else mm; out = []; pts = []
+    for d, r0, r1, tp in TPC[n]:
+        Pm = contour(mm, n, d, r0, r1); tm = corners(Pm, c['s'], d)
+        for sign, x, y in tp:
+            cand = [(np.hypot(x2 - x, y2 - y), x2, y2) for s2, x2, y2 in tm if s2 == sign and np.hypot(x2 - x, y2 - y) < 0.014*c['s']]
+            if cand: _, x2, y2 = min(cand); out += [(x2 - x)/c['s']*1000, (y2 - y)/c['s']*1000]; pts.append((d, y, x, y2, x2))
+            elif Pm is not None: q = Pm[np.argmin(np.hypot(Pm[:,0] - x, Pm[:,1] - y))]; out += [(q[0] - x)/c['s']*1000, (q[1] - y)/c['s']*1000]; pts.append((d, y, x, None, None))
+            else: out += [0.0, 0.0]; pts.append((d, y, x, None, None))
+    return np.clip(np.array(out), -10, 10), pts
+
+# ---- named points of the face (the person, 2026-12-04: nose tip, chin tip, the hollow at the eye ... found, matched, looked at)
+from face_points import named, FRONT_LM
+NP = {}
+for n in USE:
+    c = cams[n]; d, rows, ph = PLAN[n][0]; NP[n] = (d, int(rows[0]), int(rows[-1]), named(contour(PH[n], n, d, int(rows[0]), int(rows[-1])), c['s'], d, n[5:8] in ('090', '270')))
+_knee = _front_turn_res
+def turn_res(W, n, mm=None):
+    c = cams[n]; mm = model_mask(W, c, PH[n].shape) if mm is None else mm; out = []; pts = []
+    if n in GUARD:
+        Lm = landmarks(W); col, row = camera.project(Lm, c)
+        for name, i in FRONT_LM.items():
+            x, y = px[i,0]*c['s'] + c['cu'], c['cv'] - px[i,1]*c['s']; out += [(col[i] - x)/c['s']*1000, (row[i] - y)/c['s']*1000]; pts.append((name, x, y, float(col[i]), float(row[i])))
+        return np.clip(np.array(out), -10, 10), pts
+    d, r0, r1, tp = NP[n]; Pm = contour(mm, n, d, r0, r1); tm = named(Pm, c['s'], d, n[5:8] in ('090', '270'))
+    for name, (x, y) in tp.items():
+        if name in tm: x2, y2 = tm[name]; out += [(x2 - x)/c['s']*1000, (y2 - y)/c['s']*1000]; pts.append((name, x, y, x2, y2))
+        elif Pm is not None: q = Pm[np.argmin(np.hypot(Pm[:,0] - x, Pm[:,1] - y))]; out += [(q[0] - x)/c['s']*1000, (q[1] - y)/c['s']*1000]; pts.append((name, x, y, None, None))
+        else: out += [0.0, 0.0]; pts.append((name, x, y, None, None))
+    return np.clip(np.array(out), -10, 10), pts
+TRUST = 4.0; CAP = 0.8; TW = 3.0
+w = {k: 0.0 for k in names}
+if len(_a) > 3 and _a[3] != '-': w.update({k: v for k, v in json.load(open(_a[3]))['weights'].items() if k in w})
+W_START = dict(w); dz = dz_of(w); lb = np.array([0.0 if k in ONE else -1.0 for k in names]); print('median/90% mm; outlines used: 000 045 090 270 315'); say('locked', {k: 0.0 for k in names}, dz_of({k: 0.0 for k in names})); say('start', w, dz)
+for it in range(ROUNDS):
+    r0 = resid(w, dz); n_ = len(names); A = np.zeros((len(r0), n_)); x0 = np.array([w[k] for k in names])
+    for j, k in enumerate(names):
+        hi = min(1.0, w[k]+0.3); lo = max(lb[j], w[k]-0.3); A[:, j] = (resid(dict(w, **{k: hi}), dz) - resid(dict(w, **{k: lo}), dz))/(hi - lo)
+    g = TRUST*np.sqrt(len(r0)/n_)
+    sol = lsq_linear(np.vstack([A, g*np.eye(n_)]), np.concatenate([A@x0 - r0, g*x0]), bounds=(np.maximum(lb, -CAP), CAP*np.ones(n_)))
+    w = dict(zip(names, x0 + np.clip(sol.x - x0, -0.25, 0.25))); dz = dz_of(w); say(f'round {it+1}', w, dz)
+print('sliders that moved: ' + ', '.join(f'{k} {v:+.2f}' for k, v in sorted(w.items(), key=lambda kv: -abs(kv[1])) if abs(v) > 0.1))
+json.dump(dict(weights={k: round(float(v),3) for k,v in w.items()}, targets=mb.as_targets({k:v for k,v in w.items() if k not in ONE}, {k:S[k] for k in S if k not in ONE}) | {S[k][0]: round(float(w[k]),3) for k in ONE if w[k] > 0.02}, dz=dz, scale=sc), open(OUT,'w'), indent=1, ensure_ascii=False)
+
+P_ = sys.argv[5] if len(sys.argv) > 5 else os.path.join(os.path.dirname(os.path.abspath(work)), 'photos')      # the head close-ups the sheet is drawn on
+RING = [61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185]
+def draw(w, dz):
+    W = place(fr.mesh(w, S), dz); Lm = landmarks(W); tiles = []
+    for n in ('head_000deg', 'head_045deg', 'head_090deg', 'head_270deg', 'head_315deg'):
+        c = cams[n]; im = cv2.imread(f'{P_}/{n}.jpg'); H = PH[n].shape
+        if im is None: im = np.full(H + (3,), 255, np.uint8)
+        if im.shape[:2] != H: im = cv2.resize(im, H[::-1])
+        if n == 'head_000deg': im = cv2.warpAffine(im, M0, H[::-1], borderValue=(255, 255, 255))
+        im = (im*0.5 + 127).astype(np.uint8); mm = model_mask(W, c, H); th = max(2, H[0]//350); res, pts = turn_res(W, n, mm)
+        for d, r0, r1, xp, tp in TP[n]:
+            xm = curve(mm, r0, r1, d)
+            for x, colr in ((xp, (0, 170, 0)), (xm, (0, 0, 230))):
+                if x is not None: cv2.polylines(im, [np.c_[x*d, np.arange(r0, r0 + len(x))].astype(np.int32)], False, colr, th, cv2.LINE_AA)
+        for j, (name, x_, y_, x2, y2) in enumerate(pts):
+            cv2.circle(im, (int(x_), int(y_)), th*3, (0, 110, 0), -1, cv2.LINE_AA)
+            if x2 is not None: cv2.line(im, (int(x_), int(y_)), (int(x2), int(y2)), (255, 0, 255), th, cv2.LINE_AA); cv2.circle(im, (int(x2), int(y2)), th*2, (0, 0, 200), -1, cv2.LINE_AA)
+            dd = np.hypot(*res[2*j:2*j+2]); TABLE.append((TAG[0], n[5:8], name, 'MISSING' if x2 is None else f'{dd:.1f}'))
+            cv2.putText(im, str(j + 1), (int(x_) + (th*6 if n != 'head_000deg' else th*4)*(1 if (n == 'head_000deg' or NP[n][0] < 0) else -3), int(y_) + th*3), cv2.FONT_HERSHEY_SIMPLEX, th*0.28, (120, 0, 120), max(1, th//2), cv2.LINE_AA)
+        lmP = np.c_[px[:,0]*c['s'] + c['cu'], c['cv'] - px[:,1]*c['s']] if n == 'head_000deg' else (vis45[n][:, :2] if n in vis45 else None)
+        if lmP is not None:
+            col, row = camera.project(Lm, c); lmM = np.c_[col, row]
+            for p, colr in ((lmP, (0, 170, 0)), (lmM, (0, 0, 230))): cv2.polylines(im, [p[RING].astype(np.int32)], True, colr, th, cv2.LINE_AA)
+            if n == 'head_000deg':
+                order = OV[np.argsort(np.arctan2(*(px[OV] - px[OV].mean(0)).T))]
+                for p, colr in ((lmP, (0, 170, 0)), (lmM, (0, 0, 230))): cv2.polylines(im, [p[order].astype(np.int32)], True, colr, th, cv2.LINE_AA)
+        e = np.hypot(*res.reshape(-1, 2).T); cn, rn = camera.project(Lm[[1, 10, 152]], c); cb, _ = camera.project(np.array([[my[0], Lm[1,1], -0.10]]), c)
+        y0, y1 = int(rn[1] - 0.04*c['s']), int(rn[2] + 0.05*c['s']); x = int(cn[0]) if n == 'head_000deg' else int((cn[0] + cb[0])/2); h = y1 - y0
+        tl = cv2.resize(im[max(0, y0):y1, max(0, x - h//2):x + h//2], (480, 480)); cv2.putText(tl, f'{n[5:8]}: {len(e)} points, worst {e.max():.1f} mm' if len(e) else n[5:8], (8, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2); tiles.append(tl)
+    return np.hstack(tiles)
+TABLE = []; TAG = ['x']
+z = {k: 0.0 for k in names}
+cv2.imwrite(OUT.replace('.json', '_turns.jpg'), np.vstack([(TAG.__setitem__(0, 'locked'), draw(z, dz_of(z)))[1], (TAG.__setitem__(0, 'fitted'), draw(w, dz))[1]]), [cv2.IMWRITE_JPEG_QUALITY, 90])
+
+rowsT = {}
+for tag, v, name, dd in TABLE: rowsT.setdefault((v, name), {})[tag] = dd
+order = []
+for tag, v, name, dd in TABLE:
+    if (v, name) not in order: order.append((v, name))
+print('POINTS view | # | name | locked mm | fitted mm')
+cnt = {}
+for v, name in order:
+    cnt[v] = cnt.get(v, 0) + 1; print(f'POINTS {v} | {cnt[v]} | {name} | {rowsT[(v, name)].get("locked")} | {rowsT[(v, name)].get("fitted")}')
