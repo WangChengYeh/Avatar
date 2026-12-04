@@ -192,7 +192,7 @@ OV = np.unique(fd['oval']); LIPS = np.array([61,146,91,181,84,17,314,405,321,375
 def lips45(Lm):
     out = []
     for n, lm in vis45.items():
-        c = cams[n]; col, row = camera.project(Lm[np.r_[LIPS, CHIN]], c); out.append(np.clip(np.c_[col - lm[np.r_[LIPS, CHIN],0], row - lm[np.r_[LIPS, CHIN],1]]/c['s']*1000, -12, 12).ravel())
+        c = cams[n]; col, row = camera.project(Lm[np.r_[LIPS, CHIN]], c); out.append(np.clip(np.c_[col - lm[np.r_[LIPS, CHIN],0], row - lm[np.r_[LIPS, CHIN],1]]/c['s']*1000, -max(12, PCLIP), max(12, PCLIP)).ravel())
     return np.concatenate(out)
 from scipy.signal import find_peaks
 from scipy.ndimage import gaussian_filter1d
@@ -225,13 +225,13 @@ def turn_res(W, n, mm=None):
             cand = [(abs(r2 - r), r2, v2) for k2, r2, v2 in tm if k2 == kind and abs(r2 - r) < (0.03 if n in GUARD else 0.012)*c['s']]
             if cand and xm is not None: _, r2, v2 = min(cand); out += [(r2 - r)/c['s']*1000, (v2 - v)/c['s']*1000]; pts.append((d, r0 + r, v*d, r0 + r2, v2*d))
             else: out += [0.0, 0.0 if xm is None else float(np.clip((xm[r] - v)/c['s']*1000, -10, 10))]; pts.append((d, r0 + r, v*d, None, None))
-    return np.clip(np.array(out), -10, 10), pts
+    return np.clip(np.array(out), -PCLIP, PCLIP), pts
 def outl(W, n):
     c = cams[n]; mm = model_mask(W, c, PH[n].shape)
     return np.concatenate([np.nan_to_num(d*(edge(mm, rows, d) - ph)/c['s']*1000) for d, rows, ph in PLAN[n]])
 def resid(w, dz, views=USE):
     W = place(fr.mesh(w, S), dz); Lm = landmarks(W)
-    return np.concatenate([np.clip(outl(W, n), -20, 20) for n in views] + [1.0*np.clip(outl(W, g), -20, 20) for g in GUARD] + [(OW[:,None]*1000*(Lm[:,:2] - px)).ravel(), 1.0*lips45(Lm)] + [TW*turn_res(W, n)[0] for n in USE + GUARD])
+    return np.concatenate([np.clip(outl(W, n), -20, 20) for n in views] + [FW*np.clip(outl(W, g), -20, 20) for g in GUARD] + [(FW*OW[:,None]*1000*(Lm[:,:2] - px)).ravel(), 1.0*lips45(Lm)] + [TW*(FW if n in GUARD else 1.0)*turn_res(W, n)[0] for n in USE + GUARD])
 def say(tag, w, dz):
     W = place(fr.mesh(w, S), dz); t = []
     for n in GUARD + USE + CHECK:
@@ -281,7 +281,7 @@ def turn_res(W, n, mm=None):
             if cand: _, x2, y2 = min(cand); out += [(x2 - x)/c['s']*1000, (y2 - y)/c['s']*1000]; pts.append((d, y, x, y2, x2))
             elif Pm is not None: q = Pm[np.argmin(np.hypot(Pm[:,0] - x, Pm[:,1] - y))]; out += [(q[0] - x)/c['s']*1000, (q[1] - y)/c['s']*1000]; pts.append((d, y, x, None, None))
             else: out += [0.0, 0.0]; pts.append((d, y, x, None, None))
-    return np.clip(np.array(out), -10, 10), pts
+    return np.clip(np.array(out), -PCLIP, PCLIP), pts
 
 # ---- named points of the face (the person, 2026-12-04: nose tip, chin tip, the hollow at the eye ... found, matched, looked at)
 from face_points import named, FRONT_LM, SOFT, UPDOWN
@@ -296,7 +296,7 @@ def turn_res(W, n, mm=None):
         for name, i in FRONT_LM.items():
             x, y = px[i,0]*c['s'] + c['cu'], c['cv'] - px[i,1]*c['s']; sx = 0.0 if name in UPDOWN else 1.0
             out += [sx*(col[i] - x)/c['s']*1000, (row[i] - y)/c['s']*1000]; pts.append((name, x, y, float(x + sx*(col[i] - x)), float(row[i])))
-        return np.clip(np.array(out), -10, 10), pts
+        return np.clip(np.array(out), -PCLIP, PCLIP), pts
     d, r0, r1, tp = NP[n]; Pm = contour(mm, n, d, r0, r1); tm = named(Pm, c['s'], d, n[5:8] in ('090', '270'))
     for name, (x, y) in tp.items():
         if name in SOFT and Pm is not None:                              # no exact place along the line: how far the model's line is from her point
@@ -304,10 +304,16 @@ def turn_res(W, n, mm=None):
         elif name in tm: x2, y2 = tm[name]; out += [(x2 - x)/c['s']*1000, (y2 - y)/c['s']*1000]; pts.append((name, x, y, x2, y2))
         elif Pm is not None: q = Pm[np.argmin(np.hypot(Pm[:,0] - x, Pm[:,1] - y))]; out += [(q[0] - x)/c['s']*1000, (q[1] - y)/c['s']*1000]; pts.append((name, x, y, None, None))
         else: out += [0.0, 0.0]; pts.append((name, x, y, None, None))
-    return np.clip(np.array(out), -10, 10), pts
-TRUST = 4.0; CAP = float(os.environ.get('FACE_CAP', 0.8)); TW = 3.0
+    return np.clip(np.array(out), -PCLIP, PCLIP), pts
+# FACE_FRONT: the front's outline and points count this many times (ChatGPT c5: the sides pulled the nose tip 6.7 mm up);
+# FACE_PCLIP: a point's distance is cut at this many mm (at 10 the sides' under-nose, 13-19 mm off, had no gradient; c5)
+FW = float(os.environ.get('FACE_FRONT', 1.0)); PCLIP = float(os.environ.get('FACE_PCLIP', 10)); TRUST = 4.0; CAP = float(os.environ.get('FACE_CAP', 0.8)); TW = 3.0
 SOFT_CAP = {'laugh-lines': 0.25, 'retract': 0.35, 'smile': 0.45}   # pushed further the face looks old (2026-12-04, round 1)
 HI = np.array([min(CAP, SOFT_CAP.get(k, CAP)) for k in names])      # FACE_CAP: how far any slider may go (0.6 keeps the face pretty, 2026-12-04)
+# no slider may move the face the way it ages (2026-12-04, ChatGPT c3: double chin, hollow cheeks, laugh lines, mouth corners down)
+_AGE = {'neck-double': (-1, 0), 'cheek-vol': (0, 1), 'laugh-lines': (0, 1), 'mouth-angles': (0, 1), 'eye-bag': (0, 1e-6)}
+for _k in [k for k in os.environ.get('FACE_HOLD', '').split(',') if k]: _AGE[_k] = (0, 1e-6)   # sliders that change the skull and so the hair, which no face term sees
+AGE_LO = np.array([_AGE.get(k, (-1, 1))[0] for k in names], float); AGE_HI = np.array([_AGE.get(k, (-1, 1))[1] for k in names], float)
 w = {k: 0.0 for k in names}
 if len(_a) > 3 and _a[3] != '-': w.update({k: v for k, v in json.load(open(_a[3]))['weights'].items() if k in w})
 # a drawn "45 deg" close-up is not exactly at 45 deg: find how far each diagonal photo is turned, and look at the model from there
@@ -346,7 +352,7 @@ for it in range(ROUNDS):
     for j, k in enumerate(names):
         hi = min(1.0, w[k]+0.3); lo = max(lb[j], w[k]-0.3); A[:, j] = (resid(dict(w, **{k: hi}), dz) - resid(dict(w, **{k: lo}), dz))/(hi - lo)
     g = TRUST*np.sqrt(len(r0)/n_)
-    sol = lsq_linear(np.vstack([A, g*np.eye(n_)]), np.concatenate([A@x0 - r0, g*x0]), bounds=(np.maximum(lb, -HI), HI))
+    sol = lsq_linear(np.vstack([A, g*np.eye(n_)]), np.concatenate([A@x0 - r0, g*x0]), bounds=(np.maximum(np.maximum(lb, -HI), AGE_LO), np.minimum(HI, AGE_HI)))
     w = dict(zip(names, x0 + np.clip(sol.x - x0, -0.25, 0.25))); dz = dz_of(w); say(f'round {it+1}', w, dz)
 print('sliders that moved: ' + ', '.join(f'{k} {v:+.2f}' for k, v in sorted(w.items(), key=lambda kv: -abs(kv[1])) if abs(v) > 0.1))
 json.dump(dict(weights={k: round(float(v),3) for k,v in w.items()}, targets=mb.as_targets({k:v for k,v in w.items() if k not in ONE}, {k:S[k] for k in S if k not in ONE}) | {S[k][0]: round(float(w[k]),3) for k in ONE if w[k] > 0.02}, dz=dz, scale=sc), open(OUT,'w'), indent=1, ensure_ascii=False)
@@ -368,7 +374,7 @@ def draw(w, dz):
         for j, (name, x_, y_, x2, y2) in enumerate(pts):
             cv2.circle(im, (int(x_), int(y_)), th*3, (0, 110, 0), -1, cv2.LINE_AA)
             if x2 is not None: cv2.line(im, (int(x_), int(y_)), (int(x2), int(y2)), (255, 0, 255), th, cv2.LINE_AA); cv2.circle(im, (int(x2), int(y2)), th*2, (0, 0, 200), -1, cv2.LINE_AA)
-            dd = np.hypot(*res[2*j:2*j+2]); TABLE.append((TAG[0], n[5:8], name, 'MISSING' if x2 is None else f'{dd:.1f}'))
+            dd = np.hypot(*res[2*j:2*j+2]); raw = 0.0 if x2 is None else float(np.hypot(x2 - x_, y2 - y_))/c['s']*1000; TABLE.append((TAG[0], n[5:8], name, 'MISSING' if x2 is None else f'{dd:.1f} (raw {raw:.1f})'))
             cv2.putText(im, str(j + 1), (int(x_) + (th*6 if n != 'head_000deg' else th*4)*(1 if (n == 'head_000deg' or NP[n][0] < 0) else -3), int(y_) + th*3), cv2.FONT_HERSHEY_SIMPLEX, th*0.28, (120, 0, 120), max(1, th//2), cv2.LINE_AA)
         lmP = np.c_[px[:,0]*c['s'] + c['cu'], c['cv'] - px[:,1]*c['s']] if n == 'head_000deg' else (vis45[n][:, :2] if n in vis45 else None)
         if lmP is not None:

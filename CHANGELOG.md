@@ -4,6 +4,19 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 調臉的程式可以從 repo 重做 c7、c8c（body3d 2.66.11，2026-12-04）
+
+- **問題**：理論總檢查（決定 18 A，第 2 項）：ChatGPT 的臉 c7、c8c 是用我本機改過的 `model_face` 調的，repo 的版本做不出來，凍結的臉沒辦法從 repo 重做。
+- **修正**（`model_face.py`，把本機的改法搬進來）：
+  - 每個點的誤差改用 `FACE_PCLIP` 截斷，預設 10 mm，和以前一樣。斜角嘴與下巴的點取 `max(12, FACE_PCLIP)`，預設也和以前一樣。原本截在 10 mm，側面鼻子下面差 13–19 mm 的點擬合看不到（梯度是零）。
+  - 正面的輪廓和具名點乘 `FACE_FRONT`，預設 1。c5 正面的鼻尖被側面拉上去 6.7 mm。
+  - 不讓臉往顯老的方向走：雙下巴只能減、臉頰只能加、法令紋只能往外、嘴角只能往上、眼袋不動。這一項是新的預設。
+  - `FACE_HOLD=滑桿,…` 讓那些滑桿不動；c6 起用來不動頭骨。
+  - 點的表多一欄「raw」：截斷前的距離。
+- **驗證**：用 c8c 的設定在 ChatGPT v119 跑 repo 的版本，和本機的 c8c 一樣：73 個滑桿差 0.000，第 6 輪的數字逐字相同。c8c 的設定是：
+  - `FACE_HOLD=head-fat,head-depth,head-h,head-v,head-z,laugh-lines,smile,retract,cheek-bones,cheek-inner,cheek-vol,diamond,inv-tri,chin-tri,round,oval,square,triangular,rect,mouth-angles`
+  - `FACE_FRONT=3`、`FACE_CAP=0.25`、`FACE_PCLIP=20`、6 輪
+
 ## 修圖單重畫全身照時，同角度的頭部放大圖同一輪跟著重畫（body3d 2.66.10，2026-12-04）
 
 - **問題**：理論總檢查（人選了決定 18 A）：修圖單只修最上游的照片。全身照重畫了，它的頭部放大圖（全身照的頭放大 4 倍）還是舊的：
