@@ -529,3 +529,19 @@ def test_the_front_close_up_does_not_own_the_side_of_the_face():
     assert whopaints.front_owns(0.5) == 0 and whopaints.front_owns(0.3) == 0
     f = whopaints.front_owns(np.linspace(0, 1, 50))
     assert (np.diff(f) >= 0).all() and 0 < whopaints.front_owns(0.65) < 1
+
+
+def test_a_hair_that_came_off_the_head_is_told_from_one_that_lies_on_it():
+    """Gemini avatar_001 v144, 2026-12-05: the model's hair, scaled 12 % and moved 12 mm sideways by its hair_fit, came
+    off the head; only the largest piece of the voxels is kept, so the result's head was bald (4.81 -> 4.00 L) and no
+    step said so. headfuse.hair_kept measures how much of the hair's surface is on the head kept"""
+    import trimesh
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'steps'))
+    import headfuse
+    lo = np.array([-0.15, 0.0, -0.15]); n = np.ceil(np.array([0.30, 0.30, 0.30]) / headfuse.VS).astype(int) + 1
+    g = np.indices(n).reshape(3, -1).T * headfuse.VS + lo
+    head = (np.linalg.norm(g - [0, 0.12, 0], axis=1) < 0.09).reshape(n)          # the head kept
+    on = trimesh.creation.icosphere(subdivisions=3, radius=0.093); on.apply_translation([0, 0.12, 0])
+    off = on.copy(); off.apply_translation([0, 0, -0.04])                         # 4 cm behind: off the head
+    assert headfuse.hair_kept(head, on, lo, n) > headfuse.WIG_KEPT
+    assert headfuse.hair_kept(head, off, lo, n) < headfuse.WIG_KEPT

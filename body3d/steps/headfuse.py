@@ -46,6 +46,7 @@ SIDE_ENDS = 0.008      # ... fading in over this much at the chin and at the top
 RIM_UP = 0.03          # an open edge this far above the neck cut at most is the neck's rim (m)
 WIG_SLIDE = 0.08       # the model's head with its hair is slid front to back by this much at most to lie on the carved head's side outline (m)
 WIG_MORE = 1.5         # the model's head with its hair may hold this many times the carved head's volume at most
+WIG_KEPT = 0.8         # less of the model's hair's surface than this on the head kept: the hair came off it
 SCALE_OK = (0.85, 1.2)                 # a fitted scale outside this is not a fit: keep the carved head
 SIDE_REG_MAX = 0.025  # a side close-up is moved onto the head front to back by this much at most (m)
 UPDOWN_MAX = 0.025    # a face close-up is moved up or down onto the head by this much at most (m)
@@ -282,6 +283,16 @@ def solid(mesh, lo, n, samples=1500000):
     return ndi.binary_dilation(inside, iterations=1) | (S & ndi.binary_dilation(inside, iterations=2))
 
 
+def hair_kept(new, wig, lo, n, samples=20000):
+    """the share of the hair's surface that is part of the head kept (voxels new, box lo, n): under WIG_KEPT the hair
+    has come off the head and been dropped with the smaller pieces"""
+    P, _ = trimesh.sample.sample_surface(wig, samples, seed=3)
+    ijk = np.round((P - lo) / VS).astype(int)
+    ok = ((ijk >= 0) & (ijk < n)).all(1)
+    near = ndi.binary_dilation(new, iterations=2)
+    return float(near[tuple(ijk[ok].T)].mean()) if ok.any() else 0.0
+
+
 def model_hair(work):
     """the name of the hair the figure's model wears (model_wear), or None: run_all copies the locked model to
     WORK/mh_model.json, and its build names the hair"""
@@ -291,7 +302,17 @@ def model_hair(work):
         return None
 
 
-def fuse(work, photos, say=print):
+def model_hair_fit(work):
+    """how the model's hair is made to lie on her photos (model_wear.fitted), from WORK/mh_model.json's build, or None"""
+    try:
+        sys.path.insert(0, os.path.join(HERE, '..'))
+        import model_wear
+        return model_wear.fitted((json.load(open(os.path.join(work, 'mh_model.json'), encoding='utf-8')).get('build') or {}))
+    except (OSError, ValueError, ImportError):
+        return None
+
+
+def fuse(work, photos, say=print, hair_fit=True):
     need = [os.path.join(work, f) for f in ('face_lm33.npy', 'mh_prep.npz', 'hull_head.npz', 'cams33.json')]
     if not all(os.path.exists(f) for f in need):
         say('headfuse: no frontal landmarks or no template here: the carved head is kept'); return None
@@ -332,7 +353,7 @@ def fuse(work, photos, say=print):
         try:
             sys.path.insert(0, os.path.join(HERE, '..'))
             import model_wear
-            wv, wf = model_wear.on('hair', model_hair(work), np.asarray(Ta.vertices))
+            wv, wf = model_wear.on('hair', model_hair(work), np.asarray(Ta.vertices), fit=model_hair_fit(work) if hair_fit else None)
             wig = trimesh.Trimesh(wv, wf, process=False)
             # front to back, the template's head was put where the carved face is (fit_template's dz), and that face
             # is pushed in. With its hair on, the model's head has an outline of its own from the side: it goes where
@@ -430,6 +451,15 @@ def fuse(work, photos, say=print):
     lab, k = ndi.label(new)
     if k > 1:
         new = lab == (np.bincount(lab.ravel())[1:].argmax() + 1)
+    if wig is not None:
+        how['wig_kept'] = round(hair_kept(new, wig, lo, n), 3)
+        if how['wig_kept'] < WIG_KEPT and hair_fit and model_hair_fit(work):
+            # a hair_fit that lifts the hair off the scalp further than the closing bridges leaves it a piece of its
+            # own, and only the largest piece is kept (Gemini avatar_001 v144, 2026-12-05: the hair scaled 12 % and
+            # moved 12 mm sideways came off, the result's head was bald, 4.81 -> 4.00 L): the hair as the model wears it
+            say(f'headfuse: the model\'s hair with its hair_fit {model_hair_fit(work)} came off the head ({100 * how["wig_kept"]:.0f}% '
+                f'of it kept): built again without the hair_fit')
+            return fuse(work, photos, say, hair_fit=False)
     vol = ndi.gaussian_filter(np.pad(new, 1).astype(np.float32), 1.1)
     vol[:, :2, :] = vol[:, 2:3, :]                                   # open at the neck
     mv, mf, _, _ = measure.marching_cubes(vol, 0.5)

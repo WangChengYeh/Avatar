@@ -138,10 +138,49 @@ def lay(h, V):
     return (h['w'][:, :, None] * V[h['ref']]).sum(1) + h['d'] * s
 
 
-def on(kind, name, V):
-    """an asset of the repository laid on a model: (vertices (n, 3), faces (m, 3)); see lay"""
+BUN_FROM = 25.0                                        # mm: hair this far from the body is the bun (or what stands off)
+
+
+def fitted(build):
+    """how a build's hair is made to lie on her photos ({'scale', 'shift_mm', 'bun_mm', 'bun_scale'}), or None"""
+    f = (build or {}).get('hair_fit')
+    return dict(f) if isinstance(f, dict) and f else None
+
+
+def adjust(v, V, fit):
+    """the model's hair made to lie on her photos' (the person, decision 20: the model's hair to her photos'). Gemini
+    avatar_001 v144: her head with its hair was 7 % wider than the model's, and her bun low against the back of the head
+    where the model's stood up and off it. The whole hair is scaled about the middle of the head under it and moved
+    (scale, shift_mm); the part farther than BUN_FROM from the body, the bun, is scaled about its own middle and moved
+    (bun_scale, bun_mm); with hold_mm [a, b] the scale and the move fade in from a to b mm above the hair's lowest
+    point. v: the hair laid on the model, V: the model (both the pipeline's frame, metres)"""
+    if not fit:
+        return v
+    from scipy.spatial import cKDTree
+    v, V = np.asarray(v, float), np.asarray(V, float)
+    under = V[V[:, 1] >= v[:, 1].min()]
+    c = under.mean(0) if len(under) else v.mean(0)
+    out = (v - c) * (np.asarray(fit.get('scale', 1.0), float) * np.ones(3)) + c + np.asarray(fit.get('shift_mm', (0, 0, 0)), float) / 1000
+    hold = fit.get('hold_mm')
+    if hold:
+        # the hair low on the head (the nape, behind the ears) stays on the skin: no scale or shift up to hold[0] mm
+        # above the hair's lowest point, all of it from hold[1] up (v144: scaled 10 % the hair's lower edge stood off
+        # the neck and a dark band showed behind the ears)
+        lo_, hi_ = float(hold[0]) / 1000, max(float(hold[1]), float(hold[0]) + 1) / 1000
+        w = np.clip((v[:, 1] - v[:, 1].min() - lo_) / (hi_ - lo_), 0, 1)[:, None]
+        out = v + (out - v) * w
+    bun = cKDTree(V).query(v)[0] > float(fit.get('bun_from_mm', BUN_FROM)) / 1000
+    if bun.any():
+        b = out[bun].mean(0)
+        out[bun] = (out[bun] - b) * float(fit.get('bun_scale', 1.0)) + b + np.asarray(fit.get('bun_mm', (0, 0, 0)), float) / 1000
+    return out
+
+
+def on(kind, name, V, fit=None):
+    """an asset of the repository laid on a model: (vertices (n, 3), faces (m, 3)); see lay. fit: the hair's adjust"""
     h = load(kind, name)
-    return lay(h, V), h['faces']
+    v = lay(h, V)
+    return (adjust(v, V, fit) if kind == 'hair' and fit else v), h['faces']
 
 
 def install(kind, name, source):

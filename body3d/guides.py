@@ -1574,6 +1574,7 @@ def the_model(build=None, cache=None, front=None):
         import model_wear
         wear = model_wear.worn(build)                  # what her model wears: names, beside cup, kg and cm
         tint = model_wear.colours(build); shown = build.pop('colours', None)
+        hair_fit = model_wear.fitted(build); build.pop('hair_fit', None)   # the hair made to lie on her photos (decision 20)
         for k in model_wear.KINDS:
             build.pop(k, None)
         npz, record = model_build.ensure(build or None, cache)
@@ -1589,16 +1590,17 @@ def the_model(build=None, cache=None, front=None):
                     # avatar_001 v118, 2026-12-03: a locked model whose head top stood 18.5 mm above its photo's)
                     if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE) or wear != shape_guide.WEAR or tint != shape_guide.TINT or shape_guide.PLACE:
                         base_npz, _ = model_build.ensure(build or None, cache)
-                        shape_guide.use_model(base_npz, wear=wear, colours=tint)        # the fit starts from the model of her build
+                        shape_guide.use_model(base_npz, wear=wear, colours=tint, hair_fit=hair_fit)        # the fit starts from the model of her build
                     npz, record = model_build.fit(front, dict(build or {}), cache, say=lambda *_: None)
                 place = record.get('place')
         if face and face.get('id') and face.get('targets') and cache and record.get('sliders') and os.path.exists(os.path.join(os.path.dirname(npz), 'mh_face.npz')):
             npz, record = model_build.with_face(npz, record, face, cache, say=lambda *_: None)
-        if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE) or place != shape_guide.PLACE or wear != shape_guide.WEAR or tint != shape_guide.TINT:
+        if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE) or place != shape_guide.PLACE or wear != shape_guide.WEAR or tint != shape_guide.TINT or hair_fit != shape_guide.HAIR_FIT:
             for k, n in wear.items():
                 model_wear.load(k, n)                  # a name that is not in the repository: no model, said by whoever asked
-            shape_guide.use_model(npz, place=place, wear=wear, colours=tint)
-        return dict(record, build=dict(record.get('build') or {}, **wear, **({'colours': shown} if shown else {}))) if wear else record
+            shape_guide.use_model(npz, place=place, wear=wear, colours=tint, hair_fit=hair_fit)
+        return dict(record, build=dict(record.get('build') or {}, **wear, **({'colours': shown} if shown else {}),
+                                       **({'hair_fit': hair_fit} if hair_fit else {}))) if wear else record
     except Exception:
         return None
 
