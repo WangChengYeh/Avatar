@@ -47,7 +47,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.15.2'
+__version__ = '1.15.3'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -260,17 +260,27 @@ def differ(a, b):
     return 100.0 * (a ^ b).sum() / max(1, u)
 
 
-def head_reference(P, angle):
-    """(the full-body photo's head enlarged 4x as the close-up should frame it, its outline) or (None, None)"""
+def head_warp(P, angle):
+    """the warp that enlarges the full-body photo of `angle` 4x about its head, as the close-up frames it (2 x 3), or
+    None when that photo is not there"""
     full, m = P.image(FULL[angle]), P.mask(FULL[angle])
-    if full is None:
-        return None, None
+    if full is None or m is None or not m.any():
+        return None
     rows = np.flatnonzero(m.any(1))
     s = (rows[-1] - rows[0]) / ct.SPEC_HEIGHT
-    H, W = full.shape[:2]
+    W = full.shape[1]
     cx, cy = W / 2, rows[0] + 0.128 * ct.SPEC_HEIGHT / 1.65 * s
     half = W / ct.HEAD_ZOOM / 2
-    M = np.float32([[ct.HEAD_ZOOM, 0, -ct.HEAD_ZOOM * (cx - half)], [0, ct.HEAD_ZOOM, -ct.HEAD_ZOOM * (cy - half)]])
+    return np.float32([[ct.HEAD_ZOOM, 0, -ct.HEAD_ZOOM * (cx - half)], [0, ct.HEAD_ZOOM, -ct.HEAD_ZOOM * (cy - half)]])
+
+
+def head_reference(P, angle):
+    """(the full-body photo's head enlarged 4x as the close-up should frame it, its outline) or (None, None)"""
+    M = head_warp(P, angle)
+    if M is None:
+        return None, None
+    full, m = P.image(FULL[angle]), P.mask(FULL[angle])
+    H, W = full.shape[:2]
     im = cv2.warpAffine(full, M, (W, H), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
     mm = cv2.warpAffine(m.astype(np.uint8), M, (W, H), flags=cv2.INTER_LINEAR) > 0
     return im, mm
@@ -1537,6 +1547,21 @@ def hair_dots(im, lab, apart=None):
     return n
 
 
+def head_hair_dots(im, P, angle, L=None):
+    """the outline of the model's hair on the guide of an enlarged head (the person, 2026-12-05: 「把頭髮的輪廓圖點出來」):
+    the model seen from the camera of the full-body photo of `angle`, enlarged with the warp that made the guide
+    (head_warp), so the points lie where the model's hair is on her enlarged head. Returns the number of points"""
+    import shape_guide
+    M = head_warp(P, angle)
+    if M is None:
+        return 0
+    a_, th_ = model_camera(FULL[angle])
+    lab = shape_guide.model_picture(im.shape[0], FRONT_HEIGHT[0], a_, th_, L=L, labels=True)
+    hair = (lab == shape_guide.LABEL['hair']).astype(np.float32)          # enlarged smooth, not in 4-pixel steps
+    hair = cv2.warpAffine(hair, M, (im.shape[1], im.shape[0]), flags=cv2.INTER_LINEAR, borderValue=0) > 0.5
+    return hair_dots(im, np.where(hair, shape_guide.LABEL['hair'], 0).astype(np.uint8), apart=max(3.0, im.shape[0] / 170))
+
+
 def hair_words(text):
     """the text of a guide for a model that wears a hair; unchanged for a bald one"""
     try:
@@ -1812,6 +1837,12 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         extra = extra + [SAY['hair_outline']]
                 except Exception:
                     pass
+            if im is not None and st['key'] == 'heads' and wears():
+                try:
+                    if head_hair_dots(im, P, int(n[5:8]), None if stance else L):
+                        extra = extra + [SAY['hair_outline']]
+                except Exception as error:
+                    extra = extra + [f'（這一張沒有畫模型頭髮的點：{type(error).__name__}: {error}）']
             if im is not None:
                 f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas)); files[n] = f
                 if canvas and canvas > im.shape[0]:
