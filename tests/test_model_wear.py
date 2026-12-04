@@ -238,6 +238,26 @@ def test_the_models_hair_is_an_outline_of_its_own(dressed, tmp_path):
     assert '紫色的一排小點是模型頭髮的輪廓' in open(st['guides'], encoding='utf-8').read()
 
 
+def test_an_enlarged_head_carries_the_models_hair_outline(dressed, tmp_path):
+    """the person, 2026-12-05: 「把頭髮的輪廓圖點出來」. The guide of an enlarged head is the full-body photo's head
+    enlarged 4x, with no point on it: the bun the image tool drew there was its own. The model's hair is drawn on it
+    with the same enlargement, so the points lie on the edge of the hair of a photo drawn exactly on the model"""
+    photos = tmp_path / 'photos'; os.makedirs(photos)
+    for a in (0, 45, 90):
+        cv2.imwrite(str(photos / (g.FULL[a] + '.jpg')), as_photo(sg.model_picture(1024, g.FRONT_HEIGHT[0], float(a))), [cv2.IMWRITE_JPEG_QUALITY, 96])
+    P = g.Photos(str(photos))
+    for a in (45, 90):
+        im, _ = g.head_reference(P, a); M = g.head_warp(P, a)
+        lab = sg.model_picture(1024, g.FRONT_HEIGHT[0], float(a), labels=True)
+        hair = cv2.warpAffine((lab == sg.LABEL['hair']).astype(np.float32), M, (1024, 1024), flags=cv2.INTER_LINEAR) > 0.5
+        n = g.head_hair_dots(im, P, a)
+        dots = np.abs(im.astype(int) - np.array(g.HAIR_DOT)[None, None]).sum(2) < 120
+        edge = hair & (cv2.erode(hair.astype(np.uint8), np.ones((3, 3), np.uint8)) == 0)
+        near = cv2.dilate(edge.astype(np.uint8), np.ones((11, 11), np.uint8)) > 0
+        assert n > 100 and dots.sum() > 100 and (dots & ~near).sum() < 0.05 * dots.sum()      # on the edge of the hair, enlarged
+    assert "head_hair_dots(im, P, int(n[5:8])" in open(g.__file__, encoding='utf-8').read()     # every enlarged head's guide
+
+
 def as_photo(picture):
     """a model picture as a photo drawn exactly on it: her skin in a skin colour (the model's is a light grey)"""
     im = picture.copy()
