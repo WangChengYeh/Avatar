@@ -77,6 +77,11 @@ def photos_of(leaf):
         # "（未指定照片）", the 225° photo that had just been redrawn was never asked for again, and the rounds ran out
         cand = [FULL[int(a)] if ring == '主環' else f'{ring}_{int(a):03d}deg'
                 for ring, a in re.findall(r'(主環|el30|low20) ?(\d+)°', leaf['item']) if ring != '主環' or int(a) in FULL]
+        # the build of the two side views or of the front and the back (check 7): ChatGPT avatar_001 v123-v133, the
+        # side views' chests 6 % apart, named no photo and was never on the sheet; ten rounds went by around it
+        pair = re.match(r'(左側 vs 右側|正面 vs 背面) ', leaf['item'])
+        if pair:
+            cand = [FULL[a] for a in {'左側 vs 右側': (90, 270), '正面 vs 背面': (0, 180)}[pair.group(1)]]
         if not cand:
             m = re.match(r'(?:腳間距 |腳踝 )?(\d+)° vs (\d+)°', leaf['item'])
             cand = [FULL[int(a)] for a in m.groups() if int(a) in FULL] if m else []
