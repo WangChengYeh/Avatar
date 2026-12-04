@@ -76,6 +76,21 @@ def side_line(photo, model, face_right, rows, px_per_mm):
     return [float(part.mean()) for part in np.array_split(d, 3)]
 
 
+def face_rows(work, cams):
+    """the heights (m) of her brows and her chin, from the frontal close-up's landmarks (work/face_lm33.npy, the
+    reconstruction's); None without them. The fixed shares of the figure's height (BROW_Y, CHIN_Y) put the brows
+    7.7 cm too high on Gemini avatar_001 v150 (her bun counts in the height): the 'brow' band measured the hair at the
+    top of her forehead, 7.5-9.2 mm behind the photos, where the brows themselves were 1.9-2.3 mm"""
+    try:
+        lm = np.load(os.path.join(work, 'face_lm33.npy')); c0 = cams['head_000deg']
+        fd = np.load(os.path.join(HERE, 'data', 'mh_face.npz'))
+        y = (c0['cv'] - lm[:, 1]) / c0['s']
+        brow = float(y[np.unique(np.r_[fd['brow_l'].ravel(), fd['brow_r'].ravel()])].mean()); chin = float(y[152])
+        return (brow, chin) if brow > chin else None
+    except (OSError, KeyError, IndexError, ValueError):
+        return None
+
+
 def _level(value, lo, hi):
     return 'FAIL' if value > hi else 'WARN' if value > lo else 'PASS'
 
@@ -125,7 +140,7 @@ def compare(work, photos, glb):
         drawn = np.zeros(shape, np.uint8)
         for t in np.round(np.stack([col, row], 1)[F[(V[F][:, :, 1] > floor + 0.82 * height).any(1)]]).astype(np.int32):
             cv2.fillConvexPoly(drawn, t, 1)
-        ys = [camera.project(np.array([[0.0, floor + k * height, 0.0]]), c)[1][0] for k in (BROW_Y, CHIN_Y)]
+        ys = [camera.project(np.array([[0.0, v, 0.0]]), c)[1][0] for v in (face_rows(work, cams) or (floor + BROW_Y * height, floor + CHIN_Y * height))]
         bands = side_line(m > 127, drawn > 0, camera.axes(c['phi'], c['th'])[0][2] > 0, (min(ys), max(ys)), c['s'] / 1000)
         if bands is None:
             rows.append(dict(view=n, kind='side', level='WARN', bands={}, worst='', note='量不到側臉的線'))
