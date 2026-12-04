@@ -497,6 +497,29 @@ def test_each_face_close_up_is_put_on_the_head_up_or_down(tmp_path):
     assert abs(abs(far['head_315deg']) - 1000 * headfuse.UPDOWN_MAX) < 0.2, far
 
 
+def test_the_line_of_the_face_is_read_from_the_side_close_ups_on_their_own_cameras(tmp_path):
+    """ChatGPT avatar_001 v120 (2026-12-04): the line of the face from the side was read from the carved head, carved
+    with the shared camera before the side close-ups were put on the head; once they were, her nose stood 10 mm out of
+    the side photos. headfuse.seen_profile reads it from each side close-up's outline with its own camera (both: their
+    mean), so a close-up drawn 7 mm higher, once moved, gives the same line"""
+    import trimesh
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'steps'))
+    import headfuse
+    ball = trimesh.creation.icosphere(subdivisions=5, radius=0.09); ball.apply_translation([0, 0.10, 0])
+    nose = trimesh.creation.icosphere(subdivisions=3, radius=0.02); nose.apply_translation([0, 0.10, 0.082])
+    head = trimesh.util.concatenate([ball, nose]); V = np.asarray(head.vertices)
+    cams = {n: dict(phi=float(a), th=0.0, s=2000.0, cu=512.0, cv=600.0, kind='head') for n, a in (('head_090deg', 90), ('head_270deg', 270))}
+    for n, h in (('head_090deg', 0.007), ('head_270deg', 0.0)):
+        col, row = camera.project(V + [0, h, 0], cams[n]); m = np.zeros((1024, 1024), np.uint8)
+        cv2.fillPoly(m, list(np.c_[col, row].round().astype(np.int32)[np.asarray(head.faces)]), 255)
+        cv2.imwrite(str(tmp_path / f'mask_{n}.png'), m)
+    cams['head_090deg']['cv'] -= 0.007 * 2000                    # as register_heights would put it
+    ys = np.array([0.05, 0.08, 0.10, 0.12])
+    z = headfuse.seen_profile(cams, str(tmp_path), 0.0)(ys)
+    want = [max(np.sqrt(max(0.09 ** 2 - (y - 0.10) ** 2, 0)), 0.082 + np.sqrt(max(0.02 ** 2 - (y - 0.10) ** 2, 0)) if abs(y - 0.10) < 0.02 else 0) for y in ys]
+    assert np.allclose(z, want, atol=0.0015), (z, want)
+
+
 def test_the_front_close_up_does_not_own_the_side_of_the_face():
     """Gemini avatar_001 v135: the frontal close-up owned the features wherever it saw them (facing above 0.2), and from
     the side its eye and smile lay stretched across the cheek. It owns them where it faces the surface, and not at all

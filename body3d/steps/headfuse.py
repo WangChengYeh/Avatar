@@ -170,9 +170,43 @@ def photo(folder, name):
     return None
 
 
-def fit_template(V, faces, body, fd, px, carved, ycut, side=False):
+def seen_profile(cams, work, x_mid):
+    """heights (m) -> how far her face stands out there (m, toward the front), read from the side close-ups' outlines
+    with their own cameras: where both see it, their mean. The carved head's middle line is bounded by both outlines and
+    so follows the one whose face lies further back, and it is carved with the shared camera, before any close-up is put
+    on the head (ChatGPT avatar_001 v120: the side close-ups 6-7 mm too high, the line of the face then followed them
+    and her nose stood 10 mm out of the side photos once they were put right)"""
+    sides = []
+    for n in ('head_090deg', 'head_270deg'):
+        f = os.path.join(work, f'mask_{n}.png')
+        if n in cams and os.path.exists(f):
+            c = cams[n]; p = np.radians(c['phi'])
+            if abs(np.sin(p)) > 0.5 and not c.get('th'):
+                sides.append((c, cv2.imread(f, 0) > 127, p))
+
+    def at(ys):
+        out = []
+        for c, m, p in sides:
+            ahead = -1 if np.sin(p) > 0 else 1                           # the face's side of the picture
+            z = np.full(len(ys), np.nan)
+            for i, y in enumerate(ys):
+                r = int(round(c['cv'] - y * c['s']))
+                xs = np.flatnonzero(m[r]) if 0 <= r < m.shape[0] else []
+                if len(xs):
+                    col = xs[-1] if ahead > 0 else xs[0]
+                    z[i] = (c['cu'] + c['s'] * x_mid * np.cos(p) - col) / (c['s'] * np.sin(p))
+            out.append(z)
+        if not out:
+            return np.full(len(ys), np.nan)
+        with np.errstate(all='ignore'):
+            return np.nanmean(np.array(out), axis=0)
+    return at
+
+
+def fit_template(V, faces, body, fd, px, carved, ycut, side=False, seen=None):
     """the template's head (vertices V, pipeline frame) onto the face whose landmarks are px (m, frontal x, y).
-    side: the line of the face seen from the side (forehead, nose, lips, chin) is taken from the carved head too"""
+    side: the line of the face seen from the side (forehead, nose, lips, chin) is taken from the carved head too, or,
+    given seen (heights -> how far the face stands out there, m), from the side close-ups themselves"""
     tri = np.array([t for f in faces if body[f].all() for t in (f[[0, 1, 2]], f[[0, 2, 3]])])
     T = trimesh.Trimesh(V, tri[(V[tri][:, :, 1] > ycut - 0.06).all(1)], process=False)
     Tl = (V[fd['tri']] * fd['w'][..., None]).sum(1)
@@ -206,7 +240,7 @@ def fit_template(V, faces, body, fd, px, carved, ycut, side=False):
         # avatar_001 v124: against that line the model's lips stood 7-8 mm too far out and its forehead 5 mm too far
         # in, so her nose stood 5 mm before her lips where the photos have 12-14 (the person: 「五官不夠立體」)
         ys = np.linspace(px[152, 1] - 0.004, px[:, 1].max() + 0.012, 70)
-        gap = profile(carved.vertices) - profile(t0)
+        gap = (seen(ys) if seen is not None else profile(carved.vertices)) - profile(t0)
         ok = np.isfinite(gap)
         if ok.sum() >= 30:
             gap = np.interp(ys, ys[ok], gap[ok])
@@ -272,7 +306,18 @@ def fuse(work, photos, say=print):
     fd = np.load(os.path.join(HERE, '..', 'data', 'mh_face.npz'))
     lm = np.load(need[0]); c0 = cams['head_000deg']
     px = np.c_[(lm[:, 0] - c0['cu']) / c0['s'], (c0['cv'] - lm[:, 1]) / c0['s']]
-    Ta, how = fit_template(gl(prep['posed']), prep['faces'], prep['body'], fd, px, H, ycut, side=bool(model_hair(work)))
+    moved = {}
+    if model_hair(work):
+        # each face close-up is put on the template's head (up or down, then the sides front to back) before the line
+        # of the face is taken from the side close-ups: their heights differ by up to 20 mm (ChatGPT avatar_001 v120)
+        T0, h0 = fit_template(gl(prep['posed']), prep['faces'], prep['body'], fd, px, H, ycut)
+        if T0 is not None and SCALE_OK[0] < h0['scale'] < SCALE_OK[1]:
+            moved['closeup_heights_mm'] = register_heights(np.asarray(T0.vertices), cams, work, px, say)
+            moved['side_cams_first_mm'] = register_sides(np.asarray(T0.vertices), cams, work, float(px[152, 1]), float(px[1, 1]), say)
+    Ta, how = fit_template(gl(prep['posed']), prep['faces'], prep['body'], fd, px, H, ycut, side=bool(model_hair(work)),
+                           seen=seen_profile(cams, work, float(px[:, 0].mean())) if moved else None)
+    if Ta is not None:
+        how.update(moved)
     if Ta is None or not SCALE_OK[0] < how['scale'] < SCALE_OK[1]:
         say(f'headfuse: the template does not fit this face ({how}): the carved head is kept')
         shutil.copyfile(keep_, need[2]); return None
@@ -402,7 +447,6 @@ def fuse(work, photos, say=print):
         shutil.copyfile(keep_, need[2]); return None
     np.savez(need[2], v=bl(np.asarray(M.vertices)), f=np.asarray(M.faces), cut=HH['cut'])
     if wig is not None:
-        how['closeup_heights_mm'] = register_heights(np.asarray(M.vertices), cams, work, px, say)
         how['side_cams_mm'] = register_sides(np.asarray(M.vertices), cams, work, float(px[152, 1]), float(px[1, 1]), say)
     json.dump(how, open(os.path.join(work, 'headfuse.json'), 'w'), indent=1)
     if wig is not None:
