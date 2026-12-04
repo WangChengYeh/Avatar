@@ -452,6 +452,51 @@ def test_each_side_close_up_is_put_on_the_head_front_to_back(tmp_path):
     assert abs(abs(far['head_270deg']) - 1000 * headfuse.SIDE_REG_MAX) < 0.2, far
 
 
+def test_each_face_close_up_is_put_on_the_head_up_or_down(tmp_path):
+    """ChatGPT avatar_001 v119/v120 (2026-12-04): the close-ups shared one camera, and the AI drew the head 10 mm higher
+    in the 45 deg close-up, 20 mm in the 315 deg one, 6-7 mm in the sides; the person saw it on the outline sheet
+    (「這個要修offset」). Each face close-up is moved up or down (never scaled or turned) so that its face lies on the
+    head's: the 3/4 ones by their eyes, brows and nose, the sides by the line of the face from the forehead to the upper
+    lip (headfuse.register_heights), at most UPDOWN_MAX, and asked again it does not move further"""
+    import trimesh
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'steps'))
+    import headfuse
+    ball = trimesh.creation.icosphere(subdivisions=5, radius=0.09); ball.apply_translation([0, 0.10, 0])
+    nose = trimesh.creation.icosphere(subdivisions=3, radius=0.02); nose.apply_translation([0, 0.10, 0.082])
+    head = trimesh.util.concatenate([ball, nose]); V = np.asarray(head.vertices)
+    fd = np.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'data', 'mh_face.npz'))
+    inner = np.unique(np.concatenate([fd[k] for k in ('eye_l', 'eye_r', 'brow_l', 'brow_r', 'nose')]))
+    rng = np.random.default_rng(3); px = np.zeros((468, 2))
+    px[inner] = np.c_[rng.choice([-1, 1], len(inner)) * rng.uniform(0.026, 0.05, len(inner)), rng.uniform(0.08, 0.13, len(inner))]
+    px[10], px[0] = (0.0, 0.16), (0.0, 0.07)
+    lift = np.c_[px, np.sqrt(np.maximum(0.09 ** 2 - px[:, 0] ** 2 - (px[:, 1] - 0.10) ** 2, 0))]
+    cams = {n: dict(phi=float(a), th=0.0, s=2000.0, cu=512.0, cv=600.0, kind='head')
+            for n, a in (('head_045deg', 45), ('head_315deg', 315), ('head_090deg', 90), ('head_270deg', 270))}
+    up = {'head_045deg': 0.010, 'head_315deg': 0.020, 'head_090deg': 0.007, 'head_270deg': 0.006}
+
+    def drawn(n, higher):                       # the photo's head: the same head, drawn `higher` m higher
+        if n in ('head_045deg', 'head_315deg'):
+            col, row = camera.project(lift + [0, higher, 0], cams[n])
+            np.save(tmp_path / f'face_lm33_{n[5:8]}.npy', np.c_[col, row, np.zeros(468)])
+            return
+        col, row = camera.project(V + [0, higher, 0], cams[n]); m = np.zeros((1024, 1024), np.uint8)
+        cv2.fillPoly(m, list(np.c_[col, row].round().astype(np.int32)[np.asarray(head.faces)]), 255)
+        cv2.imwrite(str(tmp_path / f'mask_{n}.png'), m)
+    for n, h in up.items():
+        drawn(n, h)
+    moved = headfuse.register_heights(V, cams, str(tmp_path), px, say=lambda *a: None)
+    for n, h in up.items():
+        assert abs(moved[n] + 1000 * h) < 1.2, (n, moved)
+    saved = json.load(open(tmp_path / 'cams33.json'))
+    assert all(abs(saved[n]['cv'] - 600 + h * 2000) < 3 and saved[n]['cu'] == 512 and saved[n]['s'] == 2000 for n, h in up.items())
+    again = headfuse.register_heights(V, saved, str(tmp_path), px, say=lambda *a: None)
+    assert all(abs(v) < 1.2 for v in again.values()), again
+    drawn('head_315deg', 0.060)                 # 6 cm off is not a drawing to follow
+    cams = {n: dict(c, cv=600.0) for n, c in cams.items()}
+    far = headfuse.register_heights(V, cams, str(tmp_path), px, say=lambda *a: None)
+    assert abs(abs(far['head_315deg']) - 1000 * headfuse.UPDOWN_MAX) < 0.2, far
+
+
 def test_the_front_close_up_does_not_own_the_side_of_the_face():
     """Gemini avatar_001 v135: the frontal close-up owned the features wherever it saw them (facing above 0.2), and from
     the side its eye and smile lay stretched across the cheek. It owns them where it faces the surface, and not at all

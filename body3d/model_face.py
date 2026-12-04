@@ -85,6 +85,35 @@ def setup():
         rows = np.linspace(rn[1] + 0.012*c['s'], rn[2] - 0.004*c['s'], 80)     # forehead (landmark 10) down to the chin
         info[n] = (dirn, rows, side_edge_photo(m, rows, dirn))
     return info
+# each close-up is drawn on its own, and the AI may set the head a few millimetres higher or lower in one than in the
+# front (the person, 2026-12-04, on c7's sheet: 「這個要修offset」). All close-ups share one camera, so nothing moved them up or
+# down. Each view gets its own up/down place, found from what the face fit does not move: the diagonals from the eyes, brows
+# and nose (MediaPipe), the sides from the profile from the forehead down to the upper lip (the nose's tip and underside
+# fix the height); found once on the locked model, before anything below reads the cameras
+VSHIFT = {}
+if os.environ.get('FACE_VSHIFT', '1') != '0':
+    _Wv = place(V0, 0.0); _Lv = landmarks(_Wv)
+    _inner = np.unique(np.concatenate([fd[k] for k in ('eye_l', 'eye_r', 'brow_l', 'brow_r', 'nose')]))
+    for _n, _f in (('head_045deg', 'face_lm33_045.npy'), ('head_315deg', 'face_lm33_315.npy')):
+        _p = os.path.join(work, _f)
+        if not os.path.exists(_p): continue
+        _lm = np.load(_p); _k = _inner[(_Lv[_inner, 0] > my[0] - 0.005) if _n == 'head_045deg' else (_Lv[_inner, 0] < my[0] + 0.005)]
+        _col, _row = camera.project(_Lv[_k], cams[_n]); _dy = float(np.median(_lm[_k, 1] - _row))
+        cams[_n] = dict(cams[_n], cv=cams[_n]['cv'] + _dy); VSHIFT[_n] = _dy
+    for _n in ('head_090deg', 'head_270deg'):
+        _c = cams[_n]; _m = cv2.imread(os.path.join(work, f'mask_{_n}.png'), 0) > 127
+        _cn, _rn = camera.project(_Lv[[1, 10, 0]], _c); _cb, _ = camera.project(np.array([[my[0], _Lv[1,1], -0.10]]), _c)
+        _d = 1.0 if _cn[0] > _cb[0] else -1.0; _best = None
+        for _dy in np.arange(-0.025, 0.02501, 0.0005)*_c['s']:
+            _c2 = dict(_c, cv=_c['cv'] + _dy); _rows = np.linspace(_rn[1] + _dy, _rn[2] + _dy, 70)
+            _mo = side_edge_model(_Wv, _c2, _rows, _d); _ph = side_edge_photo(_m, _rows, _d); _r = _ph - _mo; _r = _r[np.isfinite(_r)]
+            if len(_r) < 40: continue
+            _cost = float(np.mean(np.abs(_r - np.median(_r))))
+            if _best is None or _cost < _best[0]: _best = (_cost, float(_dy))
+        if _best is None: continue
+        cams[_n] = dict(_c, cv=_c['cv'] + _best[1]); VSHIFT[_n] = _best[1]
+    print('each close-up set up/down by ' + ', '.join(f'{k[5:8]}: {v/cams[k]["s"]*1000:+.1f} mm' for k, v in VSHIFT.items()) + ' (+ lower)', flush=True)
+side = {n_: (cams[n_], m_) for n_, (c_, m_) in side.items()}
 INFO = setup()
 def dz_of(w):
     W = place(fr.mesh(w, S), 0.0); ds = []
