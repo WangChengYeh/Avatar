@@ -877,7 +877,8 @@ def test_the_front_photo_comes_first_and_the_model_follows_it(synth_set, tmp_pat
         r = go()
         assert r['state'] == 'DRAW' and calls == [d1, d2] and '還是差' in r['why'] and state['front_loop']['model'] == d2 and not front.exists()
         # the 3rd matches (the stand-in fits nothing: the limits are lifted): Claude looks, releases; photo and model are locked
-        for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL', 'DIAG_CENTRE_FAIL'):
+        limits = {k: getattr(g, k) for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL', 'DIAG_CENTRE_FAIL')}
+        for k in limits:
             monkeypatch.setattr(g, k, 999.0)
         cv2.imwrite(str(front), im, [cv2.IMWRITE_JPEG_QUALITY, 85]); d3 = ns.front_digest(str(ph))
         r = go()
@@ -890,6 +891,21 @@ def test_the_front_photo_comes_first_and_the_model_follows_it(synth_set, tmp_pat
         # and the reconstruction is given the locked model (run_all reads model_lock.json beside the versions)
         lock = json.load(open(ws / 'model_lock.json'))
         assert lock['fitted_to'] == d2 and lock['sliders'] and 'targets' in lock
+        # the person, 2026-12-04: 「這時候要開正面照，但是模型要freeze」: the front photo drawn again on the frozen model.
+        # One that does not match is set aside and drawn again on the same model; the model is never fitted to it
+        for k, v in limits.items():
+            monkeypatch.setattr(g, k, v)
+        monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_009': dict(front_ok=d3, freeze_model=True)})
+        cv2.imwrite(str(front), im, [cv2.IMWRITE_JPEG_QUALITY, 80]); d4 = ns.front_digest(str(ph))
+        r = go()
+        assert r['state'] == 'DRAW' and '模型凍結' in r['why'] and calls == [d1, d2], r['why']
+        assert state['front_loop']['model'] == d2 and state['model_fit'] == d2 and not front.exists()
+        assert (ws / 'v001' / 'front_tries' / f'03_{d4}.jpg').exists() or any(d4 in f for f in os.listdir(ws / 'v001' / 'front_tries'))
+        for k in limits:                                                  # the next one matches the frozen model: Claude looks
+            monkeypatch.setattr(g, k, 999.0)
+        cv2.imwrite(str(front), im, [cv2.IMWRITE_JPEG_QUALITY, 75])
+        r = go()
+        assert r['state'] == 'REVIEW' and calls == [d1, d2] and state['model_fit'] == d2 and state['front_loop']['model'] == d2
     finally:
         shape_guide.use_model(os.path.join(os.path.dirname(shape_guide.__file__), 'data', 'mh_template.npz'))   # the default model for the tests after
 
@@ -1208,3 +1224,18 @@ def test_a_right_diagonal_with_another_head_is_named_when_it_is_drawn(synth_set,
     assert g.opposite_head(P, g.FULL[45], L, figure) is None                                 # the left ones are drawn first
     os.remove(os.path.join(photos, g.FULL[45] + '.jpg'))
     assert g.opposite_head(g.Photos(photos), g.FULL[225], L, figure) is None                 # nothing opposite yet
+
+
+def test_the_look_sheet_centres_the_head_on_itself(tmp_path):
+    """her original look (the person's input, 2026-12-04) stands with the arms slanting down: a hand in the trunk's band
+    pulled the centre the pieces were cut on off the head, and half the face was cut away. The head is cut on its own centre"""
+    im = np.full((1000, 800, 3), 255, np.uint8)
+    cv2.rectangle(im, (370, 100), (430, 180), (60, 60, 60), -1)          # the head, centred at x 400
+    cv2.rectangle(im, (340, 180), (460, 950), (90, 90, 90), -1)          # the body
+    cv2.rectangle(im, (460, 520), (780, 560), (90, 90, 90), -1)          # one hand slanting down into the trunk's band
+    p = str(tmp_path / 'look.jpg'); cv2.imwrite(p, im)
+    out = g.look_sheet(p, str(tmp_path / 'sheet.jpg'))
+    sheet = cv2.imread(out); head = sheet[:, :sheet.shape[1] // 2 - 6]
+    dark = np.flatnonzero((head.min(2) < 120).any(0))
+    centre = (dark[0] + dark[-1]) / 2
+    assert abs(centre - head.shape[1] / 2) < head.shape[1] * 0.05, (centre, head.shape[1])

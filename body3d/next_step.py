@@ -247,6 +247,11 @@ def orders():
     a bottom in body3d/data/wear, and their colours in the model picture). Every figure's model wears all three
     "follow": true: the front photo and the model follow each other (draw_step): a front photo on the model of the
     build, the model fitted to it, the next photo on the fitted model, Claude's review, both locked
+    "freeze_model": true: the front photo is drawn again but the model stays as it is (the person, 2026-12-04: 「這時候
+    要開正面照，但是模型要freeze」): a front photo that does not match it is set aside and drawn again on the same model,
+    the model is never fitted to it
+    "look": "<file in the workspace>": her original look for a front photo drawn again (the person, 2026-12-04: 「正面照帶她
+    原本的長相圖，後面衍生的圖都有模型的影像，不能用」): that file is the look, and no old close-ups go with it
     "front_ok": "<digest>" (+ "front_ok_why"): Claude releases that front photo; "front_redo": {"digest", "note"}:
     Claude sends that front photo back with what to change
     "canvas": N: the image tool draws on an N x N canvas (guides and reference photos are laid on it)
@@ -493,7 +498,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     # digest, so a released photo and its model stay as they are
     order_ = orders().get(f'{(agent or "").lower()}/{avatar}') or {}
     follow = bool(order_.get('follow') or ((state or {}).get('staged') or {}).get('follow'))
-    fit_note = None; loop = {}; loop_say = ''
+    fit_note = None; loop = {}; loop_say = ''; frozen = False
     if follow:
         # stage 1.1 is a loop (the user, 2026-11-30): "生正面照，之後改模型，再生正面照，之後改模型，每一個動作都要看有沒有
         # match，ok 就把正面照跟模型 freeze。所以生正面照要用最新的模型". Three small steps at least: the 1st front photo
@@ -504,6 +509,8 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         loop = state.setdefault('front_loop', {}) if state is not None else {}
         if loop.get('model'):
             model['fitted'] = loop['model']
+        # the person, 2026-12-04: 「這時候要開正面照，但是模型要freeze」: the front photo is drawn again on the model as it is
+        frozen = bool(order_.get('freeze_model') and loop.get('model'))
         front = os.path.join(photos, ALL33[0] + '.jpg'); cache = os.path.join(ws, 'model'); fd = front_digest(photos)
         if state is not None and fd and not front_released(ws, n, photos, state):
             P_ = guides.Photos(photos); guides.the_model(model, cache)
@@ -514,6 +521,8 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                 # fitted: that photo is the pretty one the model is fitted to, whole, and the next is drawn on the fitted
                 # model. ('build': a photo seen while the model followed the face alone, guides 1.12.0: fitted again)
                 seen = loop.setdefault('seen', {}); on = seen.setdefault(fd, loop.get('guide'))
+                if frozen:                             # drawn on the frozen model, whatever the last guide showed
+                    on = seen[fd] = loop['model']
                 if on == 'build':
                     on = seen[fd] = None; loop.pop('matched', None)
                     if loop.get('model') == fd:
@@ -525,12 +534,12 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                         _, rec = model_build.fit(front, {k: v for k, v in model.items() if k not in ('follow', 'fitted', 'face')} or None, cache, say=lambda *_: None)
                         loop['model'] = model['fitted'] = fd; guides.the_model(model, cache)
                         return rec
-                    if not loop.get('model') or (on is None and loop['model'] != fd):
+                    if not frozen and (not loop.get('model') or (on is None and loop['model'] != fd)):
                         # no model yet; or a photo not drawn on a fitted model while an older photo's model is still on
                         # record (that photo was sent back): this photo is the one the model follows
                         fit_note = fit_to()
                     res = left(); ok = not any(x['level'] == 'FAIL' for x in res)
-                    if on is not None and not ok and loop['model'] != fd:
+                    if not frozen and on is not None and not ok and loop['model'] != fd:
                         fit_note = fit_to(); res = left(); ok = not any(x['level'] == 'FAIL' for x in res)
                 except Exception:
                     import traceback
@@ -545,11 +554,14 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                 loop['left'] = [dict(item=x['item'], value=x['value'], limit=x['limit'], unit=x['unit'], level=x['level']) for x in res]
                 numbers = '；'.join(f'{x["item"]} {x["value"]:.1f} {x["unit"]}（門檻 {x["limit"]:g}）' for x in res)
                 if on is None or not ok:
-                    if not ok and on is not None and len(seen) >= FRONT_TRIES and not go_given(state, order_):
+                    tries_ = os.path.join(vdir(ws, n), 'front_tries')
+                    # a frozen model: the tries of this version count (the photos drawn before, on another model, do not)
+                    tried = len(os.listdir(tries_)) + 1 if frozen and os.path.isdir(tries_) else 1 if frozen else len(seen)
+                    if not ok and on is not None and tried >= FRONT_TRIES and not go_given(state, order_):
                         return stop(ws, state, agent or '', avatar or os.path.basename(ws),
-                                    f'正面照畫了 {len(seen)} 張，模型也跟著調了，照片和最新的模型還是對不上（{numbers}）。', me, kind='front')
+                                    f'正面照畫了 {tried} 張，' + ('模型凍結沒有動' if frozen else '模型也跟著調了') + f'，照片和最新的模型還是對不上（{numbers}）。', me, kind='front')
                     # this photo is set aside (kept, not deleted) and the next one is drawn on the newest model
-                    tries_ = os.path.join(vdir(ws, n), 'front_tries'); os.makedirs(tries_, exist_ok=True)
+                    os.makedirs(tries_, exist_ok=True)
                     if not os.path.isfile(look) or (on is None and guides.wears()):
                         # the 1st front photo is how she looks: the next ones are drawn like her. Drawn on the dressed
                         # model, it is the pretty one the model was just fitted to: it replaces an older look
@@ -558,7 +570,9 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                             os.remove(sheet)
                     os.replace(front, os.path.join(tries_, f'{len(seen):02d}_{fd}.jpg'))
                     loop['guide'] = loop['model']
-                    loop_say = (f'第 {len(seen)} 張正面照（{"照還沒配合的模型畫的" if guides.wears() else "沒有模型圖畫的"}）收下了，'
+                    loop_say = (f'這一版第 {tried} 張正面照和模型沒有對上（{numbers}）。模型凍結，不照它調：下一張正面照照同一張模型圖重畫；'
+                                '這一張留在 front_tries/，沒有刪。') if frozen else \
+                               (f'第 {len(seen)} 張正面照（{"照還沒配合的模型畫的" if guides.wears() else "沒有模型圖畫的"}）收下了，'
                                 f'模型整個照它調好了（{numbers}）。' if on is None else
                                 f'第 {len(seen)} 張正面照和模型沒有對上，模型又照它調了一次，還是差（{numbers}）。') \
                         + '下一張正面照拿最新的模型圖當底圖畫；這一張留在 front_tries/，沒有刪。'
@@ -1176,31 +1190,25 @@ def decide(ws, avatar, agent, name, template, state):
         if (state.get('report_to') or {}).get('kind') == 'issue':
             state.pop('report_to')                     # the issues are closed: reports go to the Drive's message/
         keep = order.get('keep')
+        given_look = os.path.join(ws, order['look']) if order.get('look') else None
         if keep is not None and not keep:              # nothing is kept: all 33 are drawn again, the front photo first
-            look = os.path.join(new, LOOK)             # (the user, 2026-11-29: the front photo has to match its guide too)
-            # drawn again once already: the look is the first one (kept in the version that redraw began in), not the
-            # redraw. Gemini's v036 front photo passed every check and was another person (the user, 2026-11-30)
-            kept = [os.path.join(d, LOOK) for _, d in reversed(vs) if os.path.isfile(os.path.join(d, LOOK))]
-            src = kept[0] if kept else os.path.join(photos, ALL33[0] + '.jpg')
-            # the old close-ups too (Gemini, 2026-11-30: the close-ups were drawn from the small face of the new
-            # full-body photo, four generations of image-to-image, and the look and the rendering drifted): from the
-            # photos the first look came from
-            first = [n_ for n_, d in vs if os.path.isfile(os.path.join(d, LOOK))]
-            heads = [os.path.join(d, LOOK_HEADS) for _, d in reversed(vs) if os.path.isdir(os.path.join(d, LOOK_HEADS))]
-            if not heads:
-                older = [os.path.join(d, 'photos') for n_, d in vs if (not first or n_ < first[0]) and has_photos(os.path.join(d, 'photos'))]
-                heads = [older[-1] if older else photos]
             import state_page
             return dict(state='DRAW', why=state_page.FRESH + '：' + order.get('why', '')
                                           + f' {os.path.basename(new)} 不複製任何照片；舊的正面照和 8 張舊的頭部放大圖只留一份當長相的參考（不是輪廓，不要照它的站姿）',
-                        steps=[f'mkdir -p {q(new + "/photos")} {q(os.path.join(new, LOOK_HEADS))} && cp {q(src)} {q(look)} && '
-                               f'cp {q(heads[0])}/head_*.jpg {q(os.path.join(new, LOOK_HEADS))}/', me])
+                        steps=[f'mkdir -p {q(new + "/photos")} && ' + look_copy(vs, photos, new, given_look), me])
         if keep:                                       # only the photos that define the figure; the rest is drawn again
             copy = ' '.join(q(os.path.join(photos, k + '.jpg')) for k in keep)
+            # the front photo drawn again with the rest kept (the person, 2026-12-04: 「應該是標準的1.1 到1.5」): it gets
+            # her look the way a figure drawn again from nothing does. Without it the image tool had the model's five
+            # sides alone to draw her from
+            front_again = ALL33[0] not in keep
             return dict(state='DRAW', why='Claude 要這個 avatar 照新的輪廓圖重畫：' + order.get('why', '')
                                           + f' 只把 {"、".join(keep)} 複製到 {os.path.basename(new)}（它們是這個人物的定義，不要重畫），'
-                                          '其餘的照片下一步起一段一段照輪廓圖畫',
-                        steps=[f'mkdir -p {q(new + "/photos")} && cp {copy} {q(new + "/photos")}/', me])
+                                          '其餘的照片下一步起一段一段照輪廓圖畫'
+                                          + (('；她原本的長相圖留一份當長相的參考（不是輪廓，不要照它的站姿）' if given_look else
+                                              '；舊的正面照和舊的頭部放大圖只留一份當長相的參考（不是輪廓，不要照它的站姿）') if front_again else ''),
+                        steps=[f'mkdir -p {q(new + "/photos")} && cp {copy} {q(new + "/photos")}/'
+                               + (' && ' + look_copy(vs, photos, new, given_look) if front_again else ''), me])
         src = photos
         if order.get('from') and has_photos(os.path.join(vdir(ws, int(order['from'])), 'photos')):
             # Claude names the version to go on from (Gemini: v039, its 33 photos as the image tool gave them; the
@@ -1432,6 +1440,30 @@ def decide(ws, avatar, agent, name, template, state):
         message_step(ws, agent, issue, title='求救'),
         f'確認這一版的結果包已在雲端硬碟 {drive_dir(ws, cn)}',
         f'{me} --waiting-message   # 登記等待；Claude 改好程式後 next_step 會叫你 pull、重跑'])
+
+
+def look_copy(vs, photos, new, given=None):
+    """the shell command that puts her look into version folder `new`, for a front photo drawn again: her old front
+    photo as LOOK and her old enlarged heads in LOOK_HEADS (vs: the versions so far, photos: the newest photos). An
+    order's `look` (given) is her original look: it alone, no old close-ups (every photo drawn since carries the model)"""
+    q = shlex.quote
+    look = os.path.join(new, LOOK)                     # (the user, 2026-11-29: the front photo has to match its guide too)
+    if given:
+        return f'cp {q(given)} {q(look)}'
+    # drawn again once already: the look is the first one (kept in the version that redraw began in), not the
+    # redraw. Gemini's v036 front photo passed every check and was another person (the user, 2026-11-30)
+    kept = [os.path.join(d, LOOK) for _, d in reversed(vs) if os.path.isfile(os.path.join(d, LOOK))]
+    src = kept[0] if kept else os.path.join(photos, ALL33[0] + '.jpg')
+    # the old close-ups too (Gemini, 2026-11-30: the close-ups were drawn from the small face of the new
+    # full-body photo, four generations of image-to-image, and the look and the rendering drifted): from the
+    # photos the first look came from
+    first = [n_ for n_, d in vs if os.path.isfile(os.path.join(d, LOOK))]
+    heads = [os.path.join(d, LOOK_HEADS) for _, d in reversed(vs) if os.path.isdir(os.path.join(d, LOOK_HEADS))]
+    if not heads:
+        older = [os.path.join(d, 'photos') for n_, d in vs if (not first or n_ < first[0]) and has_photos(os.path.join(d, 'photos'))]
+        heads = [older[-1] if older else photos]
+    return (f'mkdir -p {q(os.path.join(new, LOOK_HEADS))} && cp {q(src)} {q(look)} && '
+            f'cp {q(heads[0])}/head_*.jpg {q(os.path.join(new, LOOK_HEADS))}/')
 
 
 def unlock_for_wear(ws, state, order, n):
