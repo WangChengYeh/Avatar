@@ -314,12 +314,20 @@ def add_targets(old, new):
     return out
 
 
+def face_key(face):
+    """the name a tuned face is kept under: its id and what it is. By the id alone a face sent again under the same
+    name with other targets got the model built for the first one"""
+    import hashlib
+    body = json.dumps(sorted((k, round(float(v), 4)) for k, v in (face.get('targets') or {}).items()))
+    return f"{face['id']}_{hashlib.sha1(body.encode()).hexdigest()[:8]}"
+
+
 def with_face(npz, record, face, cache, say=print):
     """the model `record` (in `npz`) with a tuned face laid over it: {'id': a name, 'targets': {...}} from model_face.py
     (the person, 2026-12-04: 「AI 生圖，模型調完，要再AI 重生，模型再調」: the model is tuned on the close-ups, the close-ups
     are drawn again on the tuned model, and so on until Claude's review passes). Made once per id, beside the model it
     starts from; its record keeps where that model stands in the picture and says which face it carries"""
-    d = os.path.join(cache, f"{'fitted_' + str(record['fitted_to']) if record.get('fitted_to') else 'build'}_face_{face['id']}")
+    d = os.path.join(cache, f"{'fitted_' + str(record['fitted_to']) if record.get('fitted_to') else 'build'}_face_{face_key(face)}")
     out, rec = os.path.join(d, 'mh_template.npz'), os.path.join(d, 'model.json')
     if os.path.exists(out) and os.path.exists(rec):
         return out, json.load(open(rec, encoding='utf-8'))

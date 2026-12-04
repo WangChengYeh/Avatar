@@ -282,6 +282,7 @@ HI = np.array([min(CAP, SOFT_CAP.get(k, CAP)) for k in names])      # FACE_CAP: 
 w = {k: 0.0 for k in names}
 if len(_a) > 3 and _a[3] != '-': w.update({k: v for k, v in json.load(open(_a[3]))['weights'].items() if k in w})
 # a drawn "45 deg" close-up is not exactly at 45 deg: find how far each diagonal photo is turned, and look at the model from there
+TURN_MAX = float(os.environ.get('FACE_TURN_MAX', 6))   # degrees; v130's close-ups pushed a search of 15 to its ends (-11, +15) and put the model 10 mm beside the face
 _Ws = place(fr.mesh(w, S), dz_of(w)); _Hc = _Ws[face].mean(0)[None]; TURNED = {}
 def _cam(c, dphi):
     c2 = dict(c, phi=c['phi'] + dphi); c2['cu'] = c['cu'] + float(camera.project(_Hc, c)[0][0] - camera.project(_Hc, c2)[0][0]); return c2
@@ -289,11 +290,27 @@ _Ls = landmarks(_Ws); _inner = np.setdiff1d(np.arange(468), np.r_[np.unique(fd['
 _near = {'head_045deg': _inner[_Ls[_inner, 0] > my[0] - 0.005], 'head_315deg': _inner[_Ls[_inner, 0] < my[0] + 0.005]}
 for _n in ('head_045deg', 'head_315deg'):
     _c0 = cams[_n]; _best = None
-    for _d in np.arange(-15.0, 15.01, 1.0):
+    for _d in np.arange(-TURN_MAX, TURN_MAX + 0.01, 1.0):
         cams[_n] = _cam(_c0, _d); _col, _row = camera.project(_Ls[_near[_n]], cams[_n]); _cost = float(np.median(np.hypot(_col - vis45[_n][_near[_n], 0], _row - vis45[_n][_near[_n], 1])))       # by the features inside the face, not by the outline: the outline is what is being fitted
         if _best is None or _cost < _best[0]: _best = (_cost, float(_d))
     cams[_n] = _cam(_c0, _best[1]); TURNED[_n] = _best[1]
 print('the diagonal photos are turned by ' + ', '.join(f'{k[5:8]}: {v:+.0f} deg' for k, v in TURNED.items()) + ' from their names', flush=True)
+# each close-up is drawn on its own: the AI may set the head a few millimetres further forward or back in one than in
+# another (Gemini v130: the two side close-ups put it 10 mm apart, and the diagonals wanted it 12 mm further back
+# than both). A view keeps its own sideways place, found from what the shape fit does not move: the diagonals from
+# the features inside the face (MediaPipe), the sides from the line of the face as a whole (a shift only, never its shape)
+SHIFTED = {}
+if os.environ.get('FACE_SHIFT', '1') != '0':
+    _dz = dz_of(w); _Ws = place(fr.mesh(w, S), _dz); _Ls = landmarks(_Ws)
+    for _n in ('head_045deg', 'head_315deg'):
+        if _n in vis45:
+            _col, _row = camera.project(_Ls[_near[_n]], cams[_n]); _dx = float(np.median(vis45[_n][_near[_n], 0] - _col))
+            cams[_n] = dict(cams[_n], cu=cams[_n]['cu'] + _dx); SHIFTED[_n] = _dx / cams[_n]['s'] * 1000
+    for _n, (_c, _m) in side.items():
+        _dirn, _rows, _ph = INFO[_n]; _mo = side_edge_model(_Ws, cams[_n], _rows, _dirn); _dx = float(np.nanmedian(_ph - _mo))
+        cams[_n] = dict(cams[_n], cu=cams[_n]['cu'] + _dx); SHIFTED[_n] = _dx / cams[_n]['s'] * 1000
+    side = {n_: (cams[n_], m_) for n_, (c_, m_) in side.items()}
+    print('each close-up set sideways by ' + ', '.join(f'{k[5:8]}: {v:+.1f} mm' for k, v in SHIFTED.items()), flush=True)
 W_START = dict(w); dz = dz_of(w); lb = np.array([0.0 if k in ONE else -1.0 for k in names]); print('median/90% mm; outlines used: 000 045 090 270 315'); say('locked', {k: 0.0 for k in names}, dz_of({k: 0.0 for k in names})); say('start', w, dz)
 for it in range(ROUNDS):
     r0 = resid(w, dz); n_ = len(names); A = np.zeros((len(r0), n_)); x0 = np.array([w[k] for k in names])
