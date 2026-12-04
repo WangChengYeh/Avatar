@@ -103,6 +103,32 @@ def closeup_reference(photos, angle):
     return cv2.warpAffine(full, M, (W, H), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
 
 
+def facing_reversed(im, ref, margin=0.05):
+    """a close-up drawn the wrong way round: the outline of its head (the top 45 % of the frame from the crown, scaled
+    to one size) lies on the spec reference's (closeup_reference) better mirrored than as it is. ChatGPT avatar_001
+    v124-v125: head_270deg drawn facing left like the 90 deg one, head_135deg and head_315deg each like the opposite
+    diagonal. The sheet handed the drawn photo back as the base and five rounds redrew it the same wrong way: as drawn
+    0.70-0.76 against 0.89-0.98 mirrored; the right ones (ChatGPT v121-v125, Gemini v144, v148) 0.87-0.99 as drawn
+    and at most 0.78 mirrored. The front and the back are nearly their own mirror and are never taken as reversed"""
+    def head(x):
+        m = ct.segment(x)[0]
+        rows = np.flatnonzero(m.any(1))
+        if len(rows) < 10:
+            return None
+        band = m[rows[0]:rows[0] + int(0.45 * m.shape[0])]
+        cols = np.flatnonzero(band.any(0))
+        if len(cols) < 10:
+            return None
+        return cv2.resize(band[:, cols[0]:cols[-1] + 1].astype(np.uint8), (128, 128), interpolation=cv2.INTER_NEAREST) > 0
+    if im is None or ref is None:
+        return False
+    a, b = head(im), head(ref)
+    if a is None or b is None:
+        return False
+    iou = lambda x, y: (x & y).sum() / max(1, (x | y).sum())
+    return bool(iou(a[:, ::-1], b) > iou(a, b) + margin)
+
+
 def tilted_reference(photos, name, vs=0.01):
     """the tilted photo with the outline the level ring implies (green): the body the eight level photos carve,
     seen by the spec camera of this tilted view. Where the person reaches past the green line, the level ring and
@@ -343,6 +369,14 @@ def make(photos, out, leaves, released=()):
         src = os.path.join(photos, p + '.jpg')
         if os.path.exists(src):
             shutil.copy2(src, os.path.join(dst, 'photos', p + '.jpg'))
+        hm = re.match(r'head_(\d{3})deg$', p)
+        href = closeup_reference(photos, int(hm.group(1))) if hm and int(hm.group(1)) in FULL else None
+        if href is not None and os.path.exists(src) and facing_reversed(cv2.imread(src), href):
+            # the base handed to the image AI is what the photo should look like, not the one drawn the wrong way
+            cv2.imwrite(os.path.join(dst, 'photos', p + '.jpg'), href, [cv2.IMWRITE_JPEG_QUALITY, 95])
+            lines += ['- **問題**：臉朝錯邊（信心高）：這張畫成左右相反，左右翻過來才和同角度全身照的頭對得上。照著它重畫，畫幾次都一樣錯',
+                      f'- **怎麼修**：**這一張的底圖 `photos/{p}.jpg` 已經換成同角度全身照的頭放大 4 倍**（不是你上次畫的那張）。'
+                      '照它重畫：臉朝的方向、髮髻和耳朵在左邊還是右邊、頭的大小和位置都和它一樣，細節畫清楚']
         for d in ds:
             lines += [f'- **問題**：{d["cause"]}（{d["item"]}，信心{d["confidence"]}）', f'- **怎麼修**：{d["action"]}']
             ev = d.get('evidence', {})
@@ -373,9 +407,8 @@ def make(photos, out, leaves, released=()):
                              '輪廓，是**上限**：人物的位置、大小、俯仰要和綠線一致，整個人要在綠線以內；超出綠線的部分重建時會被切掉。'
                              '真實的身體比綠線瘦（水平環看不到手臂上下、身體斜角的厚度，外殼在那裡是方塊或厚板），所以人物不會貼滿綠線。'
                              '**不要**把綠線填滿、不要用外殼或重建模型渲染／投影產生照片：那樣的照片過不了第 10i 項「斜角照是外殼形狀」。')
-        m = re.match(r'head_(\d{3})deg$', p)
-        if m and int(m.group(1)) in FULL:
-            ref = closeup_reference(photos, int(m.group(1)))
+        if href is not None:
+            ref = href
             if ref is not None:
                 cv2.imwrite(os.path.join(dst, 'reference', p + '_應該的樣子.jpg'), ref, [cv2.IMWRITE_JPEG_QUALITY, 90])
                 lines.append(f'- **參考圖**：`reference/{p}_應該的樣子.jpg` 是同角度全身圖的頭部依規格放大 4 倍：'

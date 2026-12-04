@@ -197,3 +197,36 @@ def test_the_retouch_sheet_mends_the_photos_furthest_upstream_first(tmp_path):
     assert '## 跟著重畫的放大圖' in text and '`head_045deg.jpg`（跟著 `02_045deg_front_left.jpg`）' in text and '--closeup' in text
     text, redo = sheet(leaves[:1], 'd')                       # nothing upstream is wrong: no list of photos to leave
     assert redo == ['el30_090deg.jpg'] and '先不要動的照片' not in text
+
+
+def test_a_close_up_drawn_the_wrong_way_round_gets_the_spec_head_as_its_base(tmp_path, monkeypatch):
+    """ChatGPT avatar_001 v124-v125: head_270deg was drawn facing left like the 90 deg one (and 135, 315 like the
+    opposite diagonals). The checks failed it on the ears and the mirror, the sheet handed the drawn photo back as the
+    base, and five rounds redrew it the same wrong way. The sheet now says so and hands the spec head instead"""
+    import ai_request
+
+    def side(flip=False):
+        im = np.full((512, 512, 3), 255, np.uint8)
+        cv2.ellipse(im, (256, 200), (70, 90), 0, 0, 360, (60, 50, 40), -1)          # the head
+        cv2.circle(im, (345, 140), 42, (60, 50, 40), -1)                             # the bun, behind
+        cv2.ellipse(im, (186, 215), (22, 12), 0, 0, 360, (150, 170, 200), -1)       # the nose, in front
+        cv2.rectangle(im, (225, 280), (285, 380), (150, 170, 200), -1)               # the neck
+        cv2.rectangle(im, (60, 380), (452, 511), (120, 110, 160), -1)                # the shoulders
+        return im[:, ::-1].copy() if flip else im
+    front = np.full((512, 512, 3), 255, np.uint8)
+    cv2.ellipse(front, (256, 200), (70, 90), 0, 0, 360, (60, 50, 40), -1); cv2.rectangle(front, (60, 380), (452, 511), (120, 110, 160), -1)
+    ref = side()
+    assert not ai_request.facing_reversed(side(), ref)
+    assert ai_request.facing_reversed(side(True), ref)
+    assert not ai_request.facing_reversed(front[:, ::-1].copy(), front)              # a front is its own mirror
+    photos = tmp_path / 'p'; photos.mkdir(); cv2.imwrite(str(photos / 'head_270deg.jpg'), side(True))
+    monkeypatch.setattr(ai_request, 'closeup_reference', lambda photos, angle: ref)
+    leaves = [dict(item='head 270° 耳朵位置', owner='照片', confidence='高', cause='耳朵的位置不同', action='重畫 head_270deg', evidence={})]
+    ai_request.make(str(photos), str(tmp_path / 'out'), leaves)
+    req = tmp_path / 'out' / 'ai_fix_request'
+    assert '臉朝錯邊' in (req / 'AI修圖單.md').read_text(encoding='utf-8')
+    base = cv2.imread(str(req / 'photos' / 'head_270deg.jpg'))
+    assert np.abs(base.astype(int) - ref.astype(int)).mean() < 3                      # the spec head, not the drawn one
+    cv2.imwrite(str(photos / 'head_270deg.jpg'), side())                              # drawn the right way: as it was
+    ai_request.make(str(photos), str(tmp_path / 'o2'), leaves)
+    assert '臉朝錯邊' not in (tmp_path / 'o2' / 'ai_fix_request' / 'AI修圖單.md').read_text(encoding='utf-8')
