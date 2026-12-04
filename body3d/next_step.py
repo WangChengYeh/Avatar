@@ -259,6 +259,7 @@ def orders():
         starts where a new avatar starts); "ladder": "<any word>" does the same once per word
     "ease_to": K: the avatar may go down the ladder of check coefficients as far as K (2026-12-02; without it a passed
         rung waits for Claude, who looks at the result beside the photos first)
+    "ease_straight": true (with "ease_to"): a passed rung goes straight to K, not to the next rung first (2026-12-04)
     "garments": "vNNN" (not developed further, 2026-12-03: a model that wears its clothes needs none): the image tool
     draws the two garment pictures (her clothes alone, from the front and the back
     photo of that version; garment_pictures.py) into <workspace>/garments/. Asked for even under a hold; the 33 photos
@@ -1329,7 +1330,14 @@ def decide(ws, avatar, agent, name, template, state):
                         + [f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘再問一次；Claude 決定之後它會印下一步'])
         # allowed: the next rung, with the same photos (the user, 2026-12-01: "從4倍check 過了，換2倍check，再1倍check").
         # What it makes at this rung stays in its version, to be looked at
-        state['ease_i'] = state.get('ease_i', 0) + 1
+        passed = EASE
+        step_to = state.get('ease_i', 0) + 1
+        if (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('ease_straight'):
+            # straight to the rung "ease_to" names, not one by one (the person, 2026-12-04, Gemini avatar_001 passed
+            # x4 at v135: 「X4 會誤差很大，是不是用X1」「之前不錯的是x1，就用x1」): the photos x1 sends back would
+            # be sent back at x2 first, and drawn twice
+            step_to = max(step_to, max(i for i, x in enumerate(rungs) if x >= float(allowed) - 1e-9))
+        state['ease_i'] = step_to
         nxt = rungs[state['ease_i']]
         note = os.path.join(ws, 'ease.md')
         open(note, 'w', encoding='utf-8').write(
@@ -1341,8 +1349,8 @@ def decide(ws, avatar, agent, name, template, state):
         # a passed rung is not a round that failed: the next rung's rounds are its own (Gemini v074, 2026-12-01: the first
         # run at coefficient 2 was stopped as "5 rounds without a result", four of them from before coefficient 4 passed)
         state['rounds_from'] = cn + 1
-        return dict(state='RUN', why=f'{os.path.basename(cur)} 通過了檢查係數 {rungs[state["ease_i"] - 1]:g}：換下一級 {nxt:g}，同一組照片再量',
-                    steps=[message_step(ws, agent, note, [os.path.join(out, 'gates.json')], title=f'係數{rungs[state["ease_i"] - 1]:g}全過')]
+        return dict(state='RUN', why=f'{os.path.basename(cur)} 通過了檢查係數 {passed:g}：換下一級 {nxt:g}，同一組照片再量',
+                    steps=[message_step(ws, agent, note, [os.path.join(out, 'gates.json')], title=f'係數{passed:g}全過')]
                     + next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
     if gates.get('deliverable'):
         return dict(state='DONE', why=f'{os.path.basename(cur)}：四道關卡全部 0 FAIL，四包都是好的', steps=[
