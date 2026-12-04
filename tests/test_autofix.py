@@ -247,3 +247,25 @@ def test_the_build_of_two_views_names_the_one_drawn_later():
     leaf = lambda item: dict(item=item, action='重畫差最多的那一張：同一身形、同一姿勢')
     assert ai_request.photos_of(leaf('左側 vs 右側 厚度')) == ['07_270deg_right']
     assert ai_request.photos_of(leaf('正面 vs 背面 寬度')) == ['05_180deg_back']
+
+
+def test_a_view_drawn_on_the_flip_of_another_is_told_which_way_to_mend(tmp_path):
+    """ChatGPT avatar_001 v136-v138: told only to redraw the side view that differs most, the right side came out 14 %
+    thinner at the chest and the gap to the left grew from 6 % to 19 %. The sheet says which part, thicker or thinner,
+    by how much, and gives the left side flipped as the body to follow"""
+    import ai_request
+
+    def side(chest):
+        im = np.full((1024, 1024, 3), 255, np.uint8)
+        cv2.circle(im, (512, 120), 60, (60, 50, 40), -1)                                  # the head
+        cv2.rectangle(im, (512 - chest // 2, 180), (512 + chest // 2, 520), (150, 170, 200), -1)   # the trunk
+        cv2.rectangle(im, (470, 520), (555, 980), (70, 70, 70), -1)                       # the legs
+        return im
+    photos = tmp_path / 'p'; photos.mkdir()
+    cv2.imwrite(str(photos / '03_090deg_left.jpg'), side(160)); cv2.imwrite(str(photos / '07_270deg_right.jpg'), side(130))
+    leaves = [dict(item='左側 vs 右側 厚度', owner='照片', confidence='高', cause='身形不一致', action='重畫差最多的那一張', evidence={})]
+    ai_request.make(str(photos), str(tmp_path / 'out'), leaves)
+    req = tmp_path / 'out' / 'ai_fix_request'; text = (req / 'AI修圖單.md').read_text(encoding='utf-8')
+    assert '## 1. 07_270deg_right.jpg' in text and '把胸畫厚' in text and '薄 19%' in text, text
+    flipped = cv2.imread(str(req / 'reference' / '07_270deg_right_應該的身形.jpg'))
+    assert flipped is not None and np.abs(flipped.astype(int) - side(160)[:, ::-1].astype(int)).mean() < 3
