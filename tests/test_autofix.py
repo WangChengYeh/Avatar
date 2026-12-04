@@ -269,3 +269,24 @@ def test_a_view_drawn_on_the_flip_of_another_is_told_which_way_to_mend(tmp_path)
     assert '## 1. 07_270deg_right.jpg' in text and '把胸畫厚' in text and '薄 19%' in text, text
     flipped = cv2.imread(str(req / 'reference' / '07_270deg_right_應該的身形.jpg'))
     assert flipped is not None and np.abs(flipped.astype(int) - side(160)[:, ::-1].astype(int)).mean() < 3
+
+
+def test_the_sheet_says_which_arm_which_way_and_how_much(tmp_path, monkeypatch):
+    """ChatGPT avatar_001 v141-v145: the sheet showed where the arm should be (orange) and five drawings in a row put
+    the far arm flat (-3, -9, +2 deg) where it rises 22 deg. The sheet names the arm, the way and the degrees"""
+    import ai_request as ar
+    size = 1000; im = np.full((size, size, 3), 255, np.uint8)
+    cv2.rectangle(im, (470, 300), (530, 900), (90, 90, 90), -1)                       # a body
+    sh = (np.array([475, 330]), np.array([525, 330]))                                # joined to the body: one figure
+    def arm(pic, s_, deg, length, value):
+        end = s_ + length * np.array([np.cos(np.radians(deg)) * (1 if s_[0] > 500 else -1), -np.sin(np.radians(deg))])
+        cv2.line(pic, tuple(int(v) for v in s_), tuple(int(v) for v in end), value, 24)
+    arm(im, sh[0], -23, 360, (90, 90, 90)); arm(im, sh[1], 0, 360, (90, 90, 90))      # drawn: left down 23, right flat
+    should = np.zeros((size, size), np.uint8)
+    arm(should, sh[0], -23, 360, 1); arm(should, sh[1], 22, 360, 1)                   # the rebuilt arms: right up 22
+    cv2.imwrite(str(tmp_path / 'el30_135deg.jpg'), im)
+    monkeypatch.setattr(ar, 'arm_mask', lambda photos, name, step=0.004: should > 0)
+    got = ar.arm_angles(str(tmp_path), 'el30_135deg')
+    assert abs(got['右'][0] - 22) <= 3 and abs(got['右'][1]) <= 3 and abs(got['左'][0] - got['左'][1]) <= 3
+    src = open(ar.__file__, encoding='utf-8').read()
+    assert "arm_angles(photos, p)" in src and '往上抬' in src and '畫面{word}邊的手臂' in src

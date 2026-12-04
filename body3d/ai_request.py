@@ -304,6 +304,36 @@ def arm_reference(photos, name):
     return out
 
 
+def arm_angles(photos, name):
+    """how each arm of a tilted photo should run and how it is drawn, as the angle above the horizontal of the line from
+    the shoulder to the finger tips in the picture (degrees, up positive), for the arm on the left and on the right of
+    the picture: {'左': (should, drawn), '右': (...)}; {} when it cannot be measured. ChatGPT avatar_001 v141-v145: the
+    sheet said where the arm should be (the orange) and five drawings in a row put the far arm too flat; it said
+    neither which arm nor which way nor how much"""
+    arm = arm_mask(photos, name)
+    im = cv2.imread(os.path.join(photos, name + '.jpg'))
+    if arm is None or im is None or not arm.any():
+        return {}
+    fig = ct.segment(im)[0] > 0
+    cols = np.flatnonzero(fig.any(0))
+    if len(cols) < 20:
+        return {}
+    mid = (cols[0] + cols[-1]) / 2; out = {}
+    ys, xs = np.nonzero(arm)
+    for word, side in (('左', xs < mid), ('右', xs > mid)):
+        if side.sum() < 50:
+            continue
+        x, y = xs[side], ys[side]
+        far = np.abs(x - mid); k = far <= np.percentile(far, 3); t = far >= np.percentile(far, 97)
+        sx, sy = x[k].mean(), y[k].mean(); tx, ty = x[t].mean(), y[t].mean()          # shoulder end, finger end
+        should = float(np.degrees(np.arctan2(sy - ty, abs(tx - sx))))
+        fy, fx = np.nonzero(fig)
+        tip = fx.argmin() if word == '左' else fx.argmax()                                # the drawn hand: the figure's end
+        drawn = float(np.degrees(np.arctan2(sy - fy[tip], abs(fx[tip] - sx))))
+        out[word] = (round(should), round(drawn))
+    return out
+
+
 def arm_mask(photos, name, step=0.004):
     """where the arms of this tilted view should be: the arms the reconstruction builds (arms33: past 20 cm from the
     axis, height from the front view, depth from the top view), elliptical in cross-section, seen by the spec camera
@@ -434,6 +464,11 @@ def make(photos, out, leaves, released=()):
                         lines.append(f'- **手臂參考圖**：`reference/{p}_手臂位置.jpg`：橘色是手臂應該在的位置（重建時手臂只用正面與俯視照建，'
                                      '這是它從這個角度看的樣子）。把手臂畫在橘色裡：從斜上方（俯角）看，伸向鏡頭那隻水平的手臂在畫面上'
                                      '會往手的方向斜向下、而且比肩膀低；從斜下方（仰角）看則相反。不要把手臂畫得在畫面上看起來水平或抬高。')
+                        way = lambda d: f'往上斜 {d}°' if d > 0 else f'往下斜 {-d}°' if d < 0 else '水平'
+                        for word, (should, drawn) in sorted(arm_angles(photos, p).items()):
+                            if abs(should - drawn) >= 5:
+                                lines.append(f'  - **畫面{word}邊的手臂**（從肩膀到指尖）：要{way(should)}，這張畫成{way(drawn)}：'
+                                             f'{"往上抬" if should > drawn else "往下放"} {abs(should - drawn)}°，對齊橘色')
                 lines.append(f'- **參考圖**：`reference/{p}_輪廓上限.jpg`：綠線是 8 張水平全身圖用規格相機雕出的外殼、從這個角度看的'
                              '輪廓，是**上限**：人物的位置、大小、俯仰要和綠線一致，整個人要在綠線以內；超出綠線的部分重建時會被切掉。'
                              '真實的身體比綠線瘦（水平環看不到手臂上下、身體斜角的厚度，外殼在那裡是方塊或厚板），所以人物不會貼滿綠線。'
