@@ -226,19 +226,33 @@ def turn_res(W, n, mm=None):
             if cand and xm is not None: _, r2, v2 = min(cand); out += [(r2 - r)/c['s']*1000, (v2 - v)/c['s']*1000]; pts.append((d, r0 + r, v*d, r0 + r2, v2*d))
             else: out += [0.0, 0.0 if xm is None else float(np.clip((xm[r] - v)/c['s']*1000, -10, 10))]; pts.append((d, r0 + r, v*d, None, None))
     return np.clip(np.array(out), -PCLIP, PCLIP), pts
+# the face's edge on the front, measured on the model the way it is measured on the photo (the person, 2026-12-05: 「成品臉寬
+# 4%，眼睛的比例就會比較小」). MediaPipe puts the photo's oval on the visible edge of her face, where it turns away; the
+# model's oval was its fixed points on the mesh, which lie inside the model's own visible edge (Gemini r1: 2.7 mm a side),
+# so the fit read the model 0.7 mm a side narrower than the photo while it was 2.2 mm wider, and the product's face came
+# out 4 % wider than hers with her eyes in the same place. Each round the model is drawn from the front and MediaPipe
+# finds its oval; how far that lies from the fixed points is added to them (OVB) for the round
+OVB = np.zeros((468, 2)); _FQ = np.load(os.path.join(work, 'mh_prep.npz'))['faces']
+def seen_oval(W):
+    import face_points
+    return face_points.seen_oval(W, _FQ, body, landmarks(W), OV)
+SEEN = os.environ.get('FACE_OVAL_SEEN', '1') != '0'
 def outl(W, n):
     c = cams[n]; mm = model_mask(W, c, PH[n].shape)
     return np.concatenate([np.nan_to_num(d*(edge(mm, rows, d) - ph)/c['s']*1000) for d, rows, ph in PLAN[n]])
 def resid(w, dz, views=USE):
     W = place(fr.mesh(w, S), dz); Lm = landmarks(W)
-    return np.concatenate([np.clip(outl(W, n), -20, 20) for n in views] + [FW*np.clip(outl(W, g), -20, 20) for g in GUARD] + [(FW*OW[:,None]*1000*(Lm[:,:2] - px)).ravel(), 1.0*lips45(Lm)] + [TW*(FW if n in GUARD else 1.0)*turn_res(W, n)[0] for n in USE + GUARD])
+    return np.concatenate([np.clip(outl(W, n), -20, 20) for n in views] + [FW*np.clip(outl(W, g), -20, 20) for g in GUARD] + [(FW*OW[:,None]*1000*(Lm[:,:2] + OVB - px)).ravel(), 1.0*lips45(Lm)] + [TW*(FW if n in GUARD else 1.0)*turn_res(W, n)[0] for n in USE + GUARD])
 def say(tag, w, dz):
     W = place(fr.mesh(w, S), dz); t = []
     for n in GUARD + USE + CHECK:
         d = np.abs(outl(W, n)); d = d[d > 0]; t.append(f'{n[5:8]} {np.median(d):.1f}/{np.percentile(d, 90):.1f}')
     tr = np.concatenate([turn_res(W, n)[0] for n in USE + GUARD]).reshape(-1,2); th = np.hypot(*tr.T); t.insert(0, f'turning points ({len(th)}) {np.median(th):.1f}/{th.max():.1f}')
     Lm_ = landmarks(W); l0 = 1000*np.hypot(*(Lm_[LIPS,:2] - px[LIPS]).T); c0_ = 1000*np.hypot(*(Lm_[CHIN,:2] - px[CHIN]).T); l45 = np.hypot(*lips45(Lm_).reshape(-1,2).T); t.insert(0, f'lips front {np.median(l0):.1f}/{l0.max():.1f} chin front {np.median(c0_):.1f}/{c0_.max():.1f} lips+chin 45 {np.median(l45):.1f}/{np.percentile(l45,90):.1f}')
-    o = 1000*np.hypot(*(landmarks(W)[OV,:2] - px[OV]).T); t.insert(0, f'front face shape {np.median(o):.1f}/{np.percentile(o, 90):.1f}')
+    o = 1000*np.hypot(*(landmarks(W)[OV,:2] + OVB[OV] - px[OV]).T); t.insert(0, f'front face shape {np.median(o):.1f}/{np.percentile(o, 90):.1f}')
+    if SEEN:                                           # how much wider the model's face is than hers, a side, as MediaPipe sees both
+        Lw = landmarks(W)[:, :2] + OVB; mid = (px[33, 0] + px[263, 0]) / 2; sd = OV[np.abs(px[OV, 0] - mid) > 0.035]
+        t.insert(1, f'face wider a side {1000*np.median((Lw[sd, 0] - px[sd, 0])*np.sign(px[sd, 0] - mid)):+.1f}')
     print(f'{tag:>8}: ' + ' | '.join(t), flush=True)
 
 # ---- turning points as corners of the outline itself (a 2-D line), so the chin and the turn under it count too
@@ -346,8 +360,17 @@ if os.environ.get('FACE_SHIFT', '1') != '0':
         cams[_n] = dict(cams[_n], cu=cams[_n]['cu'] + _dx); SHIFTED[_n] = _dx / cams[_n]['s'] * 1000
     side = {n_: (cams[n_], m_) for n_, (c_, m_) in side.items()}
     print('each close-up set sideways by ' + ', '.join(f'{k[5:8]}: {v:+.1f} mm' for k, v in SHIFTED.items()), flush=True)
-W_START = dict(w); dz = dz_of(w); lb = np.array([0.0 if k in ONE else -1.0 for k in names]); print('median/90% mm; outlines used: 000 045 090 270 315'); say('locked', {k: 0.0 for k in names}, dz_of({k: 0.0 for k in names})); say('start', w, dz)
+W_START = dict(w); dz = dz_of(w); lb = np.array([0.0 if k in ONE else -1.0 for k in names]); print('median/90% mm; outlines used: 000 045 090 270 315')
+if SEEN:
+    OVB[:] = seen_oval(place(fr.mesh({k: 0.0 for k in names}, S), dz_of({k: 0.0 for k in names})))
+    print(f'the model\'s face edge as MediaPipe sees it lies {1000*np.median(np.abs(OVB[OV, 0])):.1f} mm (median) from its fixed oval points', flush=True)
+say('locked', {k: 0.0 for k in names}, dz_of({k: 0.0 for k in names}))
+if SEEN:
+    OVB[:] = seen_oval(place(fr.mesh(w, S), dz))
+say('start', w, dz)
 for it in range(ROUNDS):
+    if SEEN and it:
+        OVB[:] = seen_oval(place(fr.mesh(w, S), dz))
     r0 = resid(w, dz); n_ = len(names); A = np.zeros((len(r0), n_)); x0 = np.array([w[k] for k in names])
     for j, k in enumerate(names):
         hi = min(1.0, w[k]+0.3); lo = max(lb[j], w[k]-0.3); A[:, j] = (resid(dict(w, **{k: hi}), dz) - resid(dict(w, **{k: lo}), dz))/(hi - lo)

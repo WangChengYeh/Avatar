@@ -89,3 +89,32 @@ def test_a_tuned_face_is_kept_by_what_it_is_not_only_its_name():
     assert mb.face_key(a) == mb.face_key({'id': 'r1', 'targets': {'chin/chin-height-decr': 0.4}})
     assert mb.face_key(a) != mb.face_key({'id': 'r1', 'targets': {'chin/chin-height-decr': 0.5}})
     assert mb.face_key(a).startswith('r1_')
+
+
+def test_the_models_face_edge_is_where_mediapipe_sees_it_not_its_fixed_points():
+    """the person, 2026-12-05: 「成品臉寬4%，眼睛的比例就會比較小」. The fit compared the photo's oval (MediaPipe, on the edge
+    where her face turns away) with fixed points on the model's mesh. They were found on the template, where they lie on
+    its edge; after the face was fitted (r1: fuller cheeks) the visible edge lay 2.7 mm a side outside them, and the
+    model came out 2.2 mm a side wider than her while the fit read it 0.7 mm narrower. The front drawing sees the width
+    the fixed points miss: a face made 4 % wider with its fixed points left where they were is found that much wider"""
+    import pytest
+    pytest.importorskip('mediapipe')
+    here = os.path.join(os.path.dirname(__file__), '..', 'body3d', 'data')
+    T = np.load(os.path.join(here, 'mh_template.npz')); fd = np.load(os.path.join(here, 'mh_face.npz'))
+    V = T['posed']; W = np.c_[V[:, 0], V[:, 2], -V[:, 1]]                   # x across, y up, z toward the camera
+    Lm = (W[fd['tri']] * fd['w'][..., None]).sum(1); OV = np.unique(fd['oval'])
+    mid = (Lm[33, 0] + Lm[263, 0]) / 2; sd = OV[np.abs(Lm[OV, 0] - mid) > 0.035]
+    side = np.sign(Lm[sd, 0] - mid)
+    d0 = fpt.seen_oval(W, T['faces'], T['body'], Lm, OV)
+    wide = W.copy(); wide[:, 0] = mid + 1.04 * (W[:, 0] - mid)
+    d1 = fpt.seen_oval(wide, T['faces'], T['body'], Lm, OV)                  # the same fixed points: they did not follow
+    grew = 1000 * (d1[sd, 0] - d0[sd, 0]) * side
+    assert d0.any() and np.median(grew[side < 0]) > 1.5 and np.median(grew[side > 0]) > 1.5      # about 2.8 mm a side
+    rest = np.setdiff1d(np.arange(len(Lm)), sd)
+    assert not d1[rest].any() and not d1[:, 1].any()                         # nothing else moves, and never up or down
+    src = open(os.path.join(os.path.dirname(__file__), '..', 'body3d', 'model_face.py'), encoding='utf-8').read()
+    assert 'Lm[:,:2] + OVB - px' in src and 'OVB[:] = seen_oval(' in src       # the fit's front term uses it, every round
+    fuse = open(os.path.join(os.path.dirname(__file__), '..', 'body3d', 'steps', 'headfuse.py'), encoding='utf-8').read()
+    assert 'EDGE_SEEN = True' in fuse and 'face_points.seen_oval(V, faces, body, Tl' in fuse    # and the rebuild's warp of the head
+    left = d1[sd][side < 0, 0]; right = d1[sd][side > 0, 0]
+    assert np.ptp(left) == 0 and np.ptp(right) == 0                          # one value a side: no point pulled on its own

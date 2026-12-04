@@ -206,6 +206,9 @@ def seen_profile(cams, work, x_mid):
     return at
 
 
+EDGE_SEEN = True                 # the template's face edge as MediaPipe sees it, not its fixed oval points (2.66.24)
+
+
 def fit_template(V, faces, body, fd, px, carved, ycut, side=False, seen=None):
     """the template's head (vertices V, pipeline frame) onto the face whose landmarks are px (m, frontal x, y).
     side: the line of the face seen from the side (forehead, nose, lips, chin) is taken from the carved head too, or,
@@ -213,6 +216,24 @@ def fit_template(V, faces, body, fd, px, carved, ycut, side=False, seen=None):
     tri = np.array([t for f in faces if body[f].all() for t in (f[[0, 1, 2]], f[[0, 2, 3]])])
     T = trimesh.Trimesh(V, tri[(V[tri][:, :, 1] > ycut - 0.06).all(1)], process=False)
     Tl = (V[fd['tri']] * fd['w'][..., None]).sum(1)
+    edge = 0.0
+    if EDGE_SEEN and 'oval' in getattr(fd, 'files', fd):
+        # the edge of the face where the photo's is (the person, 2026-12-05: 「成品臉寬4%，眼睛的比例就會比較小」).
+        # MediaPipe puts the photo's oval on the visible edge of her face, where it turns away. The template's oval is
+        # fixed points on the mesh, and after the face is fitted (Gemini r1: fuller cheeks) they lie inside its own
+        # visible edge: the warp below put them on her edge and the model's edge 3 mm a side outside it (the product's
+        # face 4-5 % wider than her photo from the temples to the chin, her eyes in the same place). The template is
+        # drawn from the front and MediaPipe finds its oval the way it found hers; across, on the sides of the face,
+        # that is the template's oval here
+        try:
+            if os.path.join(HERE, '..') not in sys.path:
+                sys.path.insert(0, os.path.join(HERE, '..'))
+            import face_points
+            seen_ = face_points.seen_oval(V, faces, body, Tl, np.unique(fd['oval']))
+            edge = float(np.median(np.abs(seen_[seen_[:, 0] != 0, 0]))) if seen_.any() else 0.0
+            Tl = Tl.copy(); Tl[:, :2] += seen_
+        except Exception:
+            edge = 0.0
     X, Y = Tl[:, :2], px
     mx, my = X.mean(0), Y.mean(0)
     sc = float(np.sqrt(((Y - my) ** 2).sum() / ((X - mx) ** 2).sum()))
@@ -256,7 +277,8 @@ def fit_template(V, faces, body, fd, px, carved, ycut, side=False, seen=None):
             line = dict(side_line_mm=dict(forehead=at(10), nose_bridge=at(168), nose_tip=at(1), upper_lip=at(0), lower_lip=at(17)))
     return trimesh.Trimesh(t0 + d, T.faces, process=False), dict(
         scale=sc, shift_mm=[round(1000 * float(v), 1) for v in (my[0] - mx[0], my[1] - mx[1], dz)],
-        landmarks_off_mm=round(1000 * float(np.median(np.linalg.norm(res[:, :2], axis=1))), 1), eyes=None, **line)
+        landmarks_off_mm=round(1000 * float(np.median(np.linalg.norm(res[:, :2], axis=1))), 1), eyes=None,
+        face_edge_seen_mm=round(1000 * edge, 1), **line)
 
 
 def solid(mesh, lo, n, samples=1500000):
