@@ -280,3 +280,20 @@ def test_a_release_is_put_together_with_its_number_in_every_name(tmp_path):
     assert '沒有達到' in open(os.path.join(tmp_path, 'torn', 'Release 0.3', 'gemini_avatar_001_release_0.3_README.md'), encoding='utf-8').read()
     assert release.main([str(out), '--agent', 'chatgpt', '--release', '0.2', '--seen', str(seen), '--to', str(tmp_path / 'two'), '--no-demos', '--review', str(review)]) == 0
     assert os.path.exists(os.path.join(tmp_path, 'two', 'Release 0.2', 'chatgpt_avatar_001_release_0.2_QUALITY.md'))
+
+
+def test_the_side_line_is_read_between_her_own_brows_and_chin(tmp_path):
+    """Gemini avatar_001 v150: the fixed shares of the figure's height put the 'brow' band 7.7 cm above her brows (her
+    bun counts in the height); it measured the hair at the top of her forehead (-7.5, -9.2 mm, FAIL) where the brows
+    were -1.9, -2.3 mm. The rows come from the frontal close-up's landmarks the reconstruction kept"""
+    import json
+    import numpy as np
+    import feature_compare as fc
+    fd = np.load(os.path.join(os.path.dirname(fc.__file__), 'data', 'mh_face.npz'))
+    lm = np.zeros((478, 3)); lm[:, 1] = 500
+    lm[np.unique(np.r_[fd['brow_l'].ravel(), fd['brow_r'].ravel()]), 1] = 400; lm[152, 1] = 700
+    np.save(tmp_path / 'face_lm33.npy', lm)
+    cams = {'head_000deg': dict(cu=500, cv=1000, s=1000)}
+    brow, chin = fc.face_rows(str(tmp_path), cams)
+    assert abs(brow - 0.6) < 1e-9 and abs(chin - 0.3) < 1e-9
+    assert fc.face_rows(str(tmp_path / 'none'), cams) is None           # no landmarks: the fixed shares, as before
