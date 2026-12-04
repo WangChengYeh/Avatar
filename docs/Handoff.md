@@ -10,40 +10,37 @@
 - 改這一頁和改程式一樣走 PR；每次 session 結束前更新一次「最後更新」。
 - 最下面「持續任務」一節不刪，只更新進度。
 
-最後更新：2026-12-03
+最後更新：2026-12-04
 
-## 現在的狀態（2026-12-03 晚上）
+## 現在的狀態（2026-12-04 中午）
 
-主線是 **body3d 2.65.1、guides 1.14.0**，環境是 **uv 加 Python 3.14**（`uv sync --python 3.14`）。做過什麼、每一版的數字在 [CHANGELOG](../CHANGELOG.md)，這一頁不重複。
+主線是 **body3d 2.66.0、guides 1.15.0**（2.66.1 在 `claude/face-order-fix`，測試中），環境是 **uv 加 Python 3.14**。做過什麼、每一版的數字在 [CHANGELOG](../CHANGELOG.md)，這一頁不重複。
 
-**目標（人在 2026-12-03 定的）：80 分而且九個瑜伽姿勢不破圖才發 Release 0.3，中間不發 0.2.x。** 分數怎麼算見 [Release 的品質分數](Release-Quality.md)。舊照片的分數：Gemini 73（Release 0.2.1）、ChatGPT 69。
+**目標：80 分而且九個瑜伽姿勢不破圖才算 Release 0.3 達到。** 已發的 0.3 都沒有達到：Gemini v124 59 分、ChatGPT v118 52 分（雲端硬碟各自的 `Release 0.3/`，有 Claude 的評價）。
 
-**方向（人在 2026-12-03 定的，照順序）**：模型自己戴頭髮、穿衣服 → 正面照先畫、模型整個配合、再畫、兩個一起鎖住 → 輪廓圖上不要照片 → 頭髮和衣服由模型承接，從照片找它們的做法不再開發。現在的流程寫在[流程與驗收的「分段畫」](Workflow-and-Validation.md)，道理在[技術報告第 11 篇](https://wangchengyeh.github.io/Avatar/papers/11-guides-first.html)。
+**主線的工作：讓模型的臉變成她的（人在 2026-12-04 定的，[第 8 篇第十顆雷](https://wangchengyeh.github.io/Avatar/papers/08-rigging.html)）。** 模型鎖住時只對過正面；成品的頭現在用模型的頭和頭髮（2.66.0），所以臉型就是模型的臉型。做法：`body3d/model_face.py` 用五張頭部放大圖（正面拿整圈臉型和嘴唇，其它四張拿臉對背景的輪廓和輪廓上有名字的點）調一組拉桿 → 出一張五個角度的對照圖 → Claude 一張一張看，加上模型本身和上色後的成品，三樣都過才鎖 → 沒過就把調過的臉（`orders.json` 的 `face`）交回去，執行者重畫判斷要用的那幾張，再調。
 
-- **Gemini avatar_001**（人的 Mac；在 Antigravity 裡跑，base dir `~/Documents/Claude`，程式 `gemini/Avatar/`，工作區 `avatar-run/gemini/avatar_001`，Claude 只讀）：v122 跑完四關後停在 5 輪（第 1 關剩 2 項，都指向俯角照）；原因是兩張水平側面照比模型厚 12–13%，1.3 沒量到（[第 11 篇第十二顆雷](https://wangchengyeh.github.io/Avatar/papers/11-guides-first.html)）。訂單 `restart-ladder-thick-sides-2026-12-04`：33 張複製到 v123，回到係數 4 重新爬（人，2026-12-04：整組重畫就回到最初的狀態；新照片沒有過過係數 4、2）。每過一級等 Claude 看成品；兩張側面照要到係數 1 才會被叫去重畫。正面照 9e10a76dd786 和模型還是鎖住的。**還沒驗證**：側面照重畫之後第 1 關那兩項量到多少；`stage.SIDE_THICK_FAIL` 12 mm 是初值。ChatGPT 的兩張側面照有同樣的問題（係數 2 過、係數 1 不過）。
-- **ChatGPT avatar_001**（人的 Mac；在 ChatGPT 的「工作」裡跑，base dir `~/Documents/ChatGPT`，程式 `avatar/`，工作區 `avatar-run/chatgpt/avatar_001`，Claude 只讀）：v116，訂單 `redraw-on-dressed-model-2026-12-03`，和 Gemini 同一組頭髮和衣服，33 張從正面照重畫。這一組新照片也回到係數 4（`ladder`），`ease_to` 拿掉了；正在畫 1.7。舊模型的鎖留成 `model_lock_before_v116.json`。
-- **兩個執行者會自己停**：ChatGPT 的工作一輪大約一個半小時就結束。每次看訊息順便看：機器上有沒有 `next_step` 在跑、`message/` 超過半小時有沒有進度訊息。停了就告訴人去哪個工具、貼哪一句 `/goal`（[runbook](Agent-Runbook.md#啟動一句-goal第一次交給-agent-時)）。
+- **Gemini avatar_001**（Antigravity，工作區 `~/Documents/Claude/avatar-run/gemini/avatar_001`，Claude 只讀）：v128 在係數 4 四關全過，停著等（WAITING）。v126 照命令 `face-round-1-2026-12-04` 重畫了 45°、90°、270°、315° 的全身照和頭部放大圖，但底圖還是舊的臉（2.66.0 的錯，2.66.1 修）。v127 補畫了 `el30_045deg`、`low20_045deg`。模型沒有鎖新的臉（`model_lock.json` 沒有 `face`）。
+- **ChatGPT avatar_001**（ChatGPT 的「工作」，工作區 `~/Documents/ChatGPT/avatar-run/chatgpt/avatar_001`）：v118 係數 4 過（Release 0.3，52 分），v119 是同一組照片用 2.66.0 重跑，停在上傳那一步；09:18 之後沒有在跑，要人重貼 `/goal`。它的模型臉沒調過，成品的頭是模板的臉型：臉的做法在 Gemini 走通之前不套過來。
+- **兩個執行者會自己停**：每次看訊息順便看機器上有沒有 `next_step` 在跑、`message/` 超過半小時有沒有進度。停了就告訴人去哪個工具、貼哪一句 `/goal`（[runbook](Agent-Runbook.md#啟動一句-goal第一次交給-agent-時)），並在控制台加一則要人動手的事。
 
 ### 下一步（照這個順序）
 
-1. **Gemini v118 跑完四關之後，自己看成品**（[CLAUDE.md](../CLAUDE.md)「一級過了要自己判斷」）：毛病分成照片的和程式的；`release_score.py` 算分，和 73 比。已經看到、要在成品上確認的：各張髮色不一樣（正面深棕，側面和後斜角偏紅銅）；斜角的頭髮離模型 5.8–8.2 mm（門檻 10）。
-2. **ChatGPT v116 的正面照送 REVIEW 時複核**：把模型的點疊上去。緊身褲的褲頭和褲腳高度是照 Gemini 的正面照量的（身高的 8.6%–61.0%），要看和它的正面照對不對得上。
-3. **成品還沒有用模型的頭髮和衣服**（照現在的方向，這是程式上最大的一塊，還沒開始）：重建時頭是照片雕出來的外殼，髮髻和後腦勺會連成一塊；第 4 關分上衣、褲子、皮膚的區域，用的是從照片找回來的衣服輪廓（`figure_garments.of`）。兩處都該改成讀模型穿的那一套。
-4. **新照片上重新看舊毛病還在不在**：耳後的暗帶、從背後看不到耳朵、腋下的深色（第 8 篇「還沒解決的」）；臉比照片寬、下顎偏方；貼圖的接縫。舊照片上量到的數字不再適用。
-5. **頭髮的門檻校正、髮色的量測**：`stage.HAIR_FAIL`（10 mm）是初值；俯視、俯角仰角沒有量頭髮；髮色和膚色各張之間沒有量。等一版跑到底再定。
+1. **合併 2.66.1**（`claude/face-order-fix`：畫輪廓圖的那一步也拿到命令的 `face`，加了測試）。
+2. **等人決定頭部放大圖的底圖**（控制台決定 9）：A 改成模型的頭（放大圖的比例，1 mm 約 2.2 像素），一輪只畫 4 張放大圖；B 照現在的流程重畫 4 張全身照和它們的放大圖（臉的差別在全身底圖上只有 1–3 像素）。決定之後改程式或改命令，再對 Gemini 下第一輪。第一輪的臉在 `~/Documents/Claude/runs/facefit/r1.json`（每根拉桿不超過 0.6）。
+3. **鎖模型的把關還沒接上程式**：`face_points.review_gaps` 寫好了，`next_step` 鎖模型時還不會要那張圖和 Claude 的 review；每一輪的擬合由 Claude 手動跑 `python body3d/model_face.py <work> <out.json> [起點.json] [輪數] [photos]`。
+4. **臉鎖好之後**：Gemini 照鎖住的模型補畫其餘照片，四關，Claude 看成品，做發行版；ChatGPT 用同一套調臉。
+5. **還在的成品毛病**（都是程式的）：髮髻偏尖偏高（模型的頭髮比照片高 11 mm，人說要微調）、正面臉頰的灰色塊、斜角的胸比照片小、背後的暗色。
 
 看到、先不動的小事：手臂擋在衣服前面時，手臂的邊也畫成紅點；模型圖的上衣看起來半透明；衣服的邊只畫不量。
 
 ### 等人決定
 
-- 被模型取代的程式要不要刪：衣服圖（`garment_pictures.py`）、貼圖底圖（`Shape.pasted`）、外殼綠線的輪廓圖、從照片描衣服線。現在只有「少了頭髮、上衣或褲子的模型」還會走到；兩個人物都不會。第 4 關還在用 `figure_garments`，要先做完上面第 3 項才能刪乾淨。
-- 頭部放大圖的底圖要不要也改成模型（現在是同角度全身照的頭放大 4 倍）。
-- 脖子修到這個程度可不可以（2026-12-02 問了，還沒回）。
+- 頭部放大圖的底圖要不要改成模型的頭（控制台決定 9）。
+- 模型要不要帶微笑（成品做任何動作臉上都會帶笑）。
+- 被模型取代的程式要不要刪：衣服圖（`garment_pictures.py`）、貼圖底圖（`Shape.pasted`）、外殼綠線的輪廓圖、從照片描衣服線。第 4 關還在用 `figure_garments`。
 - 「光線跟著相機轉」現在只提醒（> 6），要不要改成不合格。
 - 沒有單機的走法（沒有 Claude 和雲端硬碟的人跑不完）：要不要做、排在哪裡。
-- 舊的：結果包自動附小檔；照片上殘留灰色的檢查；程式造成的重跑算不算輪數。
-
-這台機器上的東西（不進 repo）：MakeHuman 擴充的素材壓縮檔在 `~/Documents/Claude/assets/mpfb_packs/`，安裝和試套的工具在 `~/Documents/Claude/assets/tools/`；新模型的 3D 檔在 `~/Documents/Claude/runs/hair/model/`；「每一段的輪廓圖當照片要過自己那一段」的手動測試在 `~/Documents/Claude/runs/hair/selfcheck4.py`（還沒有變成自動的測試）。
 
 ### 在本機重建（Claude 自己比對用，不動執行者的工作區）
 
