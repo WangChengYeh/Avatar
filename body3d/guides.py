@@ -1553,6 +1553,7 @@ def the_model(build=None, cache=None, front=None):
         import model_build
         import shape_guide
         build = dict(build or {}); follow = bool(build.pop('follow', False)); fitted = build.pop('fitted', None)
+        face = build.pop('face', None)                  # a tuned face laid over the model (model_build.with_face)
         import model_wear
         wear = model_wear.worn(build)                  # what her model wears: names, beside cup, kg and cm
         tint = model_wear.colours(build); shown = build.pop('colours', None)
@@ -1574,6 +1575,8 @@ def the_model(build=None, cache=None, front=None):
                         shape_guide.use_model(base_npz, wear=wear, colours=tint)        # the fit starts from the model of her build
                     npz, record = model_build.fit(front, dict(build or {}), cache, say=lambda *_: None)
                 place = record.get('place')
+        if face and face.get('id') and face.get('targets') and cache and record.get('sliders') and os.path.exists(os.path.join(os.path.dirname(npz), 'mh_face.npz')):
+            npz, record = model_build.with_face(npz, record, face, cache, say=lambda *_: None)
         if os.path.abspath(npz) != os.path.abspath(shape_guide.TEMPLATE) or place != shape_guide.PLACE or wear != shape_guide.WEAR or tint != shape_guide.TINT:
             for k, n in wear.items():
                 model_wear.load(k, n)                  # a name that is not in the repository: no model, said by whoever asked

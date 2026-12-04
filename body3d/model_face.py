@@ -46,7 +46,10 @@ S.update({'neck-z':P2('neck/neck-trans-forward','neck/neck-trans-backward'), 'ne
  'neck-len':P2('neck/neck-scale-vert-incr','neck/neck-scale-vert-decr'), 'neck-y':P2('neck/neck-trans-up','neck/neck-trans-down'),
  'neck-double':P2('neck/neck-double-incr','neck/neck-double-decr'), 'head-z':P2('head/head-trans-forward','head/head-trans-backward')})
 ONE = ONE | {'smile','retract'}
-SKIP = ('head-angle','head-h','head-depth','head-back'); names = [k for k in S if not k.startswith(SKIP)]
+S.update({'eye-push1':L2('eyes/{s}-eye-push1-out','eyes/{s}-eye-push1-in'), 'eye-push2':L2('eyes/{s}-eye-push2-out','eyes/{s}-eye-push2-in'),
+ 'eye-bag':L2('eyes/{s}-eye-bag-out','eyes/{s}-eye-bag-in'), 'brow-z':P2('eyebrows/eyebrows-trans-forward','eyebrows/eyebrows-trans-backward'),
+ 'brow-angle':P2('eyebrows/eyebrows-angle-up','eyebrows/eyebrows-angle-down')})       # the depth of the eye socket, the brow ridge
+SKIP = ('head-angle','head-back'); names = [k for k in S if not k.startswith(SKIP)]
 CAP = 0.6
 fr = mb._Frame(os.path.join(work,'mh_prep.npz'), 1024)
 fd = np.load(os.path.join(_HERE, 'data', 'mh_face.npz')); cams = json.load(open(os.path.join(work,'cams33.json')))
@@ -252,7 +255,7 @@ def turn_res(W, n, mm=None):
     return np.clip(np.array(out), -10, 10), pts
 
 # ---- named points of the face (the person, 2026-12-04: nose tip, chin tip, the hollow at the eye ... found, matched, looked at)
-from face_points import named, FRONT_LM
+from face_points import named, FRONT_LM, SOFT, UPDOWN
 NP = {}
 for n in USE:
     c = cams[n]; d, rows, ph = PLAN[n][0]; NP[n] = (d, int(rows[0]), int(rows[-1]), named(contour(PH[n], n, d, int(rows[0]), int(rows[-1])), c['s'], d, n[5:8] in ('090', '270')))
@@ -262,17 +265,33 @@ def turn_res(W, n, mm=None):
     if n in GUARD:
         Lm = landmarks(W); col, row = camera.project(Lm, c)
         for name, i in FRONT_LM.items():
-            x, y = px[i,0]*c['s'] + c['cu'], c['cv'] - px[i,1]*c['s']; out += [(col[i] - x)/c['s']*1000, (row[i] - y)/c['s']*1000]; pts.append((name, x, y, float(col[i]), float(row[i])))
+            x, y = px[i,0]*c['s'] + c['cu'], c['cv'] - px[i,1]*c['s']; sx = 0.0 if name in UPDOWN else 1.0
+            out += [sx*(col[i] - x)/c['s']*1000, (row[i] - y)/c['s']*1000]; pts.append((name, x, y, float(x + sx*(col[i] - x)), float(row[i])))
         return np.clip(np.array(out), -10, 10), pts
     d, r0, r1, tp = NP[n]; Pm = contour(mm, n, d, r0, r1); tm = named(Pm, c['s'], d, n[5:8] in ('090', '270'))
     for name, (x, y) in tp.items():
-        if name in tm: x2, y2 = tm[name]; out += [(x2 - x)/c['s']*1000, (y2 - y)/c['s']*1000]; pts.append((name, x, y, x2, y2))
+        if name in SOFT and Pm is not None:                              # no exact place along the line: how far the model's line is from her point
+            q = Pm[np.argmin(np.hypot(Pm[:,0] - x, Pm[:,1] - y))]; out += [(q[0] - x)/c['s']*1000, (q[1] - y)/c['s']*1000]; pts.append((name, x, y, float(q[0]), float(q[1])))
+        elif name in tm: x2, y2 = tm[name]; out += [(x2 - x)/c['s']*1000, (y2 - y)/c['s']*1000]; pts.append((name, x, y, x2, y2))
         elif Pm is not None: q = Pm[np.argmin(np.hypot(Pm[:,0] - x, Pm[:,1] - y))]; out += [(q[0] - x)/c['s']*1000, (q[1] - y)/c['s']*1000]; pts.append((name, x, y, None, None))
         else: out += [0.0, 0.0]; pts.append((name, x, y, None, None))
     return np.clip(np.array(out), -10, 10), pts
 TRUST = 4.0; CAP = 0.8; TW = 3.0
 w = {k: 0.0 for k in names}
 if len(_a) > 3 and _a[3] != '-': w.update({k: v for k, v in json.load(open(_a[3]))['weights'].items() if k in w})
+# a drawn "45 deg" close-up is not exactly at 45 deg: find how far each diagonal photo is turned, and look at the model from there
+_Ws = place(fr.mesh(w, S), dz_of(w)); _Hc = _Ws[face].mean(0)[None]; TURNED = {}
+def _cam(c, dphi):
+    c2 = dict(c, phi=c['phi'] + dphi); c2['cu'] = c['cu'] + float(camera.project(_Hc, c)[0][0] - camera.project(_Hc, c2)[0][0]); return c2
+_Ls = landmarks(_Ws); _inner = np.setdiff1d(np.arange(468), np.r_[np.unique(fd['oval']), np.unique(fd['lips'])])
+_near = {'head_045deg': _inner[_Ls[_inner, 0] > my[0] - 0.005], 'head_315deg': _inner[_Ls[_inner, 0] < my[0] + 0.005]}
+for _n in ('head_045deg', 'head_315deg'):
+    _c0 = cams[_n]; _best = None
+    for _d in np.arange(-15.0, 15.01, 1.0):
+        cams[_n] = _cam(_c0, _d); _col, _row = camera.project(_Ls[_near[_n]], cams[_n]); _cost = float(np.median(np.hypot(_col - vis45[_n][_near[_n], 0], _row - vis45[_n][_near[_n], 1])))       # by the features inside the face, not by the outline: the outline is what is being fitted
+        if _best is None or _cost < _best[0]: _best = (_cost, float(_d))
+    cams[_n] = _cam(_c0, _best[1]); TURNED[_n] = _best[1]
+print('the diagonal photos are turned by ' + ', '.join(f'{k[5:8]}: {v:+.0f} deg' for k, v in TURNED.items()) + ' from their names', flush=True)
 W_START = dict(w); dz = dz_of(w); lb = np.array([0.0 if k in ONE else -1.0 for k in names]); print('median/90% mm; outlines used: 000 045 090 270 315'); say('locked', {k: 0.0 for k in names}, dz_of({k: 0.0 for k in names})); say('start', w, dz)
 for it in range(ROUNDS):
     r0 = resid(w, dz); n_ = len(names); A = np.zeros((len(r0), n_)); x0 = np.array([w[k] for k in names])

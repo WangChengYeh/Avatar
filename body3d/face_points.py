@@ -50,8 +50,13 @@ def named(P, s, d, side):
             e = np.arange(i_eye, min(len(up), i_eye + int(60*mm)))
             if len(e) > 5: out['cheek'] = int(e[np.argmax(p[e])])
     return {k: (float(P[i,0]), float(P[i,1])) for k, i in out.items()}
-FRONT_LM = {'nose-tip': 1, 'chin-under': 152, 'mouth-L': 61, 'mouth-R': 291, 'eye-out-L': 33, 'eye-out-R': 263, 'eye-in-L': 133, 'eye-in-R': 362,
+FRONT_LM = {'nose-tip': 1, 'chin-under': 152, 'mouth-L': 61, 'mouth-R': 291, 'eye-out-L': 130, 'eye-out-R': 359, 'eye-in-L': 133, 'eye-in-R': 362,
             'nose-wing-L': 98, 'nose-wing-R': 327, 'brow-L': 105, 'brow-R': 334}       # MediaPipe's points, the front close-up
+                                                        # (33, the usual outer corner, sits on a part of the model no slider moves)
+SOFT = {'forehead', 'cheek', 'upper-lip', 'lower-lip', 'mouth', 'lip-chin-hollow', 'chin-tip'}     # broad rises and dips: no exact place along
+                                                        # the line (her two side photos put the same one 13 mm apart), so what counts
+                                                        # is how far the model's line passes from her point
+UPDOWN = {'brow-L', 'brow-R'}                           # from the front the eyebrow is hair in the picture; the surface under it only has a height
 
 
 def review_gaps(path):

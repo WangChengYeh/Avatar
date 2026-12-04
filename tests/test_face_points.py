@@ -45,3 +45,19 @@ def test_review_gates_the_lock(tmp_path):
     assert fpt.review_gaps(str(f)) == ['000° 不過', '結論不是「過」']
     f.write_text('000：過\n045：過\n090：過\n\n結論：過\n', encoding='utf-8')
     assert fpt.review_gaps(str(f)) == ['270° 沒有寫過或不過', '315° 沒有寫過或不過']
+
+
+def test_targets_laid_over_each_other_cancel_and_stay_within_one():
+    import model_build as mb
+    got = mb.add_targets({'chin/chin-height-incr': 0.5, 'nose/nose-trans-up': 0.3, 'head/head-oval': 0.2},
+                         {'chin/chin-height-decr': 0.7, 'nose/nose-trans-up': 0.9, 'head/head-oval': 0.01, 'mouth/mouth-trans-forward': 0.01})
+    assert got == {'chin/chin-height-decr': 0.2, 'nose/nose-trans-up': 1.0, 'head/head-oval': 0.21}
+    assert mb.add_targets({'cheek/l-cheek-trans-up': 0.4}, {'cheek/l-cheek-trans-down': 0.4}) == {}
+
+
+def test_an_order_with_a_face_hands_it_to_the_model():
+    import next_step
+    face = {'id': 'r1', 'targets': {'chin/chin-height-decr': 0.4}}
+    m = next_step.figure_model({'model': {'cm': 165, 'hair': 'x'}, 'follow': True, 'face': face}, {'front_loop': {'model': 'abc'}})
+    assert m['face'] == face and m['fitted'] == 'abc' and m['follow'] is True
+    assert 'face' not in next_step.figure_model({'model': {'cm': 165}}, {})

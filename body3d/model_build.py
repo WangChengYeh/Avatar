@@ -289,6 +289,52 @@ class _Frame:
         return m > 0
 
 
+PAIRS = (('-incr', '-decr'), ('-up', '-down'), ('-out', '-in'), ('-forward', '-backward'), ('-convex', '-concave'))
+
+
+def add_targets(old, new):
+    """two sets of targets laid one over the other: the two halves of a slider cancel (`…-incr` 0.3 over `…-decr` 0.5
+    is `…-decr` 0.2), nothing goes past 1, and what comes to less than 0.02 is left out"""
+    net = {}
+    for src in (old or {}, new or {}):
+        for k, v in src.items():
+            for a, b in PAIRS:
+                if k.endswith(b):
+                    k, v = k[:-len(b)] + a, -v; break
+            net[k] = net.get(k, 0.0) + float(v)
+    out = {}
+    for k, v in net.items():
+        if abs(v) < 0.02:
+            continue
+        if v < 0:
+            for a, b in PAIRS:
+                if k.endswith(a):
+                    k = k[:-len(a)] + b; break
+        out[k] = round(min(1.0, abs(v)), 3)
+    return out
+
+
+def with_face(npz, record, face, cache, say=print):
+    """the model `record` (in `npz`) with a tuned face laid over it: {'id': a name, 'targets': {...}} from model_face.py
+    (the person, 2026-12-04: 「AI 生圖，模型調完，要再AI 重生，模型再調」: the model is tuned on the close-ups, the close-ups
+    are drawn again on the tuned model, and so on until Claude's review passes). Made once per id, beside the model it
+    starts from; its record keeps where that model stands in the picture and says which face it carries"""
+    d = os.path.join(cache, f"{'fitted_' + str(record['fitted_to']) if record.get('fitted_to') else 'build'}_face_{face['id']}")
+    out, rec = os.path.join(d, 'mh_template.npz'), os.path.join(d, 'model.json')
+    if os.path.exists(out) and os.path.exists(rec):
+        return out, json.load(open(rec, encoding='utf-8'))
+    targets = add_targets(record.get('targets'), face.get('targets'))
+    sliders = {k: v for k, v in record['sliders'].items() if k not in FIXED}
+    os.makedirs(d, exist_ok=True); say(f"making the model with the face {face['id']} (Blender, a minute)")
+    made = np.load(make(sliders, os.path.join(d, 'try'), record['build']['cm'], targets)); ref = np.load(os.path.join(HERE, 'data', 'mh_template.npz'))
+    np.savez_compressed(out, **{k: made[k].astype(ref[k].dtype) for k in ref.files})
+    import shutil
+    shutil.copyfile(os.path.join(os.path.dirname(npz), 'mh_face.npz'), os.path.join(d, 'mh_face.npz'))
+    new = dict(record, targets=targets, face=face['id'])
+    json.dump(new, open(rec, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    return out, new
+
+
 FIT = 2                          # the way a model is fitted to its front photo; a model kept from an older way is fitted again
 HEAD_OUTLINE = 3.0               # the weight of a point of her head's outline (hair on) against a facial feature, when her model wears a hair
 
