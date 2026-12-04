@@ -478,6 +478,11 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     """the DRAW state for version n, or None when its seven parts (階段 1.1-1.7) are drawn and measured"""
     sys.path.insert(0, HERE)
     import guides
+    # the face Claude tuned on the close-ups (an order's "face") goes with the model to the guides. 2.66.0 handed it over
+    # only where the pasted sheet is made: Gemini avatar_001 v126 drew its 8 photos on guides of the old face
+    face_ = (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('face')
+    if face_:
+        model = dict(model or {}, face=face_)
     gdir = os.path.join(vdir(ws, n), 'guides')
     look = os.path.join(vdir(ws, n), LOOK)
     old_heads = os.path.join(vdir(ws, n), LOOK_HEADS)
@@ -517,7 +522,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                 try:
                     import model_build
                     def fit_to():
-                        _, rec = model_build.fit(front, {k: v for k, v in model.items() if k not in ('follow', 'fitted')} or None, cache, say=lambda *_: None)
+                        _, rec = model_build.fit(front, {k: v for k, v in model.items() if k not in ('follow', 'fitted', 'face')} or None, cache, say=lambda *_: None)
                         loop['model'] = model['fitted'] = fd; guides.the_model(model, cache)
                         return rec
                     if not loop.get('model') or (on is None and loop['model'] != fd):
