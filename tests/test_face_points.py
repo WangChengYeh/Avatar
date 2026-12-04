@@ -81,3 +81,11 @@ def test_the_drawing_step_hands_the_orders_face_to_the_guides(tmp_path, monkeypa
     monkeypatch.setattr(next_step, 'orders', lambda: {'gemini/avatar_001': {'model': {'cm': 165}}})
     next_step.draw_step(str(ws), 1, str(photos), 'next_step', stance=True, model={'cm': 165}, state={}, agent='Gemini', avatar='avatar_001')
     assert 'face' not in seen['model']
+
+
+def test_a_tuned_face_is_kept_by_what_it_is_not_only_its_name():
+    import model_build as mb
+    a = {'id': 'r1', 'targets': {'chin/chin-height-decr': 0.4}}
+    assert mb.face_key(a) == mb.face_key({'id': 'r1', 'targets': {'chin/chin-height-decr': 0.4}})
+    assert mb.face_key(a) != mb.face_key({'id': 'r1', 'targets': {'chin/chin-height-decr': 0.5}})
+    assert mb.face_key(a).startswith('r1_')
