@@ -383,7 +383,7 @@ for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])
             if fm is not None:
                 # a share of the final colour, applied after the blend. (Adding it to w as a weight of 1000 made
                 # the hand-over happen in the far tail of the mask, in 2-4 mm: a line down each cheek, Gemini v015)
-                own = remap(fm, col, row) * (ndot > 0.2) * vis * inb
+                own = remap(fm, col, row) * whopaints.front_owns(ndot) * vis * inb
                 ko = np.nonzero(own > 1e-3)[0]
                 OWN_I.append(a0 + ko); OWN_W.append(own[ko].astype(np.float32))
                 OWN_C.append((remap(img, col[ko], row[ko]) * gain[ko]).astype(np.float32))
