@@ -276,7 +276,9 @@ def turn_res(W, n, mm=None):
         elif Pm is not None: q = Pm[np.argmin(np.hypot(Pm[:,0] - x, Pm[:,1] - y))]; out += [(q[0] - x)/c['s']*1000, (q[1] - y)/c['s']*1000]; pts.append((name, x, y, None, None))
         else: out += [0.0, 0.0]; pts.append((name, x, y, None, None))
     return np.clip(np.array(out), -10, 10), pts
-TRUST = 4.0; CAP = 0.8; TW = 3.0
+TRUST = 4.0; CAP = float(os.environ.get('FACE_CAP', 0.8)); TW = 3.0
+SOFT_CAP = {'laugh-lines': 0.25, 'retract': 0.35, 'smile': 0.45}   # pushed further the face looks old (2026-12-04, round 1)
+HI = np.array([min(CAP, SOFT_CAP.get(k, CAP)) for k in names])      # FACE_CAP: how far any slider may go (0.6 keeps the face pretty, 2026-12-04)
 w = {k: 0.0 for k in names}
 if len(_a) > 3 and _a[3] != '-': w.update({k: v for k, v in json.load(open(_a[3]))['weights'].items() if k in w})
 # a drawn "45 deg" close-up is not exactly at 45 deg: find how far each diagonal photo is turned, and look at the model from there
@@ -298,7 +300,7 @@ for it in range(ROUNDS):
     for j, k in enumerate(names):
         hi = min(1.0, w[k]+0.3); lo = max(lb[j], w[k]-0.3); A[:, j] = (resid(dict(w, **{k: hi}), dz) - resid(dict(w, **{k: lo}), dz))/(hi - lo)
     g = TRUST*np.sqrt(len(r0)/n_)
-    sol = lsq_linear(np.vstack([A, g*np.eye(n_)]), np.concatenate([A@x0 - r0, g*x0]), bounds=(np.maximum(lb, -CAP), CAP*np.ones(n_)))
+    sol = lsq_linear(np.vstack([A, g*np.eye(n_)]), np.concatenate([A@x0 - r0, g*x0]), bounds=(np.maximum(lb, -HI), HI))
     w = dict(zip(names, x0 + np.clip(sol.x - x0, -0.25, 0.25))); dz = dz_of(w); say(f'round {it+1}', w, dz)
 print('sliders that moved: ' + ', '.join(f'{k} {v:+.2f}' for k, v in sorted(w.items(), key=lambda kv: -abs(kv[1])) if abs(v) > 0.1))
 json.dump(dict(weights={k: round(float(v),3) for k,v in w.items()}, targets=mb.as_targets({k:v for k,v in w.items() if k not in ONE}, {k:S[k] for k in S if k not in ONE}) | {S[k][0]: round(float(w[k]),3) for k in ONE if w[k] > 0.02}, dz=dz, scale=sc), open(OUT,'w'), indent=1, ensure_ascii=False)
