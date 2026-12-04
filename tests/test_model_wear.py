@@ -392,3 +392,46 @@ def test_a_side_photo_is_held_to_the_models_thickness_while_it_is_drawn(dressed,
         assert '側面的厚度（對模型）' not in {r['item'] for r in g.check_level(P, 270, L, True)}
     finally:
         sg.WEAR = keep
+
+
+def test_the_hair_is_made_to_lie_on_her_photos():
+    """decision 20 (2026-12-05): Gemini avatar_001 v144's photos showed her hair 7 % wider than the model's and her bun low
+    against the back of her head. model_wear.adjust scales and moves the whole hair about the middle of the head under it
+    (scale, shift_mm) and the part that stands off the body, the bun, about its own middle (bun_scale, bun_mm); with no
+    fit the hair is as laid"""
+    import model_wear
+    head = np.random.default_rng(1).normal(size=(4000, 3)); head = head / np.linalg.norm(head, axis=1, keepdims=True) * 0.09
+    head += [0, 1.55, 0]
+    cap = head[head[:, 1] > 1.55] * 1.05 - [0, 1.55 * 0.05, 0]                        # hair 4.5 mm off the scalp, upper half
+    bun = np.array([[0, 1.60, -0.13]]) + np.random.default_rng(2).normal(scale=0.01, size=(200, 3))
+    v = np.vstack([cap, bun])
+    assert model_wear.adjust(v, head, None) is v
+    out = model_wear.adjust(v, head, dict(scale=1.1, shift_mm=[0, -10, 0], bun_mm=[0, 0, 30], bun_scale=1.2))
+    c = head[head[:, 1] >= v[:, 1].min()].mean(0)
+    capo = out[:len(cap)]
+    assert np.allclose(capo, (cap - c) * 1.1 + c + [0, -0.010, 0], atol=1e-9)     # the cap: scaled about the head, moved
+    b0 = ((bun - c) * 1.1 + c + [0, -0.010, 0]); bo = out[len(cap):]
+    assert np.allclose(bo.mean(0), b0.mean(0) + [0, 0, 0.030], atol=1e-6)        # the bun: moved 30 mm toward the face
+    assert np.isclose(bo.std(0).mean(), b0.std(0).mean() * 1.2, rtol=1e-6)       # and 1.2 times its size
+    assert model_wear.fitted(dict(hair='x')) is None and model_wear.fitted(dict(hair_fit=dict(scale=1.1)))['scale'] == 1.1
+    # hold_mm: the hair low on the head stays where it was, the scale fades in above it
+    held = model_wear.adjust(v, head, dict(scale=1.1, hold_mm=[20, 60]))
+    low = v[:, 1] <= v[:, 1].min() + 0.020; high = v[:, 1] >= v[:, 1].min() + 0.060
+    assert np.allclose(held[low], v[low]) and np.allclose(held[high], ((v - c) * 1.1 + c)[high])
+
+
+def test_the_models_record_keeps_how_its_hair_is_made_to_lie(monkeypatch):
+    """decision 21 (2026-12-05): the hair_fit of the order's build is in the record the_model returns, so the lock
+    next_step writes from that record keeps it and the reconstruction (headfuse) lays the hair the same way"""
+    import guides
+    import model_build
+    import shape_guide
+    monkeypatch.setattr(model_build, 'ensure', lambda build, cache: (shape_guide.TEMPLATE, dict(build=dict(build or {}))))
+    used = {}
+    monkeypatch.setattr(shape_guide, 'use_model', lambda *a, **k: used.update(k))
+    fit = dict(scale=1.085, shift_mm=[0, -6, 3], hold_mm=[40, 90])
+    rec = guides.the_model(dict(cup='F', hair='rehmanpolanski_hair_bun_brown', top='punkduck_sport_bra',
+                                bottom='yoga_leggings', hair_fit=fit), None)
+    assert rec['build']['hair_fit'] == fit and used.get('hair_fit') == fit
+    rec = guides.the_model(dict(cup='F', hair='rehmanpolanski_hair_bun_brown', top='punkduck_sport_bra', bottom='yoga_leggings'), None)
+    assert 'hair_fit' not in rec['build']

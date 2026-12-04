@@ -346,6 +346,7 @@ PLACE = None                     # where the model stands in the frame when it f
 
 
 WEAR = {}                        # what the model wears (model_wear): {'hair' | 'top' | 'bottom': a name}; {}: bald and bare
+HAIR_FIT = None                  # how the hair is made to lie on her photos (model_wear.fitted)
 # the model's hair and clothes in its picture (BGR): told from its bare grey and from each other
 WORN = {'hair': (96, 96, 96), 'top': (178, 168, 228), 'bottom': (128, 126, 126)}
 HAIR_GREY = WORN['hair']
@@ -355,12 +356,12 @@ LABEL = {'hair': 2, 'top': 3, 'bottom': 4}           # model_picture(labels=True
 TINT = {}                        # the colours of what this figure's model wears (model_wear.colours): {kind: (b, g, r)}
 
 
-def use_model(template, face=None, place=None, wear=None, colours=None):
+def use_model(template, face=None, place=None, wear=None, colours=None, hair_fit=None):
     """draw on another model than the one in the repository (a figure with its own build: model_build.ensure, or the
     model that follows its front photo: model_build.fit, which also says where it stands in the frame). Its facial
     landmarks are found once and kept beside it. wear: what this figure's model wears (model_wear.worn of its build)"""
-    global TEMPLATE, FACE, PLACE, WEAR, TINT
-    TEMPLATE = template; FACE = face or os.path.join(os.path.dirname(template), 'mh_face.npz'); PLACE = place; WEAR = dict(wear or {})
+    global TEMPLATE, FACE, PLACE, WEAR, TINT, HAIR_FIT
+    TEMPLATE = template; FACE = face or os.path.join(os.path.dirname(template), 'mh_face.npz'); PLACE = place; WEAR = dict(wear or {}); HAIR_FIT = hair_fit
     TINT = {k: tuple(v) for k, v in (colours or {}).items()}
 
 
@@ -385,7 +386,7 @@ def worn_meshes(V0):
     if not WEAR:
         return []
     import model_wear
-    return [(k,) + model_wear.on(k, WEAR[k], V0) for k in model_wear.KINDS if WEAR.get(k)]
+    return [(k,) + model_wear.on(k, WEAR[k], V0, fit=HAIR_FIT if k == 'hair' else None) for k in model_wear.KINDS if WEAR.get(k)]
     if not os.path.exists(FACE):
         try:
             build_face(FACE)
