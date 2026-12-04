@@ -444,6 +444,7 @@ def test_each_side_close_up_is_put_on_the_head_front_to_back(tmp_path):
     assert abs(abs(moved['head_090deg']) - 4) < 1.2 and abs(abs(moved['head_270deg']) - 14) < 1.2, moved
     saved = json.load(open(tmp_path / 'cams33.json'))
     assert abs(saved['head_270deg']['cu'] - 512 - 0.014 * 2000 * np.sign(moved['head_270deg'])) < 3
+    assert saved['head_270deg']['ring']['cu'] == 512 and saved['head_090deg']['ring']['cu'] == 512   # the ring's place is kept
     again = headfuse.register_sides(np.asarray(ball.vertices), saved, str(tmp_path), 0.06, 0.12, say=lambda *a: None)
     assert all(abs(v) < 1.2 for v in again.values()), again
     drawn('head_270deg', 0.060)                 # 6 cm off is not a drawing to follow

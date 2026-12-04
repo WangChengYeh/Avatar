@@ -111,6 +111,7 @@ def register_heights(V, cams, work, px, say=print):
             if best is None or cost < best[0] - 1e-6 or (cost < best[0] + 1e-6 and abs(d) < abs(best[1])):
                 best = (cost, float(d))
         if best is not None:
+            c.setdefault('ring', dict(cu=float(c['cu']), cv=float(c['cv'])))     # the shared ring's, before this one moved
             c['cv'] = float(c['cv']) + best[1]; moved[n] = round(1000 * best[1] / c['s'], 1)
     if moved:
         json.dump(cams, open(os.path.join(work, 'cams33.json'), 'w'), indent=1)
@@ -152,6 +153,7 @@ def register_sides(V, cams, work, chin_y, nose_y, say=print):
         if len(gaps) < 8:
             continue
         g = float(np.clip(np.median(gaps), -SIDE_REG_MAX * c['s'], SIDE_REG_MAX * c['s']))
+        c.setdefault('ring', dict(cu=float(c['cu']), cv=float(c['cv'])))         # the shared ring's, before this one moved
         c['cu'] = float(c['cu']) + g; moved[n] = round(1000 * g / c['s'], 1)
     if moved:
         json.dump(cams, open(os.path.join(work, 'cams33.json'), 'w'), indent=1)

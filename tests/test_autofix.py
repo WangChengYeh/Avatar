@@ -68,6 +68,13 @@ def test_head_ring_aim_check():
     assert abs(qz - 0.0214) < 1e-6 and abs(qx + 0.0008) < 1e-6
     assert ct.report_head_ring_aim(cams(0.0, 0.0214)) is True        # failed
     assert ct.report_head_ring_aim(cams(0.0006, 0.0003)) is False
+    # headfuse moves the side close-ups onto the head afterwards and keeps the ring's place: the aim is the ring's
+    # (Gemini avatar_001 v151: 5.6 mm FAIL read after the moves, 0.0 mm from the ring)
+    moved = cams(0.0, 0.0)
+    for n, mm in (('head_090deg', -8.3), ('head_270deg', 14.0)):
+        c = moved[n]; c['ring'] = dict(cu=c['cu'], cv=c['cv']); c['cu'] += mm / 1000 * c['s']
+    assert max(abs(v) for v in ct.head_ring_aim(moved)) < 1e-6
+    assert ct.report_head_ring_aim(moved) is False
 
 
 def test_ai_request(tmp_path):
