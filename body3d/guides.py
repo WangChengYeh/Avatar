@@ -47,7 +47,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.15.1'
+__version__ = '1.15.2'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -387,9 +387,22 @@ def check_front(P, stance=False):
                      msg='找不到向兩側平伸的手臂：正面照要是 T 字姿勢、白色背景、全身入鏡')]
     H, W = m.shape; s = L['s']
     share = (L['floor'] - L['top']) / H
+    want, said = FRONT_HEIGHT[0], '規格'
+    if stance and dressed():
+        # a model that wears a hair is drawn with it: the photo is as tall as the model in its guide, hair and all, not
+        # as the spec's bare figure (Gemini avatar_001 v134, 2026-12-04: the frozen model stands 87.6 % of the frame with
+        # its bun; five front photos drawn on it, the last 87.8 %, all stopped at 84.6 % +- 3 %)
+        try:
+            import shape_guide
+            t_ = shape_guide.model_picture(H, FRONT_HEIGHT[0], 0.0, parts=True)[1]
+            rows_ = np.flatnonzero((t_ > 0).any(1))
+            if len(rows_):
+                want, said = (rows_[-1] - rows_[0]) / H, '底圖的模型'
+        except Exception:
+            pass
     out.append(dict(photo=name, item='人物高度', value=round(100 * share, 1), limit=100 * FRONT_HEIGHT[1], unit='%',
-                    level='FAIL' if abs(share - FRONT_HEIGHT[0]) > FRONT_HEIGHT[1] else 'PASS',
-                    msg=f'人物高佔畫面 {100 * share:.1f}%（規格 {100 * FRONT_HEIGHT[0]:.1f}%）'))
+                    level='FAIL' if abs(share - want) > FRONT_HEIGHT[1] else 'PASS',
+                    msg=f'人物高佔畫面 {100 * share:.1f}%（{said} {100 * want:.1f}%）'))
     mid = (L['top'] + L['floor']) / 2
     out.append(_r(name, '上下置中', 1000 * (mid - H / 2) / s, FRONT_CENTRE_FAIL, 'mm',
                   f'身體中心比畫面中心低 {1000 * (mid - H / 2) / s:+.0f} mm（頭頂和腳底到上下邊緣要一樣遠）'))

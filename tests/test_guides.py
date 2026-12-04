@@ -1239,3 +1239,32 @@ def test_the_look_sheet_centres_the_head_on_itself(tmp_path):
     dark = np.flatnonzero((head.min(2) < 120).any(0))
     centre = (dark[0] + dark[-1]) / 2
     assert abs(centre - head.shape[1] / 2) < head.shape[1] * 0.05, (centre, head.shape[1])
+
+
+def test_a_front_photo_on_a_dressed_model_is_as_tall_as_the_model(synth_set, tmp_path, monkeypatch):
+    """Gemini avatar_001 v134, 2026-12-04: the frozen model stands 87.6 % of the frame with its bun, the spec's bare
+    figure 84.6 %. Five front photos drawn on it, the last 87.8 % (0.2 % off the model), all stopped at 84.6 % +- 3 %.
+    On a model that wears a hair the photo is measured against the model in its guide"""
+    import shape_guide
+    ph = some(synth_set, str(tmp_path / 'p'), [g.FULL[0]]); P = g.Photos(ph)
+    L = g.front_lines(P.mask(g.FULL[0])); H = P.mask(g.FULL[0]).shape[0]
+    share = (L['floor'] - L['top']) / H
+    height = lambda: next(r for r in g.check_front(P, True) if r['item'] == '人物高度')
+    real = shape_guide.model_picture
+
+    def model_as_tall_as(k):
+        def picture(h, frac, a, *rest, **kw):
+            out = real(h, frac, a, *rest, **kw)
+            if kw.get('parts'):
+                t = np.zeros_like(out[1]); top = int((1 - k) / 2 * h); t[top:top + int(k * h), h // 2 - 40:h // 2 + 40] = 1
+                return (out[0], t) + tuple(out[2:])
+            return out
+        return picture
+    monkeypatch.setattr(g, 'dressed', lambda: True)
+    monkeypatch.setattr(shape_guide, 'model_picture', model_as_tall_as(share))
+    r = height()
+    assert r['level'] == 'PASS' and '底圖的模型' in r['msg'], r
+    monkeypatch.setattr(shape_guide, 'model_picture', model_as_tall_as(share + 0.05))      # the model 5 % taller than the photo
+    assert height()['level'] == 'FAIL'
+    monkeypatch.setattr(g, 'dressed', lambda: False)                                        # a bare model: the spec, as before
+    assert '規格' in height()['msg']
