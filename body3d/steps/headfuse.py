@@ -401,6 +401,11 @@ def fuse(work, photos, say=print, hair_fit=True):
             lo, hi = box()
         except Exception as error:                     # an asset that is not there: the carved hair, as before
             say(f'headfuse: the model\'s hair {model_hair(work)} could not be laid on the head ({error}): the carved hair is kept'); wig = None
+    # the model's head and hair as they were laid on the product: gate 4 parts the product by them (part_compare.model_zones;
+    # the person, 2026-12-05: 「不要再用顏色區分」「有輪廓圖」)
+    np.savez_compressed(os.path.join(work, 'model_head.npz'), head_v=np.asarray(Ta.vertices, np.float32), head_f=np.asarray(Ta.faces, np.int32),
+                        wig_v=np.asarray(wig.vertices if wig is not None else np.zeros((0, 3)), np.float32),
+                        wig_f=np.asarray(wig.faces if wig is not None else np.zeros((0, 3)), np.int32), cut=np.float32(ycut))
     n = np.ceil((hi - lo) / VS).astype(int) + 1
     OH, OT = solid(H, lo, n), solid(Ta, lo, n)
     OT = ndi.binary_closing(np.pad(OT, 4), iterations=2)[4:-4, 4:-4, 4:-4]
