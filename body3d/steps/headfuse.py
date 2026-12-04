@@ -48,6 +48,73 @@ WIG_SLIDE = 0.08       # the model's head with its hair is slid front to back by
 WIG_MORE = 1.5         # the model's head with its hair may hold this many times the carved head's volume at most
 SCALE_OK = (0.85, 1.2)                 # a fitted scale outside this is not a fit: keep the carved head
 SIDE_REG_MAX = 0.025  # a side close-up is moved onto the head front to back by this much at most (m)
+UPDOWN_MAX = 0.025    # a face close-up is moved up or down onto the head by this much at most (m)
+
+
+def register_heights(V, cams, work, px, say=print):
+    """each face close-up's own height on the result's head (vertices V, the cameras' frame; px: the frontal close-up's
+    landmarks in that frame).
+
+    The eight close-ups share one camera (headreg33), and once the photos pass, the ring is locked: face33 may only
+    turn the 3/4 close-ups, never move them. The AI does not draw every close-up with the head at one height (ChatGPT
+    avatar_001 v119/v120: the 45 deg close-up 10 mm, the 315 deg one 20 mm, the sides 6-7 mm higher than the front;
+    Gemini v135 about 5 mm). Their eyes, nose and mouth are painted that far from the head's, and the fit of the
+    model's face measures the offset instead of the shape (the person on the outline sheet, 2026-12-04: 「這個要修
+    offset」). Each is moved up or down, never scaled or turned: a 3/4 close-up by the height of the eyes, brows and
+    nose (its own MediaPipe points against the front's, put on the head), a side close-up by the line of the face
+    from the forehead to the upper lip, where the brow and the nose's tip and underside fix the height. At most
+    UPDOWN_MAX."""
+    moved = {}
+    fd = np.load(os.path.join(HERE, '..', 'data', 'mh_face.npz'))
+    inner = np.unique(np.concatenate([fd[k] for k in ('eye_l', 'eye_r', 'brow_l', 'brow_r', 'nose')]))
+    tree = cKDTree(V[:, :2]); L3 = np.full((len(px), 3), np.nan)
+    for i in inner:                                      # each front point on the head: the front-most surface under it
+        k = tree.query_ball_point(px[i, :2], 0.002)
+        if k:
+            L3[i] = np.r_[px[i, :2], V[k, 2].max()]
+    have = inner[np.isfinite(L3[inner, 0])]
+    for n, a in (('head_045deg', '045'), ('head_315deg', '315')):
+        f = os.path.join(work, f'face_lm33_{a}.npy')
+        if n not in cams or not os.path.exists(f) or len(have) < 20:
+            continue
+        c = cams[n]; lm = np.load(f); toward = camera.axes(c['phi'], c['th'])[2]
+        near = have[(L3[have] - L3[have].mean(0)) @ toward > 0]          # the half of the face that looks at this camera
+        if len(near) < 10:
+            continue
+        _, row = camera.project(L3[near], c)
+        d = float(np.clip(np.median(lm[near, 1] - row), -UPDOWN_MAX * c['s'], UPDOWN_MAX * c['s']))
+        c['cv'] = float(c['cv']) + d; moved[n] = round(1000 * d / c['s'], 1)
+    top, low = float(px[10, 1]), float(px[0, 1])                      # the forehead's landmark, the upper lip
+    band = V[(V[:, 1] > low - 0.03) & (V[:, 1] < top + 0.03)]
+    for n in ('head_090deg', 'head_270deg'):
+        f = os.path.join(work, f'mask_{n}.png')
+        if n not in cams or not os.path.exists(f) or len(band) < 50:
+            continue
+        c = cams[n]; m = cv2.imread(f, 0) > 127
+        ahead = float(np.sign(camera.project(np.array([[0.0, 0.0, 0.1]]), c)[0][0] - camera.project(np.zeros((1, 3)), c)[0][0]))
+        if not ahead:
+            continue
+        col, row0 = camera.project(band, c); best = None; lim = UPDOWN_MAX * c['s']
+        for d in np.arange(-lim, lim + 1e-6, 0.0005 * c['s']):           # the height whose line of the face fits best
+            row = row0 + d; gaps = []
+            for r in np.arange(c['cv'] - top * c['s'] + d, c['cv'] - low * c['s'] + d, 2.0):
+                ri = int(round(r)); k = np.abs(row - r) < 2
+                if k.sum() < 3 or not 0 <= ri < m.shape[0]:
+                    continue
+                xs = np.flatnonzero(m[ri])
+                if len(xs):
+                    gaps.append((xs[-1] if ahead > 0 else xs[0]) - (col[k].max() if ahead > 0 else col[k].min()))
+            if len(gaps) < 20:
+                continue
+            g = np.array(gaps); cost = float(np.mean(np.abs(g - np.median(g))))
+            if best is None or cost < best[0] - 1e-6 or (cost < best[0] + 1e-6 and abs(d) < abs(best[1])):
+                best = (cost, float(d))
+        if best is not None:
+            c['cv'] = float(c['cv']) + best[1]; moved[n] = round(1000 * best[1] / c['s'], 1)
+    if moved:
+        json.dump(cams, open(os.path.join(work, 'cams33.json'), 'w'), indent=1)
+        say('headfuse: the face close-ups put on the head up or down (+ lower): ' + ', '.join(f'{k[5:8]} {v:+.1f} mm' for k, v in moved.items()))
+    return moved
 
 
 def register_sides(V, cams, work, chin_y, nose_y, say=print):
@@ -103,9 +170,43 @@ def photo(folder, name):
     return None
 
 
-def fit_template(V, faces, body, fd, px, carved, ycut, side=False):
+def seen_profile(cams, work, x_mid):
+    """heights (m) -> how far her face stands out there (m, toward the front), read from the side close-ups' outlines
+    with their own cameras: where both see it, their mean. The carved head's middle line is bounded by both outlines and
+    so follows the one whose face lies further back, and it is carved with the shared camera, before any close-up is put
+    on the head (ChatGPT avatar_001 v120: the side close-ups 6-7 mm too high, the line of the face then followed them
+    and her nose stood 10 mm out of the side photos once they were put right)"""
+    sides = []
+    for n in ('head_090deg', 'head_270deg'):
+        f = os.path.join(work, f'mask_{n}.png')
+        if n in cams and os.path.exists(f):
+            c = cams[n]; p = np.radians(c['phi'])
+            if abs(np.sin(p)) > 0.5 and not c.get('th'):
+                sides.append((c, cv2.imread(f, 0) > 127, p))
+
+    def at(ys):
+        out = []
+        for c, m, p in sides:
+            ahead = -1 if np.sin(p) > 0 else 1                           # the face's side of the picture
+            z = np.full(len(ys), np.nan)
+            for i, y in enumerate(ys):
+                r = int(round(c['cv'] - y * c['s']))
+                xs = np.flatnonzero(m[r]) if 0 <= r < m.shape[0] else []
+                if len(xs):
+                    col = xs[-1] if ahead > 0 else xs[0]
+                    z[i] = (c['cu'] + c['s'] * x_mid * np.cos(p) - col) / (c['s'] * np.sin(p))
+            out.append(z)
+        if not out:
+            return np.full(len(ys), np.nan)
+        with np.errstate(all='ignore'):
+            return np.nanmean(np.array(out), axis=0)
+    return at
+
+
+def fit_template(V, faces, body, fd, px, carved, ycut, side=False, seen=None):
     """the template's head (vertices V, pipeline frame) onto the face whose landmarks are px (m, frontal x, y).
-    side: the line of the face seen from the side (forehead, nose, lips, chin) is taken from the carved head too"""
+    side: the line of the face seen from the side (forehead, nose, lips, chin) is taken from the carved head too, or,
+    given seen (heights -> how far the face stands out there, m), from the side close-ups themselves"""
     tri = np.array([t for f in faces if body[f].all() for t in (f[[0, 1, 2]], f[[0, 2, 3]])])
     T = trimesh.Trimesh(V, tri[(V[tri][:, :, 1] > ycut - 0.06).all(1)], process=False)
     Tl = (V[fd['tri']] * fd['w'][..., None]).sum(1)
@@ -139,7 +240,7 @@ def fit_template(V, faces, body, fd, px, carved, ycut, side=False):
         # avatar_001 v124: against that line the model's lips stood 7-8 mm too far out and its forehead 5 mm too far
         # in, so her nose stood 5 mm before her lips where the photos have 12-14 (the person: 「五官不夠立體」)
         ys = np.linspace(px[152, 1] - 0.004, px[:, 1].max() + 0.012, 70)
-        gap = profile(carved.vertices) - profile(t0)
+        gap = (seen(ys) if seen is not None else profile(carved.vertices)) - profile(t0)
         ok = np.isfinite(gap)
         if ok.sum() >= 30:
             gap = np.interp(ys, ys[ok], gap[ok])
@@ -205,7 +306,18 @@ def fuse(work, photos, say=print):
     fd = np.load(os.path.join(HERE, '..', 'data', 'mh_face.npz'))
     lm = np.load(need[0]); c0 = cams['head_000deg']
     px = np.c_[(lm[:, 0] - c0['cu']) / c0['s'], (c0['cv'] - lm[:, 1]) / c0['s']]
-    Ta, how = fit_template(gl(prep['posed']), prep['faces'], prep['body'], fd, px, H, ycut, side=bool(model_hair(work)))
+    moved = {}
+    if model_hair(work):
+        # each face close-up is put on the template's head (up or down, then the sides front to back) before the line
+        # of the face is taken from the side close-ups: their heights differ by up to 20 mm (ChatGPT avatar_001 v120)
+        T0, h0 = fit_template(gl(prep['posed']), prep['faces'], prep['body'], fd, px, H, ycut)
+        if T0 is not None and SCALE_OK[0] < h0['scale'] < SCALE_OK[1]:
+            moved['closeup_heights_mm'] = register_heights(np.asarray(T0.vertices), cams, work, px, say)
+            moved['side_cams_first_mm'] = register_sides(np.asarray(T0.vertices), cams, work, float(px[152, 1]), float(px[1, 1]), say)
+    Ta, how = fit_template(gl(prep['posed']), prep['faces'], prep['body'], fd, px, H, ycut, side=bool(model_hair(work)),
+                           seen=seen_profile(cams, work, float(px[:, 0].mean())) if moved else None)
+    if Ta is not None:
+        how.update(moved)
     if Ta is None or not SCALE_OK[0] < how['scale'] < SCALE_OK[1]:
         say(f'headfuse: the template does not fit this face ({how}): the carved head is kept')
         shutil.copyfile(keep_, need[2]); return None
