@@ -83,7 +83,7 @@
 
 ## 4. 目前各 avatar 的狀態
 
-由 Claude 在每次處理訊息／PR 時更新（最後更新 2026-12-03，最新的兩列在表的最下面；依雲端硬碟 `avatar/` 實際內容）。每個執行者的 avatar 各自從 `avatar_001` 編號。
+由 Claude 在每次處理訊息／PR 時更新（最後更新 2026-12-04，最新的兩列在表的最下面；依雲端硬碟 `avatar/` 實際內容）。每個執行者的 avatar 各自從 `avatar_001` 編號。
 
 | 執行者／Avatar | 雲端硬碟上的版本 | 最新結果 | 主要問題 | 相關 |
 | --- | --- | --- | --- | --- |
@@ -98,6 +98,8 @@
 | ChatGPT／avatar_001（照穿好衣服的模型整組重畫，2026-12-03，body3d 2.65.1） | 等 ChatGPT 開 v116 | 訂單 `redraw-on-dressed-model-2026-12-03`：暫停解除，33 張從正面照重畫；舊模型的鎖自動解開 | 正面照會停在 REVIEW 等 Claude 複核 |
 | Gemini／avatar_001（2026-12-03，body3d 2.55.0） | 凍結的 v097（v109–v113 是重畫的，建出來比較差，不用） | Release 0.2.1：73 分，九個瑜伽姿勢沒有破圖；第 4 關 5 項 FAIL（斜角的軀幹 3、`low20_225deg`、`head_180deg`）；`hold` | 目標 80 分才發 0.3：斜角的內衣邊、瀏海碎片、耳朵、臉的外緣（見 [交接清單](Handoff.md)） | PR 257 |
 | ChatGPT／avatar_001（2026-12-03，body3d 2.55.0） | v115（凍結的是 v109） | 69 分（Release 0.2）；v115 第 1 關剩 `low20_135deg`（畫大 5.0%、外殼切割 10.4%）；`hold` | 那一張五輪都沒畫對：Claude 要先看輪廓圖 | PR 257 |
+| Gemini／avatar_001（照穿好衣服的模型重畫的新照片，2026-12-04，body3d 2.66.0） | v124 … v128 | Release 0.3（v124）：59 分，沒有達到 80；v128 在係數 4 四關全過，等 Claude | 模型的臉只對過正面：照五張頭部放大圖調臉（第 8 篇第十顆雷），對照圖過了才鎖；v126 重畫的 8 張底圖還是舊的臉（2.66.1 修） | PR 303 |
+| ChatGPT／avatar_001（照穿好衣服的模型重畫的新照片，2026-12-04，body3d 2.66.0） | v116 … v119 | Release 0.3（v118）：52 分，沒有達到；v119 是 2.66.0 重跑，停在上傳 | 斜角和側面的臉上有頭髮顏色的條紋、側臉扁、髮髻兩三坨；模型的臉沒調過。09:18 起沒有在跑，要人重貼 `/goal` | — |
 
 模板：預設是 MakeHuman（body3d 2.36.0；身體、手指、骨架來自模板，頭用外殼的）。Blender 沒有 MakeHuman 擴充（MPFB）時 `run_all` 會自動安裝（`blender --online-mode --command extension install -s -e mpfb`），裝不了才退回外殼流程。用了哪一個、Blender 有沒有擴充、安裝做了什麼，印在 `run_all` 開頭，並寫在每一版的 `gates.json` 與結果包 `manifest.json`（`template`、`mpfb`、`mpfb_install`）、`next_step.md` 與總覽網頁。兩組完美照片與 Gemini v015 的照片，兩種模板都是四道關卡 0 FAIL（2.34.0）。
 
