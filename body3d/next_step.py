@@ -592,6 +592,8 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                 import model_build
                 used.update(model_build.FIXED)
             lock_ = dict(sliders=used, targets=rec_.get('targets') or {}, build=rec_.get('build'), fitted_to=rec_.get('fitted_to'))
+            if rec_.get('face'):
+                lock_['face'] = rec_['face']
             path_ = os.path.join(ws, 'model_lock.json')
             if load(path_) != lock_:
                 json.dump(lock_, open(path_, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
@@ -1461,6 +1463,8 @@ def figure_model(order_, state):
         fitted = (state.get('front_loop') or {}).get('model')
         if fitted:
             model['fitted'] = fitted
+    if order_.get('face'):                              # the face Claude tuned on the close-ups: the guides are drawn on the model that carries it
+        model['face'] = order_['face']
     return model or None
 
 

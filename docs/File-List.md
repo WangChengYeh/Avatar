@@ -36,6 +36,7 @@
 | `body3d/guides.py <photos> [<out>]` | 分段畫（先給輪廓再畫）：照七段量已有的照片、寫出下一段的輪廓圖與 `guides.md`；`--check` 只量。模型的頭髮、上衣、褲子都有時，輪廓圖是模型圖加點，上面沒有照片（guides 1.14.0，`model_only`、`model_guide`、`model_seen`）。平常由 next_step 的 DRAW 狀態呼叫 |
 | `body3d/shape_guide.py`、`body3d/data/mh_template.npz`、`body3d/data/mh_face.npz` | 模型圖與輪廓圖裡的線（guides 1.1.3）：`model_picture` 把人體模板從任一台規格相機畫成灰色人像（正面那張直接拿來生成正面照，其餘墊在輪廓圖底下）；把模板貼合到水平照片的輪廓，正面、背面、側面照貼上去，轉到要畫的角度得到衣服的邊線；`garment_levels` 讀正面照、背面照的衣服高度。由 `guides.py` 呼叫。模板檔是標準的 MakeHuman 網格，T 字姿勢、兩腿筆直（2026-11-29 重擺；原本那份是替 luna 擺的，手臂後斜、身體後仰）；`mh_face.npz` 是模板臉上 468 個特徵點在它表面的位置（`build_face` 跑一次） |
 | `body3d/state_page.py` | 走過的路（guides 1.1.7）：`next_step` 每次決定記一筆到 `<avatar>/trace.json`，畫成 `<avatar>/state_machine.html`；`--workspace` 可以只重畫那一頁。只記錄，不產生結果 |
+| `body3d/model_face.py`、`body3d/face_points.py` | 模型的臉和脖子照五張頭部放大圖調（2026-12-04）：正面拿完整臉型、嘴唇、具名的點；45°、90°、270°、315° 拿臉對背景的輪廓和輪廓上具名的點（鼻尖、眼凹、下巴尖、下巴底、頸彎…）。輸出滑桿、五個角度的對照圖、每個點的差距表。`face_points.review_gaps`：Claude 的 review 五張都寫「過」才能鎖模型。試作搬進來的，還沒接上 next_step 的鎖模型步驟 |
 | `body3d/model_build.py`、`body3d/data/mh_model.build` | 模型的身材（guides 1.1.5）：把人體模板的拉桿找到量起來是指定的罩杯（胸部體積）、體重、身高；`--measure` 量一個模型。預設 F、45 公斤、165 公分的模型就是 repo 裡的 `mh_template.npz`，它的紀錄在 `mh_model.build`（JSON；不叫 `.json` 是因為 `run_all.code_hash` 會把 `body3d/` 下的 `.json` 都當成會改變結果的程式）。別的身材要 Blender |
 | `body3d/orders.json` | Claude 對個別 avatar 的指令（`agent/avatar` → 做什麼）。執行者只照 next_step 做，不照訊息或留言做，所以要某個 avatar 做的事寫在這裡；next_step 每次 pull 之後讀 |
 | `docs/Checks.md` | 每一條檢查規則的清單（名字、在量什麼、門檻、單位、倍數），由 `python body3d/ease.py > docs/Checks.md` 從 `checks.json` 產生；測試會檢查兩者一致 |

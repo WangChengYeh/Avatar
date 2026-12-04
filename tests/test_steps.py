@@ -372,3 +372,53 @@ def test_a_carved_head_with_a_tilted_neck_rim_is_still_solid():
     inside = headfuse.solid(head, lo, n)
     litres = inside.sum() * headfuse.VS ** 3 * 1000
     assert 2.5 < litres < 3.3, litres                  # the ball is 3.05 L, a cap of it is cut off
+
+
+def test_the_open_edge_of_a_hair_is_not_taken_for_the_necks_rim(tmp_path):
+    """the model's hair is a shell that is open underneath. Its edge is not the neck's rim: taken down to the floor it
+    would hang a curtain from the hairline to the shoulders (headfuse.solid, RIM_UP). And a figure without a locked
+    model, or whose model wears no hair, keeps the carved hair"""
+    import trimesh
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'steps'))
+    import headfuse
+    ball = trimesh.creation.icosphere(subdivisions=4, radius=0.09); ball.apply_translation([0, 0.10, 0])
+    above = ball.vertices[:, 1] > 0.04
+    head = trimesh.Trimesh(ball.vertices, ball.faces[above[ball.faces].all(1)], process=False); head.remove_unreferenced_vertices()
+    cap = trimesh.creation.icosphere(subdivisions=4, radius=0.10); cap.apply_translation([0, 0.10, 0])
+    high = cap.vertices[:, 1] > 0.12                                       # a cap over the top of the head, open at 8 cm above the floor
+    hair = trimesh.Trimesh(cap.vertices, cap.faces[high[cap.faces].all(1)], process=False); hair.remove_unreferenced_vertices()
+    floor = float(head.vertices[:, 1].min())
+    lo = np.array([-0.135, floor, -0.20]); hi = np.array([0.135, 0.22, 0.15]); n = np.ceil((hi - lo) / headfuse.VS).astype(int) + 1
+    litre = lambda o: o.sum() * headfuse.VS ** 3 * 1000
+    bare, both = litre(headfuse.solid(head, lo, n)), litre(headfuse.solid(trimesh.util.concatenate([head, hair]), lo, n))
+    assert bare < both < bare + 1.2, (bare, both)                          # the cap adds its own volume (about 0.9 L), not a curtain (3 L and more)
+    assert headfuse.model_hair(str(tmp_path)) is None
+    (tmp_path / 'mh_model.json').write_text('{"build": {"cup": "F"}}'); assert headfuse.model_hair(str(tmp_path)) is None
+    (tmp_path / 'mh_model.json').write_text('{"build": {"hair": "rehmanpolanski_hair_bun_brown"}}')
+    assert headfuse.model_hair(str(tmp_path)) == 'rehmanpolanski_hair_bun_brown'
+
+
+def test_the_line_of_the_face_from_the_side_is_taken_from_the_carved_head():
+    """Gemini avatar_001 v124, 2026-12-04 (the person: 「五官不夠立體」): the model's lips stood 7-8 mm before where the
+    side close-ups have them and its forehead 5 mm behind, so the nose stood out 5 mm where the photos have 12-14. With
+    `side`, the template's face is moved front to back along its middle line onto the carved head's"""
+    import trimesh
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'steps'))
+    import headfuse
+    prep = np.load(os.path.join(PKG, 'data', 'mh_template.npz'), allow_pickle=True)
+    fd = np.load(os.path.join(PKG, 'data', 'mh_face.npz'))
+    V = np.c_[prep['posed'][:, 0], prep['posed'][:, 2], -prep['posed'][:, 1]]
+    Tl = (V[fd['tri']] * fd['w'][..., None]).sum(1); px = Tl[:, :2].copy(); ycut = float(Tl[152, 1] - 0.05)
+    plain, _ = headfuse.fit_template(V, prep['faces'], prep['body'], fd, px, trimesh.Trimesh(V, process=False), ycut)
+    # a carved head that is the template's own head with the lips 6 mm further in
+    P = np.asarray(plain.vertices).copy(); nose = float(P[prep['body'] & (P[:, 1] > ycut)][:, 2].max())
+    lips = prep['body'] & (np.abs(P[:, 1] - px[13, 1]) < 0.012) & (np.abs(P[:, 0] - px[:, 0].mean()) < 0.03) & (P[:, 2] > nose - 0.04)
+    assert lips.sum() > 50
+    P[lips, 2] -= 0.006
+    carved = trimesh.Trimesh(P[np.asarray(plain.vertices)[:, 1] > ycut - 0.06], process=False)
+    same, how0 = headfuse.fit_template(V, prep['faces'], prep['body'], fd, px, carved, ycut)
+    moved, how = headfuse.fit_template(V, prep['faces'], prep['body'], fd, px, carved, ycut, side=True)
+    assert 'side_line_mm' not in how0 and -7.0 < how['side_line_mm']['upper_lip'] < -3.0 and abs(how['side_line_mm']['forehead']) < 1.5
+    dz = np.asarray(moved.vertices)[:, 2] - np.asarray(same.vertices)[:, 2]
+    far = np.abs(np.asarray(same.vertices)[:, 0] - px[:, 0].mean()) > headfuse.SIDE_WIDE + 0.002
+    assert dz[lips].mean() < -0.0015 and np.abs(dz[far]).max() < 1e-9 and np.abs(dz).max() <= headfuse.SIDE_MAX + 1e-9
