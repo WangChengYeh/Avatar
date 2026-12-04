@@ -233,3 +233,31 @@ def test_a_speck_far_from_a_garment_is_not_its_edge():
     assert pc.edge_distance(pc.main_pieces(strap, other), pc.main_pieces(other, strap)) > 0
     # one piece, or nothing to compare with: as it is
     assert (pc.main_pieces(a, b) == a).all() and (pc.main_pieces(speck, np.zeros_like(a)) == speck).all()
+
+
+def test_a_top_of_about_her_skins_colour_is_the_top_by_its_hue(tmp_path):
+    """Gemini avatar_001 v150: her dusty-pink top (#9e7377) and her skin were one colour family, only the top's shaded
+    band counted as the top and its edge was 12-48 mm off where the garment was 2-10 mm. A pixel taken for skin whose
+    hue (lightness left out: a lit top is light) lies nearer her model's garment colour than any shade of her skin is
+    the garment"""
+    skin, top, lit = (160, 185, 225), (119, 115, 158), (170, 160, 205)                # BGR: skin, the top, the top in light
+    im = np.full((200, 200, 3), 255, np.uint8)
+    im[20:180, 40:160] = skin; im[60:100, 40:160] = top; im[100:120, 40:160] = lit
+    mask = im.sum(2) < 765
+    cen = pc._feature(np.array([[skin]], np.uint8))[0]; fam = np.array([0])       # one family: her skin
+    L = np.where(mask, 1, 0).astype(np.uint8)
+    out = pc.garment_hue(L, im, cen, fam, 0, 1, '#9e7377')
+    assert (out[65:95, 50:150] == 2).all() and (out[103:117, 50:150] == 2).all()   # the top, shaded and lit
+    assert (out[25:55, 50:150] == 1).all() and (out[125:175, 50:150] == 1).all()   # her skin stays skin
+    # the colours come from the model the photos were drawn to (model_lock.json in the photos' folder or above it)
+    (tmp_path / 'model_lock.json').write_text('{"build": {"colours": {"top": "#9e7377", "bottom": "#403f44"}}}')
+    photos = tmp_path / 'v150' / 'photos'; photos.mkdir(parents=True)
+    assert pc.model_colours(str(photos)) == {'top': '#9e7377', 'bottom': '#403f44'}
+    assert pc.model_colours(str(tmp_path.parent / 'nowhere')) == {}
+
+
+def test_a_garment_is_measured_as_one_piece():
+    """the garment's outline is its own: holes in it (a highlight taken for skin) filled, specks dropped"""
+    m = np.zeros((200, 200), bool); m[50:150, 50:150] = True; m[90:110, 90:110] = False; m[5:8, 5:8] = True
+    s = pc._solid(m)
+    assert s[100, 100] and not s[6, 6] and s[50:150, 50:150].all()

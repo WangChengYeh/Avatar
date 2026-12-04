@@ -50,6 +50,7 @@ TOLERANCE = 9                                # px at 1024: a part's edge may sit
 RIM = 12                                     # px at 1024 (6 mm in a close-up): the rim of a head, where hair mixes with the background
 GARMENT_PASS, GARMENT_FAIL = ease.rule('gate4.GARMENT_PASS', 8.0), ease.rule('gate4.GARMENT_FAIL', 12.0)       # mm: the mean distance between a garment's outline in the model and in the photo
 PERFECT_GARMENT = 6.9                        # mm: the largest on perfect photos (luna 5.3, synth1 3.5, synth2 6.9)
+GARMENT_ROI = 0.03                          # m around the trunk (the top) or the trunk and the legs (the trousers) where a garment's colour counts as it
 END_ON = 0.9                                 # |sin(phi)| above this: the photo looks along the arms
 ARM_NEAR = 0.22                              # m around the model's arm in such a photo: the photo's own arm may lie there (the hand
                                              # 15-20 cm down the chest in Gemini v092's side photos)
@@ -428,6 +429,49 @@ def zone_map(V, F, zone, cam, figure, full):
     return np.where(figure, np.where(Z > 0, Z, src[lb]), 1).astype(np.uint8) - 1
 
 
+def _solid(m, share=0.1):
+    """a garment's mask as one piece: its holes filled, pieces under `share` of it dropped"""
+    if not m.any():
+        return m
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8), connectivity=8)
+    big = [i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= share * m.sum()]
+    keep = np.isin(lab, big).astype(np.uint8)
+    flood = keep.copy(); h, w = keep.shape; mask = np.zeros((h + 2, w + 2), np.uint8)
+    cv2.floodFill(flood, mask, (0, 0), 1)
+    return (keep > 0) | (flood == 0)
+
+
+def model_colours(photos):
+    """the garment colours of the figure's model ({'top': '#rrggbb', 'bottom': ...}) from the model_lock.json in the
+    photos' folder or the ones above it; {} when there is none"""
+    d = os.path.abspath(photos)
+    for _ in range(4):
+        f = os.path.join(d, 'model_lock.json')
+        if os.path.isfile(f):
+            try:
+                return dict((json.load(open(f, encoding='utf-8')).get('build') or {}).get('colours') or {})
+            except (OSError, ValueError):
+                return {}
+        d = os.path.dirname(d)
+    return {}
+
+
+def garment_hue(L, im, cen, fam, skin, garment, colour):
+    """a label picture in which a pixel taken for her skin is the garment when its hue (Lab a, b: lightness left out)
+    lies nearer the garment colour of her model than any shade of her skin. Gemini avatar_001 v150: the dusty-pink
+    top (#9e7377) and her skin were one colour family; only the top's shaded band was 'the top', in the photo on one
+    side and in the product on the other, and its edge was 12-48 mm off where the garment itself was 2-10 mm"""
+    h = colour.lstrip('#')
+    ref = _feature(np.array([[[int(h[4:6], 16), int(h[2:4], 16), int(h[0:2], 16)]]], np.uint8))[0, 0]
+    f = _feature(im)
+    sk = cen[fam == skin][:, 1:]
+    ds = ((f[:, :, None, 1:] - sk[None, None]) ** 2).sum(-1).min(-1)
+    dt = ((f[..., 1:] - ref[1:]) ** 2).sum(-1)
+    flip = cv2.medianBlur(((L == skin + 1) & (dt < ds)).astype(np.uint8), 7) > 0
+    out = L.copy(); out[flip & (L > 0)] = garment + 1
+    return out
+
+
 def _by_zone(L, Z, names_):
     """a label picture read with the garment outline: inside a garment's zone a pixel is that garment unless it has the
     colour of her skin (her skin showing where the garment should be is a difference; a shade of the garment that fell
@@ -485,6 +529,15 @@ def compare(work, photos, glb, picture=None):
         front = pick('_000deg'); back = pick('_180deg')    # head is (the top 13 % of the figure)
         top = lambda L: None if L is None else np.where(np.arange(L.shape[0])[:, None] < np.nonzero(L.any(1))[0][0] + 0.13 * np.ptp(np.nonzero(L.any(1))[0]), L, 0)
         nm['main'] = nm['tilt'] = names(pal['main'][0], pal['main'][1], top(front), top(back), front)
+        # a garment of about her skin's colour: what of her 'skin' has the hue of her model's garment is the garment
+        worn_colours = model_colours(photos); fams = nm['main']
+        if '皮膚' in fams:
+            for key, word in (('top', '上身的衣物'), ('bottom', '下身的衣物')):
+                if worn_colours.get(key) and word in fams:
+                    sk, g_ = fams.index('皮膚'), fams.index(word)
+                    for n in [m for m in lab if kind(m) in ('main', 'tilt')]:
+                        lab[n] = (garment_hue(lab[n][0], shots[n][0], *pal['main'], sk, g_, worn_colours[key]),
+                                  garment_hue(lab[n][1], shots[n][2], *pal['main'], sk, g_, worn_colours[key]))
     if 'head' in pal:
         nm['head'] = ['頭髮', '皮膚'][:len(pal['head'][0])]
     try:
@@ -527,6 +580,7 @@ def compare(work, photos, glb, picture=None):
         # a photo that looks along the arms draws its arm across the chest where the model's arm is a small disc at the
         # shoulder: what differs there is the arm's place, not the torso (the bake does not paint the torso right around the
         # model's arm either: whopaints.py). Gemini v091 / v092: the trunk 4-8% off in every side view, all of it around the arm
+        near = None
         if region is not None and not head and abs(np.sin(np.radians(cams[n]['phi']))) > END_ON:
             arms = np.isin(R, [i + 1 for i, r_ in enumerate(REGIONS) if r_[0][-2:] in ('上臂', '前臂') or r_[0].endswith('手')])
             rad = max(1, int(round(ARM_NEAR * cams[n]['s'] * Lp.shape[0] / full)))
@@ -556,10 +610,31 @@ def compare(work, photos, glb, picture=None):
             # 3. the garments one by one: how far the edge of each lies from the photo's (2.41.0). The share of the
             # figure that differs is small for a strap two centimetres off; its distance is not
             mm = 1000 * full / (cams[n]['s'] * Lp.shape[0]); items = {}
+            # Not on her head, and not where a photo that looks along the arms draws its arm across the chest: the
+            # colour of the top takes in her lips, brows and the edges of her hair, in the photo and in the product,
+            # and their outlines counted as the top's (Gemini avatar_001 v150: the top 12-36 mm off in the level views,
+            # its own outline 3-10 mm; 6 FAIL of gate 4 were this)
+            off = (R == 1) if region is not None else np.zeros(Lp.shape, bool)
+            if near is not None:
+                off = off | near
             for k, word in enumerate(nm['main']):
-                a, b = Lp == k + 1, Lr == k + 1
+                a, b = (Lp == k + 1) & ~off, (Lr == k + 1) & ~off
                 if '衣物' not in word or a.sum() < MIN_PART * tot or b.sum() < MIN_PART * tot:
                     continue
+                if region is not None and word in ('上身的衣物', '下身的衣物'):
+                    # where the garment can be: the top on the trunk, the trousers on the trunk and the legs (by the
+                    # model's joints), GARMENT_ROI around; there as one piece, its holes filled
+                    rr = max(1, int(round(GARMENT_ROI * cams[n]['s'] * Lp.shape[0] / full)))
+                    on = [i + 1 for i, r_ in enumerate(REGIONS) if r_[0] == '軀幹' or (word == '下身的衣物' and r_[0][1:] in ('大腿', '小腿'))]
+                    roi = cv2.dilate(np.isin(R, on).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * rr + 1, 2 * rr + 1))) > 0
+                    if word == '上身的衣物':
+                        # on the trunk what is not her skin and not the trousers is the top: its shaded side falls into
+                        # another colour group, in the photo on one side and in the product on the other (v150, 0-315 deg)
+                        other = [names_k + 1 for names_k, w_ in enumerate(nm['main']) if w_ in ('皮膚', '下身的衣物')]
+                        a, b = (Lp > 0) & ~np.isin(Lp, other), (Lr > 0) & ~np.isin(Lr, other)
+                    a, b = _solid(a & roi & ~off), _solid(b & roi & ~off)
+                    if a.sum() < MIN_PART * tot or b.sum() < MIN_PART * tot:
+                        continue
                 d = edge_distance(main_pieces(a, b), main_pieces(b, a))
                 if d is not None:
                     items[word] = round(d * mm, 1)
