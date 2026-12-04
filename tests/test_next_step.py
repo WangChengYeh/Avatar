@@ -1210,3 +1210,28 @@ def test_the_road_page_shows_the_photos_the_avatar_has_now():
     assert state_page.this_set([draw(1, 1), run(1), draw(2, 1, ['a', 'b'])])[1] == 0
     assert '只畫現在這一組' not in state_page.page('/x/avatar/gemini/avatar_001', old)
     assert 'state_page.FRESH' in open(ns.__file__, encoding='utf-8').read()       # next_step's answer begins with the same words
+
+
+def test_front_drawn_again_with_the_rest_kept_gets_her_look(tmp_path, monkeypatch):
+    """the person, 2026-12-04: 「應該是標準的1.1 到1.5」: the front photo is drawn again and the top and tilted photos
+    are kept. The image tool gets her look as a figure drawn again from nothing does (her old front photo and her old
+    enlarged heads); without it it had the model's five sides alone (Gemini's v036 front photo was another person)"""
+    ws = avatar(tmp_path)
+    v1 = version(ws, 1, G1); (v1 / ns.LOOK).write_bytes(b'pretty'); (v1 / ns.LOOK_HEADS).mkdir()
+    (v1 / ns.LOOK_HEADS / 'head_000deg.jpg').write_bytes(b'h')
+    version(ws, 2, G1)
+    kept = [n for n in ns.ALL33 if n == 'top' or n.startswith(('el30_', 'low20_'))]
+    for keep, again in ((kept, True), (['01_000deg_front'] + kept, False)):
+        monkeypatch.setattr(ns, 'orders', lambda keep=keep: {'chatgpt/avatar_001': dict(do='staged', id='r' + str(len(keep)), stance=True, keep=keep)})
+        r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+        assert r['state'] == 'DRAW' and len(kept) == 17
+        step = r['steps'][0]
+        assert (str(v1 / ns.LOOK) in step and ns.LOOK_HEADS in step and '長相的參考' in r['why']) == again, step
+        assert '01_000deg_front.jpg' in step if not again else '01_000deg_front.jpg' not in step.split(' && ')[1]
+    # the person, the same day: 「正面照帶她原本的長相圖，後面衍生的圖都有模型的影像，不能用」: the order names her original
+    # look; it alone goes in, no old close-ups (every photo drawn since carries the model)
+    (ws / 'look_original.jpg').write_bytes(b'her')
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(do='staged', id='her-look', stance=True, keep=kept, look='look_original.jpg')})
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+    step = r['steps'][0]
+    assert str(ws / 'look_original.jpg') in step and str(v1 / ns.LOOK) not in step and ns.LOOK_HEADS not in step and '原本的長相圖' in r['why'], step

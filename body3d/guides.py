@@ -47,7 +47,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.15.0'
+__version__ = '1.15.1'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -992,9 +992,13 @@ def look_sheet(look, out):
         return None
     top, floor = int(rows[0]), int(rows[-1]); h = floor - top
     trunk = np.flatnonzero(fig[top + int(0.45 * h):top + int(0.55 * h)].any(0)); cx = int((trunk[0] + trunk[-1]) / 2)
+    # the head is centred on itself: her original look (the person's input, 2026-12-04) stands with the arms slanting
+    # down, a hand reaches the trunk's band and pulled its centre off the head (half the face cut away)
+    crown = np.flatnonzero(fig[top:top + int(0.10 * h)].any(0)); hx = int((crown[0] + crown[-1]) / 2) if len(crown) else cx
 
-    def cut(r0, r1, half):
-        y0, y1 = max(0, top + int(r0 * h)), min(H, top + int(r1 * h)); x0, x1 = max(0, cx - int(half * h)), min(W, cx + int(half * h))
+    def cut(r0, r1, half, c=None):
+        c = cx if c is None else c
+        y0, y1 = max(0, top + int(r0 * h)), min(H, top + int(r1 * h)); x0, x1 = max(0, c - int(half * h)), min(W, c + int(half * h))
         return im[y0:y1, x0:x1]
 
     def fit(piece, w, hh):
@@ -1003,7 +1007,7 @@ def look_sheet(look, out):
         box[y:y + p2.shape[0], x:x + p2.shape[1]] = p2
         return box
     S = ct.FRAME_SPEC; half = S // 2; gap = np.full((S, 12, 3), 255, np.uint8)
-    head = fit(cut(-0.02, 0.16, 0.075), half, S)                         # the head and the neck, enlarged
+    head = fit(cut(-0.02, 0.16, 0.075, hx), half, S)                     # the head and the neck, enlarged
     upper = fit(cut(0.15, 0.50, 0.17), half - 12, half)                 # the top, to below its hem and the waistband
     lower = fit(cut(0.36, 1.01, 0.17), half - 12, half)                  # the trousers, to the feet
     sheet = np.hstack([head, gap, np.vstack([upper, lower])])
