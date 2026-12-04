@@ -2450,7 +2450,10 @@ def head_ring_aim(cameras):
         if not isinstance(c, dict) or c.get('D'):
             continue
         p = np.radians(c['phi'])
-        A.append([1.0, -c['s'] * np.cos(p), c['s'] * np.sin(p)]); b.append(c['cu'])
+        # the ring as headreg33 fitted it: headfuse moves the face close-ups one by one onto the head afterwards
+        # (register_heights, register_sides) and keeps the ring's place under 'ring'. Read after those moves, the
+        # side close-ups' 7-13 mm took the aim point 5.6 mm off the axis (Gemini avatar_001 v151; v150, before them, 2.4)
+        A.append([1.0, -c['s'] * np.cos(p), c['s'] * np.sin(p)]); b.append((c.get('ring') or c)['cu'])
     if len(A) < 3:
         return None
     _, qx, qz = np.linalg.lstsq(np.array(A), np.array(b), rcond=None)[0]
