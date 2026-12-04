@@ -1256,3 +1256,17 @@ def test_front_drawn_again_with_the_rest_kept_gets_her_look(tmp_path, monkeypatc
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
     step = r['steps'][0]
     assert str(ws / 'look_original.jpg') in step and str(v1 / ns.LOOK) not in step and ns.LOOK_HEADS not in step and '原本的長相圖' in r['why'], step
+
+
+def test_an_order_can_start_its_set_at_a_later_rung(tmp_path, monkeypatch):
+    """the person, 2026-12-04 (decision 16, ChatGPT avatar_001 v121): 「直接用係數 1」. "ease_start": 1 makes the first run
+    of the order's set use coefficient 1, once per order id: after that the ladder goes on as it would"""
+    import ease
+    monkeypatch.setattr(ease, 'rungs', lambda: [4.0, 2.0, 1.0])
+    state = {}
+    e, _ = ns.ease_now(dict(id='a', ease_start=1), state)
+    assert e == 1.0 and state['ease_i'] == 2
+    state['ease_i'] = 0                                   # moved since (a new set of the same order): not set again
+    assert ns.ease_now(dict(id='a', ease_start=1), state)[0] == 4.0
+    assert ns.ease_now(dict(id='b', ease_start=2), state)[0] == 2.0        # another order: its own start
+    assert ns.ease_now(dict(id='c'), {})[0] == 4.0                          # none given: the first rung
