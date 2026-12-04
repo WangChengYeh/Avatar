@@ -136,7 +136,7 @@ def test_photo_items_have_rules_and_name_their_photo():
         '45°: 推算約 38°': ['02_045deg_front_left'],
         'el30 45° 角度: 推算約 37°': ['el30_045deg'],
         '45° vs 225°: 鏡像重合度 0.80': ['06_225deg_back_right'],        # a pair names the photo drawn later (2026-12-02; it named none)
-        '左側 vs 右側 厚度: 6%': [],
+        '左側 vs 右側 厚度: 6%': ['07_270deg_right'],     # the right side, drawn on the flip of the left (2.66.19)
         'el30 大小一致: 5.9%': [],
         '人物高度: 差異 3.2%': [],
         '頭頂 / 腳底位置: 2.1%': [],
@@ -237,3 +237,13 @@ def test_a_close_up_drawn_the_wrong_way_round_gets_the_spec_head_as_its_base(tmp
     cv2.imwrite(str(photos / 'head_270deg.jpg'), side())                              # drawn the right way: as it was
     ai_request.make(str(photos), str(tmp_path / 'o2'), leaves)
     assert '臉朝錯邊' not in (tmp_path / 'o2' / 'ai_fix_request' / 'AI修圖單.md').read_text(encoding='utf-8')
+
+
+def test_the_build_of_two_views_names_the_one_drawn_later():
+    """ChatGPT avatar_001 v123-v133: "左側 vs 右側 厚度" (the side views' chests 6 % apart) named no photo, was never on
+    the sheet and stayed for ten rounds. The right side is drawn on the flip of the left, the back on the flip of the
+    front: the later one is mended"""
+    import ai_request
+    leaf = lambda item: dict(item=item, action='重畫差最多的那一張：同一身形、同一姿勢')
+    assert ai_request.photos_of(leaf('左側 vs 右側 厚度')) == ['07_270deg_right']
+    assert ai_request.photos_of(leaf('正面 vs 背面 寬度')) == ['05_180deg_back']
