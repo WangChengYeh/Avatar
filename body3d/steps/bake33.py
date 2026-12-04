@@ -180,9 +180,9 @@ def side_of(n, normals):
     return normals @ RIGHT[n]
 
 
-def ring_balance(S, first, a_first=0.0):
+def ring_balance(S, first, a_first=0.0, sides=True):
     """one ring of photos (S: name -> (weight, colour) on the sample points) balanced among itself: a and s of every
-    photo, solved from every surface two of them see. `first` keeps a = a_first"""
+    photo, solved from every surface two of them see. `first` keeps a = a_first. sides=False: a only, s = 0"""
     names = sorted(S); K = len(names); nr = {n: side_of(n, Ns_s) for n in names}; rows, rhs = [], []
     for i, ni in enumerate(names):
         for j in range(i + 1, K):
@@ -192,7 +192,9 @@ def ring_balance(S, first, a_first=0.0):
                 ov = rng.choice(ov, min(6000, len(ov)), replace=False)
                 d = np.log(ci[ov].sum(1) / cj[ov].sum(1)); keep = np.abs(d - np.median(d)) < 0.35      # not a strap against skin
                 r = np.zeros((int(keep.sum()), 2 * K))
-                r[:, i], r[:, j] = 1, -1; r[:, K + i], r[:, K + j] = nr[ni][ov][keep], -nr[nj][ov][keep]
+                r[:, i], r[:, j] = 1, -1
+                if sides:
+                    r[:, K + i], r[:, K + j] = nr[ni][ov][keep], -nr[nj][ov][keep]
                 rows.append(r); rhs.append(d[keep])
     if not rows:
         return {}
@@ -295,7 +297,12 @@ if tops_ and len(ring_) >= 4:
 #    others are solved from the surface of the head two close-ups see
 HEADS = {n: view_samples(n, c) for n, c in cams.items() if c['kind'] == 'head'}
 if 'head_000deg' in HEADS and 'head_000deg' in GAIN:
-    for n, (a_, s_) in ring_balance(HEADS, 'head_000deg', -float(np.log(GAIN['head_000deg'][0]))).items():
+    # one brightness each, no light from the side (2.66.7). The side term took the light the AI drew on her face as
+    # coming from the right of every close-up's camera, the same for all eight, and undid it: on the frontal close-up
+    # that brightened one cheek and darkened the other about the middle of the face, a line down the forehead and the
+    # nose with one half warm and the other grey (Gemini avatar_001 v135; the person: 「正面的臉一半亮一半灰」). The
+    # light on her face is part of how she was drawn; what has to match is how bright each close-up is
+    for n, (a_, s_) in ring_balance(HEADS, 'head_000deg', -float(np.log(GAIN['head_000deg'][0])), sides=False).items():
         GAIN[n] = np.full(3, float(np.clip(np.exp(-a_), *BALANCE))); SIDE[n] = float(np.clip(s_, -SIDE_MAX, SIDE_MAX))
         print(f'gain {n:14s} {GAIN[n][0]:.3f}  side {SIDE[n]:+.3f}  (close-ups among themselves)')
 del HEADS
