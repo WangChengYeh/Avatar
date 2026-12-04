@@ -260,6 +260,7 @@ def orders():
     "ease_to": K: the avatar may go down the ladder of check coefficients as far as K (2026-12-02; without it a passed
         rung waits for Claude, who looks at the result beside the photos first)
     "ease_straight": true (with "ease_to"): a passed rung goes straight to K, not to the next rung first (2026-12-04)
+    "ease_start": K: the order's set starts at rung K instead of the first one, once per order id (2026-12-04)
     "garments": "vNNN" (not developed further, 2026-12-03: a model that wears its clothes needs none): the image tool
     draws the two garment pictures (her clothes alone, from the front and the back
     photo of that version; garment_pictures.py) into <workspace>/garments/. Asked for even under a hold; the 33 photos
@@ -1025,6 +1026,14 @@ def ease_now(order, state):
         state['ease_i'] = 0
     if word:
         state['ladder'] = word
+    # "ease_start": K - this order's set starts at rung K, once per order id (the person, 2026-12-04, decision 16 for
+    # ChatGPT avatar_001 v121: 「直接用係數 1，加『跑到最後』看成品」; Gemini's v135 passed x4 and x1 then sent back 32
+    # photo checks, so a first run at x4 only costs time)
+    start = order.get('ease_start')
+    if start is not None and state.get('ease_start_for') != order.get('id'):
+        at = [i for i, x in enumerate(rungs) if x >= float(start) - 1e-9]
+        state['ease_i'] = at[-1] if at else 0
+        state['ease_start_for'] = order.get('id')
     return rungs[min(state.get('ease_i', 0), len(rungs) - 1)], rungs
 
 
