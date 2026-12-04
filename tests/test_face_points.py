@@ -61,3 +61,23 @@ def test_an_order_with_a_face_hands_it_to_the_model():
     m = next_step.figure_model({'model': {'cm': 165, 'hair': 'x'}, 'follow': True, 'face': face}, {'front_loop': {'model': 'abc'}})
     assert m['face'] == face and m['fitted'] == 'abc' and m['follow'] is True
     assert 'face' not in next_step.figure_model({'model': {'cm': 165}}, {})
+
+
+def test_the_drawing_step_hands_the_orders_face_to_the_guides(tmp_path, monkeypatch):
+    """2.66.0 handed an order's face only to the pasted sheet: Gemini avatar_001 v126 drew 8 photos on the old face"""
+    import next_step, guides
+    face = {'id': 'r1', 'targets': {'chin/chin-height-decr': 0.4}}
+    monkeypatch.setattr(next_step, 'orders', lambda: {'gemini/avatar_001': {'model': {'cm': 165}, 'face': face}})
+    seen = {}
+
+    def make(photos, gdir, **kw):
+        seen['model'] = kw.get('model')
+        raise RuntimeError('stop here: only the model handed over is under test')
+    monkeypatch.setattr(guides, 'make', make)
+    ws = tmp_path / 'gemini' / 'avatar_001'; photos = ws / 'v001' / 'photos'; photos.mkdir(parents=True)
+    next_step.draw_step(str(ws), 1, str(photos), 'next_step', stance=True, model={'cm': 165}, state={}, agent='Gemini', avatar='avatar_001')
+    assert seen['model']['face'] == face and seen['model']['cm'] == 165
+    seen.clear()
+    monkeypatch.setattr(next_step, 'orders', lambda: {'gemini/avatar_001': {'model': {'cm': 165}}})
+    next_step.draw_step(str(ws), 1, str(photos), 'next_step', stance=True, model={'cm': 165}, state={}, agent='Gemini', avatar='avatar_001')
+    assert 'face' not in seen['model']
