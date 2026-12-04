@@ -20,11 +20,22 @@ import numpy as np
 LEVEL_SEES = (0.50, 0.70)     # the best level photo's facing (cos): below, the tilted views paint; above, the level ring
 ARM_X = 0.20                  # m from the body's axis at 1.65 m height: beyond this the surface is the arm
 ARM_SHADOW = 0.10             # m: how far around the model's arm an end-on photo's own arm may reach
+FRONT_OWNS = (0.50, 0.80)     # the frontal close-up's facing (cos) over which its hold on the features fades in
 
 
 def smoothstep(lo, hi, v):
     f = np.clip((np.asarray(v, float) - lo) / (hi - lo), 0, 1)
     return f * f * (3 - 2 * f)
+
+
+def front_owns(facing):
+    """how much of the features (brows, eyes, nose, lips) the frontal close-up owns, by how well it faces the surface.
+
+    It owns them so that no side close-up pastes a second eye or mouth. Owning them wherever it saw them at all (facing
+    above 0.2) also meant on the side of the face, seen nearly edge-on: its eye and its smile were stretched across the
+    cheek and seen from the side (Gemini avatar_001 v135, 90 and 270 deg; the person: 「側臉把正面的臉包上去」). Facing
+    below 0.5 (60 deg round) the side close-ups paint, as everywhere else."""
+    return smoothstep(FRONT_OWNS[0], FRONT_OWNS[1], facing)
 
 
 def level_share(level_best, on_head=0.0):

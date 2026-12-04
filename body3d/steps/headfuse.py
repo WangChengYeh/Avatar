@@ -47,6 +47,48 @@ RIM_UP = 0.03          # an open edge this far above the neck cut at most is the
 WIG_SLIDE = 0.08       # the model's head with its hair is slid front to back by this much at most to lie on the carved head's side outline (m)
 WIG_MORE = 1.5         # the model's head with its hair may hold this many times the carved head's volume at most
 SCALE_OK = (0.85, 1.2)                 # a fitted scale outside this is not a fit: keep the carved head
+SIDE_REG_MAX = 0.025  # a side close-up is moved onto the head front to back by this much at most (m)
+
+
+def register_sides(V, cams, work, chin_y, nose_y, say=print):
+    """each side close-up's own place front to back, on the result's head (vertices V, the cameras' frame).
+
+    The eight close-ups share one camera (headreg33), and the head is put front to back where the carved face is: along
+    the middle of the face, the carved head is bounded by both side close-ups' outlines, so it follows the one whose
+    face lies further back. The AI does not draw the two side close-ups with the face in one place (Gemini avatar_001
+    v135: the 270 deg one 14 mm before the head, the 90 deg one 4 mm). The other's face then lies beside the head's
+    face: its pixels are painted off the face and the front close-up's are stretched round the side (the person saw
+    「側臉把正面的臉包上去」), and the check of the line of the face measures the offset, not the shape (270 deg: brow
+    -20, nose -11, mouth and chin -14 mm). Each side close-up is moved so that its face, from under the nose to the
+    chin, lies on the head's; the lines' middle difference is the move, at most SIDE_REG_MAX."""
+    moved = {}
+    for n in ('head_090deg', 'head_270deg'):
+        f = os.path.join(work, f'mask_{n}.png')
+        if n not in cams or not os.path.exists(f):
+            continue
+        c = cams[n]; m = cv2.imread(f, 0) > 127
+        ahead = float(np.sign(camera.project(np.array([[0.0, 0.0, 0.1]]), c)[0][0] - camera.project(np.zeros((1, 3)), c)[0][0]))
+        band = V[(V[:, 1] > chin_y) & (V[:, 1] < nose_y)]
+        if not ahead or len(band) < 50:
+            continue
+        col, row = camera.project(band, c)
+        gaps = []
+        for r in range(int(row.min()) + 2, int(row.max()) - 1, 2):
+            k = np.abs(row - r) < 2
+            xs = np.flatnonzero(m[r]) if 0 <= r < m.shape[0] else []
+            if k.sum() < 3 or not len(xs):
+                continue
+            model = col[k].max() if ahead > 0 else col[k].min()
+            seen = xs[-1] if ahead > 0 else xs[0]
+            gaps.append(seen - model)
+        if len(gaps) < 8:
+            continue
+        g = float(np.clip(np.median(gaps), -SIDE_REG_MAX * c['s'], SIDE_REG_MAX * c['s']))
+        c['cu'] = float(c['cu']) + g; moved[n] = round(1000 * g / c['s'], 1)
+    if moved:
+        json.dump(cams, open(os.path.join(work, 'cams33.json'), 'w'), indent=1)
+        say('headfuse: the side close-ups put on the head front to back (from under the nose to the chin): ' + ', '.join(f'{k[5:8]} {v:+.1f} mm' for k, v in moved.items()))
+    return moved
 
 
 def project(P, c):
@@ -292,6 +334,8 @@ def fuse(work, photos, say=print):
         say(f'headfuse: the fused head is not plausible ({how}): the carved head is kept')
         shutil.copyfile(keep_, need[2]); return None
     np.savez(need[2], v=bl(np.asarray(M.vertices)), f=np.asarray(M.faces), cut=HH['cut'])
+    if wig is not None:
+        how['side_cams_mm'] = register_sides(np.asarray(M.vertices), cams, work, float(px[152, 1]), float(px[1, 1]), say)
     json.dump(how, open(os.path.join(work, 'headfuse.json'), 'w'), indent=1)
     if wig is not None:
         if how.get('side_line_mm'):

@@ -422,3 +422,42 @@ def test_the_line_of_the_face_from_the_side_is_taken_from_the_carved_head():
     dz = np.asarray(moved.vertices)[:, 2] - np.asarray(same.vertices)[:, 2]
     far = np.abs(np.asarray(same.vertices)[:, 0] - px[:, 0].mean()) > headfuse.SIDE_WIDE + 0.002
     assert dz[lips].mean() < -0.0015 and np.abs(dz[far]).max() < 1e-9 and np.abs(dz).max() <= headfuse.SIDE_MAX + 1e-9
+
+
+def test_each_side_close_up_is_put_on_the_head_front_to_back(tmp_path):
+    """Gemini avatar_001 v135 (2026-12-04): the eight close-ups shared one camera; the 270 deg close-up had her face 14 mm
+    before the head, the 90 deg one 4 mm. Each side close-up is moved front to back so that its face lies on the head's
+    (headfuse.register_sides), at most SIDE_REG_MAX, and asked again it does not move further"""
+    import trimesh
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'steps'))
+    import headfuse
+    ball = trimesh.creation.icosphere(subdivisions=5, radius=0.09); ball.apply_translation([0, 0.10, 0])
+    cams = {n: dict(phi=float(a), th=0.0, s=2000.0, cu=512.0, cv=600.0, kind='head') for n, a in (('head_090deg', 90), ('head_270deg', 270))}
+
+    def drawn(n, ahead_m):                     # the photo's head: the same ball, its face ahead_m further forward
+        col, row = camera.project(ball.vertices + [0, 0, ahead_m], cams[n])
+        m = np.zeros((1024, 1024), np.uint8)
+        cv2.fillConvexPoly(m, cv2.convexHull(np.c_[col, row].round().astype(np.int32)), 255)
+        cv2.imwrite(str(tmp_path / f'mask_{n}.png'), m)
+    drawn('head_090deg', 0.004); drawn('head_270deg', 0.014)
+    moved = headfuse.register_sides(np.asarray(ball.vertices), cams, str(tmp_path), 0.06, 0.12, say=lambda *a: None)
+    assert abs(abs(moved['head_090deg']) - 4) < 1.2 and abs(abs(moved['head_270deg']) - 14) < 1.2, moved
+    saved = json.load(open(tmp_path / 'cams33.json'))
+    assert abs(saved['head_270deg']['cu'] - 512 - 0.014 * 2000 * np.sign(moved['head_270deg'])) < 3
+    again = headfuse.register_sides(np.asarray(ball.vertices), saved, str(tmp_path), 0.06, 0.12, say=lambda *a: None)
+    assert all(abs(v) < 1.2 for v in again.values()), again
+    drawn('head_270deg', 0.060)                 # 6 cm off is not a drawing to follow
+    cams = {n: dict(c, cu=512.0) for n, c in cams.items()}
+    far = headfuse.register_sides(np.asarray(ball.vertices), cams, str(tmp_path), 0.06, 0.12, say=lambda *a: None)
+    assert abs(abs(far['head_270deg']) - 1000 * headfuse.SIDE_REG_MAX) < 0.2, far
+
+
+def test_the_front_close_up_does_not_own_the_side_of_the_face():
+    """Gemini avatar_001 v135: the frontal close-up owned the features wherever it saw them (facing above 0.2), and from
+    the side its eye and smile lay stretched across the cheek. It owns them where it faces the surface, and not at all
+    from 60 degrees round"""
+    import whopaints
+    assert whopaints.front_owns(1.0) == 1 and whopaints.front_owns(0.85) == 1
+    assert whopaints.front_owns(0.5) == 0 and whopaints.front_owns(0.3) == 0
+    f = whopaints.front_owns(np.linspace(0, 1, 50))
+    assert (np.diff(f) >= 0).all() and 0 < whopaints.front_owns(0.65) < 1
