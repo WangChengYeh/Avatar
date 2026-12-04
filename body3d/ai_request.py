@@ -134,6 +134,29 @@ def facing_reversed(im, ref, margin=0.05):
     return bool(iou(a[:, ::-1], b) > iou(a, b) + margin)
 
 
+PAIR_SOURCE = {'07_270deg_right': '03_090deg_left', '05_180deg_back': '01_000deg_front'}   # drawn on the flip of
+
+
+def pair_lines(photos, p, source, dst):
+    """the sheet's lines for a view whose build differs from the view it is drawn from (check 7): which part, thicker
+    or thinner, by how much, and that view flipped as what its body should look like. ChatGPT avatar_001 v136-v138:
+    told only to "redraw the one that differs most", the right side was drawn 14 % thinner at the chest and the gap
+    to the left side went from 6 % to 19 %"""
+    a, b = cv2.imread(os.path.join(photos, p + '.jpg')), cv2.imread(os.path.join(photos, source + '.jpg'))
+    if a is None or b is None:
+        return []
+    try:
+        wa, wb = ct.build_widths(ct.segment(a)[0]), ct.build_widths(ct.segment(b)[0])
+    except Exception:
+        return []
+    k = int(np.argmax(np.abs(wa / wb - 1))); diff = float(wa[k] / wb[k] - 1); part = ['胸', '腰', '臀', '大腿', '小腿'][k]
+    cv2.imwrite(os.path.join(dst, 'reference', p + '_應該的身形.jpg'), b[:, ::-1], [cv2.IMWRITE_JPEG_QUALITY, 90])
+    return [f'- **方向**：這張的{part}比 `{source}.jpg` {"薄" if diff < 0 else "厚"} {abs(100 * diff):.0f}%：'
+            f'把{part}畫{"厚" if diff < 0 else "薄"}，和它一樣（不要往另一個方向改）',
+            f'- **參考圖**：`reference/{p}_應該的身形.jpg` 是 `{source}.jpg` 左右翻過來：身體的外形（胸、腰、臀、腿的前後厚度）照它；'
+            '臉、頭髮、手臂、衣服的樣子照原本這張']
+
+
 def tilted_reference(photos, name, vs=0.01):
     """the tilted photo with the outline the level ring implies (green): the body the eight level photos carve,
     seen by the spec camera of this tilted view. Where the person reaches past the green line, the level ring and
@@ -374,6 +397,9 @@ def make(photos, out, leaves, released=()):
         src = os.path.join(photos, p + '.jpg')
         if os.path.exists(src):
             shutil.copy2(src, os.path.join(dst, 'photos', p + '.jpg'))
+        pair = PAIR_SOURCE.get(p)
+        if pair and os.path.exists(src) and any(re.match(r'(左側 vs 右側|正面 vs 背面) ', d['item']) for d in ds):
+            lines += pair_lines(photos, p, pair, dst)
         hm = re.match(r'head_(\d{3})deg$', p)
         href = closeup_reference(photos, int(hm.group(1))) if hm and int(hm.group(1)) in FULL else None
         if href is not None and os.path.exists(src) and facing_reversed(cv2.imread(src), href):

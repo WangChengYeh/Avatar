@@ -1615,6 +1615,8 @@ def sheet_on_canvas(req, canvas):
                 cv2.imwrite(os.path.join(dst, sub, f), guides.on_canvas(im, int(canvas)), [cv2.IMWRITE_JPEG_QUALITY, 95]); n += 1
         if not n:
             return None
+        for sub in ('photos', 'reference'):           # both there, empty or not: the sheet names both (ChatGPT 0258)
+            os.makedirs(os.path.join(dst, sub), exist_ok=True)
         md = os.path.join(req, 'AI修圖單.md'); text = open(md, encoding='utf-8').read(); mark = '## 交給生圖工具的圖（畫布）'
         if mark not in text:
             m = (int(canvas) - size) // 2
