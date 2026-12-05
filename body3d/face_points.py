@@ -86,16 +86,25 @@ def seen_oval(W, faces, body, Lm, oval, px_m=6000.0):
     W = np.asarray(W, float); oval = np.asarray(oval)
     mid = (Lm[33, 0] + Lm[263, 0]) / 2; toward = float(np.sign(Lm[1, 2] - Lm[33, 2])) or 1.0
     head = np.asarray(body, bool) & (W[:, 1] > Lm[152, 1] - 0.05) & (np.abs(W[:, 0] - mid) < 0.12)
-    tri = np.r_[faces[:, [0, 1, 2]], faces[:, [0, 2, 3]]]; tri = tri[head[tri].all(1)]; P = W[tri]
-    nrm = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); nrm /= np.linalg.norm(nrm, axis=1)[:, None] + 1e-12
-    vis = nrm[:, 2] * toward > 0; P, nrm = P[vis], nrm[vis]
+    # lit the way the spec lights every photo and every model picture (docs/Workflow-and-Validation.md, 光線: even
+    # all-round soft light fixed to her, no light from one side): shape_guide.all_round_light over her whole figure.
+    # The person, 2026-12-05, on a drawing lit from the upper left: 「這個不對」「燈光有規範？」 (it made the two sides of
+    # her face differ by 3 mm)
+    import shape_guide
+    b = np.asarray(body, bool); tri = np.r_[faces[:, [0, 1, 2]], faces[:, [0, 2, 3]]]; tri = tri[b[tri].all(1)]
+    lo, tall = W[b, 1].min(), float(np.ptp(W[b, 1])); Vn = (W - [(W[b, 0].min() + W[b, 0].max()) / 2, lo, 0]) / tall
+    T_ = Vn[tri]; nrm = np.cross(T_[:, 1] - T_[:, 0], T_[:, 2] - T_[:, 0]); nrm /= np.linalg.norm(nrm, axis=1)[:, None] + 1e-12
+    if (np.einsum('ij,ij->i', nrm, T_.mean(1) - Vn[b].mean(0)) > 0).mean() < 0.5:
+        nrm = -nrm
+    shade = shape_guide.all_round_light(Vn, tri, nrm, b)
+    on = head[tri].all(1) & (nrm[:, 2] * toward > 0); P, shade = W[tri[on]], shade[on]
     x0, y1 = W[head, 0].min() - 0.02, W[head, 1].max() + 0.02
     wd, hd = int((W[head, 0].max() - x0 + 0.02) * px_m), int((y1 - W[head, 1].min() + 0.02) * px_m)
-    im = np.full((hd, wd, 3), 255, np.uint8); light = np.array([0.0, 0.3, 0.95 * toward]); light /= np.linalg.norm(light)   # straight on: both sides alike
+    im = np.full((hd, wd, 3), 255, np.uint8)
     for i in np.argsort(toward * P[:, :, 2].mean(1)):         # far to near
-        g = 60 + 180 * max(0.0, float(nrm[i] @ light))
+        g = 255 * float(shade[i])
         cv2.fillConvexPoly(im, np.c_[(P[i, :, 0] - x0) * px_m, (y1 - P[i, :, 1]) * px_m].astype(np.int32),
-                           (int(g * .72), int(g * .82), int(g * .97)))
+                           (int(g * .80), int(g * .86), int(g * .97)))
     out = np.zeros((len(Lm), 2))
     try:
         L = facemesh.find(im)
