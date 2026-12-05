@@ -785,7 +785,9 @@ def test_an_item_of_two_photos_names_the_one_drawn_later():
     import ai_request
     of = lambda item: ai_request.photos_of(dict(item=item, action='重畫差最多的那一張'))
     assert of('主環 225° / 主環 270° 表面亮度') == ['06_225deg_back_right']           # the right diagonal is drawn after the right side
-    assert of('腳間距 45° vs 225°') == ['06_225deg_back_right'] and of('45° vs 225°') == ['06_225deg_back_right']
+    assert of('45° vs 225°') == ['06_225deg_back_right']
+    # the feet of a pair: both (Gemini avatar_001 v180-v181: the 225° one named, drawn to its model, the 45° one off it)
+    assert of('腳間距 45° vs 225°') == of('腳踝 45° vs 225°') == ['02_045deg_front_left', '06_225deg_back_right']
     assert of('el30 0° / 主環 0° 表面亮度') == ['el30_000deg']                        # a tilted photo is drawn from the level one
     assert of('主環 0° / 主環 45° 表面亮度') == ['02_045deg_front_left']
     assert of('腳間距 正面 vs 背面') == []                                             # no angles in it: as before
