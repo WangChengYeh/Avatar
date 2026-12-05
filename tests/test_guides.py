@@ -1328,3 +1328,28 @@ def test_depend_draws_again_what_was_drawn_from_a_photo_drawn_again(synth_set, t
     st = g.status(photos, log, model={'face': 'other'}, depend=True)
     assert st['key'] == 'back' and st['redo'] == [g.FULL[180]] and g.FULL[0] not in st['redo']
     assert any('模型' in r['msg'] for r in st['results'] if r['item'] == '前面的照片改了（依賴）')
+
+
+def test_every_drawing_sent_back_is_kept_with_what_it_was_drawn_from(synth_set, tmp_path):
+    """the person, 2026-12-05: 「每個一次無法 check 過…都要把 fail input 圖，文字描述，輸出圖，fail 的原因，都保存在
+    Google drive 那版的新目錄」: <version>/fails/<photo>_<digest>/ holds the drawing, the pictures it was drawn from, the
+    words and the reasons; next_step has it put on the Drive once"""
+    import next_step as ns_
+    v = tmp_path / 'v001'; photos = some(synth_set, v / 'photos', [g.FULL[a] for a in (0, 180, 90)]); out = str(v / 'guides')
+    st = g.make(photos, out)                                   # the right side is asked for, on the left one's flip
+    assert st['draw'] == [g.FULL[270]] and g.FULL[270] in st['hand']
+    shutil.copyfile(os.path.join(str(synth_set), g.FULL[270] + '.jpg'), os.path.join(photos, g.FULL[270] + '.jpg'))
+    moved(os.path.join(photos, g.FULL[270] + '.jpg'), dx=45)   # drawn 4 cm to the side
+    st = g.make(photos, out)
+    assert st['redo'] == [g.FULL[270]]
+    kept = os.listdir(os.path.join(str(v), g.FAILS)); assert len(kept) == 1 and kept[0].startswith(g.FULL[270] + '_')
+    d = os.path.join(str(v), g.FAILS, kept[0]); files = sorted(os.listdir(d))
+    assert f'output_{g.FULL[270]}.jpg' in files and 'README.md' in files
+    assert any(f.startswith('input_1_') and f.endswith('_guide.png') for f in files)       # the guide it was drawn on
+    text = open(os.path.join(d, 'README.md'), encoding='utf-8').read()
+    assert '翻轉的輪廓' in text and f'## `{g.FULL[270]}.jpg`' in text                   # why, and the words it was given
+    assert g.make(photos, out)['redo'] == [g.FULL[270]] and len(os.listdir(os.path.join(str(v), g.FAILS))) == 1   # once
+    ws = str(tmp_path); up = ns_.fail_uploads(ws, 1)
+    assert len(up) == 1 and '/fails/' + kept[0] in up[0] and '.uploaded' in up[0]
+    open(os.path.join(d, '.uploaded'), 'w').close()
+    assert ns_.fail_uploads(ws, 1) == []                                                   # put on the Drive once

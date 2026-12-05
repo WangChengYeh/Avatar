@@ -2088,6 +2088,52 @@ def stage_context(P, key, draw, out, stance=False):
     return dict(L=L, whole=whole, hull=hull, shape=shape, shape_why=shape_why, curves=curves, curves_why=curves_why)
 
 
+FAILS = 'fails'           # in a version's folder: one folder for every drawing a stage check sent back
+
+
+def record_fails(out, st, P):
+    """keep every drawing a stage check sends back, with what it was drawn from (the person, 2026-12-05: 「每個一次無法
+    check 過，導致要多產生一次的 check fail 都要把 fail input 圖，文字描述，輸出圖，fail 的原因，都保存在 Google drive 那版的
+    新目錄」): <version>/fails/<photo>_<its digest>/ with the drawing (output_…), the pictures handed to the image AI for
+    it (input_…: its guide and references, as the last stage.json in `out` listed them), and README.md: the words it was
+    given (its section of guides.md) and why it failed. next_step has the executor put each new one on the Drive.
+    Returns the folders made"""
+    import shutil
+    made = []
+    if not st.get('redo'):
+        return made
+    prev = {}
+    if os.path.isfile(os.path.join(out, 'stage.json')):
+        try:
+            prev = json.load(open(os.path.join(out, 'stage.json'), encoding='utf-8'))
+        except ValueError:
+            prev = {}
+    words = open(os.path.join(out, 'guides.md'), encoding='utf-8').read() if os.path.isfile(os.path.join(out, 'guides.md')) else ''
+    for n in st['redo']:
+        if not P.has(n):
+            continue
+        d = os.path.join(os.path.dirname(os.path.abspath(out)), FAILS, f'{n}_{P.digest(n)}')
+        if os.path.isdir(d):
+            continue                                   # this drawing was kept before
+        os.makedirs(d)
+        src = P.path(n); shutil.copyfile(src, os.path.join(d, 'output_' + os.path.basename(src)))
+        handed = []
+        for i, path in enumerate((prev.get('hand') or {}).get(n) or [], 1):
+            if os.path.isfile(path):
+                name_ = f'input_{i}_{os.path.basename(path)}'; shutil.copyfile(path, os.path.join(d, name_)); handed.append(name_)
+        i0 = words.find(f'## `{n}.jpg`'); i1 = words.find('\n## ', i0 + 1) if i0 >= 0 else -1
+        said = words[i0:i1 if i1 > 0 else None].strip() if i0 >= 0 else '（沒有找到這一張的說明：第一次畫，或說明已經換過了）'
+        rows = [r for r in st['results'] if r['photo'] == n and r['level'] == 'FAIL']
+        open(os.path.join(d, 'README.md'), 'w', encoding='utf-8').write(
+            f'# {n}：沒有過，要重畫\n\n{stage_name(st["stage"])}（{st["title"]}）\n\n## 沒過的原因\n\n'
+            + '| 量什麼 | 量到 | 門檻 | 說明 |\n| --- | --- | --- | --- |\n'
+            + ''.join(f'| {r["item"]} | {r["value"]} {r["unit"]} | {r["limit"]} | {r["msg"]} |\n' for r in rows)
+            + '\n## 交給生圖 AI 的圖（輸入）\n\n' + ('\n'.join(f'- `{h}`' for h in handed) or '（沒有找到上一次交出去的圖）')
+            + f'\n\n## 畫出來的圖（輸出）\n\n- `output_{os.path.basename(src)}`\n\n## 文字說明（guides.md 這一張的部分）\n\n{said}\n')
+        made.append(d)
+    return made
+
+
 def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=(), canvas=None, depend=False):
     """write the guides of the stage to draw now into `out` (one PNG per photo, guides.md, stage.json); returns the
     status without the photo cache. log_path: where the failed tries of every photo are kept (default: in `out`).
@@ -2099,6 +2145,10 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     st = status(photos, log, stance, model, cache, released, depend)
     json.dump(log, open(log_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     P = st.pop('P')
+    try:
+        record_fails(out, st, P)                   # before the guides it was drawn on are made again
+    except Exception:
+        pass
     for f in os.listdir(out):                      # the guides of earlier stages were made from photos since redrawn
         if f.endswith('_guide.png'):
             os.remove(os.path.join(out, f))
