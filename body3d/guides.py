@@ -1492,10 +1492,10 @@ def scene_words(n):
     else:
         angle = int(n.split('_')[1][:3]); side, side_en = SIDE_WORD[angle]
         if n.startswith('head_'):
-            zh = (f'相機在人的{side} {angle}°，和頭同高，平視；只是拉近到頭佔滿畫面。光照第 2 條，和模型圖的光一樣，不照全身照上畫出來的光：'
+            zh = (f'相機在人的{side} {angle}°，和頭同高，平視；只是拉近到頭佔滿畫面。光照第 2 條，不照全身照上畫出來的光：'
                   '臉的左右一樣亮，臉頰、下巴、耳後、脖子沒有影子也沒有反光。頭的大小和位置照底圖。')
             en = (f'the camera is {side_en} the person, at head height, level; only moved in until the head fills the frame. The light is the studio light above, '
-                  'the model picture\'s light, not whatever light a full-body photo was drawn with: both halves of the face equally bright, '
+                  'not whatever light a full-body photo was drawn with: both halves of the face equally bright, '
                   'no shadow and no shine on the cheeks, the jaw, behind the ears or on the neck. The size and place of the head as in the base image.')
         elif n.startswith('el30_'):
             zh = f'相機在人的{side} {angle}°，升高到比頭還高，往下 30° 看著人。'

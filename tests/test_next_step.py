@@ -1319,19 +1319,33 @@ def test_force_draws_again_what_it_names(tmp_path, monkeypatch):
     assert "for k in kept)" in src and "rm -f {drop}" in src                    # the copy steps leave them out
 
 
-def test_a_retouch_sheet_carries_the_scene_words_with_the_model_pictures_light(tmp_path):
-    """the person, 2026-12-05, of Gemini avatar_001's close-ups drawn again for their light (v174-v176: neighbours
-    12-23 / 255 apart): 「模型圖是燈光位置？就是它的規格」. A retouch sheet carried only what to mend; now every photo on it
-    has its scene words (the studio's light, fixed to the person, from every direction), once"""
+def test_a_retouch_sheet_gives_the_image_tool_one_text_per_photo_with_the_scene_and_each_image(tmp_path):
+    """the person, 2026-12-05: 「模型圖是燈光位置？就是它的規格」, 「給AI 生圖的文字要交代場景、每張參考圖怎麼用，重寫一次」.
+    A retouch sheet was handed whole for every photo: what to mend for all eight, a base never named as the base, "the
+    same light source direction". Now each photo has its own text: the scene with the studio's light, each image it is
+    handed and how to use it (at most three), what to mend in words for the tool, what not to do; once"""
     import guides
-    req = tmp_path / 'ai_fix_request'; (req / 'photos').mkdir(parents=True)
-    for n in ('head_045deg', 'head_315deg'):
+    req = tmp_path / 'ai_fix_request'; (req / 'photos').mkdir(parents=True); (req / 'reference').mkdir()
+    for n in ('head_045deg', 'el30_090deg'):
         (req / 'photos' / (n + '.jpg')).write_bytes(b'\xff\xd8\xff')
-    (req / 'AI修圖單.md').write_text('# AI 修圖單\n', encoding='utf-8')
-    assert ns.sheet_scene(str(req)) == ['head_045deg', 'head_315deg']
+    for r in ('head_045deg_應該的樣子.jpg', 'el30_090deg_模型底圖.png', 'el30_090deg_輪廓上限.jpg'):
+        (req / 'reference' / r).write_bytes(b'\xff\xd8\xff')
+    (req / 'AI修圖單.md').write_text(
+        '# AI 修圖單\n\n## 1. el30_090deg.jpg\n- **問題**：外殼切割（信心高）\n- **怎麼修**：照底圖重畫\n\n'
+        '## 2. head_045deg.jpg\n- **問題**：相鄰不一致（頭部放大圖相鄰一致，信心高）\n'
+        '- **怎麼修**：重畫：head_000deg、head_045deg。整圈放大圖彼此都對不上（不是一兩張的問題）：不要一張張補，整組 8 張一次重畫：'
+        '同一個人、同一個光源方向（固定在人身上，不跟著鏡頭轉）、同一個膚色與曝光；以 head_000deg 為準，臉頰一致\n', encoding='utf-8')
+    assert ns.sheet_words(str(req)) == ['el30_090deg', 'head_045deg']
     sheet = (req / 'AI修圖單.md').read_text(encoding='utf-8')
-    assert sheet.count('### `head_') == 2 and '和模型圖的光一樣' in sheet and '不照全身照上畫出來的光' in sheet
-    assert '從每個方向均勻地照' in sheet and "the model picture's light" in sheet
-    assert ns.sheet_scene(str(req)) == [] and (req / 'AI修圖單.md').read_text(encoding='utf-8') == sheet      # said once
+    assert '同一個光源方向' not in sheet and sheet.count('照場景第 2 條：從四周每個方向均勻地照') == 2      # the section and the text
+    head = sheet.split('### `head_045deg.jpg`')[1]
+    assert '從每個方向均勻地照' in head and '不照全身照上畫出來的光' in head and '模型圖的光' not in head
+    assert '1. 底圖 `reference/head_045deg_應該的樣子.jpg`' in head and '2. 上一次畫的這一張 `photos/head_045deg.jpg`' in head
+    assert '3. 正面放大圖 `head_000deg.jpg`' in head and '它的光不要照' in head
+    assert '重畫：head_000deg' not in head and '整組 8 張' not in head and '信心' not in head and 'close-up' not in head
+    tilt = sheet.split('### `el30_090deg.jpg`')[1].split('### ')[0]
+    assert '1. 底圖 `reference/el30_090deg_模型底圖.png`' in tilt and '青色的點' in tilt
+    assert '3. 標記圖 `reference/el30_090deg_輪廓上限.jpg`' in tilt and '不要把綠線畫進照片' in tilt
+    assert ns.sheet_words(str(req)) == [] and (req / 'AI修圖單.md').read_text(encoding='utf-8') == sheet      # said once
     t = guides.SAY['whole_prompt']
     assert '光線照底圖（模型圖）的光' in t and '光線照參考照片' not in t and 'Light as in the base image (the model picture)' in t

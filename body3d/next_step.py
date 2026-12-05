@@ -1491,10 +1491,10 @@ def decide(ws, avatar, agent, name, template, state):
         redo = sorted(os.listdir(os.path.join(req, 'photos')))
         order_ = orders().get(f'{(agent or "").lower()}/{avatar}') or {}
         sheet_pasted(req, photos, bool(order_.get('stance')), model=figure_model(order_, state), cache=os.path.join(ws, 'model'))
-        sheet_scene(req)
+        sheet_words(req)
         wide = sheet_on_canvas(req, order_.get('canvas'))
         return dict(state='RETOUCH', why=f'照片的問題（{first["item"]}，信心{first["confidence"]}）', steps=[
-            f'把 {os.path.join(req, "AI修圖單.md")} 與 {req}/photos、{req}/reference 交給生圖 AI，照單重畫：{"、".join(redo)}'
+            f'照 {os.path.join(req, "AI修圖單.md")} 最後一節「交給生圖工具的話」，一張一張交給生圖 AI：那一張的那一段話加上它列的圖，照單重畫：{"、".join(redo)}'
             + (f'。**交給生圖工具的圖用 {wide} 裡同檔名的那一張**（已經放在 {os.path.basename(wide).split("_")[-1]} 的畫布上，'
                '人物的大小和位置才會和畫出來的一致；修圖單最後一節有說明）' if wide else ''),
             f'mkdir -p {q(new + "/photos")} && cp {q(photos)}/*.jpg {q(new + "/photos")}/   # 先複製整組，再用重畫好的覆蓋那 {len(redo)} 張',
@@ -1587,25 +1587,81 @@ def figure_model(order_, state):
     return model or None
 
 
-def sheet_scene(req):
-    """the scene words of every photo on a retouch sheet (guides.scene_words: the studio, its light and where this
-    photo's camera stands), written on the sheet once; the photos they were written for. A sheet used to carry only
-    what to mend, so a photo drawn again came without the words of the light: the person, 2026-12-05, of Gemini
-    avatar_001's close-ups drawn again for their light (v174-v176, neighbours 12-23 / 255 apart): 「模型圖是燈光位置？
-    就是它的規格」. The light of every photo is the model picture's: from every direction, fixed to the person"""
-    md = os.path.join(req, 'AI修圖單.md'); mark = '## 場景（每一張都交給生圖工具）'
+# what each image on a retouch sheet is, and how the image tool is to use it: the base it draws on, the photo it drew
+# before, a mark to read and not to draw
+BASES = {'應該的樣子': ('同一個角度的全身照，頭的部分放大 4 倍（所以模糊）',
+                    '在它上面原地畫：頭的大小、位置、朝向、頭髮的外形，眼睛、鼻子、嘴巴、耳朵的位置都不動，只把細節畫清楚'),
+         '模型底圖': ('人體模型戴著頭髮、穿著衣服，從這張照片的相機看到的樣子；皮膚和臉是灰色',
+                  '在它上面原地畫：人物的外輪廓貼著青色的點，頭髮貼著紫色的點，衣服的邊照紅色的點；位置、大小、姿勢都不變。'
+                  '灰色的皮膚和臉換成這個人的臉和膚色，成品上不留任何點、灰色或模型的表面'),
+         '貼圖底圖': ('已經畫好的照片貼到模型上，從這張照片的相機看到的樣子；灰色是沒有顏色的地方',
+                  '在它上面原地畫：位置、大小、姿勢、衣服的邊都不變；灰色、接縫和雜點換成乾淨的皮膚或衣服')}
+MARKS = {'輪廓上限': '綠線是從水平的照片雕出來的外殼，是上限：人物整個在綠線以內、比綠線瘦。只看線，不要把綠線畫進照片，也不要把人畫成綠線的形狀',
+         '手臂位置': '橘色是手臂應該在的位置和方向：手臂照它畫。只看位置，不要把橘色畫進照片',
+         '腳的位置': '腳應該在的位置：腳照它畫。只看位置，不要把標記畫進照片',
+         '應該的身形': '身體應該的外形：身體的寬窄照它。只看外形，不要把它畫進照片'}
+LIGHT_SOURCE = ('同一個光源方向（固定在人身上，不跟著鏡頭轉）',
+                '同樣的光（照場景第 2 條：從四周每個方向均勻地照，固定在人身上，不跟著鏡頭轉；臉的左右一樣亮，沒有影子也沒有反光）')
+
+
+def sheet_words(req):
+    """the words for the image tool, photo by photo, written on a retouch sheet once: what to do, the scene
+    (guides.scene_words: the studio, its light, this photo's camera), each image it is handed and how to use it (the
+    base it draws on, the photo it drew before, a mark to read and not to draw: at most three), what to mend, what not
+    to do. The person, 2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖怎麼用，重寫一次」. Before this a sheet was
+    handed whole for every photo: what to mend for all eight, a base it never named as the base, and "the same light
+    source direction", a lamp on one side (Gemini avatar_001 v174-v176: the close-ups 12-23 / 255 apart, the light on
+    one side of each face). The photos it was written for"""
+    md = os.path.join(req, 'AI修圖單.md'); mark = '## 交給生圖工具的話（一張一段）'
     try:
-        if not os.path.isfile(md) or mark in open(md, encoding='utf-8').read():
+        if not os.path.isfile(md):
             return []
+        text = open(md, encoding='utf-8').read()
+        if mark in text:
+            return []
+        text = text.replace(*LIGHT_SOURCE)
         names = sorted(os.path.splitext(f)[0] for f in os.listdir(os.path.join(req, 'photos')) if f.endswith('.jpg'))
         if not names:
             return []
         sys.path.insert(0, HERE)
         import guides
-        open(md, 'a', encoding='utf-8').write(
-            f'\n\n{mark}\n\n重畫每一張時，把它的這一段和上面的話一起交給生圖工具（一字不改）。光線是模型圖的光：從四周每個方向均勻地照、'
-            '固定在人身上、不跟著相機轉；不是上一次畫的那張上面的光。\n\n'
-            + '\n\n'.join(f'### `{n}.jpg`\n\n' + guides.scene_words(n) for n in names) + '\n')
+        refs = sorted(os.listdir(os.path.join(req, 'reference'))) if os.path.isdir(os.path.join(req, 'reference')) else []
+        out = [mark, '',
+               '**每一張分開交給生圖工具**：它那一段話（一字不改），加上那一段列的圖（最多 3 張，照列的順序），不多不少。'
+               '整份修圖單是給你（執行者）看的，不要整份交給生圖工具。放大圖先畫 head_000deg，其他 7 張的第 3 張圖用剛畫好的它。', '']
+        for n in names:
+            sec = re.search(rf'^## \d+\. {re.escape(n)}\.jpg\n(.*?)(?=^## |\Z)', text, re.M | re.S)
+            what = re.search(r'\*\*問題\*\*：(.*)', sec.group(1)) if sec else None
+            how = re.search(r'\*\*怎麼修\*\*：(.*)', sec.group(1)) if sec else None
+            mine = [r for r in refs if r.startswith(n + '_')]
+            base = next(((r, k) for r in mine for k in BASES if r.startswith(f'{n}_{k}')), None)
+            marks = [(r, k) for r in mine for k in MARKS if r.startswith(f'{n}_{k}')]
+            imgs = []
+            if base:
+                imgs.append(f'底圖 `reference/{base[0]}`：{BASES[base[1]][0]}。{BASES[base[1]][1]}。')
+            imgs.append(f'上一次畫的這一張 `photos/{n}.jpg`：這個人的臉、膚色、頭髮和衣服的樣子照它（同一個人）；'
+                        '它錯的地方照下面「要修的」改；它的光不要照，光照場景第 2 條。'
+                        + ('' if base else '人物的位置、大小和姿勢照它，只改「要修的」那幾處。'))
+            if n.startswith('head_'):                 # the close-ups: skin and brightness are the frontal one's
+                imgs.append('正面放大圖 `head_000deg.jpg`（這一輪先畫好的那張）：膚色、亮度和臉的樣子照它；它的角度不要照。'
+                            if n != 'head_000deg' else '正面照 `01_000deg_front.jpg`：膚色、亮度和臉的樣子照它；它的大小和角度不要照。')
+            for r, k in marks[:3 - len(imgs)]:
+                imgs.append(f'標記圖 `reference/{r}`：{MARKS[k]}。')
+            fix = how.group(1).strip().replace(*LIGHT_SOURCE) if how else '照底圖重畫。'
+            fix = re.sub(r'^重畫：[^。]*。', '', fix)                       # which photos: the executor's, not the tool's
+            fix = fix.replace('不要一張張補，整組 8 張一次重畫：', '').replace('以 head_000deg 為準，', '膚色和亮度以正面放大圖為準，')
+            fix = re.sub(r'整圈放大圖彼此都對不上（不是一兩張的問題）：', '', fix)
+            problem = re.sub(r'（[^（）]*信心[^（）]*）$', '', what.group(1).strip()) if what else ''
+            scene = guides.scene_words(n).split('\n\n', 1)[1].split('\n\n（', 1)[0]
+            out += [f'### `{n}.jpg`', '', '```text',
+                    f'要做的事：重畫這一張照片（{n}）。' + (f'上一次畫的問題：{problem}。' if problem else ''),
+                    '', '場景：' + scene, '',
+                    '交給你的圖：'] + [f'{i}. {x}' for i, x in enumerate(imgs, 1)] + [
+                    '', '要修的：' + fix,
+                    '', '不要：不要加任何配件（耳機、耳環、項鍊、手錶、髮飾）；不要加陰影、高光或有方向的光；不要把標記、點、線或灰色留在照片上；'
+                        '不要改變人物的位置、大小和姿勢；不要柔焦、不要棚拍的打光。背景純白。',
+                    '```', '']
+        open(md, 'w', encoding='utf-8').write(text.rstrip('\n') + '\n\n' + '\n'.join(out))
         return names
     except Exception:
         return []
