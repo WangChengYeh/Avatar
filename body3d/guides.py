@@ -1576,6 +1576,14 @@ FIX_WORDS = [
     (('置中', '旋轉軸', '左右的位置'), '人物的身體中心在畫面正中央，位置照底圖，不要往左或往右移。',
      'The middle of the body at the middle of the frame, where the base image has it; not moved left or right.'),
     (('頭髮',), '頭髮的外形照底圖上模型的頭髮。', "The outline of the hair as the model's hair in the base image."),
+    (('臉的外形', '側臉'),
+     '側臉照底圖上模型的臉畫：額頭、鼻子、嘴唇、下巴的位置和形狀都照模型；頭不要往上仰、不要往下低，不要往前伸或往後縮，臉朝的方向照底圖。',
+     "The side of the face as the model's face in the base image: forehead, nose, lips and chin where and as the model has "
+     'them; the head not tilted up or down, not pushed forward or back, facing the way the base image faces.'),
+    (('翻轉的輪廓', '左右翻轉'),
+     '人物的外形照底圖：和另一側的照片左右翻轉後要重合（身體的前後厚度、手臂和腳的位置都一樣），不要把另一側的照片翻過來照抄。',
+     'The shape of the person as in the base image: flipped left to right it lies on the photo from the other side (the same '
+     'depth of the body, the same arms and feet); do not copy the other photo flipped.'),
     (('外殼切割', '在模型的輪廓裡面', '在綠線裡面', '外形', '厚度', '寬度', '胸'),
      '人物的外輪廓貼著底圖上模型的邊畫：胸、背、臀、腿、手臂不可以畫在模型的裡面（畫扁、畫瘦），也不可以畫到模型的外面（畫胖、畫大）。',
      "The outline of the person right on the model's edges in the base image: chest, back, hips, legs and arms never inside "
@@ -1584,6 +1592,8 @@ FIX_WORDS = [
      'Which way the arms point, how long they are and where the fingertips are, as in the base image.'),
     (('頭頂', '最低點', '高度'), '頭頂和腳底的高度照底圖。', 'The height of the head top and the soles as in the base image.'),
 ]
+AGAIN_EN = ('The last drawing did not follow the base image; what it got wrong is under "What to fix": mend those, '
+            'keep the rest.')   # the English task of a photo drawn again (the person, 2026-12-05: its problem was in Chinese only)
 FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, place and size of the person as in the base image.')
 # the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
 # fits; the Chinese stays in the translation for the person
@@ -1629,6 +1639,12 @@ USES_EN = [
      'place and size of the head, the outline of the hair (violet points), the body, the clothes and the camera angle as in the base image'),
     ('從旁邊 45 度看的水平照', 'a photo already drawn (the level photo 45 degrees to the side): the same person; skin and the colour '
      'and fabric of the clothes as in it; not its camera angle, place or size'),
+    ('另一側已經畫好的照片', 'the photo from the other side, already drawn, left and right reversed: the same person; face, skin, '
+     'hair colour, the colour and fabric of the clothes as in it; do not copy it flipped: the face, the angle of the head and '
+     'the depth of the body as in the base image'),
+    ('它是從別的角度拍的', 'a photo already drawn: the same person; face, skin, hair colour, the colour and fabric of the clothes '
+     'as in it. It is taken from another angle: not the way the person faces, the angle of the head or the framing; those, the '
+     'hair style and the edges of the clothes follow the base image'),
     ('髮型和衣服的邊照底圖', 'a photo already drawn: the same person; face, skin, hair colour, the colour and fabric of the clothes '
      'exactly as in it (hair style and the edges of the clothes as in the base image)'),
     ('已經畫好的照片', 'a photo already drawn: the same person; face, hair style, skin, the cut and colour of the clothes exactly as in it'),
@@ -2499,7 +2515,13 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             if pic is not None and pic.shape[0] < canvas:
                                 ref = os.path.join(os.path.abspath(out), f'ref_{r}.jpg')
                                 cv2.imwrite(ref, on_canvas(pic, canvas), [cv2.IMWRITE_JPEG_QUALITY, 95])
-                        more.append((ref, '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣'
+                        # from another angle: what is the same is the person, not the picture (Gemini avatar_001 v179: the
+                        # right side handed the left one came back with the head tilted up and the waist 22 mm too deep)
+                        other = {FULL[90]: FULL[270], FULL[270]: FULL[90]}.get(n) == r
+                        more.append((ref, ('另一側已經畫好的照片，從另一側拍的，左右相反：**這是同一個人**，臉、膚色、髮色、衣服的顏色和布料照它；'
+                                           '不要把它翻過來照抄，臉、頭的角度和身體的厚度照底圖' if other else
+                                           '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣；'
+                                           '它是從別的角度拍的：人朝的方向、頭的角度和構圖不要照它，照底圖')
                                           + ('（放在和底圖一樣大的畫布上：人物的大小和位置也和底圖一致）' if os.path.basename(ref).startswith('ref_') else '')))
                 hand[n] = [(os.path.join(os.path.abspath(out), tool), '底圖：只有規格的線（頭頂、腳底、中線），人物站在線上' if kind == 'frame'
                             else '底圖：已經畫好的水平照貼到模型上、從這個角度看的樣子，照它畫' if kind == 'pasted'
@@ -2540,7 +2562,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                           tool_words(n, ('重畫' if n in fails else '畫') + f'一張照片（{n}）。', shown,
                                      prompt_body(prompt) if prompt else None, fix_words(fails.get(n, [])),
                                      '；'.join(fails.get(n, [])),
-                                     dict(task=('Draw this photo again' if n in fails else 'Draw a photo') + f' ({n}).', images=shown_en,
+                                     dict(task=(f'Draw this photo again ({n}). {AGAIN_EN}' if n in fails else f'Draw a photo ({n}).'), images=shown_en,
                                           how=prompt_body(prompt, True) if prompt else None, fixes=fix_words(fails.get(n, []), True))), '']
             elif n in fails:
                 lines += [f'## `{n}.jpg`', '']

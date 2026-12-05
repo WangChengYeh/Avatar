@@ -1373,3 +1373,25 @@ def test_the_words_for_the_image_tool_ask_for_the_model_outline_itself():
     assert '人物的外輪廓要和底圖上的模型一模一樣' in t and '不可以畫在模型的裡面（畫扁、畫瘦）' in t and '胸和臀的形狀照底圖' in t
     assert 'The outline of the person must be exactly' in t and 'never inside them (flatter, thinner)' in t and 'teal points' not in t
     assert '只是標記' not in t and 'only marks' not in t and '青色' not in t
+
+
+def test_the_words_of_a_side_drawn_again_name_the_face_the_last_problem_and_the_other_side(synth_set, tmp_path):
+    """Gemini avatar_001 v179, the right side drawn again at 20:54: the check found the side face 30 mm off the model, the
+    words for the image tool said only "the outline on the model's edges"; the English task did not say what the last
+    drawing got wrong (only the Chinese did); the left side handed with it was not said to be the other side, and the
+    drawing came back with the head tilted up. The person, 2026-12-05: 「可以」 to the three"""
+    face = '臉的外形（側臉：額頭、鼻子、嘴、下巴）離模型的那條線 30 mm：臉的形狀和位置照模型'
+    assert any('Side of the face' in w or 'side of the face' in w for w in g.fix_words([face], True))
+    assert any('頭不要往上仰' in w for w in g.fix_words([face]))
+    assert any('do not copy the other photo flipped' in w for w in g.fix_words(['輪廓和 03_090deg_left 左右翻轉後不重疊的部分佔 19.6%'], True))
+    ph = tmp_path / 'p'; out = tmp_path / 'guides'
+    some(synth_set, str(ph), [g.FULL[0], g.FULL[180], g.FULL[90]])
+    st = g.make(str(ph), str(out))
+    assert st['draw'] == [g.FULL[270]]
+    said = (out / 'guides.md').read_text(encoding='utf-8')
+    assert 'the photo from the other side, already drawn, left and right reversed' in said and '不要把它翻過來照抄' in said
+    shutil.copyfile(os.path.join(str(synth_set), g.FULL[270] + '.jpg'), os.path.join(str(ph), g.FULL[270] + '.jpg'))
+    moved(os.path.join(str(ph), g.FULL[270] + '.jpg'), dx=45)
+    st = g.make(str(ph), str(out))
+    said = (out / 'guides.md').read_text(encoding='utf-8')
+    assert st['redo'] == [g.FULL[270]] and g.AGAIN_EN in said                   # the English task says it was wrong
