@@ -595,6 +595,25 @@ def stop(ws, state, agent, avatar, why, me, kind='rounds'):
            f'還是 STOP：回到上一步繼續等，不要停下來問人。人直接在對話框對你說 go 或「繼續」也算：用 {me} --said "<人的原話，一字不改>" 登記；人沒說的不可以登記'])
 
 
+def front_frame(guides, P):
+    """the front photo in the frame of the spec, before the model is fitted to it. Its height is held to the model picture
+    it was drawn on, when there is one: Gemini avatar_001 v182, 2026-12-06: five front photos at 88.0 % of the frame on a
+    model picture of 87.6 % were all "too tall" for the spec's 85 ± 3, the model was never fitted to them, and they
+    failed against the old model instead (width -8.8 %) until it stopped"""
+    res = guides.check_stage(P, 'front', False)
+    try:
+        import shape_guide
+        pl = shape_guide.PLACE
+        if pl and pl.get('floor') is not None and pl.get('top') is not None:
+            mh = 100 * (pl['floor'] - pl['top'])
+            for r in res:
+                if r['item'] == '人物高度' and r['level'] == 'FAIL' and abs(r['value'] - mh) <= r['limit']:
+                    r['level'] = 'PASS'
+    except Exception:
+        pass
+    return res
+
+
 def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=None, avatar=None):
     """the DRAW state for version n, or None when its seven parts (階段 1.1-1.7) are drawn and measured"""
     sys.path.insert(0, HERE)
@@ -632,7 +651,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         front = os.path.join(photos, ALL33[0] + '.jpg'); cache = os.path.join(ws, 'model'); fd = front_digest(photos)
         if state is not None and fd and not front_released(ws, n, photos, state):
             P_ = guides.Photos(photos); guides.the_model(model, cache)
-            if not any(x['level'] == 'FAIL' for x in guides.check_stage(P_, 'front', False)):       # in the frame of the spec
+            if not any(x['level'] == 'FAIL' for x in front_frame(guides, P_)):       # in the frame of the spec
                 # the model its guide showed; None: no fitted model. The person, 2026-12-03: 「先有漂亮的正面照、模型去配合、
                 # 正面照再去配合、最後兩個都鎖住」「讓模型跟圖更吻合，不只臉」. A model that wears a hair or clothes is under the
                 # first front photo too (her hair and clothes are the model's), but it is the model of her build, not yet
