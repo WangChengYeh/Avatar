@@ -546,3 +546,21 @@ def test_a_hair_that_came_off_the_head_is_told_from_one_that_lies_on_it():
     off = on.copy(); off.apply_translation([0, 0, -0.04])                         # 4 cm behind: off the head
     assert headfuse.hair_kept(head, on, lo, n) > headfuse.WIG_KEPT
     assert headfuse.hair_kept(head, off, lo, n) < headfuse.WIG_KEPT
+
+
+def test_near_a_garments_edge_the_best_view_paints_and_no_tilted_view(monkeypatch):
+    """the person, 2026-12-05, on Gemini Release 0.5 from above and behind: 「為什麼衣服線條還是壞的，它是模型的？」. The
+    product's garments are colour blended from photos that put the edge a centimetre apart; the tilted rings smeared
+    the straps onto the shoulders. near_edges marks the texels within 2 cm of her model's garment edges, on the body"""
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'body3d'))
+    import garment_edges as ge
+    X = np.c_[np.linspace(0, 0.2, 201), np.zeros(201), np.zeros(201)]               # a line across her body, 1 mm apart
+    monkeypatch.setattr(ge, 'parts', lambda work, P: (P[:, 0] > 0.1).astype(np.uint8))   # the top from 10 cm on
+    group = np.zeros(201, int); group[:5] = 1                                       # the first few on the head
+    near = ge.near_edges('', X, group)
+    assert near[np.abs(X[:, 0] - 0.1) < 0.015].all() and not near[np.abs(X[:, 0] - 0.1) > 0.021].any()   # the other side thinned: 2 cm give or take 4 mm
+    assert not near[:5].any()
+    src = open(os.path.join(os.path.dirname(__file__), '..', 'body3d', 'steps', 'bake33.py'), encoding='utf-8').read()
+    assert "if kind in ('el30', 'low20', 'top'):" in src and 'w = np.where(NEAR[sl], 0.0, w); wc = np.where(NEAR[sl], 0.0, wc)' in src
+    assert 'w = np.where(NEAR[sl], w ** garment_edges.EDGE_SHARP, w)' in src

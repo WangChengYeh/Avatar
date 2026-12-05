@@ -45,6 +45,10 @@ for a0 in range(0, NT, CHUNK):                       # barycentric position / no
     n_ = (nrm[tri[t_]] * bc[..., None]).sum(1); N[sl] = n_ / (np.linalg.norm(n_, axis=1, keepdims=True) + 1e-9)
 del p, a, b, c, v0, v1, v2, d00, d01, d11, d20, d21, den, w1, w2, bc, n_
 print('texels', NT, flush=True)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import garment_edges
+NEAR = garment_edges.near_edges(D, X, tg)          # near her model's garment edges the best view wins (2.66.29)
+print('texels near a garment edge', int(NEAR.sum()), flush=True)
 
 
 def voxel_smooth(X, vals, vs):
@@ -410,9 +414,15 @@ for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])
             level_best[sl] = np.maximum(level_best[sl], (np.clip(ndot, 0, 1) * vis * inb * (edf > 0) * (allowed if end_on else 1)).astype(np.float32))
         if kind == 'head':
             wc *= headw
+        if kind in ('el30', 'low20', 'top'):
+            # the tilted rings and the top view paint no garment edge: each draws the strap a centimetre or more from
+            # where the level photos have it, and the top of the shoulders, which mostly they see, came out smeared
+            # pink (Gemini avatar_001 Release 0.5). Nobody else sees it well: it is filled from around (diffusion)
+            w = np.where(NEAR[sl], 0.0, w); wc = np.where(NEAR[sl], 0.0, wc)
         wconf[sl] += wc
         best_nd[sl] = np.maximum(best_nd[sl], (np.clip(ndot, 0, 1) * vis * inb * (edf > 0) * ((headw > 0) if kind == 'head' else (headw < 1))
                                                * (allowed if end_on else 1)).astype(np.float32))
+        w = np.where(NEAR[sl], w ** garment_edges.EDGE_SHARP, w)
         sel = np.nonzero(w > 1e-12)[0]
         if len(sel):
             (acc_t if fills else acc)[a0 + sel] += (w[sel, None] * remap(img, col[sel], row[sel]) * gain[sel]).astype(np.float32)

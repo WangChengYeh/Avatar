@@ -1,0 +1,71 @@
+"""The edges of her garments on the product where her model has them (the person, 2026-12-05, on Gemini avatar_001
+Release 0.5 seen from above and behind: 「為什麼衣服線條還是壞的，它是模型的？」).
+
+The product wears no garment: its top and its trousers are colour on the body, blended from the photos, and every
+photo has the edge a few millimetres elsewhere. Blended, the edge comes out wavy, the top's colour smears onto the
+shoulders, and where two photos meet a seam runs down the back. The product's body is her fitted model's (mh_fit.npz,
+the same mesh), so what the model wears lies on it exactly and says where the garments' edges are. Near them (near_edges)
+the bake takes the colour of the one view that faces a texel best instead of blending, and the tilted rings and the top
+view paint none of it: each draws the strap a centimetre or more from where the level photos have it, and the top of
+the shoulders, which mostly they see, came out smeared pink. Where the edge lies is still each photo's own: moving the
+colour onto the model's edge (tried first) put skin on the bra and pink on the shoulders."""
+import json
+import os
+
+import numpy as np
+from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
+
+COVER = 0.012        # m: the body this close under a garment sheet of her model is that garment's
+VOX = 0.004          # m: the grid the parts are made whole on (specks and holes under 1-2 cm closed)
+
+
+def parts(work, X):
+    """per point of X (the product's body, the pipeline's frame): 0 her skin, 1 the top, 2 the trousers, by her model's
+    garments; None when the model wears none"""
+    import model_wear
+    rec = json.load(open(os.path.join(work, 'mh_model.json'), encoding='utf-8'))
+    wear = model_wear.worn(rec.get('build') or {})
+    if not (wear.get('top') or wear.get('bottom')):
+        return None
+    p = np.load(os.path.join(work, 'mh_fit.npz'))['posed']; W = np.c_[p[:, 0], p[:, 2], -p[:, 1]]
+    lab = np.zeros(len(X), np.uint8); best = np.full(len(X), np.inf)
+    for z, k in ((1, 'top'), (2, 'bottom')):
+        if wear.get(k):
+            hv, hf = model_wear.on(k, wear[k], W); hv = np.asarray(hv, float)
+            d = cKDTree(np.r_[hv, hv[np.asarray(hf)].mean(1)]).query(X, distance_upper_bound=COVER)[0]
+            on = (d < COVER) & (d < best); lab[on] = z; best[on] = d[on]
+    # whole parts: on a grid, each garment closed (a sheet standing a little off the skin left holes) and specks dropped
+    lo = X.min(0) - 2 * VOX; ijk = np.floor((X - lo) / VOX).astype(int); dims = ijk.max(0) + 3
+    out = np.zeros(len(X), np.uint8)
+    for z in (1, 2):
+        g = np.zeros(dims, bool); g[tuple(ijk[lab == z].T)] = True
+        g = ndi.binary_closing(g, ndi.generate_binary_structure(3, 1), iterations=3)
+        out[g[tuple(ijk.T)] & (out == 0)] = z
+    return out
+
+
+EDGE_SHARP = 3.0     # within NEAR of a garment's edge the views' weights are raised to this power: the best view wins
+
+
+def near_edges(work, X, group, body=0, near=0.02):
+    """which texels (all of X) lie within `near` of her model's garment edges, on the body; all False without them.
+    There the bake takes the colour of the one view that faces the texel best instead of blending several: blended,
+    the edges every photo has a few millimetres apart came out wavy, smeared onto the shoulders and seamed down the
+    back. Where the edge lies is still each photo's own (moving the colour to the model's edge, version one of this,
+    put skin on the bra and pink on the shoulders: the photos' edges and the model's differ by more than a centimetre
+    in places)"""
+    out = np.zeros(len(X), bool); sel = np.flatnonzero(group == body)
+    try:
+        lab = parts(work, X[sel])
+    except Exception:
+        return out
+    if lab is None:
+        return out
+    P = X[sel]
+    for z in (0, 1, 2):
+        mine = lab == z
+        if mine.any() and not mine.all():
+            d = cKDTree(P[~mine][::4]).query(P[mine], distance_upper_bound=near)[0]
+            out[sel[np.flatnonzero(mine)[d < near]]] = True
+    return out
