@@ -761,7 +761,9 @@ def test_every_part_that_is_done_is_told_and_its_files_go_to_the_drive(synth_set
     drawn and measured its photos go to the Drive and a message says so, once"""
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_001'; ph = ws / 'v001' / 'photos'
     some(synth_set, str(ph), [g.FULL[0], g.FULL[180]])
-    state = dict(staged=dict(order=None, version=1, stance=False), front_ok=ns.front_digest(str(ph)))
+    # the back photo released too (2.66.56: it waits for a review before the sides)
+    state = dict(staged=dict(order=None, version=1, stance=False), front_ok=ns.front_digest(str(ph)),
+                 back_ok=ns.front_digest(str(ph), g.FULL[180]))
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
     assert r['state'] == 'DRAW' and '階段 1.3' in r['why']
     assert 'avatar/gemini/avatar_001/v001/' in r['steps'][2] and g.FULL[180] + '.jpg' in r['steps'][2] and 'state_machine.html' in r['steps'][2]
