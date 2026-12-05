@@ -455,3 +455,26 @@ def test_the_models_record_keeps_how_its_hair_is_made_to_lie(monkeypatch):
     assert rec['build']['hair_fit'] == fit and used.get('hair_fit') == fit
     rec = guides.the_model(dict(cup='F', hair='rehmanpolanski_hair_bun_brown', top='punkduck_sport_bra', bottom='yoga_leggings'), None)
     assert 'hair_fit' not in rec['build']
+
+
+def test_a_bun_turns_down_the_back_of_the_head_and_is_made_deeper():
+    """Gemini avatar_001, decision 22 B: the bun moved 50 mm straight down left its root on the scalp and was drawn out
+    into a hanging tail, and this hair's bun is a flat ring (a flap from the side) where her photos have a ball.
+    bun_turn_deg carries the bun down the back of the head about the head's middle, root and all, the hair on the
+    scalp staying; bun_depth makes the bun deeper away from the head"""
+    import model_wear as mw
+    rng = np.random.default_rng(0)
+    head = rng.normal(size=(4000, 3)); head = 0.09 * head / np.linalg.norm(head, axis=1)[:, None] + [0, 1.55, 0]   # a ball of a head
+    scalp = head[head[:, 1] > 1.52] * 1.0; scalp = (scalp - [0, 1.55, 0]) * 1.03 + [0, 1.55, 0]                  # hair 3 mm on it
+    bun = rng.normal(size=(800, 3)) * [0.03, 0.03, 0.012] + [0, 1.60, -0.13]                                         # a flat bun behind, high
+    v = np.r_[scalp, bun]; n_s = len(scalp)
+    turned = mw.adjust(v, head, dict(bun_turn_deg=30.0))
+    c = head[head[:, 1] >= v[:, 1].min()].mean(0)
+    r0, r1 = np.linalg.norm(v[n_s:] - c, axis=1), np.linalg.norm(turned[n_s:] - c, axis=1)
+    assert np.allclose(r0, r1, atol=1e-6)                                         # slid round the head, not pulled off it
+    assert turned[n_s:, 1].mean() < v[n_s:, 1].mean() - 0.03                      # and down
+    assert np.allclose(turned[:n_s], v[:n_s])                                     # the hair on the scalp stays
+    deep = mw.adjust(v, head, dict(bun_depth=2.0))
+    b = v[n_s:]; ax = (b.mean(0) - c) / np.linalg.norm(b.mean(0) - c)
+    assert np.ptp(deep[n_s:] @ ax) > 1.8 * np.ptp(b @ ax)                         # twice as deep away from the head
+    assert np.allclose(mw.adjust(v, head, dict(scale=1.0)), v)                     # neither given: nothing changes
