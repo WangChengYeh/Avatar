@@ -504,6 +504,12 @@ def test_a_close_up_whose_face_is_off_the_models_outline_is_drawn_again(dressed,
         teal = np.abs(im.astype(int) - np.array(g.TEAL)[None, None]).sum(2) < 90
         assert teal.sum() > 40
     assert g.face_curve(P, 180) is None                            # the back of the head has no face outline
+    # a close-up is compared where its full-body photo has the face (Gemini avatar_001 v170 head_315deg: eight
+    # drawings that followed the full-body photo, 6.2 mm, could not also lie within 4 mm of the model's line)
+    sides, px = g.face_curve(P, 90); k = int(round(0.008 * px))
+    ref = g.head_reference(P, 90)[1]; moved = np.zeros_like(ref); moved[:, :-k] = ref[:, k:]      # the face 8 mm to the left
+    far = g.face_outline(P, 90, moved)[0]; near = g.face_outline(P, 90, moved, around=(-8.0, 0.0))[0]
+    assert far > 3.5 and near < 1.5, (far, near)
     assert "face_dots(im, P, int(n[5:8])" in open(g.__file__, encoding='utf-8').read()     # every close-up's guide
     cv2.imwrite(str(photos / 'head_090deg.jpg'), g.head_reference(P, 90)[0], [cv2.IMWRITE_JPEG_QUALITY, 96]); P = g.Photos(str(photos))
     assert not [r for r in g.check_head(P, 90) if r['item'] == '臉的輪廓（對模型）']      # only a figure drawn on the model (stance)
