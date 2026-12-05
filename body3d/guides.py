@@ -719,7 +719,7 @@ def check_level(P, angle, L, stance=False):
         r_ = face_item(name, P, angle, head_reference(P, angle)[1])
         if r_:
             out.append(r_)
-    if stance and angle != 0:
+    if stance and angle != 0 and wears_hair():      # a model without a hair (the template) has no bun to be held to
         r_ = head_model_item(name, P, angle)
         if r_:
             out.append(r_)
@@ -1949,6 +1949,15 @@ def worn_words(text):
     for a, b in WORN_WORDS:
         text = text.replace(a, b)
     return text
+
+
+def wears_hair():
+    """the model wears a hair (model_wear)"""
+    try:
+        import shape_guide
+        return bool((shape_guide.WEAR or {}).get('hair'))
+    except Exception:
+        return False
 
 
 def wears():
