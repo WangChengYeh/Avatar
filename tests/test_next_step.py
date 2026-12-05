@@ -1464,3 +1464,17 @@ def test_a_version_that_ran_with_a_photo_to_draw_again_draws_it_first(tmp_path, 
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict()})
     ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
     assert asked == []
+
+
+def test_front_photos_set_aside_are_not_the_same_answer(tmp_path):
+    """ChatGPT avatar_001 v160, 2026-12-06: five different front photos, each moved to front_tries/, were counted as
+    "the same answer asked five times, the photos not changed" and stopped it a second time"""
+    import state_page
+    ws = tmp_path / 'ws'; ws.mkdir()
+    (ws / state_page.TRACE).write_text('[]', encoding='utf-8')
+    r = dict(state='DRAW', why='階段 1.1')
+    for i in range(3):
+        t = state_page.record(str(ws), r, dict(kind='draw', stage=1, version=160, front_tries=[f'{10 + j:02d}_x.jpg' for j in range(i + 1)]))
+    assert t[-1].get('again', 1) == 1 and len([e for e in t if e['kind'] == 'draw']) == 3
+    t = state_page.record(str(ws), r, dict(kind='draw', stage=1, version=160, front_tries=['10_x.jpg', '11_x.jpg', '12_x.jpg']))
+    assert t[-1].get('again', 1) == 2                   # nothing new set aside: the same answer
