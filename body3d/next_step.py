@@ -85,7 +85,7 @@ MUST = (
     '**人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。',
     '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。大小也一樣：每一張都是 1024 × 1024，生圖工具直接輸出的大小；不可以自己放大或縮小。生圖工具出不了 1024 × 1024 時，底圖會放在它的畫布正中間、外圍留白：照底圖畫，再照 `next_step` 印的用 `body3d/photo_size.py` 把外圍裁掉（不縮放；只有這支程式可以）。',
     '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
-    '**交給生圖 AI 的只有兩樣：那一張的「交給生圖工具的話」英文那段（一字不改），和那一段列的圖（最多 3 張，照列的順序：第 1 張是模型圖，第 2、3 張是最接近的、之前畫好的圖）。** 第一次畫在 `guides.md`，重畫在修圖單最後一節。中文翻譯是給人看的，不要交；有點的 `*_guide.png`、標記圖、整份修圖單都不要交。不要自己裁切、換成別張或多給。',
+    '**交給生圖 AI 的只有兩樣：那一張的「交給生圖工具的話」英文那段（一字不改），和那一段列的圖（最多 3 張，照列的順序：第 1 張是模型圖；重畫時第 3 張是要改善的那一張）。** 第一次畫在 `guides.md`，重畫在修圖單最後一節。中文翻譯是給人看的，不要交；有點的 `*_guide.png`、標記圖、整份修圖單都不要交。不要自己裁切、換成別張或多給。',
     '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就照它印的放一則訊息到雲端硬碟的 `message/`，不要自己想辦法繞過。',
     '**每一版跑完先放上雲端硬碟並登記（UPLOAD）。** 照片、縮圖、雲端硬碟的連結都不可以放到 GitHub，只寫路徑。',
 )
@@ -1692,7 +1692,7 @@ def sheet_words(req):
         refs = sorted(os.listdir(os.path.join(req, 'reference'))) if os.path.isdir(os.path.join(req, 'reference')) else []
         out = [mark, '',
                '**每一張分開交給生圖工具**：它那一段話（一字不改），加上那一段列的圖（最多 3 張，照列的順序），不多不少。'
-               '整份修圖單是給你（執行者）看的，不要整份交給生圖工具。放大圖先畫 head_000deg，其他 7 張的第 3 張圖用剛畫好的它。', '']
+               '整份修圖單是給你（執行者）看的，不要整份交給生圖工具。第 1、2 張和第一次畫這一張時一樣，第 3 張是要改善的圖（上一次畫的這一張）。', '']
         for n in names:
             sec = re.search(rf'^## \d+\. {re.escape(n)}\.jpg\n(.*?)(?=^## |\Z)', text, re.M | re.S)
             whats = re.findall(r'\*\*問題\*\*：(.*)', sec.group(1)) if sec else []
@@ -1715,25 +1715,27 @@ def sheet_words(req):
             elif base:
                 imgs.append((f'底圖 `reference/{base[0]}`', f'{BASES[base[1]][0]}。{BASES[base[1]][1]}。'))
                 en.append((f'Base image `reference/{base[0]}`', f'{BASES_EN[base[1]][0]}. {BASES_EN[base[1]][1][:1].upper()}{BASES_EN[base[1]][1][1:]}.'))
-            imgs.append((f'上一次畫的這一張 `photos/{n}.jpg`', '最接近的、之前畫好的圖：這個人的臉、膚色、頭髮和衣服的樣子照它（同一個人）；'
+            views = f'{n}_模型的五個方向.png' if f'{n}_模型的五個方向.png' in mine else None
+            src_ = next((r for r in mine if r.startswith(f'{n}_來源_')), None)
+            if views:
+                imgs.append((f'`reference/{views}`', '模型的五個方向：只當參考，讓它知道身體從別的方向看有多厚（胸、臀、腰照模型）；不要照著它畫成一張圖。'))
+                en.append((f'`reference/{views}`', 'the model from five sides: a reference only, so you know how deep the body is (chest, '
+                           'hips and waist as in the model); do not draw it as a picture.'))
+            elif src_ and n.startswith('head_'):
+                imgs.append((f'`reference/{src_}`', '同角度的全身照：這個人在這個角度的臉、膚色、髮色和髮絲照它；構圖、頭的大小和位置不照它，照底圖。'))
+                en.append((f'`reference/{src_}`', "the full-body photo of the same angle: this person's face, skin, hair colour and "
+                           'strands at this angle as in it; not its framing, nor the size and place of the head: those follow the base image.'))
+            elif src_:
+                imgs.append((f'`reference/{src_}`', '這一張第一次畫時照的那張照片：這個人的臉、膚色、髮色、衣服的顏色和布料照它；'
+                             '它的角度、位置和大小不要照，照底圖。'))
+                en.append((f'`reference/{src_}`', 'the photo this one was first drawn from: this person\'s face, skin, hair colour, the '
+                           'colour and fabric of the clothes as in it; not its angle, place or size: those follow the base image.'))
+            # the third: the photo to be improved, as it is now (the person, 2026-12-05: 「重畫就是把第三張換成現有的，要改善的圖」)
+            imgs.append((f'要改善的圖 `photos/{n}.jpg`', '上一次畫的這一張，現在的樣子：這個人的臉、膚色、頭髮和衣服的樣子照它（同一個人）；'
                          '它錯的地方照下面「要修的」改；它的光不要照，光照場景第 2 條。' + ('' if (base or head_model) else '人物的位置、大小和姿勢照它，只改「要修的」那幾處。')))
-            en.append((f'The last drawing of this photo `photos/{n}.jpg`', "the nearest drawing made before: this person's face, skin, hair "
-                       'and clothes as in it (the same person); mend what it got wrong as said under "What to fix"; do not take its '
+            en.append((f'The photo to improve `photos/{n}.jpg`', "the last drawing of this photo, as it is now: this person's face, skin, "
+                       'hair and clothes as in it (the same person); mend what it got wrong as said under "What to fix"; do not take its '
                        "light: the light is the scene's." + ('' if (base or head_model) else ' Place, size and pose as in it; change only what "What to fix" says.')))
-            near = next((r for r in mine if r.startswith(f'{n}_應該的樣子') or r.startswith(f'{n}_來源_')), None) if head_model or base else None
-            if near and (head_model or not near.startswith(f'{n}_應該的樣子')):
-                if near.startswith(f'{n}_應該的樣子'):
-                    imgs.append((f'`reference/{near}`', '第二接近的、之前畫好的圖：同角度的全身照，頭放大 4 倍（所以模糊）：這個人在這個角度的臉、膚色、髮色和髮絲照它；'
-                                 '頭的大小和形狀照底圖，不照它。'))
-                    en.append((f'`reference/{near}`', 'the second nearest drawing made before: the full-body photo of the same angle with its '
-                               "head enlarged 4 times (so it is blurred): this person's face, skin, hair colour and strands at this angle as "
-                               'in it; the size and shape of the head as in the base image, not as in it.'))
-                else:
-                    imgs.append((f'`reference/{near}`', '第二接近的、之前畫好的圖（這一張是從它畫出來的）：這個人的臉、膚色、髮色、衣服的顏色和布料照它；'
-                                 '它的角度、位置和大小不要照，照底圖。'))
-                    en.append((f'`reference/{near}`', "the second nearest drawing made before (this photo is drawn from it): this person's "
-                               'face, skin, hair colour, the colour and fabric of the clothes as in it; not its angle, place or size: those '
-                               'follow the base image.'))
             # the mark images (the hull's green line, the arms, the feet) are for review, not for the tool (2026-12-05:
             # 「不需要再給它點點的這些圖」)
             key = {'模型底圖': 'whole_prompt', '貼圖底圖': 'pasted_prompt'}.get(base[1]) if base else None
@@ -1781,13 +1783,17 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None):
             cv2.imwrite(os.path.join(req, 'reference', f'{n}_{base_}.png'), pic); done.append(n)
         P_ = guides.Photos(photos); on_sheet = {os.path.splitext(f)[0] for f in os.listdir(os.path.join(req, 'photos'))}
         for n in sorted(on_sheet):
-            if n.startswith('head_'):
-                continue                                # a close-up's next drawing is its full-body photo enlarged (_應該的樣子)
-            try:                                       # the drawing this photo comes from, nearest first (guides.references)
-                src = next((r for r in guides.references(n, P_) if r not in on_sheet), None)
-                if src:
+            # the second image, as when the photo was first drawn (guides.retouch_second): the model from five sides for
+            # the front and the back, else the photo it is drawn from, as it is now (the person, 2026-12-05: 「重畫就是把
+            # 第三張換成現有的，要改善的圖」: the third is the photo to be improved)
+            try:
+                second = guides.retouch_second(n)
+                if second == guides.SHEET_FILE:
                     os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
-                    shutil.copy2(os.path.join(photos, src + '.jpg'), os.path.join(req, 'reference', f'{n}_來源_{src}.jpg'))
+                    cv2.imwrite(os.path.join(req, 'reference', f'{n}_模型的五個方向.png'), guides.model_views())
+                elif second and os.path.isfile(os.path.join(photos, second + '.jpg')):
+                    os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
+                    shutil.copy2(os.path.join(photos, second + '.jpg'), os.path.join(req, 'reference', f'{n}_來源_{second}.jpg'))
             except Exception:
                 pass
         for f in sorted(os.listdir(os.path.join(req, 'photos'))):

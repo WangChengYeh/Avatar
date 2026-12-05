@@ -841,6 +841,38 @@ def test_a_retouch_sheet_hands_the_pasted_guide_of_a_diagonal(tmp_path, monkeypa
     assert len(loaded) == 1                                                             # nothing to draw: no model loaded
 
 
+def test_a_retouch_sheet_hands_the_first_two_images_of_the_first_drawing_then_the_photo_to_improve(tmp_path, monkeypatch):
+    """the person, 2026-12-05: 「重畫就是把第三張換成現有的，要改善的圖」: a photo drawn again gets the images it was first
+    drawn with, the third replaced by the photo to be improved"""
+    import cv2
+    import numpy as np
+    import guides
+    F = guides.FULL
+    assert guides.retouch_second(F[0]) == guides.retouch_second(F[180]) == guides.SHEET_FILE      # the model from five sides
+    assert guides.retouch_second(F[90]) == F[180] and guides.retouch_second(F[270]) == F[90]
+    assert [guides.retouch_second(F[a]) for a in (45, 135, 225, 315)] == [F[0], F[180], F[180], F[0]]
+    assert guides.retouch_second('head_045deg') == F[45] and guides.retouch_second('head_000deg') == F[0]
+    assert guides.retouch_second('top') == F[0] and guides.retouch_second('low20_270deg') == F[270] and guides.retouch_second('x') is None
+    ph = tmp_path / 'photos'; ph.mkdir()
+    req = tmp_path / 'ai_fix_request'; (req / 'photos').mkdir(parents=True)
+    for n in (F[180], F[90], 'head_090deg'):
+        cv2.imwrite(str(req / 'photos' / (n + '.jpg')), np.full((64, 64, 3), 255, np.uint8))
+    for n in (F[180], F[90]):
+        cv2.imwrite(str(ph / (n + '.jpg')), np.full((64, 64, 3), 128, np.uint8))
+    (req / 'AI修圖單.md').write_text('# AI 修圖單\n\n## 1. 05_180deg_back.jpg\n- **問題**：腳踝\n- **怎麼修**：照底圖\n', encoding='utf-8')
+    monkeypatch.setattr(guides, 'the_model', lambda *a, **k: None)
+    monkeypatch.setattr(guides, 'pasted_guide', lambda *a, **k: (None, ''))
+    monkeypatch.setattr(guides, 'model_head', lambda *a, **k: None)
+    monkeypatch.setattr(guides, 'model_views', lambda: np.full((32, 96, 3), 90, np.uint8))
+    ns.sheet_pasted(str(req), str(ph), True)
+    refs = sorted(os.listdir(req / 'reference'))
+    assert refs == sorted([f'{F[180]}_模型的五個方向.png', f'{F[90]}_來源_{F[180]}.jpg', f'head_090deg_來源_{F[90]}.jpg']), refs
+    ns.sheet_words(str(req))
+    back = (req / 'AI修圖單.md').read_text(encoding='utf-8').split(f'### `{F[180]}.jpg`')[1].split('### ')[0]
+    assert f'`reference/{F[180]}_模型的五個方向.png`' in back and f'要改善的圖 `photos/{F[180]}.jpg`' in back
+    assert back.index('模型的五個方向') < back.index('要改善的圖')
+
+
 def test_one_coefficient_makes_every_check_easier_or_harder(monkeypatch):
     """the user, 2026-12-01: "整個flow要有一個check rule 容易 or 困難的係數，1就是原來的，2就是規格放寬2倍，0.5 就是更窄一倍" """
     import ease
@@ -1328,7 +1360,8 @@ def test_a_retouch_sheet_gives_the_image_tool_one_text_per_photo_with_the_scene_
     req = tmp_path / 'ai_fix_request'; (req / 'photos').mkdir(parents=True); (req / 'reference').mkdir()
     for n in ('head_045deg', 'el30_090deg'):
         (req / 'photos' / (n + '.jpg')).write_bytes(b'\xff\xd8\xff')
-    for r in ('head_045deg_應該的樣子.jpg', 'head_045deg_模型的頭.png', 'el30_090deg_模型底圖.png', 'el30_090deg_輪廓上限.jpg'):
+    for r in ('head_045deg_應該的樣子.jpg', 'head_045deg_模型的頭.png', 'head_045deg_來源_02_045deg_front_left.jpg', 'el30_090deg_模型底圖.png',
+              'el30_090deg_來源_03_090deg_left.jpg', 'el30_090deg_輪廓上限.jpg'):
         (req / 'reference' / r).write_bytes(b'\xff\xd8\xff')
     (req / 'AI修圖單.md').write_text(
         '# AI 修圖單\n\n## 1. el30_090deg.jpg\n- **問題**：外殼切割（信心高）\n- **怎麼修**：照底圖重畫\n\n'
@@ -1341,18 +1374,18 @@ def test_a_retouch_sheet_gives_the_image_tool_one_text_per_photo_with_the_scene_
     assert '光和亮度照場景第 2、3 條' in sheet                                                       # what to mend, as drawing words
     head = sheet.split('### `head_045deg.jpg`')[1]
     assert '從每個方向均勻地照' in head and '不照全身照上畫出來的光' in head and '模型圖的光' not in head
-    assert '1. 底圖 `reference/head_045deg_模型的頭.png`' in head and '2. 上一次畫的這一張 `photos/head_045deg.jpg`' in head
-    assert '3. `reference/head_045deg_應該的樣子.jpg`' in head and '它的光不要照' in head   # the model first, then the nearest drawings (「第一張就是可以100% match 的模型圖」)
+    # the first two as when it was first drawn, the third the photo to be improved (「重畫就是把第三張換成現有的，要改善的圖」)
+    assert '1. 底圖 `reference/head_045deg_模型的頭.png`' in head and '2. `reference/head_045deg_來源_02_045deg_front_left.jpg`：同角度的全身照' in head
+    assert '3. 要改善的圖 `photos/head_045deg.jpg`' in head and '它的光不要照' in head and '應該的樣子' not in head
     assert '重畫：head_000deg' not in head and '整組 8 張' not in head and '信心' not in head and 'close-up' not in head
     tilt = sheet.split('### `el30_090deg.jpg`')[1].split('### ')[0]
     assert '1. 底圖 `reference/el30_090deg_模型底圖.png`' in tilt and '照模型' in tilt and '青色' not in tilt
+    assert '2. `reference/el30_090deg_來源_03_090deg_left.jpg`' in tilt and '3. 要改善的圖 `photos/el30_090deg.jpg`' in tilt
     assert '輪廓上限' not in tilt.split('**中文翻譯')[0] and '標記圖' not in tilt                     # marks are for review (「不需要再給它點點的這些圖」)
     en_head = head.split('**中文翻譯')[0]
     assert 'even from every direction' in en_head
-    assert "Base image `reference/head_045deg_模型的頭.png`" in en_head and 'the second nearest drawing made before' in en_head
-    en_head = head.split('**中文翻譯')[0]
-    assert 'even from every direction' in en_head
-    assert "Base image `reference/head_045deg_模型的頭.png`" in en_head and 'the second nearest drawing made before' in en_head
+    assert "Base image `reference/head_045deg_模型的頭.png`" in en_head and 'the full-body photo of the same angle' in en_head
+    assert 'The photo to improve `photos/head_045deg.jpg`' in en_head
     assert ns.sheet_words(str(req)) == [] and (req / 'AI修圖單.md').read_text(encoding='utf-8') == sheet      # said once
     t = guides.SAY['whole_prompt']
     assert '光線照底圖（模型圖）的光' in t and '光線照參考照片' not in t and 'Light as in the base image (the model picture)' in t

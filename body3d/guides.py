@@ -1228,6 +1228,29 @@ def look_sheet(look, out):
 
 
 SHEET_FILE = 'model_views.png'   # in a guides folder: the model seen from six sides, to hand to the image AI with every guide
+
+
+def retouch_second(n):
+    """the second image of a photo, as when it was first drawn (make): SHEET_FILE for the front and the back photo, else
+    the name of the photo it is drawn from. A retouch sheet hands the same two, then the photo to be improved (the
+    person, 2026-12-05: 「重畫就是把第三張換成現有的，要改善的圖」)"""
+    a = {v: k for k, v in FULL.items()}
+    if n in (FULL[0], FULL[180]):
+        return SHEET_FILE
+    if n in a:
+        return {90: FULL[180], 270: FULL[90], 45: FULL[0], 135: FULL[180], 225: FULL[180], 315: FULL[0]}.get(a[n])
+    if n == 'top':
+        return FULL[0]
+    try:                                         # a close-up or a tilted photo: the level full-body photo of its angle
+        return FULL.get(int((n[5:8] if n.startswith('head_') else n.split('_')[1][:3])))
+    except (ValueError, IndexError):
+        return None
+
+
+def model_views():
+    """the model from five sides, as handed with the front and the back photo (SHEET_FILE); the model loaded first"""
+    import shape_guide
+    return shape_guide.model_sheet(ct.FRAME_SPEC)
 FAINT = 0.38                     # how much of the model picture shows under a guide's lines
 
 
