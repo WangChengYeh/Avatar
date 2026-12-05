@@ -1406,6 +1406,9 @@ def test_a_full_body_head_off_the_model_head_goes_back(monkeypatch):
     look = g.use_en('長相表：這個人原本的樣子。臉、表情照它；**髮型、衣服的款式、身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**（模型的頭髮）')
     assert look.startswith('a look sheet') and 'grey model' not in look     # not 「模型的頭」 for 「模型的頭髮」
     assert 'not her hair style' in look and 'hair style and colour' not in look
+    assert 'no fringe now' in look
+    assert 'draw the front photo on it in place' in g.use_en('底圖：模型圖，直接拿它生成正面照：在它上面原地畫，人的外形都照它')
+    assert 'no fringe, the forehead bare' in g.use_en('模型圖，直接拿它生成正面照：在它上面原地畫…；頭髮照它：沒有瀏海，額頭露出來')
     assert '頭對模型的頭' in g.FRESH_ITEMS          # tried afresh: not eased by the photo's tries for other items
     # and it sends back a locked photo too (the sides had passed gate 1 before), never the front one
     locked = dict(photo='03_090deg_left', item='頭對模型的頭', level='FAIL')
