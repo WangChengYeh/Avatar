@@ -1789,12 +1789,43 @@ def tracked(depend, P):
     return out
 
 
-def stale_photos(P, deps, model_key, depend=True):
+def code_key():
+    """a fingerprint of the code that draws the guides (every .py and .json under body3d/ but next_step.py and
+    orders.json, which draw none): when it changes the guides are drawn again and compared (guide_digest)"""
+    h = hashlib.sha1()
+    for d, dirs, files in sorted(os.walk(HERE)):
+        dirs[:] = sorted(x for x in dirs if x != '__pycache__')
+        for f in sorted(files):
+            if f.endswith(('.py', '.json')) and f not in ('next_step.py', 'orders.json'):
+                q = os.path.join(d, f); h.update(os.path.relpath(q, HERE).encode()); h.update(open(q, 'rb').read())
+    return h.hexdigest()[:12]
+
+
+def guide_digest(P, n, stance=False, follow=False, fitted=False, work=None, ctxs=None):
+    """a fingerprint of the guide photo `n` is drawn on, as the code of now draws it (None when it has none). The
+    person, 2026-12-05: 「另外輪廓圖的生成也要考慮進去，包含 code change」. ctxs: {stage key: stage_context}, kept
+    by the caller so a stage's shape and lines are made once"""
+    key = next((k for k, _, names in STAGES if n in names), None)
+    if key is None or key == 'front':
+        return None
+    import tempfile
+    work = work or tempfile.mkdtemp(prefix='guide_digest_')
+    ctxs = {} if ctxs is None else ctxs
+    try:
+        if key not in ctxs:
+            ctxs[key] = stage_context(P, key, [n], work, stance)
+        im = guide_image(P, n, key, ctxs[key], stance, follow, fitted)[0]
+    except Exception:
+        return None
+    return None if im is None else hashlib.sha1(cv2.imencode('.png', im)[1].tobytes()).hexdigest()[:12]
+
+
+def stale_photos(P, deps, model_key, depend=True, guide=None):
     """{photo: [why]} the photos to draw again because what they were drawn from changed (depend): a source drawn
     again, or the model changed (every photo but the front one), since the photo passed; and then, all the way down,
     every photo drawn from one of those (the person, 2026-12-05: 「depend 的 depend 也要自動加入」). A record from
     before the model counted gets it filled in, not sent back"""
-    out = {}; mine = tracked(depend, P)
+    out = {}; mine = tracked(depend, P); code = code_key() if guide else None
     for n in ALL:
         if n not in mine:
             continue
@@ -1802,6 +1833,14 @@ def stale_photos(P, deps, model_key, depend=True):
         if not rec or not P.has(n) or rec.get('self') != P.digest(n):
             continue
         moved = [r_ for r_, d_ in (rec.get('refs') or {}).items() if P.has(r_) and P.digest(r_) != d_]
+        if guide and n != FULL[0] and rec.get('code') != code:
+            # the code changed since: its guide drawn again; another picture is another guide to draw it on. A guide
+            # that comes out the same (the change was elsewhere) changes nothing
+            g_ = guide(n)
+            if rec.get('guide') and g_ and g_ != rec['guide']:
+                moved.append('輪廓圖')
+            else:
+                rec['guide'] = g_ or rec.get('guide'); rec['code'] = code
         if n != FULL[0]:                               # the model too (「要把模型也加進 depend」), not for the front
             if 'model' not in rec:                     # photo: the model was fitted to it
                 rec['model'] = model_key
@@ -1836,7 +1875,11 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
     # the model the photos are drawn on, as one fingerprint (its build, face, hair, what it wears, the fitted one)
     model_key = hashlib.sha1(json.dumps(model or {}, sort_keys=True, default=str).encode()).hexdigest()[:12]
     deps = log.setdefault(DEPENDS, {}) if depend else {}
-    STALE = stale_photos(P, deps, model_key, depend) if depend else {}
+    import tempfile
+    _ctxs, _work = {}, []                              # one shape and one set of lines a stage, made when first needed
+    guide_of = lambda n: guide_digest(P, n, stance, follow, fitted,
+                                      _work[0] if _work else _work.append(tempfile.mkdtemp(prefix='guide_digest_')) or _work[0], _ctxs)
+    STALE = stale_photos(P, deps, model_key, depend, guide_of) if depend else {}
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
         if key == 'front':             # locked with its model once released: measured as written, on whatever rung the flow is
@@ -1894,10 +1937,155 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
                         misnamed=misnamed(photos, missing), model=record, before=before, follow=follow, fitted=fitted)
         for n in names if depend else []:              # passed: what it was drawn from, as it is now
             if n in tracked(depend, P) and P.has(n) and (deps.get(n) or {}).get('self') != P.digest(n):
-                deps[n] = dict(self=P.digest(n), refs={r_: P.digest(r_) for r_ in references(n, P)}, model=model_key)
+                deps[n] = dict(self=P.digest(n), refs={r_: P.digest(r_) for r_ in references(n, P)}, model=model_key,
+                               guide=guide_of(n) if n != FULL[0] else None, code=code_key())
         before.append(dict(stage=i + 1, results=res))
     return dict(stage=None, key=None, title='33 張都畫好了', draw=[], redo=[], results=[], waived=waived, P=P, misnamed={},
                 model=record, before=before, follow=follow, fitted=fitted)
+
+
+def guide_image(P, n, key, ctx, stance=False, follow=False, fitted=False):
+    """the guide of photo `n` (its stage `key`; ctx: stage_context): (the picture or None, its kind, the lines said
+    about it). make writes it; depend fingerprints it (guide_digest)"""
+    L, whole, hull, shape, curves, curves_why = (ctx[k] for k in ('L', 'whole', 'hull', 'shape', 'curves', 'curves_why'))
+    if key == 'front':
+        # the first front photo of a figure whose model follows it is drawn in the bare frame; unless its model
+        # wears a hair or clothes: then the photo is drawn on the dressed model, and the model's face follows it
+        im, kind = guide_frame() if follow and not fitted and not wears() else guide_first()
+    elif whole and L:
+        im, kind = _canvas(L['shape']), 'whole'
+    elif key in LEVEL_KEYS and L:
+        a = next(a for a in ANGLES if FULL[a] == n); im, kind = guide_level(P, a, L)
+    elif key == 'heads':
+        a = int(n[5:8]); im, kind = head_reference(P, a)[0], 'head'
+    elif key == 'top' and L:
+        im, kind = guide_top(P, L, hull)
+    elif key == 'tilted' and L:
+        im, kind = guide_tilted(P, n, L, hull)
+    else:
+        im, kind = None, None
+    extra = []; under = None
+    if im is not None and key != 'front' and key != 'heads' and L:
+        # every guide carries the picture of the model, faintly, seen from the camera of the photo to be drawn
+        # (the user, 2026-11-29); the front photo has nothing drawn before it, so its guide is the model
+        # picture alone. An avatar drawn on the template stands where the spec puts the model; one that is
+        # not gets the model where its own front photo stands
+        try:
+            import shape_guide
+            a_, th_ = model_camera(n)
+            under = shape_guide.model_picture(im.shape[0], FRONT_HEIGHT[0], a_, th_, L=None if stance else L, parts=True)
+            im[:] = under[0] if kind == 'whole' else np.minimum(im, faint(under[0]))
+        except Exception as error:
+            under = None; extra = [f'（這一張沒有模型圖：{type(error).__name__}: {error}。照線畫。）']
+    if under is not None:
+        extra = [SAY['model']]
+    if under is not None and kind == 'whole':
+        import figure_garments
+        figure_garments.outline_dots(im, under[1], TEAL)
+        extra = [SAY['whole_prompt'], SAY['model_outline']]
+    if under is not None and key == 'sides' and kind == 'lines':
+        # two make four: no photo says how deep the body is, so the left side is the model's side, with the
+        # outlines of the garments as the front and the back photo have them (the right side is drawn on the
+        # left side's flip)
+        import figure_garments
+        figure_garments.outline_dots(im, under[1], TEAL)                # the model's outline, as a row of small dots
+        if curves is not None:                  # the garments' edges: the one set on her model, seen from the side
+            import figure_garments
+            figure_garments.on_model(curves, im, a_, th_, FRONT_HEIGHT[0], None if stance else L,
+                                     colours=dict(top=PINK, bot=DARK), thick=max(3, im.shape[0] // 400))
+        else:
+            if not dressed():
+                side_lines(im, P, L, under[1])
+        extra = [SAY['model'], SAY['stance'] if stance else SAY['stance'].replace('（會量）', '')]
+        extra.append(SAY['model_outline'])
+        if curves is not None:
+            extra.append(SAY['curves'])
+        elif curves_why:
+            extra.append(f'（衣服的線是從正面、背面照的高度估的：{curves_why}）')
+    if im is not None and shape is not None and key in ('diagonals', 'tilted'):
+        a_, th_ = (next(a for a in ANGLES if FULL[a] == n), 0.0) if key != 'tilted' else \
+            (int(n.split('_')[1][:3]), ct.RING_TILT[n.split('_')[0]])
+        if a_ not in (0, 180) or th_:               # the front and the back photo are the definition
+            body = kind != 'exact'                  # a flipped outline is exact: no second outline beside it
+            if dressed():                            # the garments' edges are the model's own, drawn last (worn_dots)
+                extra = extra + ([SAY['body']] if body else [])
+            else:
+                cover = add_garments(im, shape, a_, th_, body=body)
+                extra = extra + [SAY['curves'] if shape.curves else SAY['garment'].format(cover=round(100 * cover))] + ([SAY['body']] if body else [])
+            if curves is None and curves_why:
+                extra.append(f'（衣服的線是從照片的顏色估的：{curves_why}）')
+    if im is not None and shape is not None and under is not None and (
+            key in ('top', 'tilted') or (key == 'diagonals' and kind != 'exact')):
+        # the level photos that are there are laid on the model and looked at from this photo's camera: all
+        # eight for the top view and the tilted rings; for the left diagonals the front, the back and the two
+        # sides (the user, 2026-12-01: "當我有 4 張圖的時候"; from the fourth photo on every point of her
+        # surface is seen by one of them within 45 degrees, and the photos after them define nothing new).
+        # The right diagonals too (2026-12-01): see FLIPS.
+        # The guide is that picture, not a line she must stay inside of (the hull is carved from photos and
+        # loses what two of them disagree on; the model is one shape from every side)
+        try:
+            a_, th_ = model_camera(n)
+            pic, _, share_ = shape.pasted(a_, th_, base=under[0])
+            im, kind = pic, 'pasted'; extra = [SAY['pasted_seen'].format(seen=round(100 * share_), n=len(shape.photos)), SAY['pasted_prompt']]
+            # the outline of the model as its newest picture has it, from this camera (the person, 2026-12-03: 「畫最新
+            # 的畫模型圖的輪廓線」): a thin line, over the pasted picture
+            import figure_garments
+            mirrored = opposite_head(P, n, L, under[1]) if key == 'diagonals' else None
+            figure_garments.outline_dots(im, under[1] if mirrored is None else mirrored, TEAL); extra.append(SAY['model_outline'])
+            if mirrored is not None:
+                extra.append(SAY['head_mirror'].format(opp=FULL[(a_ + 180) % 360]))
+            if shape.curves:                        # the garments' edges over the pasted picture: the one set on her model
+                shape.draw(im, a_, th_, colours={'上身的衣物': PINK, '下身的衣物': DARK})
+                extra.append(SAY['curves'])
+        except Exception:
+            pass
+    if im is not None and under is not None and wears() and key not in ('front', 'heads'):
+        # the edges of what the model wears, from this photo's camera: the one set every photo is drawn on.
+        # Its hair is an outline of its own (the person, 2026-12-03: 「頭髮是不是另一個輪廓？」)
+        try:
+            import shape_guide
+            a_, th_ = model_camera(n)
+            lab_ = shape_guide.model_picture(im.shape[0], FRONT_HEIGHT[0], a_, th_, L=None if stance else L, labels=True)
+            if dressed():
+                worn_dots(im, lab_); extra = extra + [SAY['worn']]
+            if hair_dots(im, lab_):
+                extra = extra + [SAY['hair_outline']]
+        except Exception:
+            pass
+    if im is not None and key == 'heads' and stance:
+        # the model's face outline: the curve the close-up is measured on (check_head)
+        try:
+            if face_dots(im, P, int(n[5:8])):
+                extra = extra + [SAY['face_outline']]
+        except Exception as error:
+            extra = extra + [f'（這一張沒有畫模型臉的輪廓點：{type(error).__name__}: {error}）']
+    if im is not None and key == 'heads' and wears():
+        try:
+            if head_hair_dots(im, P, int(n[5:8]), None if stance else L):
+                extra = extra + [SAY['hair_outline']]
+        except Exception as error:
+            extra = extra + [f'（這一張沒有畫模型頭髮的點：{type(error).__name__}: {error}）']
+    return im, kind, extra
+
+
+def stage_context(P, key, draw, out, stance=False):
+    """what every guide of a stage is drawn from: the front photo's lines, the model-only flag, the hull, the body
+    shape and the garments' lines (some are cached in `out`)"""
+    L = front_lines(P.mask(FULL[0])) if P.has(FULL[0]) else None
+    whole = model_only() and key in ('diagonals', 'top', 'tilted')     # the guide is the model's picture alone
+    hull = level_hull(P) if key in ('top', 'tilted') and not whole else None
+    # the garments' lines: the front and the back photo on the fitted template (1.1.0), for the diagonals (the
+    # front, the back and both side photos are there by then) and the tilted rings
+    shape, shape_why = (None, '')
+    curves, curves_why = (None, '')
+    if L and key in ('sides', 'diagonals', 'top', 'tilted') and draw:
+        if not dressed():                          # a model that wears its clothes has their edges itself (worn_dots)
+            curves, curves_why = garment_set(P, L, os.path.join(out, 'shape_cache'))
+    if L and key in ('diagonals', 'top', 'tilted') and draw and not whole:
+        shape, shape_why = body_shape(P, L, os.path.join(out, 'shape_cache'), top=key != 'diagonals')
+        if shape is not None:
+            shape.curves = curves
+    return dict(L=L, whole=whole, hull=hull, shape=shape, shape_why=shape_why, curves=curves, curves_why=curves_why)
 
 
 def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=(), canvas=None, depend=False):
@@ -1918,20 +2106,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     files = {}; refs = {}; hand = {}
     look = look or {}          # {'sheet': the look sheet of a figure drawn again, 'heads': the folder of her old enlarged heads}
     if st['stage']:
-        L = front_lines(P.mask(FULL[0])) if P.has(FULL[0]) else None
-        whole = model_only() and st['key'] in ('diagonals', 'top', 'tilted')     # the guide is the model's picture alone
-        hull = level_hull(P) if st['key'] in ('top', 'tilted') and not whole else None
-        # the garments' lines: the front and the back photo on the fitted template (1.1.0), for the diagonals (the
-        # front, the back and both side photos are there by then) and the tilted rings
-        shape, shape_why = (None, '')
-        curves, curves_why = (None, '')
-        if L and st['key'] in ('sides', 'diagonals', 'top', 'tilted') and st['draw']:
-            if not dressed():                          # a model that wears its clothes has their edges itself (worn_dots)
-                curves, curves_why = garment_set(P, L, os.path.join(out, 'shape_cache'))
-        if L and st['key'] in ('diagonals', 'top', 'tilted') and st['draw'] and not whole:
-            shape, shape_why = body_shape(P, L, os.path.join(out, 'shape_cache'), top=st['key'] != 'diagonals')
-            if shape is not None:
-                shape.curves = curves
+        ctx = stage_context(P, st['key'], st['draw'], out, stance)
+        L, whole, hull, shape, shape_why, curves, curves_why = (ctx[k] for k in ('L', 'whole', 'hull', 'shape', 'shape_why', 'curves', 'curves_why'))
         fails = {}
         for r in st['results']:
             if r['level'] == 'FAIL' and r['photo'] in st['redo']:
@@ -1941,123 +2117,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                       f'存成 `{FULL[0]}.jpg`。之後的 32 張都從這一張長出來，所以這一張要最仔細：T 字姿勢（雙臂水平）、'
                       '人物高佔畫面 84.6%、上下左右置中、白色背景、沒有方向性的光。', '']
         for n in st['draw']:
-            if st['key'] == 'front':
-                # the first front photo of a figure whose model follows it is drawn in the bare frame; unless its model
-                # wears a hair or clothes: then the photo is drawn on the dressed model, and the model's face follows it
-                im, kind = guide_frame() if st.get('follow') and not st.get('fitted') and not wears() else guide_first()
-            elif whole and L:
-                im, kind = _canvas(L['shape']), 'whole'
-            elif st['key'] in LEVEL_KEYS and L:
-                a = next(a for a in ANGLES if FULL[a] == n); im, kind = guide_level(P, a, L)
-            elif st['key'] == 'heads':
-                a = int(n[5:8]); im, kind = head_reference(P, a)[0], 'head'
-            elif st['key'] == 'top' and L:
-                im, kind = guide_top(P, L, hull)
-            elif st['key'] == 'tilted' and L:
-                im, kind = guide_tilted(P, n, L, hull)
-            else:
-                im, kind = None, None
-            extra = []; under = None
-            if im is not None and st['key'] != 'front' and st['key'] != 'heads' and L:
-                # every guide carries the picture of the model, faintly, seen from the camera of the photo to be drawn
-                # (the user, 2026-11-29); the front photo has nothing drawn before it, so its guide is the model
-                # picture alone. An avatar drawn on the template stands where the spec puts the model; one that is
-                # not gets the model where its own front photo stands
-                try:
-                    import shape_guide
-                    a_, th_ = model_camera(n)
-                    under = shape_guide.model_picture(im.shape[0], FRONT_HEIGHT[0], a_, th_, L=None if stance else L, parts=True)
-                    im[:] = under[0] if kind == 'whole' else np.minimum(im, faint(under[0]))
-                except Exception as error:
-                    under = None; extra = [f'（這一張沒有模型圖：{type(error).__name__}: {error}。照線畫。）']
-            if under is not None:
-                extra = [SAY['model']]
-            if under is not None and kind == 'whole':
-                import figure_garments
-                figure_garments.outline_dots(im, under[1], TEAL)
-                extra = [SAY['whole_prompt'], SAY['model_outline']]
-            if under is not None and st['key'] == 'sides' and kind == 'lines':
-                # two make four: no photo says how deep the body is, so the left side is the model's side, with the
-                # outlines of the garments as the front and the back photo have them (the right side is drawn on the
-                # left side's flip)
-                import figure_garments
-                figure_garments.outline_dots(im, under[1], TEAL)                # the model's outline, as a row of small dots
-                if curves is not None:                  # the garments' edges: the one set on her model, seen from the side
-                    import figure_garments
-                    figure_garments.on_model(curves, im, a_, th_, FRONT_HEIGHT[0], None if stance else L,
-                                             colours=dict(top=PINK, bot=DARK), thick=max(3, im.shape[0] // 400))
-                else:
-                    if not dressed():
-                        side_lines(im, P, L, under[1])
-                extra = [SAY['model'], SAY['stance'] if stance else SAY['stance'].replace('（會量）', '')]
-                extra.append(SAY['model_outline'])
-                if curves is not None:
-                    extra.append(SAY['curves'])
-                elif curves_why:
-                    extra.append(f'（衣服的線是從正面、背面照的高度估的：{curves_why}）')
-            if im is not None and shape is not None and st['key'] in ('diagonals', 'tilted'):
-                a_, th_ = (next(a for a in ANGLES if FULL[a] == n), 0.0) if st['key'] != 'tilted' else \
-                    (int(n.split('_')[1][:3]), ct.RING_TILT[n.split('_')[0]])
-                if a_ not in (0, 180) or th_:               # the front and the back photo are the definition
-                    body = kind != 'exact'                  # a flipped outline is exact: no second outline beside it
-                    if dressed():                            # the garments' edges are the model's own, drawn last (worn_dots)
-                        extra = extra + ([SAY['body']] if body else [])
-                    else:
-                        cover = add_garments(im, shape, a_, th_, body=body)
-                        extra = extra + [SAY['curves'] if shape.curves else SAY['garment'].format(cover=round(100 * cover))] + ([SAY['body']] if body else [])
-                    if curves is None and curves_why:
-                        extra.append(f'（衣服的線是從照片的顏色估的：{curves_why}）')
-            if im is not None and shape is not None and under is not None and (
-                    st['key'] in ('top', 'tilted') or (st['key'] == 'diagonals' and kind != 'exact')):
-                # the level photos that are there are laid on the model and looked at from this photo's camera: all
-                # eight for the top view and the tilted rings; for the left diagonals the front, the back and the two
-                # sides (the user, 2026-12-01: "當我有 4 張圖的時候"; from the fourth photo on every point of her
-                # surface is seen by one of them within 45 degrees, and the photos after them define nothing new).
-                # The right diagonals too (2026-12-01): see FLIPS.
-                # The guide is that picture, not a line she must stay inside of (the hull is carved from photos and
-                # loses what two of them disagree on; the model is one shape from every side)
-                try:
-                    a_, th_ = model_camera(n)
-                    pic, _, share_ = shape.pasted(a_, th_, base=under[0])
-                    im, kind = pic, 'pasted'; extra = [SAY['pasted_seen'].format(seen=round(100 * share_), n=len(shape.photos)), SAY['pasted_prompt']]
-                    # the outline of the model as its newest picture has it, from this camera (the person, 2026-12-03: 「畫最新
-                    # 的畫模型圖的輪廓線」): a thin line, over the pasted picture
-                    import figure_garments
-                    mirrored = opposite_head(P, n, L, under[1]) if st['key'] == 'diagonals' else None
-                    figure_garments.outline_dots(im, under[1] if mirrored is None else mirrored, TEAL); extra.append(SAY['model_outline'])
-                    if mirrored is not None:
-                        extra.append(SAY['head_mirror'].format(opp=FULL[(a_ + 180) % 360]))
-                    if shape.curves:                        # the garments' edges over the pasted picture: the one set on her model
-                        shape.draw(im, a_, th_, colours={'上身的衣物': PINK, '下身的衣物': DARK})
-                        extra.append(SAY['curves'])
-                except Exception:
-                    pass
-            if im is not None and under is not None and wears() and st['key'] not in ('front', 'heads'):
-                # the edges of what the model wears, from this photo's camera: the one set every photo is drawn on.
-                # Its hair is an outline of its own (the person, 2026-12-03: 「頭髮是不是另一個輪廓？」)
-                try:
-                    import shape_guide
-                    a_, th_ = model_camera(n)
-                    lab_ = shape_guide.model_picture(im.shape[0], FRONT_HEIGHT[0], a_, th_, L=None if stance else L, labels=True)
-                    if dressed():
-                        worn_dots(im, lab_); extra = extra + [SAY['worn']]
-                    if hair_dots(im, lab_):
-                        extra = extra + [SAY['hair_outline']]
-                except Exception:
-                    pass
-            if im is not None and st['key'] == 'heads' and stance:
-                # the model's face outline: the curve the close-up is measured on (check_head)
-                try:
-                    if face_dots(im, P, int(n[5:8])):
-                        extra = extra + [SAY['face_outline']]
-                except Exception as error:
-                    extra = extra + [f'（這一張沒有畫模型臉的輪廓點：{type(error).__name__}: {error}）']
-            if im is not None and st['key'] == 'heads' and wears():
-                try:
-                    if head_hair_dots(im, P, int(n[5:8]), None if stance else L):
-                        extra = extra + [SAY['hair_outline']]
-                except Exception as error:
-                    extra = extra + [f'（這一張沒有畫模型頭髮的點：{type(error).__name__}: {error}）']
+            im, kind, extra = guide_image(P, n, st['key'], ctx, stance, st.get('follow'), st.get('fitted'))
             if im is not None:
                 f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas)); files[n] = f
                 if canvas and canvas > im.shape[0]:

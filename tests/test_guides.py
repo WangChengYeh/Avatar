@@ -1300,6 +1300,28 @@ def test_depend_draws_again_what_was_drawn_from_a_photo_drawn_again(synth_set, t
     st = g.status(photos, log, depend=one)
     assert st['key'] == 'diagonals' and st['redo'] == [g.FULL[45]], (st['key'], st['redo'])     # the 45 deg photo first
     assert g.status(photos, {}, depend=False)['stage'] is None                # without depend: as before
+    # the guides too, code changes included (「另外輪廓圖的生成也要考慮進去，包含 code change」): a guide drawn again the
+    # same changes nothing; another guide sends its photo back
+    P = g.Photos(photos)
+    d1 = g.guide_digest(P, 'head_090deg'); assert d1 and d1 == g.guide_digest(P, 'head_090deg')     # the same, twice
+    log = {}
+    assert g.status(photos, log, depend=True)['stage'] is None and log[g.DEPENDS]['head_090deg']['guide'] == d1
+    real = g.code_key
+    g.code_key = lambda: 'code-changed'
+    try:
+        assert g.status(photos, log, depend=True)['stage'] is None                       # the guides came out the same
+        assert log[g.DEPENDS]['head_090deg']['code'] == 'code-changed'
+        g.code_key = lambda: 'code-changed-again'
+        was = g.guide_digest
+        g.guide_digest = lambda P_, n, *a, **k: 'other' if n == 'head_090deg' else was(P_, n, *a, **k)
+        try:
+            st = g.status(photos, log, depend=True)
+            assert st['key'] == 'heads' and st['redo'] == ['head_090deg'], (st['key'], st['redo'])
+            assert any('輪廓圖' in r['msg'] for r in st['results'] if r['item'] == '前面的照片改了（依賴）')
+        finally:
+            g.guide_digest = was
+    finally:
+        g.code_key = real
     # the model too (「要把模型也加進 depend」): another model sends every photo but the front one back
     log = {}
     assert g.status(photos, log, depend=True)['stage'] is None
