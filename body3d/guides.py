@@ -932,9 +932,20 @@ def check_tilted(P, name, L, hull, stance=False):
     c = min((mm((cols[0] + cols[-1]) / 2 - (x[0] + x[-1]) / 2) for x in sides), key=abs)
     way = lambda v, up, down: up if v < 0 else down
     if whole:
+        # against the model, the head top and the lowest point fail only where the photo cuts the model: a head top
+        # drawn below the model's, a lowest point drawn above the model's. The user, 2026-12-05: "頭頂不能被切掉，最重要的是
+        # 跟輪廓圖比、跟模型比，這樣就好". Drawn past them is held by the outline item (outside the teal points). Gemini
+        # avatar_001 v170: all 16 tilted photos had the head top 11-24 mm above the model's and the lowest point
+        # 9-35 mm below it (its released front photo stands 2.3 % taller than the model and the AI draws every photo
+        # at that size), and low20_270deg was drawn 4 times for the lowest point alone; none of the 16 cut the model
+        cut_top, cut_low = max(0.0, top), max(0.0, -low)
+        say_top = (f'頭頂比模型的頭頂低 {top:.0f} mm：頭頂被切掉了（要畫到青色的點的頂端：相機的俯仰角和對準的高度照底圖）' if top > 0
+                   else f'頭頂比模型的頭頂高 {-top:.0f} mm（沒有切到模型；畫到青色的點外面多少看「在模型的輪廓裡面」）')
+        say_low = (f'人物的最低點比模型的最低點高 {-low:.0f} mm：腳被切掉了（要畫到青色的點的最低點）' if low < 0
+                   else f'人物的最低點比模型的最低點低 {low:.0f} mm（沒有切到模型；畫到青色的點外面多少看「在模型的輪廓裡面」）')
         return [_r(name, '在模型的輪廓裡面', o, TILT_OUT_FAIL, '%', f'人物有 {o:.1f}% 畫到模型的輪廓（青色的點）外面'),
-                _r(name, '頭頂的高度', top, TILT_ROW_FAIL, 'mm', f'頭頂比模型的頭頂{way(top, "高", "低")} {abs(top):.0f} mm（要一樣高：相機的俯仰角和對準的高度照底圖）'),
-                _r(name, '最低點的高度', low, TILT_ROW_FAIL, 'mm', f'人物的最低點比模型的最低點{way(low, "高", "低")} {abs(low):.0f} mm（要一樣高）'),
+                _r(name, '頭頂的高度', cut_top, TILT_ROW_FAIL, 'mm', say_top),
+                _r(name, '最低點的高度', cut_low, TILT_ROW_FAIL, 'mm', say_low),
                 _r(name, '寬度', w, TILT_SPAN_FAIL, '%', f'人物比模型{way(w, "窄", "寬")} {abs(w):.1f}%（最左到最右照青色的點：不要把人畫大或畫小）'),
                 _r(name, '左右置中', c, TILT_CENTRE_FAIL, 'mm', f'人物的中間比模型的中間偏{way(c, "左", "右")} {abs(c):.0f} mm（左右照青色的點）')]
     return [_r(name, '在綠線裡面', o, TILT_OUT_FAIL, '%', f'人物有 {o:.1f}% 畫到綠線和橘色手臂的外面（它們是上限：整個人要在裡面）'),
