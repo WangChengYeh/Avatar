@@ -34,6 +34,13 @@ def moved(path, dx=0, dy=0):
     cv2.imwrite(path, cv2.warpAffine(im, M, im.shape[1::-1], borderValue=(255, 255, 255)), [cv2.IMWRITE_JPEG_QUALITY, 95])
 
 
+def stretched(path, k=1.25):
+    """the same picture with the figure drawn wider (stretched sideways about the middle): no shift puts it right"""
+    im = cv2.imread(path); H, W = im.shape[:2]
+    M = np.float32([[k, 0, (1 - k) * W / 2], [0, 1, 0]])
+    cv2.imwrite(path, cv2.warpAffine(im, M, (W, H), borderValue=(255, 255, 255)), [cv2.IMWRITE_JPEG_QUALITY, 95])
+
+
 def test_perfect_photos_follow_every_line(synth_set):
     P = g.Photos(str(synth_set))
     for key, _, _ in g.STAGES:
@@ -1348,7 +1355,7 @@ def test_every_drawing_sent_back_is_kept_with_what_it_was_drawn_from(synth_set, 
     st = g.make(photos, out)                                   # the right side is asked for, on the left one's flip
     assert st['draw'] == [g.FULL[270]] and g.FULL[270] in st['hand']
     shutil.copyfile(os.path.join(str(synth_set), g.FULL[270] + '.jpg'), os.path.join(photos, g.FULL[270] + '.jpg'))
-    moved(os.path.join(photos, g.FULL[270] + '.jpg'), dx=45)   # drawn 4 cm to the side
+    stretched(os.path.join(photos, g.FULL[270] + '.jpg'))       # drawn too deep: no shift mends it
     st = g.make(photos, out)
     assert st['redo'] == [g.FULL[270]]
     kept = os.listdir(os.path.join(str(v), g.FAILS)); assert len(kept) == 1 and kept[0].startswith(g.FULL[270] + '_')
@@ -1391,7 +1398,35 @@ def test_the_words_of_a_side_drawn_again_name_the_face_the_last_problem_and_the_
     said = (out / 'guides.md').read_text(encoding='utf-8')
     assert 'the photo from the other side, already drawn, left and right reversed' in said and '不要把它翻過來照抄' in said
     shutil.copyfile(os.path.join(str(synth_set), g.FULL[270] + '.jpg'), os.path.join(str(ph), g.FULL[270] + '.jpg'))
-    moved(os.path.join(str(ph), g.FULL[270] + '.jpg'), dx=45)
+    stretched(os.path.join(str(ph), g.FULL[270] + '.jpg'))
     st = g.make(str(ph), str(out))
     said = (out / 'guides.md').read_text(encoding='utf-8')
     assert st['redo'] == [g.FULL[270]] and g.AGAIN_EN in said                   # the English task says it was wrong
+
+
+def test_a_photo_off_only_in_place_is_moved_onto_its_model_and_kept(synth_set, tmp_path):
+    """the person, 2026-12-05: 「如果shift 就可以解決問題的，我們就shift 一下，就把它當AI 生成的」. Gemini avatar_001
+    v179's right side failed as a side face 29 mm off: laid on its model picture, the whole figure was 20 mm forward and
+    its depth within 1-4 mm. A photo that fails is moved onto the model picture it was drawn on; when every item then
+    passes it is kept (the drawing as it was in shifted_from/), else it is put back as drawn"""
+    v = tmp_path / 'v001'; photos = some(synth_set, v / 'photos', [g.FULL[a] for a in (0, 180, 90)]); out = str(v / 'guides')
+    st = g.make(photos, out)
+    assert st['draw'] == [g.FULL[270]] and os.path.isfile(os.path.join(out, g.FULL[270] + '_tool.png'))
+    p = os.path.join(photos, g.FULL[270] + '.jpg')
+    shutil.copyfile(os.path.join(str(synth_set), g.FULL[270] + '.jpg'), p); moved(p, dx=45)
+    drawn = open(p, 'rb').read()
+    st = g.make(photos, out)
+    assert g.FULL[270] not in (st['redo'] or []) and g.FULL[270] in st['shifted']
+    dx, dy = st['shifted'][g.FULL[270]]
+    assert abs(dx + 45) < 4 and abs(dy) < 4                                    # moved back where the model is
+    assert open(os.path.join(str(v), g.SHIFT_DIR, g.FULL[270] + '.jpg'), 'rb').read() == drawn   # the drawing as it was
+    assert '程式移過位置' in (v / 'guides' / 'guides.md').read_text(encoding='utf-8')
+    # drawn wrong, not only placed wrong: put back as drawn and sent back
+    v2 = tmp_path / 'v002'; photos2 = some(synth_set, v2 / 'photos', [g.FULL[a] for a in (0, 180, 90)]); out2 = str(v2 / 'guides')
+    g.make(photos2, out2)
+    p2 = os.path.join(photos2, g.FULL[270] + '.jpg')
+    shutil.copyfile(os.path.join(str(synth_set), g.FULL[270] + '.jpg'), p2); stretched(p2); moved(p2, dx=45)
+    drawn2 = open(p2, 'rb').read()
+    st = g.make(photos2, out2)
+    assert st['redo'] == [g.FULL[270]] and not st['shifted'] and open(p2, 'rb').read() == drawn2
+    assert not os.path.isfile(os.path.join(str(v2), g.SHIFT_DIR, g.FULL[270] + '.jpg'))

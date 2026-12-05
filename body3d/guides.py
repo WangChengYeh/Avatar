@@ -37,6 +37,7 @@ import argparse
 import hashlib
 import contextlib
 import json
+import shutil
 import os
 import sys
 
@@ -2386,6 +2387,44 @@ def record_fails(out, st, P):
     return made
 
 
+SHIFT_MAX = 0.08          # of the frame's height: a photo moved further than this is drawn wrong, not placed wrong
+SHIFT_DIR = 'shifted_from'   # beside the photos: a photo as it was drawn, before it was moved onto the model
+
+
+def shift_offset(pic, tool):
+    """(dx, dy) in px that lays the figure of a drawn photo on the model picture it was drawn on (the `_tool.png` handed
+    with it), or None: the two outlines by phase correlation, kept only when the shift makes them overlap more"""
+    if pic is None or tool is None:
+        return None
+    H, W = pic.shape[:2]
+    if tool.shape[:2] != (H, W):                  # handed on a wider canvas: the photo's frame is its middle
+        y0, x0 = (tool.shape[0] - H) // 2, (tool.shape[1] - W) // 2
+        if y0 < 0 or x0 < 0:
+            return None
+        tool = tool[y0:y0 + H, x0:x0 + W]
+    mp = (ct.segment(pic)[0] > 0).astype(np.float32)
+    mt = (cv2.cvtColor(tool, cv2.COLOR_BGR2GRAY) < 245).astype(np.float32)
+    if mp.sum() < 100 or mt.sum() < 100:
+        return None
+    (dx, dy), _ = cv2.phaseCorrelate(mp, mt)      # how far the photo's figure lies from the model's
+    if np.hypot(dx, dy) < 1.5 or max(abs(dx), abs(dy)) > SHIFT_MAX * H:
+        return None
+    M = np.float32([[1, 0, dx], [0, 1, dy]])
+    moved_ = cv2.warpAffine(mp, M, (W, H)) > 0.5
+    iou = lambda a: (a & (mt > 0)).sum() / max(1, (a | (mt > 0)).sum())
+    return (float(dx), float(dy)) if iou(moved_) > iou(mp > 0) + 0.01 else None
+
+
+def shift_photo(path, dxy, keep):
+    """move a drawn photo by dxy (px), white where it was moved from; the photo as drawn kept in `keep`"""
+    pic = cv2.imread(path); H, W = pic.shape[:2]
+    os.makedirs(keep, exist_ok=True)
+    shutil.copyfile(path, os.path.join(keep, os.path.basename(path)))
+    out = cv2.warpAffine(pic, np.float32([[1, 0, dxy[0]], [0, 1, dxy[1]]]), (W, H), flags=cv2.INTER_LINEAR,
+                         borderMode=cv2.BORDER_CONSTANT, borderValue=(255, 255, 255))
+    cv2.imwrite(path, out, [cv2.IMWRITE_JPEG_QUALITY, 95])
+
+
 def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=(), canvas=None, depend=False):
     """write the guides of the stage to draw now into `out` (one PNG per photo, guides.md, stage.json); returns the
     status without the photo cache. log_path: where the failed tries of every photo are kept (default: in `out`).
@@ -2394,8 +2433,33 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     os.makedirs(out, exist_ok=True)
     log_path = log_path or os.path.join(out, 'stage_log.json')
     log = json.load(open(log_path, encoding='utf-8')) if os.path.exists(log_path) else {}
+    before_ = json.dumps(log)
     st = status(photos, log, stance, model, cache, released, depend)
+    # a photo that misses only because the figure is in the wrong place: moved onto the model picture it was drawn on and
+    # measured again; if every item passes it is kept, as the image tool's drawing (the person, 2026-12-05: 「如果shift 就
+    # 可以解決問題的，我們就shift 一下，就把它當AI 生成的」). Gemini avatar_001 v179's right side: the whole figure 20 mm
+    # forward, its depth within 1-4 mm of the model's, failed as a "side face 29 mm off"
+    shifted = {}
+    for n in list(st.get('redo') or []):
+        why_ = {r['item'] for r in st['results'] if r['photo'] == n and r['level'] == 'FAIL'}
+        tool_ = os.path.join(out, f'{n}_tool.png')
+        if n == FULL[0] or n in released or not why_ or why_ <= {'前面的照片改了（依賴）', '大小', '檔案'} or not os.path.isfile(tool_):
+            continue
+        path_ = os.path.join(photos, n + '.jpg')
+        dxy = shift_offset(cv2.imread(path_), cv2.imread(tool_))
+        if dxy is None:
+            continue
+        keep_ = os.path.join(os.path.dirname(os.path.abspath(photos)), SHIFT_DIR)
+        trial = json.loads(before_)
+        shift_photo(path_, dxy, keep_)
+        st2 = status(photos, trial, stance, model, cache, released, depend)
+        if n in (st2.get('redo') or []) or st2.get('stage') is not None and st2['stage'] < st['stage']:
+            shutil.copyfile(os.path.join(keep_, n + '.jpg'), path_)      # not enough: the photo as it was drawn
+            os.remove(os.path.join(keep_, n + '.jpg'))
+            continue
+        shifted[n] = dxy; log.clear(); log.update(trial); st = st2; before_ = json.dumps(log)
     json.dump(log, open(log_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    st['shifted'] = shifted
     P = st.pop('P')
     try:
         record_fails(out, st, P)                   # before the guides it was drawn on are made again
@@ -2405,6 +2469,10 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
         if f.endswith(('_guide.png', '_tool.png', '_model_head.png')):
             os.remove(os.path.join(out, f))
     lines = [f'# 輪廓圖：{stage_name(st["stage"])}（階段 1 照片，分 1.1–1.{len(STAGES)} 畫）　{st["title"]}' if st['stage'] else '# 33 張都畫好了：跑 run_all', '']
+    if shifted:
+        lines += ['**程式移過位置、量過了的照片**（只差在整個人的位置：照它交的模型圖移好，當成生圖工具畫的收下；畫的原樣在 '
+                  f'`{SHIFT_DIR}/`）：' + '、'.join(f'`{k}.jpg` 往{"右" if v[0] > 0 else "左"} {abs(v[0]):.0f} px、往{"下" if v[1] > 0 else "上"} {abs(v[1]):.0f} px'
+                                                 for k, v in sorted(shifted.items())), '']
     files = {}; refs = {}; hand = {}
     look = look or {}          # {'sheet': the look sheet of a figure drawn again, 'heads': the folder of her old enlarged heads}
     if st['stage']:
