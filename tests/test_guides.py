@@ -1283,3 +1283,9 @@ def test_depend_draws_again_what_was_drawn_from_a_photo_drawn_again(synth_set, t
     assert st['key'] == 'sides' and st['redo'] == [g.FULL[270]], st['redo']  # the right side is drawn from the left one
     assert any(r['item'] == '前面的照片改了（依賴）' for r in st['results'])
     assert g.status(photos, {}, depend=False)['stage'] is None                # without depend: as before
+    # the model too (「要把模型也加進 depend」): another model sends every photo but the front one back
+    log = {}
+    assert g.status(photos, log, depend=True)['stage'] is None
+    st = g.status(photos, log, model={'face': 'other'}, depend=True)
+    assert st['key'] == 'back' and st['redo'] == [g.FULL[180]] and g.FULL[0] not in st['redo']
+    assert any('模型' in r['msg'] for r in st['results'] if r['item'] == '前面的照片改了（依賴）')

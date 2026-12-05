@@ -1779,6 +1779,8 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
     # the model is fitted the front photo is measured against the spec alone (its frame and pose), not against a model
     follow = bool(model and model.get('follow')); fitted = bool(record and record.get('fitted_to'))
     waived = []; before = []                           # before: what the stages already passed measured (state_page)
+    # the model the photos are drawn on, as one fingerprint (its build, face, hair, what it wears, the fitted one)
+    model_key = hashlib.sha1(json.dumps(model or {}, sort_keys=True, default=str).encode()).hexdigest()[:12]
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
         if key == 'front':             # locked with its model once released: measured as written, on whatever rung the flow is
@@ -1815,10 +1817,17 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
             if not rec or not P.has(n) or rec.get('self') != P.digest(n):
                 continue
             moved = [r_ for r_, d_ in (rec.get('refs') or {}).items() if P.has(r_) and P.digest(r_) != d_]
+            if n != FULL[0]:                           # the model too (the person, 2026-12-05: 「要把模型也加進 depend」),
+                if 'model' not in rec:                 # not for the front photo: the model was fitted to it
+                    rec['model'] = model_key           # recorded before the model counted: from now on
+                elif rec['model'] != model_key:
+                    moved.append('模型')
             if moved:
                 stale.append(n)
                 res = res + [dict(photo=n, item='前面的照片改了（依賴）', value=len(moved), limit=0, unit='張', level='FAIL',
-                                  msg=f'這一張是照 {"、".join(moved)} 畫的，那一張之後重畫過了：這一張也要照新的重畫')]
+                                  msg='這一張是照 ' + '、'.join(moved) + ' 畫的，'
+                                      + ('它們之後改過了' if len(moved) > 1 else '模型之後改過了' if moved == ['模型'] else '那一張之後重畫過了')
+                                      + '：這一張也要照新的重畫')]
         bad = sorted({r['photo'] for r in res if r['level'] == 'FAIL' and (r['photo'] not in released or r['item'] == '大小'
                                                                           or r['photo'] in stale)})
         redo = []
@@ -1840,7 +1849,7 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
                         misnamed=misnamed(photos, missing), model=record, before=before, follow=follow, fitted=fitted)
         for n in names if depend else []:              # passed: what it was drawn from, as it is now
             if P.has(n) and (deps.get(n) or {}).get('self') != P.digest(n):
-                deps[n] = dict(self=P.digest(n), refs={r_: P.digest(r_) for r_ in references(n, P)})
+                deps[n] = dict(self=P.digest(n), refs={r_: P.digest(r_) for r_ in references(n, P)}, model=model_key)
         before.append(dict(stage=i + 1, results=res))
     return dict(stage=None, key=None, title='33 張都畫好了', draw=[], redo=[], results=[], waived=waived, P=P, misnamed={},
                 model=record, before=before, follow=follow, fitted=fitted)
