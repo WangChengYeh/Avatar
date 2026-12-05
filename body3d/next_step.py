@@ -264,6 +264,8 @@ def orders():
     原本的長相圖，後面衍生的圖都有模型的影像，不能用」): that file is the look, and no old close-ups go with it
     "front_ok": "<digest>" (+ "front_ok_why"): Claude releases that front photo; "front_redo": {"digest", "note"}:
     Claude sends that front photo back with what to change
+    "round_ok": "<digests of front, back, left, right>" / "round_redo": {"digest", "note", "photos": [names, default
+    all four]}: one review of the round (ROUND_REVIEW, the person 2026-12-06: 「正面、背面、側面、改模型、review、不行就再一次」)
     "back_ok": "<digest>" / "back_redo": {"digest", "note"}: the same for the back photo (the person, 2026-12-06:
     「背面照完成也要review」): it waits in REVIEW after its stage passes, before the sides are drawn from it
     "canvas": N: the image tool draws on an N x N canvas (guides and reference photos are laid on it)
@@ -391,6 +393,10 @@ def reviewed_photos(photos, state):
     the model are locked; the model is not tuned again (hair_tune stops at the sides) and no check sends them back"""
     state = state or {}
     out = []
+    if ROUND_REVIEW:
+        names_ = REVIEWS['round'][0]
+        d_ = ','.join(front_digest(photos, x) or '' for x in names_)
+        return list(names_) if state.get('round_ok') and state['round_ok'] == d_ else []
     if state.get('front_ok') and front_digest(photos) == state['front_ok']:
         out.append(ALL33[0])
     # each as soon as it is released: ChatGPT avatar_001 v160, 2026-12-06: its released back photo was drawn again twice
@@ -470,6 +476,10 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
     if said and said[0] == 'ok':
         state['front_ok'] = digest; state['front_ok_by'] = said[1]; state.pop('front_note', None)
         return None
+    if ROUND_REVIEW and not said:
+        # one review for the round (front, back, sides, the tuned model), after the sides: the front goes on to the back
+        state['front_ok'] = digest; state['front_ok_by'] = 'round'
+        return None
     v = vdir(ws, n)
     if said and said[0] == 'redo':
         state['front_note'] = said[2]
@@ -497,6 +507,10 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
 
 
 BACK_REVIEW = True                     # the back photo is looked at too before the sides are drawn from it
+# one round, one review (the person, 2026-12-06: 「應該是正面、背面、側面、改模型、review、不行就再一次」): the front, the
+# back and the two sides are drawn, the model's hair is tuned to all four, and Claude reviews them together; sent back,
+# the round is drawn again. Instead of a review after each photo
+ROUND_REVIEW = True
 
 
 def tune_hair(ws, n, photos, state, model, key, digest):
@@ -513,7 +527,7 @@ def tune_hair(ws, n, photos, state, model, key, digest):
         state['hair_fit'] = fit_
         state.setdefault('hair_log', []).append(dict(key=key, version=n, digest=digest, before=round(before, 4), after=round(after, 4),
                                                     fit=fit_, at=datetime.datetime.now().astimezone().isoformat(timespec='seconds')))
-        what = '頭髮的大小和高度' if key == 'back' else '髮髻的大小和位置'
+        what = {'back': '頭髮的大小和高度', 'sides': '髮髻的大小和位置'}.get(key, '頭髮的大小、高度和髮髻')
         return (f'模型的{what}照這幾張照片微調了（人，決定 33）：頭部輪廓重疊 {before:.3f} → {after:.3f}'
                 f'（{", ".join(f"{k} {hair_tune.get(start, k):g} → {hair_tune.get(fit_, k):g}" for k in keys)}）。')
     except Exception as error:
@@ -521,7 +535,8 @@ def tune_hair(ws, n, photos, state, model, key, digest):
         return ''
 
 
-REVIEWS = {'back': ((ALL33[4],), '背面照', '兩張側面和後面的照片'),
+REVIEWS = {'round': ((ALL33[0], ALL33[4], ALL33[2], ALL33[6]), '正面、背面、兩張側面照', '斜角、放大圖和後面的照片'),
+           'back': ((ALL33[4],), '背面照', '兩張側面和後面的照片'),
            'sides': ((ALL33[2], ALL33[6]), '兩張側面照', '斜角、放大圖和後面的照片')}
 
 
@@ -560,8 +575,12 @@ def back_review(ws, n, photos, state, agent, avatar, order, me, measured=(), key
     if str(redo.get('digest') or '') == digest or told:
         if told:
             state.setdefault('said_used', []).append(told[0][5:])
+        only = [x for x in (redo.get('photos') or []) if x in names] if str(redo.get('digest') or '') == digest else []
         moves = [f'mv {q(os.path.join(photos, x + ".jpg"))} {q(os.path.join(vdir(ws, n), f"rejected_{x}_{d_}.jpg"))}   # 不是刪掉：移到旁邊留著'
-                 for x, d_ in zip(names, digs)]
+                 for x, d_ in zip(names, digs) if not only or x in only]
+        if ALL33[0] in (only or names):                          # the round again from the front photo: its release and the model fitted to it go
+            for k_ in ('front_ok', 'front_ok_by', 'model_fit', 'front_review'):
+                state.pop(k_, None)
         return dict(state='DRAW', why=f'{label}複核後要重畫：「{note_}」。照片移到旁邊留著，照輪廓圖重新畫', steps=moves + [me])
     v = vdir(ws, n)
     pics = [os.path.join(photos, x + '.jpg') for x in names]; front = os.path.join(photos, ALL33[0] + '.jpg')
@@ -799,7 +818,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
             state['model_fit'] = loop['model']         # released: this front photo and this model are locked from here on
             loop_say = f'正面照（編號 {front_digest(photos)}）放行了：它和模型（照 {loop["model"]} 調的）從現在起都不可以再改。'
     if BACK_REVIEW and state is not None and front_released(ws, n, photos, state):
-        for key_, stage_ in (('back', 2), ('sides', 3)):
+        for key_, stage_ in ((('round', 3),) if ROUND_REVIEW else (('back', 2), ('sides', 3))):
             if st['stage'] and st['stage'] <= stage_:
                 break
             names_ = REVIEWS[key_][0]
@@ -2161,7 +2180,7 @@ def main(argv=None):
         if state.get('front_review') and not state['front_review'].get('posted'):
             state['front_review']['posted'] = name_
         else:
-            for k_ in ('back', 'sides'):
+            for k_ in ('round', 'back', 'sides'):
                 rv_ = state.get(f'{k_}_review')
                 if rv_ and not rv_.get('posted') and state.get(f'{k_}_ok') != rv_.get('digest'):
                     rv_['posted'] = name_

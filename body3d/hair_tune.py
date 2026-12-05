@@ -9,7 +9,8 @@ outline above the shoulders lies on the photos' at `angles`: the mean overlap (I
 descent with halving steps. The model is the one guides.the_model loaded; it is put back as it was"""
 import numpy as np
 
-STAGES = {'back': ((0, 180), ('scale', 'shift_y')),
+STAGES = {'round': ((0, 90, 180, 270), ('scale', 'shift_y', 'bun_y', 'bun_z', 'bun_scale', 'shift_z')),
+          'back': ((0, 180), ('scale', 'shift_y')),
           'sides': ((0, 90, 180, 270), ('bun_y', 'bun_z', 'bun_scale', 'shift_z'))}
 STEP = {'scale': 0.03, 'shift_y': 3.0, 'shift_z': 3.0, 'bun_y': 6.0, 'bun_z': 6.0, 'bun_scale': 0.08}
 LIMIT = {'scale': (0.85, 1.2), 'shift_y': (-25, 25), 'shift_z': (-25, 25), 'bun_y': (-70, 40), 'bun_z': (-40, 40), 'bun_scale': (0.5, 1.6)}
