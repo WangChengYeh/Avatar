@@ -1565,6 +1565,8 @@ FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, p
 # the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
 # fits; the Chinese stays in the translation for the person
 USES_EN = [
+    ('原圖：這個人原本的樣子', "this person's original picture (the input she was made from): face, expression, skin, hair colour, the "
+     'colour and fabric of the clothes as in it; the pose, angle, build, hair style and the cut of the clothes as in the base image, not as in it'),
     ('模型的頭，同一個角度、和這張放大圖完全一樣的框', "the model's head from the same angle, in exactly this picture's frame, drawn at 4 times the "
      'resolution: the size, place and direction of the head, the shape of the face and chin, the ears, the hair style and the bun '
      "all as in it; draw on it in place, replacing the grey skin and face with this person's face and skin"),
@@ -2403,6 +2405,17 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                                  '衣服的款式和顏色照它；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**')]
                 else:
                     src = list(refs[n])
+                    # the person, 2026-12-05: 「前幾張：正面側面背面就是加原圖」「側面背面的第三張，就是正面圖」「45度就是第一張是0度跟
+                    # 第二張90度」: after the model, the back and the sides get her original picture and the front photo; a
+                    # diagonal the two level photos it lies between, the front or the back first
+                    if st['key'] in ('back', 'sides'):
+                        src = [FULL[0]] if P.has(FULL[0]) else []
+                        if look.get('original') and os.path.isfile(look['original']):
+                            more = [(look['original'], '原圖：這個人原本的樣子（人給的輸入圖）：臉、表情、膚色、髮色、衣服的顏色和布料照它；'
+                                                       '姿勢、角度、身材、髮型和衣服的款式照底圖，不照它')]
+                    elif st['key'] == 'diagonals':
+                        a_ = next(a for a in ANGLES if FULL[a] == n)
+                        src = [FULL[b] for b in {45: (0, 90), 135: (180, 90), 225: (180, 270), 315: (0, 270)}[a_] if P.has(FULL[b])]
                     if st['key'] == 'heads':
                         src = [r for r in src if not r[:2].isdigit() or r == FULL[0]]     # the same-angle photo is the guide itself
                         if old_head and os.path.isfile(old_head):

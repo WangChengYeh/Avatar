@@ -612,13 +612,16 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                 else:
                     loop['matched'] = fd
                     loop_say = f'第 {len(seen)} 張正面照和最新的模型對上了（{numbers}）。'
+    given_ = (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('look')
+    original = os.path.join(ws, given_) if given_ else None   # the person's own input picture (order 'look'): 原圖
     try:
         if os.path.isfile(look) and not os.path.isfile(sheet):
             guides.look_sheet(look, sheet)             # the look as pieces: the whole old photo gets copied (guides.look_sheet)
         st = guides.make(photos, gdir, log_path=os.path.join(ws, 'stage_log.json'), stance=stance,    # one log for the avatar
                          model=model, cache=os.path.join(ws, 'model'),
                          look=dict(sheet=sheet if os.path.isfile(sheet) else None,
-                                   heads=old_heads if os.path.isdir(old_heads) else None),
+                                   heads=old_heads if os.path.isdir(old_heads) else None,
+                                   original=original if original and os.path.isfile(original) else None),
                          released=locked_photos(ws, n, photos, state, orders().get(f'{(agent or "").lower()}/{avatar}')),
                          canvas=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'),
                          depend=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('depend'))
