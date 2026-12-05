@@ -1914,6 +1914,19 @@ def scene_words(n):
         else:
             zh = f'相機在人的{side} {angle}°，和身體的一半同高，平視。'
             en = f'the camera is {side_en} the person, at half her height, level.'
+            if angle % 90 == 45:
+                # how far she is turned, in so many words: Gemini avatar_001 v182 (2026-12-06) drew all four diagonals
+                # facing the camera like the front or the back photo, fingertip to fingertip 15-33 % too wide
+                near, far = ('正面照', '側面照') if angle in (45, 315) else ('側面照', '背面照')
+                near_en, far_en = ('front photo', 'side photo') if angle in (45, 315) else ('side photo', 'back photo')
+                face = '她的身體轉開 45°，不是正對鏡頭' if angle in (45, 315) else '她的背轉開 45°，不是背對鏡頭'
+                face_en = ('her body is turned 45 degrees away from the camera, not facing it'
+                           if angle in (45, 315) else 'her back is turned 45 degrees away from the camera, not square to it')
+                zh += (f'這一張在{near}和{far}的正中間：{face}；離鏡頭近的肩膀在前，兩隻手臂都斜著看，'
+                       '比正面照短（指尖到指尖大約是正面照的七成），身體的輪廓照底圖。')
+                en += (f' This photo lies halfway between the {near_en} and the {far_en}: {face_en}; the nearer shoulder is '
+                       'towards the camera and both arms are seen at an angle, shorter than in the front photo (fingertip to '
+                       "fingertip about 70 % of the front photo's); the outline of the body as in the base image.")
     bz, be = SAY['bright_first'] if n == FULL[0] else SAY['bright_next']
     return SAY['plain'].format(camera=zh, camera_en=en, bright=bz, bright_en=be)
 
