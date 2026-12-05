@@ -78,7 +78,7 @@
 | `<avatar>/vNNN/output/client/index.html` | 客戶頁 | 四個階段的進度、要做的事、結果包連結 |
 | `<avatar>/vNNN/output/ai_fix_request/AI修圖單.md` | AI 修圖單 | 照片的問題：哪幾張、怎麼改；最後一節是每一張交給生圖工具的話（英文，附中文翻譯） |
 | `<avatar>/vNNN/output/ai_fix_request/reference/` | 修圖單的圖 | 底圖（`_應該的樣子`、`_模型底圖`、`_貼圖底圖`，沒有點）、放大圖的 `_模型的頭.png`；標記圖（`_輪廓上限`、`_手臂位置`、`_腳的位置`）只給人看 |
-| `<avatar>/vNNN/guides/<照片>_guide.png`、`_review.png`、`_model_head.png` | 輪廓圖 | `_guide` 交給生圖工具（沒有點）；`_review` 有點，給人對照；`_model_head` 是放大圖的模型的頭 |
+| `<avatar>/vNNN/guides/<照片>_tool.png`、`_guide.png`、`_model_head.png` | 輪廓圖 | `_tool` 交給生圖工具（沒有點）；`_guide` 有點，給人對照、檢查；`_model_head` 是放大圖的模型的頭 |
 | `<avatar>/vNNN/fails/<照片>_<指紋>/` | 沒過的圖 | 那一段話、輸入的圖、畫出來的圖、`README.md`（原因）；放上雲端硬碟同名資料夾給人 review |
 | `<avatar>/vNNN/output/ai_code_request/AI改code單.md` | AI 改 code 單 | 程式的問題：哪個階段、哪些檔案 |
 | `<avatar>/vNNN/output/gates.json`、`diagnosis.json` | 驗收總表、診斷 | 每一關的 FAIL／WARN／PASS、修的順序 |

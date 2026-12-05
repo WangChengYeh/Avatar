@@ -305,7 +305,7 @@ def plain():
         for k in names:
             g[k] = nothing
         figure_garments.outline_dots = nothing; figure_garments.on_model = nothing
-        shape_guide.Shape.draw = lambda self, *a, **k: None
+        shape_guide.Shape.draw = lambda self, *a, **k: 0.0      # the share it covers: nothing drawn
         yield
     finally:
         g.update(kept[0]); figure_garments.outline_dots, figure_garments.on_model, shape_guide.Shape.draw = kept[1:]
@@ -2343,7 +2343,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     except Exception:
         pass
     for f in os.listdir(out):                      # the guides of earlier stages were made from photos since redrawn
-        if f.endswith('_guide.png'):
+        if f.endswith(('_guide.png', '_tool.png', '_model_head.png')):
             os.remove(os.path.join(out, f))
     lines = [f'# 輪廓圖：{stage_name(st["stage"])}（階段 1 照片，分 1.1–1.{len(STAGES)} 畫）　{st["title"]}' if st['stage'] else '# 33 張都畫好了：跑 run_all', '']
     files = {}; refs = {}; hand = {}
@@ -2362,16 +2362,15 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
         for n in st['draw']:
             im, kind, extra = guide_image(P, n, st['key'], ctx, stance, st.get('follow'), st.get('fitted'))
             if im is not None:
-                f = f'{n}_guide.png'; files[n] = f
+                f = f'{n}_guide.png'; files[n] = f; tool = f
+                cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas))
                 if kind in ('whole', 'pasted', 'head', 'first'):
-                    # the image tool gets the model's picture alone; the points are for review (2026-12-05)
-                    cv2.imwrite(os.path.join(out, f'{n}_review.png'), on_canvas(im, canvas))
+                    # the image tool gets the model's picture alone; the guide with its points is for review (2026-12-05)
                     with plain():
                         clean = guide_image(P, n, st['key'], ctx, stance, st.get('follow'), st.get('fitted'))[0]
-                    cv2.imwrite(os.path.join(out, f), on_canvas(clean if clean is not None else im, canvas))
-                    extra = extra + [f'（交給生圖 AI 的是沒有點的 `{f}`；有點的 `{n}_review.png` 是給你和 Claude 對照、檢查用的，不要交出去。）']
-                else:
-                    cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas))
+                    tool = f'{n}_tool.png'
+                    cv2.imwrite(os.path.join(out, tool), on_canvas(clean if clean is not None else im, canvas))
+                    extra = extra + [f'（交給生圖 AI 的是沒有點的 `{tool}`；有點的 `{f}` 是給你和 Claude 對照、檢查用的，不要交出去。）']
                 if canvas and canvas > im.shape[0]:
                     extra = extra + [SAY['canvas'].format(c=canvas, f=im.shape[0], m=(canvas - im.shape[0]) // 2)]
                 prompt = next((k for k in ('whole_prompt', 'pasted_prompt') if SAY[k] in extra), None)
@@ -2436,7 +2435,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                 cv2.imwrite(ref, on_canvas(pic, canvas), [cv2.IMWRITE_JPEG_QUALITY, 95])
                         more.append((ref, '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣'
                                           + ('（放在和底圖一樣大的畫布上：人物的大小和位置也和底圖一致）' if os.path.basename(ref).startswith('ref_') else '')))
-                hand[n] = [(os.path.join(os.path.abspath(out), f), '底圖：只有規格的線（頭頂、腳底、中線），人物站在線上' if kind == 'frame'
+                hand[n] = [(os.path.join(os.path.abspath(out), tool), '底圖：只有規格的線（頭頂、腳底、中線），人物站在線上' if kind == 'frame'
                             else '底圖：已經畫好的水平照貼到模型上、從這個角度看的樣子，照它畫' if kind == 'pasted'
                             else '底圖：模型（戴著頭髮、穿著衣服）從這張照片的相機看到的樣子，位置、大小、姿勢、頭髮和衣服的邊都照它' if kind == 'whole'
                             else '底圖：模型圖，直接拿它生成正面照（姿勢、身材、五官的位置照它）' if kind == 'first'

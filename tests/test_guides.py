@@ -675,7 +675,7 @@ def test_three_images_for_a_photo_and_the_front_photo_is_never_let_through(synth
     assert sheet and cv2.imread(sheet).shape[:2] == (1024, 1024)             # the size the SOP asks for
     st = g.make(str(ph), str(out), look=dict(sheet=sheet, heads=None))
     hand = st['hand'][g.FULL[0]]
-    assert len(hand) == g.MAX_IMAGES and hand[0].endswith('_guide.png') and hand[1].endswith(g.SHEET_FILE) and hand[2] == sheet
+    assert len(hand) == g.MAX_IMAGES and hand[0].endswith('_tool.png') and hand[1].endswith(g.SHEET_FILE) and hand[2] == sheet   # the guide without points
     text = (out / 'guides.md').read_text(encoding='utf-8')
     assert '不多不少' in text and '長相表' in text
     assert '固定不動的柔光' in text and '光不跟著相機轉' in text and 'the light does not follow the camera' in text    # every photo is told the scene
