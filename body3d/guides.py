@@ -623,8 +623,8 @@ def check_level(P, angle, L, stance=False):
         r_ = hair_item(name, m, angle, s)
         if r_:
             out.append(r_)
-    if angle in FACE_ANGLES and angle != 0:            # the front photo is kept: the model was fitted to it
-        r_ = face_item(name, P, angle, head_reference(P, angle)[1], None if stance else L)
+    if stance and angle in FACE_ANGLES and angle != 0:     # drawn on the model; the front photo is kept (the model was fitted to it)
+        r_ = face_item(name, P, angle, head_reference(P, angle)[1])
         if r_:
             out.append(r_)
     if angle == 180 and P.has(FULL[0]) and P.mask(FULL[0]) is not None:
@@ -766,7 +766,7 @@ def face_item(name, P, angle, m, L=None):
               + ('，頭部放大圖上是青色的一排點' if name.startswith('head_') else '，頭部放大圖會照這一張畫'))
 
 
-def check_head(P, angle, L=None):
+def check_head(P, angle, stance=False):
     name = f'head_{angle:03d}deg'
     ref = head_reference(P, angle)[1]
     m = P.mask(name)
@@ -790,7 +790,7 @@ def check_head(P, angle, L=None):
     d = differ(ms[r], ref[r])
     out.append(_r(name, '和全身照的頭同一個輪廓', d, HEAD_FAIL, '%',
                   f'對齊位置之後，肩膀以上的輪廓和 {FULL[angle]} 的頭放大 4 倍不重疊的部分佔 {d:.1f}%'))
-    f = face_item(name, P, angle, m, L)
+    f = face_item(name, P, angle, m) if stance else None       # a figure drawn on the model (stance)
     if f:
         out.append(f)
     return out
@@ -963,7 +963,7 @@ def check_stage(P, key, stance=False):
         names = dict(STAGES_BY_KEY[key])
         return [r for a in ANGLES if FULL[a] in names and P.has(FULL[a]) for r in check_level(P, a, L, stance)]
     if key == 'heads':
-        return [r for a in ANGLES if P.has(f'head_{a:03d}deg') for r in check_head(P, a, None if stance else L)]
+        return [r for a in ANGLES if P.has(f'head_{a:03d}deg') for r in check_head(P, a, stance)]
     whole = model_only()               # the guides of these photos are the model's own picture: they are held to it
     if key == 'top' and P.has('top'):
         return check_top(P, L, None if whole else level_hull(P), stance)
@@ -1960,10 +1960,10 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         extra = extra + [SAY['hair_outline']]
                 except Exception:
                     pass
-            if im is not None and st['key'] == 'heads':
+            if im is not None and st['key'] == 'heads' and stance:
                 # the model's face outline: the curve the close-up is measured on (check_head)
                 try:
-                    if face_dots(im, P, int(n[5:8]), None if stance else L):
+                    if face_dots(im, P, int(n[5:8])):
                         extra = extra + [SAY['face_outline']]
                 except Exception as error:
                     extra = extra + [f'（這一張沒有畫模型臉的輪廓點：{type(error).__name__}: {error}）']

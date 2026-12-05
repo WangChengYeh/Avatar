@@ -505,3 +505,6 @@ def test_a_close_up_whose_face_is_off_the_models_outline_is_drawn_again(dressed,
         assert teal.sum() > 40
     assert g.face_curve(P, 180) is None                            # the back of the head has no face outline
     assert "face_dots(im, P, int(n[5:8])" in open(g.__file__, encoding='utf-8').read()     # every close-up's guide
+    cv2.imwrite(str(photos / 'head_090deg.jpg'), g.head_reference(P, 90)[0], [cv2.IMWRITE_JPEG_QUALITY, 96]); P = g.Photos(str(photos))
+    assert not [r for r in g.check_head(P, 90) if r['item'] == '臉的輪廓（對模型）']      # only a figure drawn on the model (stance)
+    assert [r['level'] for r in g.check_head(P, 90, stance=True) if r['item'] == '臉的輪廓（對模型）'] == ['PASS']
