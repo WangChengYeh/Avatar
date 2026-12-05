@@ -1493,3 +1493,17 @@ def test_the_back_photo_waits_for_a_review(tmp_path):
     state2 = {}
     r = ns.back_review(str(ws), 160, str(ph), state2, 'ChatGPT', 'avatar_001', {'back_redo': {'digest': d, 'note': '髮髻太小'}}, 'me')
     assert r['state'] == 'DRAW' and '髮髻太小' in r['why'] and 'rejected_05_180deg_back' in r['steps'][0]
+
+
+def test_the_reviewed_photos_are_locked_once_the_sides_are_released(tmp_path):
+    """the person, 2026-12-06: 「側面review放行之後正面背面側面模型都要鎖定」"""
+    ph = tmp_path / 'photos'; ph.mkdir()
+    for i in (0, 2, 4, 6):
+        (ph / (ns.ALL33[i] + '.jpg')).write_bytes(ns.ALL33[i].encode())
+    d = lambda i: ns.front_digest(str(ph), ns.ALL33[i])
+    state = dict(front_ok=d(0), back_ok=d(4))
+    assert ns.reviewed_photos(str(ph), state) == [ns.ALL33[0]]                 # the sides not released yet
+    state['sides_ok'] = f'{d(2)},{d(6)}'
+    assert set(ns.reviewed_photos(str(ph), state)) == {ns.ALL33[i] for i in (0, 2, 4, 6)}
+    (ph / (ns.ALL33[6] + '.jpg')).write_bytes(b'drawn again')                 # another picture is not the released one
+    assert ns.reviewed_photos(str(ph), state) == [ns.ALL33[0]]
