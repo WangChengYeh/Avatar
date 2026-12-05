@@ -295,10 +295,10 @@ def head_reference(P, angle):
 @contextlib.contextmanager
 def plain():
     """while it lasts, a guide is drawn without its points and lines (the model's outline, the garments' edges, the hair,
-    the face): the picture handed to the image tool. The person, 2026-12-05: 「那些點點比較像是後面製作的時候給人 review 的
+    the face, the spec lines head top / floor / axis): the picture handed to the image tool. The person, 2026-12-05: 「那些點點比較像是後面製作的時候給人 review 的
     一個工程，在給AI 生圖的時候，只要給它模型圖這些的圖相關的這些圖應該就夠了」. The guide with them is kept for review"""
     import figure_garments, shape_guide
-    g = globals(); names = ('worn_dots', 'hair_dots', 'face_dots', 'head_hair_dots')
+    g = globals(); names = ('worn_dots', 'hair_dots', 'face_dots', 'head_hair_dots', '_hline', '_vline')   # and the spec lines
     kept = ({k: g[k] for k in names}, figure_garments.outline_dots, figure_garments.on_model, shape_guide.Shape.draw)
     nothing = lambda *a, **k: True
     try:
@@ -1612,6 +1612,8 @@ USES_EN = [
      'pose, the hair and the edges of the clothes as in it'),
     ('直接拿它生成正面照', 'the model picture: make the front photo from it (pose, build and where the features are as in it)'),
     ('同角度全身照的頭放大 4 倍', 'the full-body photo of the same angle with its head enlarged 4 times: only make the details sharp'),
+    ('底圖：模型圖，這個人物的模型從這張照片的相機看到的樣子', "the model picture: this figure's model as this photo's camera sees it; "
+     'the shape of the body, its place, size and pose, the hair and the edges of the clothes all as in it'),
     ('身體照它的模型', 'the model the body follows; its place as its lines'),
     ('身材、姿勢、頭的大小、五官的位置不要照它', 'a look sheet: this person as she was, cut in three (the enlarged head, the top, '
      'the trousers). Face, expression, brows, hair style and colour, skin, the cut and colour of the clothes as in it; not her '
@@ -2403,7 +2405,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
             if im is not None:
                 f = f'{n}_guide.png'; files[n] = f; tool = f
                 cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas))
-                if kind in ('whole', 'pasted', 'head', 'first'):
+                if kind in ('whole', 'pasted', 'head', 'first', 'lines', 'exact'):
                     # the image tool gets the model's picture alone; the guide with its points is for review (2026-12-05)
                     with plain():
                         clean = guide_image(P, n, st['key'], ctx, stance, st.get('follow'), st.get('fitted'))[0]
@@ -2504,7 +2506,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             else '底圖：模型（戴著頭髮、穿著衣服）從這張照片的相機看到的樣子，位置、大小、姿勢、頭髮和衣服的邊都照它' if kind == 'whole'
                             else '底圖：模型圖，直接拿它生成正面照（姿勢、身材、五官的位置照它）' if kind == 'first'
                             else '底圖：同角度全身照的頭放大 4 倍，只補細節' if kind == 'head'
-                            else '底圖：身體照它的模型，位置照它的線')] + more
+                            else '底圖：模型圖，這個人物的模型從這張照片的相機看到的樣子，身體的外形、位置、大小、姿勢、頭髮和衣服的邊都照它')] + more
                 if st['key'] == 'heads':
                     # the model's head at the close-up's framing (the person, 2026-12-05: 「一定要有模型圖。模型圖有更多的細節」)
                     try:

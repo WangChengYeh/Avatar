@@ -687,11 +687,12 @@ def test_three_images_for_a_photo_and_the_front_photo_is_never_let_through(synth
     some(synth_set, str(ph), [g.FULL[0]])
     st = g.make(str(ph), str(out), look=dict(original=os.path.join(synth_set, g.FULL[0] + '.jpg')))
     back = st['hand'][g.FULL[180]]
-    assert back[1].endswith(g.SHEET_FILE) and os.path.isfile(back[1]) and os.path.basename(back[2]) == g.FULL[0] + '.jpg' and len(back) == 3
+    assert back[0].endswith('_tool.png') and back[1].endswith(g.SHEET_FILE)          # the model picture with no points or lines and os.path.isfile(back[1]) and os.path.basename(back[2]) == g.FULL[0] + '.jpg' and len(back) == 3
     assert 'the model from five sides' in (out / 'guides.md').read_text(encoding='utf-8')
     some(synth_set, str(ph), [g.FULL[0], g.FULL[180]])
     st = g.make(str(ph), str(out))
     left = st['hand'][g.FULL[90]]                  # after the front photo: the guide and the photos it comes from, no model sheet
+    assert left[0].endswith('_tool.png')                                               # a side: the model picture, no points or lines
     assert all(len(v) <= g.MAX_IMAGES for v in st['hand'].values()) and [os.path.basename(x) for x in left[1:]] == [g.FULL[0] + '.jpg', g.FULL[180] + '.jpg']   # a side: the front photo, then the one drawn before it (「側面的23對調」)
     assert not any(x.endswith(g.SHEET_FILE) for x in left)
     # a front photo that does not follow the model, tried MAX_TRIES times: still to be redrawn
@@ -1353,7 +1354,7 @@ def test_every_drawing_sent_back_is_kept_with_what_it_was_drawn_from(synth_set, 
     kept = os.listdir(os.path.join(str(v), g.FAILS)); assert len(kept) == 1 and kept[0].startswith(g.FULL[270] + '_')
     d = os.path.join(str(v), g.FAILS, kept[0]); files = sorted(os.listdir(d))
     assert f'output_{g.FULL[270]}.jpg' in files and 'README.md' in files
-    assert any(f.startswith('input_1_') and f.endswith('_guide.png') for f in files)       # the guide it was drawn on
+    assert any(f.startswith('input_1_') and f.endswith('_tool.png') for f in files)        # the model picture it was drawn on (no points)
     text = open(os.path.join(d, 'README.md'), encoding='utf-8').read()
     assert '翻轉的輪廓' in text and f'## `{g.FULL[270]}.jpg`' in text                   # why, and the words it was given
     assert g.make(photos, out)['redo'] == [g.FULL[270]] and len(os.listdir(os.path.join(str(v), g.FAILS))) == 1   # once
