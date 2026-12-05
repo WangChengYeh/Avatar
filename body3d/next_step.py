@@ -533,7 +533,12 @@ def back_review(ws, n, photos, state, agent, avatar, order, me, measured=(), key
         return None
     digest = ','.join(digs); name = names[0]
     order = order or {}
-    if state.get(f'{key}_ok') == digest or str(order.get(f'{key}_ok') or '') == digest:
+    if str((order.get(f'{key}_redo') or {}).get('digest') or '') == digest and state.get(f'{key}_ok') == digest:
+        # Claude sends back a photo already released (the person, 2026-12-06, on Gemini's back photo let through: 「衣服
+        # 位置差很多！」): the release is void
+        state.pop(f'{key}_ok', None)
+    if (state.get(f'{key}_ok') == digest or str(order.get(f'{key}_ok') or '') == digest) \
+            and str((order.get(f'{key}_redo') or {}).get('digest') or '') != digest:
         state[f'{key}_ok'] = digest
         return None
     br = state.get(f'{key}_review') or {}

@@ -9,6 +9,7 @@
 - **人說**：「側面review放行之後正面背面側面模型都要鎖定」。
 - **做法**：`next_step.reviewed_photos`：正面照放行的那一張；兩張側面照放行（`sides_ok`）而且背面照也是放行的那一張時，加上背面和兩張側面。這些照片交給 `guides.status(frozen=…)`：不會被任何檢查退回，也不會因為依賴（來源照片或模型改了）重畫。模型照背面、側面微調只在放行之前做，放行之後不再調；`lock_sync.py` 把模型和放行的照片寫到 GitHub 的 `body3d/model_locks/`。
 - **測試**：`test_the_reviewed_photos_are_locked_once_the_sides_are_released`。
+- **另一個修正**：已經放行的背面／側面照，orders.json 寫 `back_redo`／`sides_redo` 就作廢放行、退回重畫（Gemini v182 的背面照，人：「衣服位置差很多！」，Claude 放行時沒看出上衣的開孔和下緣）。
 
 ## 正面照的高度照它的模型圖量，模型才會照它微調（body3d 2.66.61，2026-12-06）
 

@@ -1493,6 +1493,9 @@ def test_the_back_photo_waits_for_a_review(tmp_path):
     state2 = {}
     r = ns.back_review(str(ws), 160, str(ph), state2, 'ChatGPT', 'avatar_001', {'back_redo': {'digest': d, 'note': '髮髻太小'}}, 'me')
     assert r['state'] == 'DRAW' and '髮髻太小' in r['why'] and 'rejected_05_180deg_back' in r['steps'][0]
+    state3 = {'back_ok': d}                                   # released, then sent back: the release is void
+    r = ns.back_review(str(ws), 160, str(ph), state3, 'Gemini', 'avatar_001', {'back_ok': d, 'back_redo': {'digest': d, 'note': '衣服位置'}}, 'me')
+    assert r['state'] == 'DRAW' and '衣服位置' in r['why'] and 'back_ok' not in state3
 
 
 def test_the_reviewed_photos_are_locked_once_the_sides_are_released(tmp_path):
