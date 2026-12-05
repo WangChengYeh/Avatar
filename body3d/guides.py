@@ -1565,6 +1565,12 @@ FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, p
 # the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
 # fits; the Chinese stays in the translation for the person
 USES_EN = [
+    ('模型的頭，同一個角度、和這張放大圖完全一樣的框', "the model's head from the same angle, in exactly this picture's frame, drawn at 4 times the "
+     'resolution: the size, place and direction of the head, the shape of the face and chin, the ears, the hair style and the bun '
+     "all as in it; draw on it in place, replacing the grey skin and face with this person's face and skin"),
+    ('最接近的、之前畫好的圖：同角度的全身照', 'the nearest drawing made before: the full-body photo of the same angle with its head '
+     "enlarged 4 times (so it is blurred): this person's face, skin, hair colour and strands at this angle as in it; the size and "
+     'shape of the head as in the base image, not as in it'),
     ('模型的頭', "the model's head, from the same angle at the same size: the outline of the head, the shape of the face "
      'and chin, the ears, the hair style and the bun as in it; it is a grey model: not its skin, the look of its features or its light'),
     ('只有規格的線', 'only the lines of the spec (head top, floor, middle line); the person stands on them'),
@@ -2446,8 +2452,17 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     try:
                         mh = model_head(P, int(n[5:8]), None if stance else L)
                         if mh is not None:
+                            # the first image is the model, matching to the pixel; then the drawings nearest it, nearest
+                            # first (the person: 「第一張就是可以100% match 的模型圖」, 「第二張是最接近的第一張之前產生的圖，
+                            # 第三張是最接近的第二張之前產生的圖」)
                             f_ = f'{n}_model_head.png'; cv2.imwrite(os.path.join(out, f_), on_canvas(mh, canvas))
-                            hand[n].insert(1, (os.path.join(os.path.abspath(out), f_), '模型的頭（同一個角度、同樣的大小，細節比底圖清楚）：頭的外形、臉型和下巴、耳朵、髮型和髮髻照它；它是灰色的模型，膚色、五官的樣子和光不要照它'))
+                            enlarged = hand[n][0][0]
+                            hand[n][0] = (os.path.join(os.path.abspath(out), f_),
+                                          '底圖：模型的頭，同一個角度、和這張放大圖完全一樣的框，用 4 倍解析度直接畫的：頭的大小、位置、朝向、臉型和下巴、'
+                                          '耳朵、髮型和髮髻都照它，在它上面原地畫；灰色的皮膚和臉換成這個人的臉和膚色')
+                            hand[n].insert(1, (enlarged, '最接近的、之前畫好的圖：同角度的全身照，頭放大 4 倍（所以模糊）：這個人在這個角度的臉、膚色、'
+                                                         '髮色和髮絲照它；頭的大小和形狀照底圖，不照它'))
+                            hand[n] = [h for h in hand[n] if os.path.basename(h[0]) != FULL[0] + '.jpg' or n != 'head_000deg']
                     except Exception:
                         pass
                 hand[n] = hand[n][:MAX_IMAGES]

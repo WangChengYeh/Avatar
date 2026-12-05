@@ -85,7 +85,7 @@ MUST = (
     '**人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。',
     '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。大小也一樣：每一張都是 1024 × 1024，生圖工具直接輸出的大小；不可以自己放大或縮小。生圖工具出不了 1024 × 1024 時，底圖會放在它的畫布正中間、外圍留白：照底圖畫，再照 `next_step` 印的用 `body3d/photo_size.py` 把外圍裁掉（不縮放；只有這支程式可以）。',
     '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
-    '**交給生圖 AI 的圖照 `guides.md` 的清單給，不多不少。** 每一張照片最多 3 張：它的底圖，加上清單列的參考；不要自己裁切、不要換成別張、不要多給。',
+    '**交給生圖 AI 的只有兩樣：那一張的「交給生圖工具的話」英文那段（一字不改），和那一段列的圖（最多 3 張，照列的順序：第 1 張是模型圖，第 2、3 張是最接近的、之前畫好的圖）。** 第一次畫在 `guides.md`，重畫在修圖單最後一節。中文翻譯是給人看的，不要交；有點的 `*_guide.png`、標記圖、整份修圖單都不要交。不要自己裁切、換成別張或多給。',
     '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就照它印的放一則訊息到雲端硬碟的 `message/`，不要自己想辦法繞過。',
     '**每一版跑完先放上雲端硬碟並登記（UPLOAD）。** 照片、縮圖、雲端硬碟的連結都不可以放到 GitHub，只寫路徑。',
 )
@@ -1697,31 +1697,40 @@ def sheet_words(req):
             mine = [r for r in refs if r.startswith(n + '_')]
             base = next(((r, k) for r in mine for k in BASES if r.startswith(f'{n}_{k}')), None)
             marks = [(r, k) for r in mine for k in MARKS if r.startswith(f'{n}_{k}')]
+            # the first image is the model, matching to the pixel; then the drawings nearest it, nearest first (the person,
+            # 2026-12-05: 「第一張就是可以100% match 的模型圖（放大也是4倍解析的模型圖）」, 「第二張是最接近的第一張之前產生的圖，
+            # 第三張是最接近的第二張之前產生的圖」)
             imgs, en = [], []
-            if base:
+            head_model = f'{n}_模型的頭.png' if f'{n}_模型的頭.png' in mine else None
+            if head_model:
+                imgs.append((f'底圖 `reference/{head_model}`', '模型的頭，同一個角度、和這張放大圖完全一樣的框，用 4 倍解析度直接畫的。在它上面原地畫：'
+                             '頭的大小、位置、朝向、臉型和下巴、耳朵、髮型和髮髻都照它；灰色的皮膚和臉換成這個人的臉和膚色，成品上不留灰色。'))
+                en.append((f'Base image `reference/{head_model}`', "the model's head from the same angle, in exactly this picture's frame, drawn "
+                           'at 4 times the resolution. Draw on it in place: the size, place and direction of the head, the shape of the face '
+                           "and chin, the ears, the hair style and the bun all as in it; replace the grey skin and face with this person's "
+                           'face and skin, leaving no grey.'))
+            elif base:
                 imgs.append((f'底圖 `reference/{base[0]}`', f'{BASES[base[1]][0]}。{BASES[base[1]][1]}。'))
                 en.append((f'Base image `reference/{base[0]}`', f'{BASES_EN[base[1]][0]}. {BASES_EN[base[1]][1][:1].upper()}{BASES_EN[base[1]][1][1:]}.'))
-            head_model = f'{n}_模型的頭.png' if f'{n}_模型的頭.png' in mine else None
-            if head_model:                            # a close-up: the model's head, then the frontal one for skin and light
-                imgs.append((f'模型的頭 `reference/{head_model}`', '同一個角度、同樣的大小，細節比底圖清楚：頭的外形、臉型和下巴、耳朵、髮型和髮髻照它；'
-                             '它是灰色的模型，膚色、五官的樣子和光不要照它。'))
-                en.append((f"The model's head `reference/{head_model}`", 'from the same angle at the same size, sharper than the base image: '
-                           'the outline of the head, the shape of the face and chin, the ears, the hair style and the bun as in it; it is a '
-                           'grey model: not its skin, the look of its features or its light.'))
-            else:
-                imgs.append((f'上一次畫的這一張 `photos/{n}.jpg`', '這個人的臉、膚色、頭髮和衣服的樣子照它（同一個人）；它錯的地方照下面「要修的」改；'
-                             '它的光不要照，光照場景第 2 條。' + ('' if base else '人物的位置、大小和姿勢照它，只改「要修的」那幾處。')))
-                en.append((f'The last drawing of this photo `photos/{n}.jpg`', "this person's face, skin, hair and clothes as in it (the same "
-                           'person); mend what it got wrong as said under "What to fix"; do not take its light: the light is the '
-                           "scene's." + ('' if base else ' Place, size and pose as in it; change only what "What to fix" says.')))
-            if n.startswith('head_'):                 # the close-ups: skin and brightness are the frontal one's
-                if n != 'head_000deg':
-                    imgs.append(('正面放大圖 `head_000deg.jpg`（這一輪先畫好的那張）', '膚色、亮度和臉的樣子照它；它的角度不要照。'))
-                    en.append(('The frontal head image `head_000deg.jpg` (drawn first in this round)',
-                               'skin, brightness and the look of the face as in it; not its angle.'))
+            imgs.append((f'上一次畫的這一張 `photos/{n}.jpg`', '最接近的、之前畫好的圖：這個人的臉、膚色、頭髮和衣服的樣子照它（同一個人）；'
+                         '它錯的地方照下面「要修的」改；它的光不要照，光照場景第 2 條。' + ('' if (base or head_model) else '人物的位置、大小和姿勢照它，只改「要修的」那幾處。')))
+            en.append((f'The last drawing of this photo `photos/{n}.jpg`', "the nearest drawing made before: this person's face, skin, hair "
+                       'and clothes as in it (the same person); mend what it got wrong as said under "What to fix"; do not take its '
+                       "light: the light is the scene's." + ('' if (base or head_model) else ' Place, size and pose as in it; change only what "What to fix" says.')))
+            near = next((r for r in mine if r.startswith(f'{n}_應該的樣子') or r.startswith(f'{n}_來源_')), None) if head_model or base else None
+            if near and (head_model or not near.startswith(f'{n}_應該的樣子')):
+                if near.startswith(f'{n}_應該的樣子'):
+                    imgs.append((f'`reference/{near}`', '第二接近的、之前畫好的圖：同角度的全身照，頭放大 4 倍（所以模糊）：這個人在這個角度的臉、膚色、髮色和髮絲照它；'
+                                 '頭的大小和形狀照底圖，不照它。'))
+                    en.append((f'`reference/{near}`', 'the second nearest drawing made before: the full-body photo of the same angle with its '
+                               "head enlarged 4 times (so it is blurred): this person's face, skin, hair colour and strands at this angle as "
+                               'in it; the size and shape of the head as in the base image, not as in it.'))
                 else:
-                    imgs.append(('正面照 `01_000deg_front.jpg`', '膚色、亮度和臉的樣子照它；它的大小和角度不要照。'))
-                    en.append(('The front photo `01_000deg_front.jpg`', 'skin, brightness and the look of the face as in it; not its size or angle.'))
+                    imgs.append((f'`reference/{near}`', '第二接近的、之前畫好的圖（這一張是從它畫出來的）：這個人的臉、膚色、髮色、衣服的顏色和布料照它；'
+                                 '它的角度、位置和大小不要照，照底圖。'))
+                    en.append((f'`reference/{near}`', "the second nearest drawing made before (this photo is drawn from it): this person's "
+                               'face, skin, hair colour, the colour and fabric of the clothes as in it; not its angle, place or size: those '
+                               'follow the base image.'))
             # the mark images (the hull's green line, the arms, the feet) are for review, not for the tool (2026-12-05:
             # 「不需要再給它點點的這些圖」)
             key = {'模型底圖': 'whole_prompt', '貼圖底圖': 'pasted_prompt'}.get(base[1]) if base else None
@@ -1767,6 +1776,17 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None):
                 continue
             os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
             cv2.imwrite(os.path.join(req, 'reference', f'{n}_{base_}.png'), pic); done.append(n)
+        P_ = guides.Photos(photos); on_sheet = {os.path.splitext(f)[0] for f in os.listdir(os.path.join(req, 'photos'))}
+        for n in sorted(on_sheet):
+            if n.startswith('head_'):
+                continue                                # a close-up's next drawing is its full-body photo enlarged (_應該的樣子)
+            try:                                       # the drawing this photo comes from, nearest first (guides.references)
+                src = next((r for r in guides.references(n, P_) if r not in on_sheet), None)
+                if src:
+                    os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
+                    shutil.copy2(os.path.join(photos, src + '.jpg'), os.path.join(req, 'reference', f'{n}_來源_{src}.jpg'))
+            except Exception:
+                pass
         for f in sorted(os.listdir(os.path.join(req, 'photos'))):
             n = os.path.splitext(f)[0]
             if n.startswith('head_') and n[5:8].isdigit():  # the model's head at the close-up's framing (2026-12-05: 「一定要有模型圖」)
