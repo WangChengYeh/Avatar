@@ -681,6 +681,14 @@ def test_three_images_for_a_photo_and_the_front_photo_is_never_let_through(synth
     assert '固定不動的柔光' in text and '光不跟著相機轉' in text and 'the light does not follow the camera' in text    # every photo is told the scene
     assert '這一張：相機在人的' in text and '{camera' not in text                                   # and where its own camera stands (2026-12-02)
     assert text.count('不要加任何配件') >= 1 and 'no earbuds' in text       # every photo, not only the pasted guides (2026-12-01)
+    # the back as the front: the model, the model from five sides, her original picture; not the front photo (the
+    # person, 2026-12-05: 「背面也要跟正面一樣，2nd 也是 模型的五個方向」)
+    some(synth_set, str(ph), [g.FULL[0]])
+    orig = os.path.join(synth_set, g.FULL[0] + '.jpg')
+    st = g.make(str(ph), str(out), look=dict(original=orig))
+    back = st['hand'][g.FULL[180]]
+    assert back[1].endswith(g.SHEET_FILE) and os.path.isfile(back[1]) and back[2] == orig and len(back) == 3
+    assert 'the model from five sides' in (out / 'guides.md').read_text(encoding='utf-8')
     some(synth_set, str(ph), [g.FULL[0], g.FULL[180]])
     st = g.make(str(ph), str(out))
     left = st['hand'][g.FULL[90]]                  # after the front photo: the guide and the photos it comes from, no model sheet

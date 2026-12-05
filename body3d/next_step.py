@@ -713,7 +713,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     # what goes to the image AI is listed per photo in guides.md, three images at most (guides.MAX_IMAGES): Gemini's tool
     # takes no more, and four were asked for. The user, 2026-11-30: what is not needed is left out; the model picture is
     give = (f'照 {st["guides"]} 畫：每一張照片底下列了要交給生圖 AI 的圖（最多 {guides.MAX_IMAGES} 張：它的輪廓圖，'
-            f'加上長相的參考；模型的五個方向 {guides.SHEET_FILE} 只在畫正面照時給），**照清單給，不多不少，不要裁切、不要換成別張**。'
+            f'加上長相的參考；模型的五個方向 {guides.SHEET_FILE} 只在畫正面照和背面照時給），**照清單給，不多不少，不要裁切、不要換成別張**。'
             if st['files'] else f'照 {st["guides"]} ')
     if len(st.get('hand') or {}) == 1:                 # one photo: say the three here as well
         give += '這一張要交的是：' + '、'.join(next(iter(st['hand'].values()))) + '。'

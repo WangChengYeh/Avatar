@@ -2418,10 +2418,14 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     # drawn just before it and the front photo; a diagonal the two level photos it lies between
                     if st['key'] == 'sides':                  # the nearest drawn before, then the front photo (「側面…第三張，就是正面圖」)
                         src = [r for r in ([FULL[180], FULL[0]] if n == FULL[90] else [FULL[90], FULL[0]]) if P.has(r)]
-                    if st['key'] == 'back':                   # her original picture, then the front photo (「背面需要原圖，之後的就不要了」)
-                        src = [FULL[0]] if P.has(FULL[0]) else []
+                    if st['key'] == 'back':
+                        # like the front photo: the model from five sides, then her original picture (the person,
+                        # 2026-12-05: 「背面也要跟正面一樣，2nd 也是 模型的五個方向」, after 「背面需要原圖」); the front
+                        # photo is not handed: the back is drawn on the model, not from the front photo
+                        src = []
+                        more = [(os.path.join(os.path.abspath(out), SHEET_FILE), '模型的五個方向：只當參考，讓它知道身體有多厚')]
                         if look.get('original') and os.path.isfile(look['original']):
-                            more = [(look['original'], '原圖：這個人原本的樣子（人給的輸入圖）：臉、表情、膚色、髮色、衣服的顏色和布料照它；'
+                            more += [(look['original'], '原圖：這個人原本的樣子（人給的輸入圖）：臉、表情、膚色、髮色、衣服的顏色和布料照它；'
                                                        '姿勢、角度、身材、髮型和衣服的款式照底圖，不照它')]
                     elif st['key'] == 'diagonals':
                         a_ = next(a for a in ANGLES if FULL[a] == n)
@@ -2531,7 +2535,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
         # the model from every side, on one sheet beside the guides (the user, 2026-11-29: then the information is
         # complete; a front view alone does not show how deep the chest is); 2026-11-30: with the front photo only
         try:
-            if st['key'] != 'front':
+            if st['key'] not in ('front', 'back'):      # the back as the front (the person, 2026-12-05)
                 raise LookupError
             import shape_guide
             sheet = os.path.join(out, SHEET_FILE)
@@ -2540,7 +2544,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
             st['sheet'] = sheet
             lines += [f'**模型的五個方向：`{SHEET_FILE}`。** 同一個模型從正面（中間）、她的左側（右邊那格）、她的右側（左邊那格）、'
                       '上面、下面看的樣子，像零件的三視圖那樣排：每一格放在「從那一邊看」的位置，每一格都和照片一樣大（1:1，中間那格就是正面的模型圖）。'
-                      '這張**只是參考，不要照著它畫成一張圖**：畫正面照時交給生圖 AI（清單裡有它），讓它知道這個身體從別的方向看有多厚：'
+                      '這張**只是參考，不要照著它畫成一張圖**：畫正面照和背面照時交給生圖 AI（清單裡有它），讓它知道這個身體從別的方向看有多厚：'
                       '胸往前多少、臀往後多少、腰有多細都照模型，不要畫得比模型豐滿或單薄（從正面看不出厚度，畫錯了要到側面才對不上）。', '']
         except Exception:
             pass
