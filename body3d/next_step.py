@@ -1491,6 +1491,7 @@ def decide(ws, avatar, agent, name, template, state):
         redo = sorted(os.listdir(os.path.join(req, 'photos')))
         order_ = orders().get(f'{(agent or "").lower()}/{avatar}') or {}
         sheet_pasted(req, photos, bool(order_.get('stance')), model=figure_model(order_, state), cache=os.path.join(ws, 'model'))
+        sheet_scene(req)
         wide = sheet_on_canvas(req, order_.get('canvas'))
         return dict(state='RETOUCH', why=f'照片的問題（{first["item"]}，信心{first["confidence"]}）', steps=[
             f'把 {os.path.join(req, "AI修圖單.md")} 與 {req}/photos、{req}/reference 交給生圖 AI，照單重畫：{"、".join(redo)}'
@@ -1584,6 +1585,30 @@ def figure_model(order_, state):
     if order_.get('face'):                              # the face Claude tuned on the close-ups: the guides are drawn on the model that carries it
         model['face'] = order_['face']
     return model or None
+
+
+def sheet_scene(req):
+    """the scene words of every photo on a retouch sheet (guides.scene_words: the studio, its light and where this
+    photo's camera stands), written on the sheet once; the photos they were written for. A sheet used to carry only
+    what to mend, so a photo drawn again came without the words of the light: the person, 2026-12-05, of Gemini
+    avatar_001's close-ups drawn again for their light (v174-v176, neighbours 12-23 / 255 apart): 「模型圖是燈光位置？
+    就是它的規格」. The light of every photo is the model picture's: from every direction, fixed to the person"""
+    md = os.path.join(req, 'AI修圖單.md'); mark = '## 場景（每一張都交給生圖工具）'
+    try:
+        if not os.path.isfile(md) or mark in open(md, encoding='utf-8').read():
+            return []
+        names = sorted(os.path.splitext(f)[0] for f in os.listdir(os.path.join(req, 'photos')) if f.endswith('.jpg'))
+        if not names:
+            return []
+        sys.path.insert(0, HERE)
+        import guides
+        open(md, 'a', encoding='utf-8').write(
+            f'\n\n{mark}\n\n重畫每一張時，把它的這一段和上面的話一起交給生圖工具（一字不改）。光線是模型圖的光：從四周每個方向均勻地照、'
+            '固定在人身上、不跟著相機轉；不是上一次畫的那張上面的光。\n\n'
+            + '\n\n'.join(f'### `{n}.jpg`\n\n' + guides.scene_words(n) for n in names) + '\n')
+        return names
+    except Exception:
+        return []
 
 
 def sheet_pasted(req, photos, stance=False, model=None, cache=None):

@@ -1376,7 +1376,7 @@ SAY = {
                     '- 人物的外輪廓要和底圖一模一樣：身體（胸、背、臀、腿、腳）貼著青色的點畫，頭髮貼著紫色的點畫；不可以畫在點的裡面（畫扁、畫瘦），也不可以畫到點的外面（畫胖、畫大）。胸和臀的形狀照底圖，不照參考照片。\n'
                     '- 青色、紅色、紫色的小點是輪廓和衣服的邊的位置（身體的輪廓、衣服的邊、頭髮的輪廓）：照著它們畫，成品上不可以留下任何點。\n'
                     '- 成品上不可以留下任何灰色或模型的表面。\n'
-                    '- 光線照參考照片：均勻、沒有方向，不要畫暗、不要畫亮、不要加陰影。\n'
+                    '- 光線照底圖（模型圖）的光：從四周每個方向均勻地照、固定在人身上、不跟著相機轉；左右一樣亮，沒有高光、沒有投下來的影子，只有凹進去的地方（下巴下面、腋下）稍微暗一點。亮度和膚色照參考照片，不要畫暗、不要畫亮。\n'
                     '- 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾。\n'
                     '- 背景純白。\n'
                     '```\n\n'
@@ -1395,7 +1395,9 @@ SAY = {
                     '- The small teal, red and violet points are where the outline and the edges are (the outline of the body, the edges of the clothes, '
                     'the outline of the hair): follow them, and leave no point in the result.\n'
                     '- No grey and no model surface may remain.\n'
-                    '- Light as in the reference photo: even, with no direction; not darker, not brighter, no added shadows.\n'
+                    '- Light as in the base image (the model picture): even soft light from every direction, fixed to the person, not following '
+                    'the camera; both sides equally bright, no highlights, no cast shadows, only recesses (under the chin, the armpits) a little darker. '
+                    'Brightness and skin colour as in the reference photo; not darker, not brighter.\n'
                     '- No accessories: no earphones, earrings, necklace, watch or hair ornaments.\n'
                     '- Pure white background.\n'
                     '```',
@@ -1490,8 +1492,11 @@ def scene_words(n):
     else:
         angle = int(n.split('_')[1][:3]); side, side_en = SIDE_WORD[angle]
         if n.startswith('head_'):
-            zh = f'相機在人的{side} {angle}°，和頭同高，平視；只是拉近到頭佔滿畫面，光和全身照完全一樣。'
-            en = f'the camera is {side_en} the person, at head height, level; only moved in until the head fills the frame, the light exactly as in the full-body photos.'
+            zh = (f'相機在人的{side} {angle}°，和頭同高，平視；只是拉近到頭佔滿畫面。光照第 2 條，和模型圖的光一樣，不照全身照上畫出來的光：'
+                  '臉的左右一樣亮，臉頰、下巴、耳後、脖子沒有影子也沒有反光。頭的大小和位置照底圖。')
+            en = (f'the camera is {side_en} the person, at head height, level; only moved in until the head fills the frame. The light is the studio light above, '
+                  'the model picture\'s light, not whatever light a full-body photo was drawn with: both halves of the face equally bright, '
+                  'no shadow and no shine on the cheeks, the jaw, behind the ears or on the neck. The size and place of the head as in the base image.')
         elif n.startswith('el30_'):
             zh = f'相機在人的{side} {angle}°，升高到比頭還高，往下 30° 看著人。'
             en = f'the camera is {side_en} the person, raised above the head, looking 30 degrees down at the person.'

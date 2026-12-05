@@ -1317,3 +1317,21 @@ def test_force_draws_again_what_it_names(tmp_path, monkeypatch):
     assert ns.forced(dict(redraw=True)) == set(ns.ALL33[1:]) and ns.forced({}) == set()
     src = open(ns.__file__, encoding='utf-8').read()
     assert "for k in kept)" in src and "rm -f {drop}" in src                    # the copy steps leave them out
+
+
+def test_a_retouch_sheet_carries_the_scene_words_with_the_model_pictures_light(tmp_path):
+    """the person, 2026-12-05, of Gemini avatar_001's close-ups drawn again for their light (v174-v176: neighbours
+    12-23 / 255 apart): 「模型圖是燈光位置？就是它的規格」. A retouch sheet carried only what to mend; now every photo on it
+    has its scene words (the studio's light, fixed to the person, from every direction), once"""
+    import guides
+    req = tmp_path / 'ai_fix_request'; (req / 'photos').mkdir(parents=True)
+    for n in ('head_045deg', 'head_315deg'):
+        (req / 'photos' / (n + '.jpg')).write_bytes(b'\xff\xd8\xff')
+    (req / 'AI修圖單.md').write_text('# AI 修圖單\n', encoding='utf-8')
+    assert ns.sheet_scene(str(req)) == ['head_045deg', 'head_315deg']
+    sheet = (req / 'AI修圖單.md').read_text(encoding='utf-8')
+    assert sheet.count('### `head_') == 2 and '和模型圖的光一樣' in sheet and '不照全身照上畫出來的光' in sheet
+    assert '從每個方向均勻地照' in sheet and "the model picture's light" in sheet
+    assert ns.sheet_scene(str(req)) == [] and (req / 'AI修圖單.md').read_text(encoding='utf-8') == sheet      # said once
+    t = guides.SAY['whole_prompt']
+    assert '光線照底圖（模型圖）的光' in t and '光線照參考照片' not in t and 'Light as in the base image (the model picture)' in t
