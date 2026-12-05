@@ -1349,3 +1349,38 @@ def test_a_retouch_sheet_gives_the_image_tool_one_text_per_photo_with_the_scene_
     assert ns.sheet_words(str(req)) == [] and (req / 'AI修圖單.md').read_text(encoding='utf-8') == sheet      # said once
     t = guides.SAY['whole_prompt']
     assert '光線照底圖（模型圖）的光' in t and '光線照參考照片' not in t and 'Light as in the base image (the model picture)' in t
+
+
+def test_a_retouched_photo_that_still_fails_is_kept_with_its_words_inputs_and_reasons(tmp_path, monkeypatch):
+    """the person, 2026-12-05: 「整個input text, input photo, output photo, 如果check fail, 就要打包傳回來review」. A photo
+    redrawn from a retouch sheet that still fails in the next version is kept in that version's fails/: its words for
+    the image tool, the images they hand over, the photo drawn, why it failed; then put on the Drive with the version"""
+    ws = tmp_path / 'avatar_001'
+    req = ws / 'v001' / 'output' / 'ai_fix_request'; (req / 'photos').mkdir(parents=True); (req / 'reference').mkdir()
+    for v in ('v001', 'v002'):
+        (ws / v / 'photos').mkdir(parents=True, exist_ok=True)
+    for n in ('head_045deg', 'head_090deg'):
+        for d in (ws / 'v001' / 'photos', req / 'photos'):
+            (d / (n + '.jpg')).write_bytes(b'old ' + n.encode())
+        (req / 'reference' / (n + '_應該的樣子.jpg')).write_bytes(b'base')
+    (ws / 'v002' / 'photos' / 'head_045deg.jpg').write_bytes(b'new 045')          # drawn again, still failing
+    (ws / 'v002' / 'photos' / 'head_090deg.jpg').write_bytes(b'new 090')          # drawn again, passing
+    (ws / 'v002' / 'photos' / 'head_000deg.jpg').write_bytes(b'new 000')
+    (req / 'AI修圖單.md').write_text('# AI 修圖單\n\n## 1. head_045deg.jpg\n- **問題**：不一致\n- **怎麼修**：照底圖\n\n'
+                                     '## 2. head_090deg.jpg\n- **問題**：不一致\n- **怎麼修**：照底圖\n', encoding='utf-8')
+    assert ns.sheet_words(str(req)) == ['head_045deg', 'head_090deg']
+    (ws / 'v002' / 'output').mkdir()
+    (ws / 'v002' / 'output' / 'diagnosis.json').write_text(json.dumps([{
+        'item': '頭部放大圖相鄰一致', 'action': '重畫：head_045deg', 'cause': '臉頰不一樣',
+        'path': ['關卡 2 烘焙前檢查', '不一致的組：000°/045°']}], ensure_ascii=False), encoding='utf-8')
+    made = ns.round_fails(str(ws), 2)
+    assert len(made) == 1 and os.path.basename(made[0]).startswith('head_045deg_')
+    files = sorted(os.listdir(made[0]))
+    assert files == ['README.md', 'input_1_head_045deg_應該的樣子.jpg', 'input_2_head_045deg.jpg', 'input_3_head_000deg.jpg',
+                     'output_head_045deg.jpg']
+    assert open(os.path.join(made[0], 'input_3_head_000deg.jpg'), 'rb').read() == b'new 000'      # this round's frontal close-up
+    readme = open(os.path.join(made[0], 'README.md'), encoding='utf-8').read()
+    assert '頭部放大圖相鄰一致' in readme and '不一致的組：000°/045°' in readme and '場景：' in readme and '交給你的圖：' in readme
+    assert ns.round_fails(str(ws), 2) == []                                                      # kept once
+    up = ns.fail_uploads(str(ws), 2)
+    assert len(up) == 1 and 'fails/head_045deg_' in up[0] and '.uploaded' in up[0]

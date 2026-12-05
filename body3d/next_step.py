@@ -772,6 +772,51 @@ def fail_uploads(ws, n):
     return out
 
 
+def round_fails(ws, n):
+    """every photo redrawn on version n-1's retouch sheet that still fails in version n, kept in version n's fails/
+    with what it was drawn from: its words for the image tool (sheet_words), the images those words hand over, the
+    photo drawn, and why it failed (version n's diagnosis). The person, 2026-12-05: 「整個input text, input photo,
+    output photo, 如果check fail, 就要打包傳回來review」 (guides.record_fails keeps the drawings a part check sent
+    back; a retouch round was measured only by the gates and kept nothing). The folders written"""
+    import hashlib
+    prev = os.path.join(vdir(ws, n - 1), 'output', 'ai_fix_request'); here = vdir(ws, n)
+    sheet = os.path.join(prev, 'AI修圖單.md'); diag = load(os.path.join(here, 'output', 'diagnosis.json'), None)
+    if n < 2 or not os.path.isfile(sheet) or not isinstance(diag, list) or not os.path.isdir(os.path.join(prev, 'photos')):
+        return []
+    sys.path.insert(0, HERE)
+    import ai_request
+    text = open(sheet, encoding='utf-8').read(); made = []
+    digest = lambda f: hashlib.sha1(open(f, 'rb').read()).hexdigest()[:12] if os.path.isfile(f) else None
+    for f in sorted(os.listdir(os.path.join(prev, 'photos'))):
+        p = os.path.splitext(f)[0]; drawn = os.path.join(here, 'photos', f)
+        if not f.endswith('.jpg') or digest(drawn) in (None, digest(os.path.join(prev, 'photos', f))):
+            continue                                   # not drawn again: nothing of this round's to keep
+        why = [d for d in diag if p in ai_request.photos_of(d)]
+        if not why:
+            continue                                   # drawn again and passed
+        d_ = os.path.join(here, 'fails', f'{p}_{digest(drawn)}')
+        if os.path.isdir(d_):
+            continue
+        os.makedirs(d_)
+        shutil.copy2(drawn, os.path.join(d_, f'output_{f}'))
+        block = re.search(rf'^### `{re.escape(f)}`\n\n```text\n(.*?)```', text, re.M | re.S)
+        words = block.group(1).strip() if block else '（這張修圖單沒有一張一段的話：整份修圖單交給生圖工具）'
+        ins = []
+        for i, ref in enumerate(re.findall(r'`((?:reference|photos)/[^`]+|[\w.]+\.jpg)`', words) if block else [], 1):
+            src = os.path.join(prev, ref) if '/' in ref else os.path.join(here, 'photos', ref)
+            if os.path.isfile(src):
+                dst = f'input_{i}_{os.path.basename(ref)}'; shutil.copy2(src, os.path.join(d_, dst)); ins.append(dst)
+        rows = ['| 沒過的項目 | 原因 | 量到的 | 在哪一關 |', '| --- | --- | --- | --- |'] + [
+            f'| {d["item"]} | {d.get("cause", "")} | {"；".join((d.get("path") or [""])[1:])} | {(d.get("path") or [""])[0]} |' for d in why]
+        open(os.path.join(d_, 'README.md'), 'w', encoding='utf-8').write('\n'.join([
+            f'# {f}：v{n:03d} 重畫後還是沒過', '',
+            f'照 v{n - 1:03d} 的修圖單重畫，v{n:03d} 量了還是沒過。', '', '## 沒過的原因', ''] + rows + [
+            '', '## 輸入的圖', ''] + [f'- `{x}`' for x in ins] + ['', '## 輸出的圖', '', f'- `output_{f}`', '',
+            '## 交給生圖工具的話', '', '```text', words, '```', '']))
+        made.append(d_)
+    return made
+
+
 EASE = 1.0                            # this avatar's coefficient now (set by decide)
 
 
@@ -1169,6 +1214,7 @@ def decide(ws, avatar, agent, name, template, state):
     if todo:
         n_ = todo[0]
         where, files = drive_files(ws, n_)
+        round_fails(ws, n_)                             # the drawings of a retouch round that still fail, kept for review
         d_ = os.path.join(vdir(ws, n_), 'output', 'deliver')
         return dict(state='UPLOAD', why=f'v{n_:03d} 跑完了，還沒有登記放到雲端硬碟。先放上去，再做別的（重畫、重跑、停下來都一樣）：'
                                         '下一輪開始之後，這一版的照片和結果就沒有人會再提醒你放',
@@ -1179,7 +1225,7 @@ def decide(ws, avatar, agent, name, template, state):
                                ['`run_all` 跑完了：' + '；'.join(f'{k} 沒過 {v.get("FAIL", 0)}' for k, v in
                                                          ((load(os.path.join(vdir(ws, n_), 'output', 'gates.json'), {}) or {}).get('gates') or {}).items())
                                 + passed_words(load(os.path.join(vdir(ws, n_), 'output', 'gates.json'), {}) or {}, rungs),
-                                f'結果在雲端硬碟 `{where}/`。'], [], '照 next_step 的下一步做') + [
+                                f'結果在雲端硬碟 `{where}/`。'], [], '照 next_step 的下一步做') + fail_uploads(ws, n_) + [
                            f'{me} --uploaded v{n_:03d}   # 放好了才登記：登記之後才會給下一步'])
     if photos:
         # the size of the photos: the flow is 1024 square. A tool that cannot give it (ChatGPT's gives 1254 and nothing
