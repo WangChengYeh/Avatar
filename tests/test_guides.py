@@ -861,6 +861,7 @@ def test_the_front_photo_comes_first_and_the_model_follows_it(synth_set, tmp_pat
     再生正面照，之後改模型，每一個動作都要看有沒有 match，ok 就把正面照跟模型 freeze。所以生正面照要用最新的模型". Stage
     1.1 of a figure begun now: the 1st front photo without a model picture; the model fitted to it; the 2nd front
     photo on the new model picture; a photo that matches the newest model goes to Claude and is locked with it"""
+    monkeypatch.setattr(ns, "ROUND_REVIEW", False)   # the front reviewed on its own (before one review a round)
     import json
     import model_build
     import shape_guide

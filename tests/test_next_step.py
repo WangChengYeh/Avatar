@@ -629,6 +629,7 @@ def test_the_front_photo_waits_for_the_person(tmp_path, monkeypatch):
     one message; the person's "ok" in the executor's chat (--said) lets it go on, "重畫 …" moves the photos away and
     draws the front again with the person's words; nothing written on GitHub counts; a new front photo is asked about
     again"""
+    monkeypatch.setattr(ns, "ROUND_REVIEW", False)   # the review of each photo, before one review a round
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
     (ph / '01_000deg_front.jpg').write_bytes(b'first'); (ws / 'v001' / ns.LOOK).write_bytes(b'look')
     state = dict(report_to=dict(kind='issue', number=84))
@@ -679,9 +680,10 @@ def test_the_rules_that_may_never_be_broken_are_the_same_everywhere():
     assert len(ns.MUST) == 10
 
 
-def test_the_person_can_say_it_in_the_chat(tmp_path):
+def test_the_person_can_say_it_in_the_chat(tmp_path, monkeypatch):
     """the user, 2026-11-30: "我直接在對話框說要可以". The executor registers the person's words with --said; they
     count as the answer to a waiting front photo, or as a go after a stop, once, and only if said after the ask"""
+    monkeypatch.setattr(ns, "ROUND_REVIEW", False)   # the review of each photo, before one review a round
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
     (ph / '01_000deg_front.jpg').write_bytes(b'first')
     state = {}
@@ -705,10 +707,11 @@ def test_the_person_can_say_it_in_the_chat(tmp_path):
     assert ns.go_given(dict(stopped_at='2026-11-29T00:00:00+00:00', said=dict(text='ok', at='2026-11-30T00:00:00+00:00')), None) is None
 
 
-def test_claudes_double_check_lets_the_front_photo_through(tmp_path):
+def test_claudes_double_check_lets_the_front_photo_through(tmp_path, monkeypatch):
     """the user, 2026-11-30: "改成 Claude double check 就可以放行不需要我親自 ok". Claude measures the photo again,
     compares it with the look, and writes its digest into body3d/orders.json: front_ok lets it through, front_redo
     sends it back with what to change. The executor keeps asking every MESSAGE_WAIT minutes; REVIEW is no place to stop"""
+    monkeypatch.setattr(ns, "ROUND_REVIEW", False)   # the review of each photo, before one review a round
     ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
     (ph / '01_000deg_front.jpg').write_bytes(b'first'); d = ns.front_digest(str(ph))
     state = {}
@@ -1107,11 +1110,12 @@ def test_a_released_front_photo_is_never_on_the_retouch_sheet(tmp_path):
     assert r['state'] == 'ESCALATE' and '第 4 條' in r['why'] and not os.path.exists(out / 'ai_fix_request')
 
 
-def test_a_new_front_photo_is_never_taken_for_the_released_one(tmp_path):
+def test_a_new_front_photo_is_never_taken_for_the_released_one(tmp_path, monkeypatch):
     """ChatGPT avatar_001 v097: a new front photo, 22 mm off the model at the mouth, was taken for the released one
     of v095 ("the same picture at another size": two front photos of one avatar on white differ by less than that
     test allowed), so nothing measured it and Claude never saw it. Only the same file is the released photo; and a
     photo that is on record as released by that mistake is sent back by Claude's front_redo"""
+    monkeypatch.setattr(ns, "ROUND_REVIEW", False)   # the review of each photo, before one review a round
     import cv2, numpy as np
     ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; old = ws / 'v001' / 'photos'; new = ws / 'v002' / 'photos'
     old.mkdir(parents=True); new.mkdir(parents=True)
@@ -1480,8 +1484,9 @@ def test_front_photos_set_aside_are_not_the_same_answer(tmp_path):
     assert t[-1].get('again', 1) == 2                   # nothing new set aside: the same answer
 
 
-def test_the_back_photo_waits_for_a_review(tmp_path):
+def test_the_back_photo_waits_for_a_review(tmp_path, monkeypatch):
     """the person, 2026-12-06: 「背面照完成也要review」"""
+    monkeypatch.setattr(ns, "ROUND_REVIEW", False)   # the review of each photo, before one review a round
     ws = tmp_path / 'ws'; ph = ws / 'v160' / 'photos'; ph.mkdir(parents=True)
     (ph / (ns.ALL33[4] + '.jpg')).write_bytes(b'back'); (ph / (ns.ALL33[0] + '.jpg')).write_bytes(b'front')
     d = ns.front_digest(str(ph), ns.ALL33[4]); state = {}
@@ -1498,8 +1503,9 @@ def test_the_back_photo_waits_for_a_review(tmp_path):
     assert r['state'] == 'DRAW' and '衣服位置' in r['why'] and 'back_ok' not in state3
 
 
-def test_the_reviewed_photos_are_locked_once_the_sides_are_released(tmp_path):
+def test_the_reviewed_photos_are_locked_once_the_sides_are_released(tmp_path, monkeypatch):
     """the person, 2026-12-06: 「側面review放行之後正面背面側面模型都要鎖定」"""
+    monkeypatch.setattr(ns, "ROUND_REVIEW", False)   # the review of each photo, before one review a round
     ph = tmp_path / 'photos'; ph.mkdir()
     for i in (0, 2, 4, 6):
         (ph / (ns.ALL33[i] + '.jpg')).write_bytes(ns.ALL33[i].encode())
@@ -1510,3 +1516,24 @@ def test_the_reviewed_photos_are_locked_once_the_sides_are_released(tmp_path):
     assert set(ns.reviewed_photos(str(ph), state)) == {ns.ALL33[i] for i in (0, 2, 4, 6)}
     (ph / (ns.ALL33[6] + '.jpg')).write_bytes(b'drawn again')                 # another picture is not the released one
     assert ns.reviewed_photos(str(ph), state) == [ns.ALL33[0], ns.ALL33[4]]
+
+
+def test_one_round_is_reviewed_once(tmp_path, monkeypatch):
+    """the person, 2026-12-06: 「應該是正面、背面、側面、改模型、review、不行就再一次」"""
+    monkeypatch.setattr(ns, 'ROUND_REVIEW', True)
+    ws = tmp_path / 'ws'; ph = ws / 'v160' / 'photos'; ph.mkdir(parents=True)
+    for i in (0, 2, 4, 6):
+        (ph / (ns.ALL33[i] + '.jpg')).write_bytes(ns.ALL33[i].encode())
+    digs = ','.join(ns.front_digest(str(ph), ns.ALL33[i]) for i in (0, 4, 2, 6)); state = {}
+    r = ns.back_review(str(ws), 160, str(ph), state, 'Gemini', 'avatar_001', {}, 'me', key='round')
+    assert r['state'] == 'REVIEW' and '正面、背面、兩張側面照' in r['why'] and any('請複核' in x for x in r['steps'])
+    assert ns.reviewed_photos(str(ph), state) == []
+    assert ns.back_review(str(ws), 160, str(ph), state, 'Gemini', 'avatar_001', {'round_ok': digs}, 'me', key='round') is None
+    assert set(ns.reviewed_photos(str(ph), state)) == {ns.ALL33[i] for i in (0, 2, 4, 6)}       # all four locked
+    state2 = {'front_ok': ns.front_digest(str(ph))}
+    r = ns.back_review(str(ws), 160, str(ph), state2, 'Gemini', 'avatar_001', {'round_redo': {'digest': digs, 'note': '衣服'}}, 'me', key='round')
+    assert r['state'] == 'DRAW' and sum('rejected_' in x for x in r['steps']) == 4 and 'front_ok' not in state2   # the round again
+    state3 = {}
+    r = ns.back_review(str(ws), 160, str(ph), state3, 'Gemini', 'avatar_001',
+                       {'round_redo': {'digest': digs, 'note': '髮色', 'photos': [ns.ALL33[2], ns.ALL33[6]]}}, 'me', key='round')
+    assert sum('rejected_' in x for x in r['steps']) == 2 and ns.ALL33[0] not in ' '.join(r['steps'][:2])   # only the sides
