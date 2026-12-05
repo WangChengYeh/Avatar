@@ -2257,14 +2257,17 @@ def guide_digest(P, n, stance=False, follow=False, fitted=False, work=None, ctxs
     return None if im is None else hashlib.sha1(cv2.imencode('.png', im)[1].tobytes()).hexdigest()[:12]
 
 
-def stale_photos(P, deps, model_key, depend=True, guide=None, also=()):
+def stale_photos(P, deps, model_key, depend=True, guide=None, also=(), frozen=()):
     """{photo: [why]} the photos to draw again because what they were drawn from changed (depend): a source drawn
     again, or the model changed (every photo but the front one), since the photo passed; and then, all the way down,
     every photo drawn from one of those (the person, 2026-12-05: 「depend 的 depend 也要自動加入」). A record from
     before the model counted gets it filled in, not sent back"""
     out = {}; mine = tracked(depend, P); code = code_key() if guide else None
+    # a photo Claude released with the model (frozen) is never drawn again, so it sends nothing down either: ChatGPT
+    # avatar_001 v160 (2026-12-06) redrew its back diagonals every round "drawn from the back and the side, changed
+    # since", the released back and sides marked stale by the model tuned after the round and dropped only afterwards
     for n in ALL:
-        if n not in mine:
+        if n not in mine or n in frozen:
             continue
         rec = deps.get(n)
         if not rec or not P.has(n) or rec.get('self') != P.digest(n):
@@ -2289,7 +2292,7 @@ def stale_photos(P, deps, model_key, depend=True, guide=None, also=()):
     while grew:                                        # what was drawn from a photo to draw again is drawn again too,
         grew = False                                   # within what depend looks after
         for n in ALL:
-            if n in out or n == FULL[0] or not P.has(n) or n not in mine:
+            if n in out or n == FULL[0] or not P.has(n) or n not in mine or n in frozen:
                 continue
             up = [r_ for r_ in references(n, P) if r_ in out]
             if up:
@@ -2328,7 +2331,7 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
     _ctxs, _work = {}, []                              # one shape and one set of lines a stage, made when first needed
     guide_of = lambda n: guide_digest(P, n, stance, follow, fitted,
                                       _work[0] if _work else _work.append(tempfile.mkdtemp(prefix='guide_digest_')) or _work[0], _ctxs)
-    STALE = stale_photos(P, deps, model_key, depend, guide_of, also=model_keys) if depend else {}
+    STALE = stale_photos(P, deps, model_key, depend, guide_of, also=model_keys, frozen=frozen) if depend else {}
     # the photos Claude reviewed and released with the model (front, back, the two sides: the person, 2026-12-06:
     # 「側面review放行之後正面背面側面模型都要鎖定」) are never drawn again, not for a source or the model either
     released = set(released) | set(frozen); FROZEN_NOW.clear(); FROZEN_NOW.update(frozen)
