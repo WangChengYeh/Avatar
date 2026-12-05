@@ -1309,3 +1309,11 @@ def test_keep_locks_and_force_takes_the_lock_off(monkeypatch):
     assert lock(dict(keep=['05_180deg_back'], force=True)) == ['01_000deg_front']     # the front photo has front_redo
     monkeypatch.setattr(ns, 'front_released', lambda ws, n, photos, state: False)
     assert '01_000deg_front' not in lock(dict(keep=['05_180deg_back']))
+
+
+def test_force_draws_again_what_it_names(tmp_path, monkeypatch):
+    """the person, 2026-12-05: 「這裡的 force 就是強制重畫」: a new order's forced photos are not copied (kept or not)"""
+    assert ns.forced(dict(force=['top', '01_000deg_front'])) == {'top'}          # never the front photo (front_redo)
+    assert ns.forced(dict(force=True)) == set(ns.ALL33[1:]) and ns.forced({}) == set()
+    src = open(ns.__file__, encoding='utf-8').read()
+    assert "for k in kept)" in src and "rm -f {drop}" in src                    # the copy steps leave them out
