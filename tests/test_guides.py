@@ -1034,13 +1034,13 @@ def test_on_a_wider_canvas_the_photos_handed_over_lie_on_that_canvas_too(tmp_pat
     ph = str(tmp_path / 'photos'); _model_photo(ph, g.FULL[0], 0)
     st = g.make(ph, str(tmp_path / 'guides'), canvas=1254)
     assert st['stage'] == 2
-    guide, ref = st['hand'][g.FULL[180]][:2]
+    guide, ref = st['hand'][g.FULL[180]][0], st['hand'][g.FULL[180]][2]        # the back: the model, its five sides, the front photo
     assert os.path.basename(ref) == f'ref_{g.FULL[0]}.jpg' and '放在和底圖一樣大的畫布上' in open(st['guides'], encoding='utf-8').read()
     a, b, photo = cv2.imread(guide), cv2.imread(ref), cv2.imread(os.path.join(ph, g.FULL[0] + '.jpg'))
     assert a.shape[:2] == b.shape[:2] == (1254, 1254) and (b[:115] > 250).all() and (b[:, 1139:] > 250).all()
     assert np.abs(b[115:1139, 115:1139].astype(int) - photo.astype(int)).mean() < 2          # the same picture, in the middle
     st = g.make(ph, str(tmp_path / 'plain'))                                                 # no canvas: the photo as it is
-    assert st['hand'][g.FULL[180]][1] == os.path.join(os.path.abspath(ph), g.FULL[0] + '.jpg')
+    assert st['hand'][g.FULL[180]][2] == os.path.join(os.path.abspath(ph), g.FULL[0] + '.jpg')
 
 
 def test_no_part_is_let_through_unmet(tmp_path):
