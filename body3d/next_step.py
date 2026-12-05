@@ -347,12 +347,24 @@ def settled_photos(ws, n, photos):
     check measures one photo against the few before it and, at coefficient 1, is the stricter of the two in places
     (the left side's outline against the model: 11.8 mm, limit 8). Gemini avatar_001, 2026-12-01 / 02: a workspace
     moved without its last output, and a version put together from an earlier one's photos, were both sent to redraw
-    the left side photo that 30 versions had been built on"""
+    the left side photo that 30 versions had been built on.
+    ... and only on the model of now: the run copies the locked model into output/work/mh_model.json, and a photo that
+    passed gate 1 on another model is measured again (the person, 2026-12-05: 「你俯視圖跟仰視圖都鎖起來根本沒改圖」:
+    ChatGPT avatar_001's top view and 16 tilted photos passed gate 1 before its face, hair, ears and bun changed, and
+    were settled ever after)"""
+    def model_of(path):
+        try:
+            return open(path, 'rb').read()
+        except OSError:
+            return None
+    now_model = model_of(os.path.join(ws, 'model_lock.json'))
     for m, d in reversed([v for v in versions(ws) if v[0] < n]):
         g = load(os.path.join(d, 'output', 'gates.json'), None) or {}
         g1 = next((v for k, v in (g.get('gates') or {}).items() if str(k).startswith('1')), None)
         if not g1 or g1.get('FAIL') or abs(float(g.get('ease', 1) or 1) - EASE) > 1e-9:
             continue
+        if model_of(os.path.join(d, 'output', 'work', 'mh_model.json')) != now_model:
+            continue                                   # passed on another model (or nobody knows which)
         same = []
         for name in ALL33:
             a, b = os.path.join(photos, name + '.jpg'), os.path.join(d, 'photos', name + '.jpg')

@@ -807,6 +807,15 @@ def test_photos_gate_1_passed_are_not_sent_back_by_a_stage_check(tmp_path):
     assert ns.settled_photos(str(ws), 3, str(v3 / 'photos')) == []
     ns.EASE = 1.0
     assert ns.settled_photos(str(ws), 1, str(ws / 'v001' / 'photos')) == []     # nothing before it
+    # the model of now (the person, 2026-12-05: 「你俯視圖跟仰視圖都鎖起來根本沒改圖」): a photo that passed gate 1 on
+    # another model, or on a model nobody recorded, is measured again
+    (ws / 'model_lock.json').write_text('{"sliders": {"a": 1}}')
+    assert ns.settled_photos(str(ws), 3, str(v3 / 'photos')) == []
+    os.makedirs(ws / 'v001' / 'output' / 'work', exist_ok=True)
+    (ws / 'v001' / 'output' / 'work' / 'mh_model.json').write_text('{"sliders": {"a": 1}}')
+    assert len(ns.settled_photos(str(ws), 3, str(v3 / 'photos'))) == 32
+    (ws / 'model_lock.json').write_text('{"sliders": {"a": 2}}')         # the model changed: measured again
+    assert ns.settled_photos(str(ws), 3, str(v3 / 'photos')) == []
 
 
 def test_a_retouch_sheet_hands_the_pasted_guide_of_a_diagonal(tmp_path, monkeypatch):
