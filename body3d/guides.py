@@ -1753,10 +1753,15 @@ def the_model(build=None, cache=None, front=None):
         return None
 
 
-def status(photos, log=None, stance=False, model=None, cache=None, released=()):
+DEPENDS = '#depends'      # in the stage log: {photo: {'self': its digest when it passed, 'refs': {source: digest}}}
+
+
+def status(photos, log=None, stance=False, model=None, cache=None, released=(), depend=False):
     """{'stage': 1..7 (階段 1.1-1.7) or None when all 33 are drawn and measured, 'key', 'title', 'draw': the photos to draw now,
     'results': this stage's measurements, 'waived': photos let through after MAX_TRIES}. log: {photo: [digests of
-    the versions that failed]} from earlier calls, updated here"""
+    the versions that failed]} from earlier calls, updated here. depend: a photo whose sources (references) were drawn
+    again after it passed is drawn again too, locked or not (the person, 2026-12-05: 「再加一個 depend，就是前面的有改就要
+    更新」); what each passed photo was drawn from is kept in the log (DEPENDS)"""
     P = Photos(photos); log = log if log is not None else {}
     record = the_model(model, cache, P.path(FULL[0]))   # before anything is measured against it
     # the user, 2026-11-30: a pretty front photo comes first and the model is fitted to it; then neither changes. Until
@@ -1792,7 +1797,19 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
                         r['level'] = 'PASS'
                 if r['level'] == 'FAIL' and d not in seen:
                     seen.append(d)
-        bad = sorted({r['photo'] for r in res if r['level'] == 'FAIL' and (r['photo'] not in released or r['item'] == '大小')})
+        deps = log.setdefault(DEPENDS, {}) if depend else {}
+        stale = []
+        for n in names if depend else []:
+            rec = deps.get(n)
+            if not rec or not P.has(n) or rec.get('self') != P.digest(n):
+                continue
+            moved = [r_ for r_, d_ in (rec.get('refs') or {}).items() if P.has(r_) and P.digest(r_) != d_]
+            if moved:
+                stale.append(n)
+                res = res + [dict(photo=n, item='前面的照片改了（依賴）', value=len(moved), limit=0, unit='張', level='FAIL',
+                                  msg=f'這一張是照 {"、".join(moved)} 畫的，那一張之後重畫過了：這一張也要照新的重畫')]
+        bad = sorted({r['photo'] for r in res if r['level'] == 'FAIL' and (r['photo'] not in released or r['item'] == '大小'
+                                                                          or r['photo'] in stale)})
         redo = []
         for n in bad:
             tries = log.setdefault(n, [])
@@ -1810,12 +1827,15 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=()):
                     draw = left; redo = [n for n in redo if n in left]; missing = [n for n in missing if n in left]
             return dict(stage=i + 1, key=key, title=title, draw=draw, redo=redo, results=res, waived=waived, P=P,
                         misnamed=misnamed(photos, missing), model=record, before=before, follow=follow, fitted=fitted)
+        for n in names if depend else []:              # passed: what it was drawn from, as it is now
+            if P.has(n) and (deps.get(n) or {}).get('self') != P.digest(n):
+                deps[n] = dict(self=P.digest(n), refs={r_: P.digest(r_) for r_ in references(n, P)})
         before.append(dict(stage=i + 1, results=res))
     return dict(stage=None, key=None, title='33 張都畫好了', draw=[], redo=[], results=[], waived=waived, P=P, misnamed={},
                 model=record, before=before, follow=follow, fitted=fitted)
 
 
-def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=(), canvas=None):
+def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=(), canvas=None, depend=False):
     """write the guides of the stage to draw now into `out` (one PNG per photo, guides.md, stage.json); returns the
     status without the photo cache. log_path: where the failed tries of every photo are kept (default: in `out`).
     next_step keeps one for the whole avatar: a photo let through after MAX_TRIES stays let through in the next
@@ -1823,7 +1843,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     os.makedirs(out, exist_ok=True)
     log_path = log_path or os.path.join(out, 'stage_log.json')
     log = json.load(open(log_path, encoding='utf-8')) if os.path.exists(log_path) else {}
-    st = status(photos, log, stance, model, cache, released)
+    st = status(photos, log, stance, model, cache, released, depend)
     json.dump(log, open(log_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     P = st.pop('P')
     for f in os.listdir(out):                      # the guides of earlier stages were made from photos since redrawn

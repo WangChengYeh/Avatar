@@ -241,9 +241,12 @@ def orders():
     lines (guides.py finds the first stage that does not).
     "keep": [photo names]: only these are copied into the new version, and locked: the stage checks never send them
     back (the person, 2026-12-05: 「Keep 是要鎖住」); the rest is drawn again on the guides;
-    "force": [photo names] or true (every photo but the front one): drawn again, whatever they measure (「需要一個 force
-    強制更新」「這裡的 force 就是強制重畫」): not copied into the new version when the order starts (a new id), kept or not,
-    their tries set aside, and never locked. Not the front photo (front_redo);
+    "redraw": [photo names] or true (every photo but the front one): drawn again, whatever they measure (the person,
+    2026-12-05: 「需要一個 force 強制更新」「這裡的 force 就是強制重畫」「changed force to redraw」): not copied into the
+    new version when the order starts (a new id), kept or not, their tries set aside, and never locked. Not the front
+    photo (front_redo);
+    "depend": true: a photo whose sources (guides.references) were drawn again after it passed is drawn again too,
+    kept or not (「再加一個 depend，就是前面的有改就要更新」);
     "keep": []: none is copied, all 33 are drawn again from the front photo (the old one is kept as LOOK).
     "stance": true: drawn on the template (the left side photo is measured against the template's side outline)
     "model": {"cup": "F", "kg": 45, "cm": 165, "hair": ..., "top": ..., "bottom": ..., "colours": {...}}: the build of
@@ -371,9 +374,9 @@ def settled_photos(ws, n, photos):
 
 def forced(order):
     """the photos an order draws again whatever they measure (the person, 2026-12-05: 「Keep 是要鎖住，需要一個 force
-    強制更新」「這裡的 force 就是強制重畫」): its "force", a list of photo names or true for every photo but the front one
-    (a released front photo has its own way back, front_redo)"""
-    f = (order or {}).get('force')
+    強制更新」「這裡的 force 就是強制重畫」「changed force to redraw」): its "redraw", a list of photo names or true for
+    every photo but the front one (a released front photo has its own way back, front_redo)"""
+    f = (order or {}).get('redraw')
     return (set(ALL33[1:]) if f is True else set(f or [])) - {ALL33[0]}
 
 
@@ -614,7 +617,8 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                          look=dict(sheet=sheet if os.path.isfile(sheet) else None,
                                    heads=old_heads if os.path.isdir(old_heads) else None),
                          released=locked_photos(ws, n, photos, state, orders().get(f'{(agent or "").lower()}/{avatar}')),
-                         canvas=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'))
+                         canvas=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'),
+                         depend=bool((orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('depend')))
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
         import traceback
         agent = {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(os.path.basename(os.path.dirname(ws)).lower(), 'executor')

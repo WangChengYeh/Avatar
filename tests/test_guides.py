@@ -1268,3 +1268,18 @@ def test_a_front_photo_on_a_dressed_model_is_as_tall_as_the_model(synth_set, tmp
     assert height()['level'] == 'FAIL'
     monkeypatch.setattr(g, 'dressed', lambda: False)                                        # a bare model: the spec, as before
     assert '規格' in height()['msg']
+
+
+def test_depend_draws_again_what_was_drawn_from_a_photo_drawn_again(synth_set, tmp_path):
+    """the person, 2026-12-05: 「再加一個 depend，就是前面的有改就要更新」: once every stage passed, the left side photo is
+    drawn again (here: the same picture saved again, other bytes); the photos drawn from it are drawn again too"""
+    photos = some(synth_set, tmp_path / 'p')
+    log = {}
+    assert g.status(photos, log, depend=True)['stage'] is None and g.DEPENDS in log
+    assert log[g.DEPENDS]['head_090deg']['refs'].keys() >= {g.FULL[90]}
+    p = os.path.join(photos, g.FULL[90] + '.jpg')
+    cv2.imwrite(p, cv2.imread(p), [cv2.IMWRITE_JPEG_QUALITY, 90])           # drawn again
+    st = g.status(photos, log, depend=True)
+    assert st['key'] == 'sides' and st['redo'] == [g.FULL[270]], st['redo']  # the right side is drawn from the left one
+    assert any(r['item'] == '前面的照片改了（依賴）' for r in st['results'])
+    assert g.status(photos, {}, depend=False)['stage'] is None                # without depend: as before
