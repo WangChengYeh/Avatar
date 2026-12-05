@@ -1478,3 +1478,18 @@ def test_front_photos_set_aside_are_not_the_same_answer(tmp_path):
     assert t[-1].get('again', 1) == 1 and len([e for e in t if e['kind'] == 'draw']) == 3
     t = state_page.record(str(ws), r, dict(kind='draw', stage=1, version=160, front_tries=['10_x.jpg', '11_x.jpg', '12_x.jpg']))
     assert t[-1].get('again', 1) == 2                   # nothing new set aside: the same answer
+
+
+def test_the_back_photo_waits_for_a_review(tmp_path):
+    """the person, 2026-12-06: 「背面照完成也要review」"""
+    ws = tmp_path / 'ws'; ph = ws / 'v160' / 'photos'; ph.mkdir(parents=True)
+    (ph / (ns.ALL33[4] + '.jpg')).write_bytes(b'back'); (ph / (ns.ALL33[0] + '.jpg')).write_bytes(b'front')
+    d = ns.front_digest(str(ph), ns.ALL33[4]); state = {}
+    r = ns.back_review(str(ws), 160, str(ph), state, 'ChatGPT', 'avatar_001', {}, 'me')
+    assert r['state'] == 'REVIEW' and '背面照' in r['why'] and state['back_review']['digest'] == d
+    assert any('背面照請複核' in x for x in r['steps'])
+    assert ns.back_review(str(ws), 160, str(ph), state, 'ChatGPT', 'avatar_001', {'back_ok': d}, 'me') is None
+    assert state['back_ok'] == d
+    state2 = {}
+    r = ns.back_review(str(ws), 160, str(ph), state2, 'ChatGPT', 'avatar_001', {'back_redo': {'digest': d, 'note': '髮髻太小'}}, 'me')
+    assert r['state'] == 'DRAW' and '髮髻太小' in r['why'] and 'rejected_05_180deg_back' in r['steps'][0]
