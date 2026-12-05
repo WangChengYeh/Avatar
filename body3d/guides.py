@@ -1681,7 +1681,13 @@ AGAIN_EN = ('The last drawing did not follow the base image; what it got wrong i
 FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, place and size of the person as in the base image.')
 # the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
 # fits; the Chinese stays in the translation for the person
+IMPROVE_USE = ('要改善的圖：上一次畫的這一張，現在的樣子：這個人的臉、膚色、髮色和髮絲、衣服的顏色和布料照它（同一個人），'
+               '頭髮、髮髻、身體和衣服的形狀不照它，照底圖；它錯的地方照下面「要修的」改；它的光不要照，光照場景第 2 條')
 USES_EN = [
+    ('要改善的圖：上一次畫的這一張', "the photo to improve: the last drawing of this photo, as it is now: this person's face, skin, hair "
+     'colour and strands, the colour and fabric of the clothes as in it (the same person); not the shape of its hair, bun, body or '
+     'clothes: those follow the base image; mend what it got wrong as said under "What to fix"; do not take its light: the light is '
+     "the scene's"),
     ('同角度的水平全身照（最接近的、之前畫好的圖）', 'the level full-body photo of the same angle (the nearest drawing made before): '
      "this person, the skin, hair colour, the colour and fabric of the clothes as in it; it is taken level: not its camera tilt, "
      'framing or size, those follow the base image; do not hand this photo back'),
@@ -2727,6 +2733,12 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             hand[n] = [h for h in hand[n] if os.path.basename(h[0]) not in ('head_000deg.jpg',) or n != 'head_000deg']
                     except Exception:
                         pass
+                # drawn again: images 1 and 2 as the first time, the third the photo to improve (the person, 2026-12-05:
+                # 「重畫就是把第三張換成現有的，要改善的圖」), the front and the back excepted (「正面背面，不能套用要改善的圖」).
+                # A stage redraw kept the first time's third (Gemini avatar_001 v181, the left side: the back photo)
+                own_ = os.path.join(os.path.abspath(photos), n + '.jpg')
+                if n in fails and n not in (FULL[0], FULL[180]) and os.path.isfile(own_):
+                    hand[n] = [h for h in hand[n] if h[0] != own_][:MAX_IMAGES - 1] + [(own_, IMPROVE_USE)]
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
