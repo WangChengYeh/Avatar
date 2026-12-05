@@ -130,6 +130,11 @@ HAIR_FAIL = ease.rule('stage.HAIR_FAIL', 10.0, scale=False)                  # m
 HEAD_MIRROR_FAIL = ease.rule('stage.HEAD_MIRROR_FAIL', 8.0, scale=False)          # %: the head of a right diagonal against the flipped head of the photo opposite (1 - overlap; gate 1 fails the close-ups under 0.92)
 HEAD_FAIL = ease.rule('stage.HEAD_FAIL', 5.0, scale=False)                  # %: close-up outline above the shoulders against the full-body head enlarged 4x
 HEAD_AIM_FAIL = ease.rule('stage.HEAD_AIM_FAIL', 10.0, scale=False)             # mm: where the head sits in a close-up against the full-body head enlarged 4x
+FACE_OUTLINE_FAIL = ease.rule('stage.FACE_OUTLINE_FAIL', 5.0, scale=False)     # mm: the face's outline in a close-up against the model's (90 % of the rows), as a shape
+# the person, 2026-12-05: 「脸部轮廓图需要做 check，就是我们刚刚看到的那一条曲线，那个曲线有没有 match？如果不 match 的话，照片要重画」.
+# 5 mm is face_points.LIMIT_MM, the bound the face fitter holds the model's face points to
+FACE_ANGLES = (0, 45, 90, 270, 315)        # the close-ups the model's face is tuned on (model_face): the ones that show its outline
+FACE_SHIFT = 0.004                        # m: the outline may lie this far off the model's (framing) before it is compared
 TOP_SPAN_FAIL = ease.rule('stage.TOP_SPAN_FAIL', 3.0, scale=False)              # %: the top view's width against the front view's
 # 3 until 2026-12-01: Gemini avatar_001's top view read 3.15 % after three tries, a photo gate 1 passes (same rule as above)
 TOP_OUT_FAIL = ease.rule('stage.TOP_OUT_FAIL', 4.0, scale=False)               # %: of the top view's figure outside the level ring's hull seen from above
@@ -618,6 +623,10 @@ def check_level(P, angle, L, stance=False):
         r_ = hair_item(name, m, angle, s)
         if r_:
             out.append(r_)
+    if angle in FACE_ANGLES and angle != 0:            # the front photo is kept: the model was fitted to it
+        r_ = face_item(name, P, angle, head_reference(P, angle)[1], None if stance else L)
+        if r_:
+            out.append(r_)
     if angle == 180 and P.has(FULL[0]) and P.mask(FULL[0]) is not None:
         # the back's width at the chest, waist, hip, thigh and calf against the front photo's, with the rule and the
         # limit of gate 1 (check_turnaround section 7). Until 2026-12-03 the back was measured here by its flipped
@@ -648,7 +657,116 @@ def check_level(P, angle, L, stance=False):
     return out
 
 
-def check_head(P, angle):
+_FACE_CURVE = {}
+
+
+def face_curve(P, angle, L=None):
+    """the outline of the model's face in the close-up of `angle`, as the guide enlarges it (head_warp): ([(side, rows,
+    columns)], px per m), side +1 the right of the picture, -1 the left. The front: both jaws from the nose down to
+    2 cm under the chin; a side or a diagonal: the profile (the side the nose is on) from the forehead down to 2 cm
+    under the chin. None for the close-ups that do not show the face's outline or when the photo is not there"""
+    if angle not in FACE_ANGLES:
+        return None
+    M = head_warp(P, angle)
+    if M is None:
+        return None
+    import shape_guide
+    H, W = P.image(FULL[angle]).shape[:2]
+    key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), str(sorted(shape_guide.WEAR.items())), angle, H, W,
+           None if L is None else str(sorted((k, v) for k, v in L.items() if not hasattr(v, 'shape'))), M.tobytes())
+    if key not in _FACE_CURVE:
+        a_, th_ = model_camera(FULL[angle])
+        _, mask, lm, _ = shape_guide.model_picture(H, FRONT_HEIGHT[0], a_, th_, L=L, parts=True)
+        out = None
+        if lm is not None:
+            mm = cv2.warpAffine((mask > 0).astype(np.float32), M, (W, H), flags=cv2.INTER_LINEAR) > 0.5   # enlarged smooth
+            q = lm[:, :2] @ M[:, :2].T + M[:, 2]
+            px = ct.HEAD_ZOOM * W / ct.BODY_FRAME
+            top = q[1, 1] if angle == 0 else q[10, 1]
+            rows = np.arange(int(np.ceil(top)), int(min(H - 1, q[152, 1] + 0.02 * px)))
+            cols = np.flatnonzero(mm[int(round(q[1, 1]))])
+            if len(rows) > 10 and len(cols):
+                sides = (1.0, -1.0) if angle == 0 else ((1.0,) if q[1, 0] > (cols[0] + cols[-1]) / 2 else (-1.0,))
+                out = ([(d, rows, row_edge(mm, rows, d)) for d in sides], px)
+        _FACE_CURVE[key] = out
+    return _FACE_CURVE[key]
+
+
+def row_edge(m, rows, d):
+    """the column of the edge of a mask on side d (+1 its right end, -1 its left) at each row; nan where it is empty"""
+    out = np.full(len(rows), np.nan)
+    for i, r in enumerate(rows):
+        if 0 <= r < m.shape[0]:
+            xs = np.flatnonzero(m[int(r)])
+            if len(xs):
+                out[i] = xs[-1] if d > 0 else xs[0]
+    return out
+
+
+def face_outline(P, angle, m, L=None):
+    """how far the face's outline in the close-up `m` (its mask) lies off the model's (face_curve), as a shape: the
+    close-up's outline is moved up to FACE_SHIFT to lie best, then (90th percentile of the rows in mm, the rows the
+    close-up has nothing on in %, the move in mm (right, down)). None when there is no curve for this close-up"""
+    c = face_curve(P, angle, L)
+    if c is None:
+        return None
+    sides, px = c
+    lim = int(round(FACE_SHIFT * px)); best = None
+    for dy in range(-lim, lim + 1):
+        raw = np.concatenate([row_edge(m, rows + dy, d) - xm for d, rows, xm in sides])
+        ok = np.isfinite(raw)
+        if ok.sum() < 10:
+            continue
+        dx = float(np.clip(np.median(raw[ok]), -lim, lim))
+        v = float(np.percentile(np.abs(raw[ok] - dx), 90)) / px * 1000
+        if best is None or v < best[0]:
+            best = (v, 100.0 * (1 - ok.mean()), (1000 * dx / px, 1000 * dy / px))
+    return best
+
+
+def face_dots(im, P, angle, L=None):
+    """the model's face outline (face_curve) on the guide of a close-up, as a row of small teal points. Returns their
+    number"""
+    import figure_garments
+    c = face_curve(P, angle, L)
+    if c is None:
+        return 0
+    n = 0; apart = max(3.0, im.shape[0] / 170)
+    for d, rows, xm in c[0]:
+        ok = np.isfinite(xm)
+        pts = np.c_[xm[ok], rows[ok]].astype(float)
+        if len(pts) < 2:
+            continue
+        s_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+        for t in np.arange(0, s_[-1], apart):
+            figure_garments.dot(im, np.interp(t, s_, pts[:, 0]), np.interp(t, s_, pts[:, 1]), TEAL); n += 1
+    return n
+
+
+def face_item(name, P, angle, m, L=None):
+    """the item 臉的輪廓（對模型）of a photo whose head enlarged 4x is `m` (a close-up's mask, or a full-body photo's
+    head_reference): its face's outline against the model's (face_outline). None when it has no face outline to
+    measure. A full-body photo is held to it as well: its close-up copies its head, and a close-up drawn again on a
+    full-body face that is off the model's is off it again (Gemini avatar_001 v151-v169: the right side's profile
+    2 cm before the model's, the full-body photo's as well as the close-up's)"""
+    try:
+        f = face_outline(P, angle, m, L)
+    except Exception:
+        return None
+    if f is None:
+        return None
+    v, gone, (fx, fy) = f
+    if gone > 20:
+        return dict(photo=name, item='臉的輪廓（對模型）', value=round(gone, 1), limit=20, unit='%', level='FAIL',
+                    msg=f'模型的臉那一帶有 {gone:.0f}% 的高度照片上沒有臉：臉要畫在模型的臉的位置')
+    where = '兩邊的下顎和下巴' if angle == 0 else '側臉：額頭、鼻子、嘴、下巴'
+    return _r(name, '臉的輪廓（對模型）', v, FACE_OUTLINE_FAIL, 'mm',
+              f'臉的外形（{where}）離模型的那條線 {v:.0f} mm（九成的高度在這以內；整張臉先平移對齊，'
+              f'{1000 * FACE_SHIFT:.0f} mm 以內的位置差不算）：臉的形狀和位置照模型'
+              + ('，頭部放大圖上是青色的一排點' if name.startswith('head_') else '，頭部放大圖會照這一張畫'))
+
+
+def check_head(P, angle, L=None):
     name = f'head_{angle:03d}deg'
     ref = head_reference(P, angle)[1]
     m = P.mask(name)
@@ -672,6 +790,9 @@ def check_head(P, angle):
     d = differ(ms[r], ref[r])
     out.append(_r(name, '和全身照的頭同一個輪廓', d, HEAD_FAIL, '%',
                   f'對齊位置之後，肩膀以上的輪廓和 {FULL[angle]} 的頭放大 4 倍不重疊的部分佔 {d:.1f}%'))
+    f = face_item(name, P, angle, m, L)
+    if f:
+        out.append(f)
     return out
 
 
@@ -842,7 +963,7 @@ def check_stage(P, key, stance=False):
         names = dict(STAGES_BY_KEY[key])
         return [r for a in ANGLES if FULL[a] in names and P.has(FULL[a]) for r in check_level(P, a, L, stance)]
     if key == 'heads':
-        return [r for a in ANGLES if P.has(f'head_{a:03d}deg') for r in check_head(P, a)]
+        return [r for a in ANGLES if P.has(f'head_{a:03d}deg') for r in check_head(P, a, None if stance else L)]
     whole = model_only()               # the guides of these photos are the model's own picture: they are held to it
     if key == 'top' and P.has('top'):
         return check_top(P, L, None if whole else level_hull(P), stance)
@@ -1169,6 +1290,8 @@ def guide_tilted(P, name, L, hull):
 SAY = {
     'curves': '衣服的輪廓用一排很小的紅點標出來（比青色的點密）。這些點是這個人物模型上固定的一組 3D 點，從正面、背面、左側面、右側面的衣服圖找出來的：衣服貼著皮膚的邊上有點，衣服外面只有背景的地方沒有點。每一張輪廓圖都是同一組點從這個角度看。衣服的邊要通過這些點。',
     'model_outline': '青色的一排小點是模型從這個角度看的輪廓：身體的外形照它。',
+    'face_outline': '**青色的一排小點是模型臉的輪廓**（正面：兩邊的下顎和下巴；側面和斜角：額頭、鼻子、嘴、下巴的側影）：'
+                    '臉的外形照這排點畫，會量，對不上就要重畫；五官和膚色照前面的照片。點不可以留在照片上。',
     'hair_outline': '**紫色的一排小點是模型頭髮的輪廓**（髮際線、鬢角、後頸的髮根、髮髻、頭頂的外緣），每一張都是同一頭頭髮從這個角度看：'
                     '頭髮照這一圈點畫，髮際線和髮髻的位置、大小都一樣；髮色和髮絲照前面的照片。點不可以留在照片上。',
     'worn': '**模型穿著衣服：紅色的一排小點是衣服貼著身體的邊（領口、肩帶、下襬、褲頭、褲腳），每一張都是同一件衣服從這個角度看。** '
@@ -1837,6 +1960,13 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         extra = extra + [SAY['hair_outline']]
                 except Exception:
                     pass
+            if im is not None and st['key'] == 'heads':
+                # the model's face outline: the curve the close-up is measured on (check_head)
+                try:
+                    if face_dots(im, P, int(n[5:8]), None if stance else L):
+                        extra = extra + [SAY['face_outline']]
+                except Exception as error:
+                    extra = extra + [f'（這一張沒有畫模型臉的輪廓點：{type(error).__name__}: {error}）']
             if im is not None and st['key'] == 'heads' and wears():
                 try:
                     if head_hair_dots(im, P, int(n[5:8]), None if stance else L):

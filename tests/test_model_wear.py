@@ -478,3 +478,30 @@ def test_a_bun_turns_down_the_back_of_the_head_and_is_made_deeper():
     b = v[n_s:]; ax = (b.mean(0) - c) / np.linalg.norm(b.mean(0) - c)
     assert np.ptp(deep[n_s:] @ ax) > 1.8 * np.ptp(b @ ax)                         # twice as deep away from the head
     assert np.allclose(mw.adjust(v, head, dict(scale=1.0)), v)                     # neither given: nothing changes
+
+
+def test_a_close_up_whose_face_is_off_the_models_outline_is_drawn_again(dressed, tmp_path):
+    """the person, 2026-12-05: 「脸部轮廓图需要做 check，就是我们刚刚看到的那一条曲线，那个曲线有没有 match？如果不 match 的话，
+    照片要重画」. Photos drawn exactly on the model read near 0 mm; a close-up whose chin and jaw stand 10 mm out of
+    the model's line fails, and the guide of a close-up carries the line as teal points"""
+    photos = tmp_path / 'photos'; os.makedirs(photos)
+    for a in (0, 90):
+        cv2.imwrite(str(photos / (g.FULL[a] + '.jpg')), as_photo(sg.model_picture(1024, g.FRONT_HEIGHT[0], float(a))), [cv2.IMWRITE_JPEG_QUALITY, 96])
+    P = g.Photos(str(photos))
+    for a in (0, 90):
+        ref = g.head_reference(P, a)[1]
+        v, gone, _ = g.face_outline(P, a, ref)
+        assert v < 2.5 and gone == 0, (a, v)                       # the photo is the model: its face is on the line
+        assert g.face_item(g.FULL[a], P, a, ref)['level'] == 'PASS'
+        sides, px = g.face_curve(P, a)
+        lo = int(sides[0][1][len(sides[0][1]) // 2])                # the lower half of the face: the jaw and the chin
+        out = ref.copy(); k = int(round(0.010 * px))
+        out[lo:] = cv2.dilate(ref[lo:].astype(np.uint8), np.ones((1, 2 * k + 1), np.uint8)) > 0
+        r = g.face_item(f'head_{a:03d}deg', P, a, out)
+        assert r['level'] == 'FAIL' and r['value'] > 5, (a, r)
+        im = g.head_reference(P, a)[0].copy()
+        assert g.face_dots(im, P, a) > 40
+        teal = np.abs(im.astype(int) - np.array(g.TEAL)[None, None]).sum(2) < 90
+        assert teal.sum() > 40
+    assert g.face_curve(P, 180) is None                            # the back of the head has no face outline
+    assert "face_dots(im, P, int(n[5:8])" in open(g.__file__, encoding='utf-8').read()     # every close-up's guide
