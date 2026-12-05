@@ -1309,6 +1309,15 @@ def test_depend_draws_again_what_was_drawn_from_a_photo_drawn_again(synth_set, t
     down = g.stale_photos(P, log[g.DEPENDS], key)
     assert {g.FULL[270], 'head_270deg', 'el30_270deg', 'low20_270deg', 'head_090deg'} <= set(down), sorted(down)
     assert down['head_270deg'] == [g.FULL[270]] and g.FULL[0] not in down and g.FULL[180] not in down
+    # a photo released with the model (frozen) sends nothing down (ChatGPT avatar_001 v160, 2026-12-06: its back
+    # diagonals redrawn every round: the model tuned after the round marked the released back and sides stale, and
+    # a photo drawn again since was sent back through them)
+    p2 = os.path.join(photos, g.FULL[270] + '.jpg')
+    cv2.imwrite(p2, cv2.imread(p2), [cv2.IMWRITE_JPEG_QUALITY, 85])         # the right side drawn again since
+    held = (g.FULL[90], g.FULL[180])
+    assert g.FULL[270] in g.stale_photos(P, log[g.DEPENDS], 'another model')
+    down2 = g.stale_photos(P, log[g.DEPENDS], 'another model', frozen=held)
+    assert not set(held) & set(down2) and g.FULL[270] not in down2, sorted(down2)
     # a list (「depend 填45度放大圖，它會把用到的 check，其它不加」): only that photo, watching all it uses up the chain
     shutil.rmtree(photos); photos = some(synth_set, tmp_path / 'p')
     log = {}; one = ['head_045deg']
