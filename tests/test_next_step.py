@@ -1328,7 +1328,7 @@ def test_a_retouch_sheet_gives_the_image_tool_one_text_per_photo_with_the_scene_
     req = tmp_path / 'ai_fix_request'; (req / 'photos').mkdir(parents=True); (req / 'reference').mkdir()
     for n in ('head_045deg', 'el30_090deg'):
         (req / 'photos' / (n + '.jpg')).write_bytes(b'\xff\xd8\xff')
-    for r in ('head_045deg_應該的樣子.jpg', 'el30_090deg_模型底圖.png', 'el30_090deg_輪廓上限.jpg'):
+    for r in ('head_045deg_應該的樣子.jpg', 'head_045deg_模型的頭.png', 'el30_090deg_模型底圖.png', 'el30_090deg_輪廓上限.jpg'):
         (req / 'reference' / r).write_bytes(b'\xff\xd8\xff')
     (req / 'AI修圖單.md').write_text(
         '# AI 修圖單\n\n## 1. el30_090deg.jpg\n- **問題**：外殼切割（信心高）\n- **怎麼修**：照底圖重畫\n\n'
@@ -1341,15 +1341,15 @@ def test_a_retouch_sheet_gives_the_image_tool_one_text_per_photo_with_the_scene_
     assert '光和亮度照場景第 2、3 條' in sheet                                                       # what to mend, as drawing words
     head = sheet.split('### `head_045deg.jpg`')[1]
     assert '從每個方向均勻地照' in head and '不照全身照上畫出來的光' in head and '模型圖的光' not in head
-    assert '1. 底圖 `reference/head_045deg_應該的樣子.jpg`' in head and '2. 上一次畫的這一張 `photos/head_045deg.jpg`' in head
-    assert '3. 正面放大圖 `head_000deg.jpg`' in head and '它的光不要照' in head
+    assert '1. 底圖 `reference/head_045deg_應該的樣子.jpg`' in head and '2. 模型的頭 `reference/head_045deg_模型的頭.png`' in head
+    assert '3. 正面放大圖 `head_000deg.jpg`' in head and '光不要照它' in head and '上一次畫的這一張' not in head   # the model's head (「一定要有模型圖」)
     assert '重畫：head_000deg' not in head and '整組 8 張' not in head and '信心' not in head and 'close-up' not in head
     tilt = sheet.split('### `el30_090deg.jpg`')[1].split('### ')[0]
     assert '1. 底圖 `reference/el30_090deg_模型底圖.png`' in tilt and '青色的點' in tilt
     assert '3. 標記圖 `reference/el30_090deg_輪廓上限.jpg`' in tilt and '不要把綠線畫進照片' in tilt
     en_head = head.split('**中文翻譯')[0]
     assert 'Base image `reference/head_045deg_應該的樣子.jpg`' in en_head and 'even from every direction' in en_head
-    assert 'The frontal head image `head_000deg.jpg`' in en_head and '不' not in en_head.split('```text')[1].replace('應該的樣子', '')
+    assert 'The frontal head image `head_000deg.jpg`' in en_head and '不' not in en_head.split('```text')[1].replace('應該的樣子', '') and "The model's head `reference/head_045deg_模型的頭.png`" in en_head
     en_head = head.split('**中文翻譯')[0]
     assert 'Base image `reference/head_045deg_應該的樣子.jpg`' in en_head and 'even from every direction' in en_head
     assert 'The frontal head image `head_000deg.jpg`' in en_head

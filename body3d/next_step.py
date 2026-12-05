@@ -1701,11 +1701,19 @@ def sheet_words(req):
             if base:
                 imgs.append((f'底圖 `reference/{base[0]}`', f'{BASES[base[1]][0]}。{BASES[base[1]][1]}。'))
                 en.append((f'Base image `reference/{base[0]}`', f'{BASES_EN[base[1]][0]}. {BASES_EN[base[1]][1][:1].upper()}{BASES_EN[base[1]][1][1:]}.'))
-            imgs.append((f'上一次畫的這一張 `photos/{n}.jpg`', '這個人的臉、膚色、頭髮和衣服的樣子照它（同一個人）；它錯的地方照下面「要修的」改；'
-                         '它的光不要照，光照場景第 2 條。' + ('' if base else '人物的位置、大小和姿勢照它，只改「要修的」那幾處。')))
-            en.append((f'The last drawing of this photo `photos/{n}.jpg`', "this person's face, skin, hair and clothes as in it (the same "
-                       'person); mend what it got wrong as said under "What to fix"; do not take its light: the light is the '
-                       "scene's." + ('' if base else ' Place, size and pose as in it; change only what "What to fix" says.')))
+            head_model = f'{n}_模型的頭.png' if f'{n}_模型的頭.png' in mine else None
+            if head_model:                            # a close-up: the model's head, then the frontal one for skin and light
+                imgs.append((f'模型的頭 `reference/{head_model}`', '同一個角度、同樣的大小，細節比底圖清楚：頭的外形、臉型和下巴、耳朵、髮型和髮髻照它；'
+                             '它是灰色的模型，膚色、五官的樣子和光不要照它。'))
+                en.append((f"The model's head `reference/{head_model}`", 'from the same angle at the same size, sharper than the base image: '
+                           'the outline of the head, the shape of the face and chin, the ears, the hair style and the bun as in it; it is a '
+                           'grey model: not its skin, the look of its features or its light.'))
+            else:
+                imgs.append((f'上一次畫的這一張 `photos/{n}.jpg`', '這個人的臉、膚色、頭髮和衣服的樣子照它（同一個人）；它錯的地方照下面「要修的」改；'
+                             '它的光不要照，光照場景第 2 條。' + ('' if base else '人物的位置、大小和姿勢照它，只改「要修的」那幾處。')))
+                en.append((f'The last drawing of this photo `photos/{n}.jpg`', "this person's face, skin, hair and clothes as in it (the same "
+                           'person); mend what it got wrong as said under "What to fix"; do not take its light: the light is the '
+                           "scene's." + ('' if base else ' Place, size and pose as in it; change only what "What to fix" says.')))
             if n.startswith('head_'):                 # the close-ups: skin and brightness are the frontal one's
                 if n != 'head_000deg':
                     imgs.append(('正面放大圖 `head_000deg.jpg`（這一輪先畫好的那張）', '膚色、亮度和臉的樣子照它；它的角度不要照。'))
@@ -1759,6 +1767,16 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None):
                 continue
             os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
             cv2.imwrite(os.path.join(req, 'reference', f'{n}_{base_}.png'), pic); done.append(n)
+        for f in sorted(os.listdir(os.path.join(req, 'photos'))):
+            n = os.path.splitext(f)[0]
+            if n.startswith('head_') and n[5:8].isdigit():  # the model's head at the close-up's framing (2026-12-05: 「一定要有模型圖」)
+                try:
+                    mh = guides.model_head(guides.Photos(photos), int(n[5:8]))
+                    if mh is not None:
+                        os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
+                        cv2.imwrite(os.path.join(req, 'reference', f'{n}_模型的頭.png'), mh)
+                except Exception:
+                    pass
         if done and guides.model_only():
             # a model that wears everything: no photo is laid on it (the person, 2026-12-03: 「輪廓圖不要照片了」)
             open(md, 'a', encoding='utf-8').write(

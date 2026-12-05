@@ -291,6 +291,32 @@ def head_reference(P, angle):
     return im, mm
 
 
+_MODEL_HEAD = {}
+
+
+def model_head(P, angle, L=None):
+    """the model's head as the close-up of `angle` frames it (head_warp), drawn at the close-up's own resolution: the
+    model's face, ears and hair in their detail. The person, 2026-12-05, of the close-ups' words: 「一定要有模型圖。模型圖有
+    更多的細節」 (a close-up was handed the full-body photo's head enlarged 4x, blurred, and the photo it came from; the
+    model showed only as a row of teal points). None when the full-body photo is not there"""
+    M = head_warp(P, angle)
+    if M is None:
+        return None
+    import shape_guide
+    H, W = P.image(FULL[angle]).shape[:2]
+    key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), str(sorted(shape_guide.WEAR.items())), angle, H, W,
+           None if L is None else str(sorted((k, v) for k, v in L.items() if not hasattr(v, 'shape'))), M.tobytes())
+    if key not in _MODEL_HEAD:
+        k = int(round(ct.HEAD_ZOOM))                 # drawn this much larger, so the crop is at full detail
+        a_, th_ = model_camera(FULL[angle])
+        big = shape_guide.model_picture(H * k, FRONT_HEIGHT[0], a_, th_,
+                                        L=None if L is None else {**L, **{q: v * k for q, v in L.items() if q in ('top', 'floor', 'cx', 's')}})
+        big = big[0] if isinstance(big, tuple) else big
+        M2 = M.copy(); M2[:, :2] /= k
+        _MODEL_HEAD[key] = cv2.warpAffine(big, M2, (W, H), flags=cv2.INTER_AREA, borderValue=(255, 255, 255))
+    return _MODEL_HEAD[key]
+
+
 def opposite_head(P, name, L, figure):
     """`figure` (the model's outline in the guide of a right diagonal) with, above the neck, the outline of the photo
     opposite flipped about the axis: the head she is to have in this photo, hair and bun included. None when the
@@ -1522,6 +1548,8 @@ FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, p
 # the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
 # fits; the Chinese stays in the translation for the person
 USES_EN = [
+    ('模型的頭', "the model's head, from the same angle at the same size: the outline of the head, the shape of the face "
+     'and chin, the ears, the hair style and the bun as in it; it is a grey model: not its skin, the look of its features or its light'),
     ('只有規格的線', 'only the lines of the spec (head top, floor, middle line); the person stands on them'),
     ('已經畫好的水平照貼到模型上', 'the level photos already drawn, laid on the model and seen from this angle; draw on it'),
     ('模型（戴著頭髮、穿著衣服）從這張照片的相機', "the model, wearing its hair and clothes, as this photo's camera sees it: place, size, "
@@ -2388,14 +2416,29 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             else '底圖：模型圖，直接拿它生成正面照（姿勢、身材、五官的位置照它）' if kind == 'first'
                             else '底圖：同角度全身照的頭放大 4 倍，只補細節' if kind == 'head'
                             else '底圖：身體照它的模型，位置照它的線')] + more
+                if st['key'] == 'heads':
+                    # the model's head at the close-up's framing (the person, 2026-12-05: 「一定要有模型圖。模型圖有更多的細節」)
+                    try:
+                        mh = model_head(P, int(n[5:8]), None if stance else L)
+                        if mh is not None:
+                            f_ = f'{n}_model_head.png'; cv2.imwrite(os.path.join(out, f_), on_canvas(mh, canvas))
+                            hand[n].insert(1, (os.path.join(os.path.abspath(out), f_), '模型的頭（同一個角度、同樣的大小，細節比底圖清楚）：頭的外形、臉型和下巴、耳朵、髮型和髮髻照它；它是灰色的模型，膚色、五官的樣子和光不要照它'))
+                    except Exception:
+                        pass
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
                 # the one text that goes with them (the person, 2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖怎麼用」)
                 shown = [(('底圖 ' if i == 0 else '') + f'`{os.path.basename(path)}`', hair_words(worn_words(what.split('：', 1)[1] if i == 0 and '：' in what else what)))
                          for i, (path, what) in enumerate(hand[n])]
+                if SAY['face_outline'] in extra and shown:
+                    shown[0] = (shown[0][0], shown[0][1] + '。底圖上青色的一排小點是模型臉的輪廓（正面：兩邊的下顎和下巴；側面和斜角：額頭、鼻子、嘴、下巴的側影）：臉的外形照這排點畫，點不可以留在照片上')
                 shown_en = [(('Base image ' if i == 0 else 'Image ') + f'`{os.path.basename(path)}`', use_en(hair_words(worn_words(what))))
                             for i, (path, what) in enumerate(hand[n])]
+                if SAY['face_outline'] in extra and shown_en:
+                    shown_en[0] = (shown_en[0][0], shown_en[0][1] + ". The row of small teal points on the base image is the outline of the model's face "
+                                   '(the front: both jaws and the chin; a side or a diagonal: the profile of the forehead, nose, mouth and chin): '
+                                   'draw the face on them, and leave no point in the photo')
                 lines += ['（連同上面這幾張圖交出去；上面的說明是給你看的。）', '',
                           tool_words(n, ('重畫' if n in fails else '畫') + f'一張照片（{n}）。', shown,
                                      prompt_body(prompt) if prompt else None, fix_words(fails.get(n, [])),
