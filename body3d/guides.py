@@ -100,6 +100,9 @@ MAX_TRIES = 3                    # tries of a photo at an item as it is written;
 # through unmet: from the fourth try on, the item it keeps missing is 1.2 times easier with every try, for this
 # photo only, until it is met; how far it had to grow is written with the result
 GROW = 1.2
+# items added after photos had been tried for others: their tries start with the item (decision 30 B, 2026-12-06: the
+# full-body heads of Gemini avatar_001 v181 were eased 1.73 times on the first look, 45° passing at 8.1 % for 5)
+FRESH_ITEMS = ('頭對模型的頭',)
 
 # what "followed the line" means. Calibrated on the two perfect sets (renders of known models with the spec cameras:
 # luna-v1, synth) and on what the AI drew without guides (Gemini avatar_001 v015, ChatGPT avatar_001 R83):
@@ -703,6 +706,10 @@ def check_level(P, angle, L, stance=False):
         r_ = face_item(name, P, angle, head_reference(P, angle)[1])
         if r_:
             out.append(r_)
+    if stance and angle != 0:
+        r_ = head_model_item(name, P, angle)
+        if r_:
+            out.append(r_)
     if angle == 180 and P.has(FULL[0]) and P.mask(FULL[0]) is not None:
         # the back's width at the chest, waist, hip, thigh and calf against the front photo's, with the rule and the
         # limit of gate 1 (check_turnaround section 7). Until 2026-12-03 the back was measured here by its flipped
@@ -819,6 +826,36 @@ def face_dots(im, P, angle, L=None):
         for t in np.arange(0, s_[-1], apart):
             figure_garments.dot(im, np.interp(t, s_, pts[:, 0]), np.interp(t, s_, pts[:, 1]), TEAL); n += 1
     return n
+
+
+def head_model_item(name, P, angle):
+    """the head of a full-body photo, enlarged 4 times, against the model's head at the close-up's framing (model_head,
+    laid on it by fit_head): the outline above the shoulders that the one does not share with the other, with the
+    close-ups' limit (HEAD_FAIL). The person, 2026-12-06, decision 30 B (「模型不動：加一項檢查，讓六張全身照照模型的髮髻
+    重畫」): Gemini avatar_001 v181's full-body photos at 45-315° had the image tool's own small bun, 7.0-10.2 % off the
+    model's head (0° 2.3 %, 180° 2.5 %), and passed: on a full-body photo the head is a few dozen pixels, 3 mm each. The
+    close-up drawn on the model's head was then measured against them and failed whatever it did (head_225deg: ears
+    15.7 mm off, the base itself as much as the drawing). None when either cannot be had"""
+    try:
+        mh = model_head(P, angle)
+        ref = head_reference(P, angle)[1]
+        if mh is None or ref is None or not ref.any():
+            return None
+        m = cv2.cvtColor(mh, cv2.COLOR_BGR2GRAY) < 245
+        if m.shape != ref.shape:
+            m = cv2.resize(m.astype(np.uint8), ref.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0
+        r, rm = head_rows(ref), head_rows(m)
+        if r.stop <= r.start or rm.stop <= rm.start:
+            return None
+        dy = rm.start - r.start; dx = float(np.nonzero(m[rm])[1].mean() - np.nonzero(ref[r])[1].mean())
+        M = np.float32([[1, 0, -dx], [0, 1, -dy]])
+        ms = cv2.warpAffine(m.astype(np.uint8), M, m.shape[::-1], flags=cv2.INTER_NEAREST) > 0
+        d = differ(ms[r], ref[r])
+    except Exception:
+        return None
+    return _r(name, '頭對模型的頭', d, HEAD_FAIL, '%',
+              f'這張的頭放大 4 倍，肩膀以上的輪廓和模型的頭不重疊的部分佔 {d:.1f}%：頭、頭髮和髮髻的外形、大小、高度照模型圖畫，'
+              '髮髻不要畫小、不要貼得比模型近（頭部放大圖照模型的頭畫，再拿這張來量）')
 
 
 def face_item(name, P, angle, m, L=None):
@@ -1597,9 +1634,11 @@ FIX_WORDS = [
     (('耳朵',), '耳朵的位置和大小照底圖。', 'The place and size of the ears as in the base image.'),
     (('五官', '臉部位置', '臉的輪廓', '臉的位置'), '臉的位置、大小和朝向照底圖；眼睛、鼻子、嘴巴、下巴的位置照底圖。',
      'The place, size and direction of the face as in the base image; the eyes, nose, mouth and chin where the base image has them.'),
-    (('鏡像', '頭的輪廓（對正對面'), '頭和頭髮的外形照底圖（和正對面那一張左右對稱），髮髻的高度和大小照底圖。',
-     'The outline of the head and hair as in the base image (the mirror image of the photo from the opposite side); '
-     'the height and size of the bun as in the base image.'),
+    # not a bare 鏡像: the cause of an ankle pair (diagnose.py) says 「鏡像的兩張」 too, and an ankle fail was handed a line
+    # on the bun (Gemini avatar_001 v181 06_225deg_back_right: what it was to mend was the ankles). Nor the photo opposite:
+    # the lines are the base image's alone (the person, 2026-12-06: 「Text input 要嚴格要求 模型圖 線條要100%match」)
+    (('頭對模型的頭', '和模型的頭不重疊', '頭部放大圖鏡像', '頭的輪廓（對正對面'), '頭和頭髮的外形照底圖，髮髻的高度和大小照底圖。',
+     'The outline of the head and hair as in the base image; the height and size of the bun as in the base image.'),
     (('腳踝', '腳底', '腳的位置', '腳形'), '腳和腳踝照底圖畫：兩隻腳踝的寬度、兩腳站開的距離、腳的方向和腳底的高度都照底圖。',
      'Feet and ankles as in the base image: the width of both ankles, how far apart the feet stand, which way they point and '
      'the height of the soles.'),
@@ -1721,6 +1760,27 @@ def scene_en(n):
     return w
 
 
+# the lines are the model picture's, to the line; the other images give no shape (the person, 2026-12-06, after Gemini
+# avatar_001's full-body photos had drawn the bun of the photo before, not the model's, 7-10 % off its head at six angles:
+# 「Text input 要嚴格要求 模型圖 線條要100%match, input 2 / input 3 並沒有這樣的要求」)
+LINES_ZH = ('線條：只有第 1 張（模型圖）決定線條。人物、頭、頭髮和髮髻的外輪廓、衣服的邊，都要和第 1 張 100% 一樣，一條線都不差：'
+            '不畫小、不畫大、不移動。第 2、3 張不決定任何線條和形狀：只拿它們的臉、膚色、髮色和髮絲、衣服的顏色和布料。'
+            '它們的頭髮、髮髻、身體或衣服的形狀、大小、位置和第 1 張不一樣時，照第 1 張。')
+LINES_EN = ('Lines: only image 1 (the model picture) sets the lines. The outline of the person, of the head, the hair and the bun, '
+            'and the edges of the clothes match image 1 100 %, line for line: not smaller, not larger, not moved. Images 2 and 3 '
+            'set no line and no shape: take from them only the face, skin, hair colour and strands, and the colour and fabric of '
+            'the clothes. Where their hair, bun, body or clothes have another shape, size or place than image 1, follow image 1.')
+
+
+def model_first(images):
+    """whether the first image handed with a photo is a model picture (the model, its head, the photos laid on it), whose
+    lines the drawing is to keep; not a guide of the spec lines only"""
+    if not images:
+        return False
+    a, b = images[0]
+    return '模型' in f'{a}{b}' and '只有規格的線' not in f'{a}{b}'
+
+
 def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
     """the text handed to the image tool with photo n, in English, and its Chinese translation for the person (the person,
     2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖怎麼用」, 「給AI 生圖的是英文，給我review 補上中文翻譯」): what to do,
@@ -1731,6 +1791,8 @@ def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
     clean = lambda x: x.replace('**', '').strip()
     zh = [f'要做的事：{task}' + (f'上一次畫的問題：{clean(problem)}。' if problem else ''), '', '場景：' + scene, '',
           '交給你的圖：'] + [f'{i}. {clean(a)}：{clean(b)}' for i, (a, b) in enumerate(images, 1)]
+    if model_first(images):
+        zh += ['', LINES_ZH]
     if how:
         zh += ['', '怎麼照底圖畫：', clean(how)]
     if fixes:
@@ -1738,6 +1800,8 @@ def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
     en = en or {}
     e = [f'Task: {en.get("task", task)}', '', 'Scene: ' + scene_en(n), '', 'The images you are given:'] + [
         f'{i}. {clean(a)}: {clean(b)}' for i, (a, b) in enumerate(en.get('images', images), 1)]
+    if model_first(images):
+        e += ['', LINES_EN]
     if en.get('how'):
         e += ['', 'How to draw on the base image:', clean(en['how'])]
     if en.get('fixes'):
@@ -2182,7 +2246,9 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
                 if r['level'] != 'FAIL' or n in released or not r.get('limit'):
                     continue
                 d = P.digest(n)
-                seen = items.setdefault(n, {}).setdefault(r['item'], list(log.get(n, [])))   # a log from before: the photo's tries
+                # a log from before: the photo's tries; not for an item that came after them (FRESH_ITEMS), which would
+                # be eased on the first look by tries that never measured it
+                seen = items.setdefault(n, {}).setdefault(r['item'], [] if r['item'] in FRESH_ITEMS else list(log.get(n, [])))
                 k = max(0, len([x for x in seen if x != d]) - (MAX_TRIES - 1))
                 if k:
                     r['grown'] = round(GROW ** k, 2); r['limit'] = round(r['limit'] * GROW ** k, 2)

@@ -1384,6 +1384,44 @@ def test_the_words_for_the_image_tool_ask_for_the_model_outline_itself():
     assert '只是標記' not in t and 'only marks' not in t and '青色' not in t
 
 
+def test_a_full_body_head_off_the_model_head_goes_back(monkeypatch):
+    """decision 30 B (the person, 2026-12-06): a full-body photo whose head, enlarged 4 times, is off the model's head
+    by more than the close-ups' limit is drawn again (Gemini avatar_001 v181: the image tool's small bun, 7-10 %)"""
+    import cv2
+    H = 400
+    def head(bun):
+        im = np.full((H, H, 3), 255, np.uint8)
+        cv2.circle(im, (200, 150), 80, (90, 60, 40), -1); cv2.rectangle(im, (150, 220), (250, 400), (90, 60, 40), -1)
+        if bun:
+            cv2.circle(im, (300, 140), bun, (90, 60, 40), -1)
+        return im
+    ref = lambda im: cv2.cvtColor(im, cv2.COLOR_BGR2GRAY) < 245
+    monkeypatch.setattr(g, 'model_head', lambda P, a, L=None: head(60))
+    monkeypatch.setattr(g, 'head_reference', lambda P, a: (None, ref(head(25))))
+    r = g.head_model_item('06_225deg_back_right', None, 225)
+    assert r['item'] == '頭對模型的頭' and r['level'] == 'FAIL' and r['value'] > 5
+    assert g.fix_words([r['item']]) == ['頭和頭髮的外形照底圖，髮髻的高度和大小照底圖。']
+    assert g.fix_words([r['msg']]) == g.fix_words([r['item']])   # the stage hands its message, not its item
+    assert '頭對模型的頭' in g.FRESH_ITEMS          # tried afresh: not eased by the photo's tries for other items
+    monkeypatch.setattr(g, 'head_reference', lambda P, a: (None, ref(head(60))))
+    assert g.head_model_item('06_225deg_back_right', None, 225)['level'] == 'PASS'
+
+
+def test_the_words_hold_the_lines_to_the_model_picture_alone():
+    """the person, 2026-12-06: 「Text input 要嚴格要求 模型圖 線條要100%match, input 2 / input 3 並沒有這樣的要求」. Gemini
+    avatar_001 v181 06_225deg_back_right was told to take the hair of the photo before (its small bun) and, for an ankle
+    fail whose cause reads 「鏡像的兩張」, to draw the head like the photo opposite"""
+    w = g.tool_words('06_225deg_back_right', '重畫。', [('底圖 a', '模型（戴著頭髮）'), ('b', 'c')],
+                     en=dict(images=[('Base a', 'the model'), ('b', 'c')]))
+    assert g.LINES_EN in w and g.LINES_ZH in w and '100 %' in g.LINES_EN and '100%' in g.LINES_ZH
+    assert w.index('The images you are given') < w.index(g.LINES_EN)
+    frame = g.tool_words('06_225deg_back_right', '畫。', [('底圖 a', '只有規格的線（頭頂、腳底、中線）'), ('b', 'c')])
+    assert g.LINES_EN not in frame and g.LINES_ZH not in frame
+    ankle = ['不同角度看到的身體形狀不一致（鏡像的兩張、左右厚度或腳踝對不上）（腳踝 45° vs 225°）']
+    assert g.fix_words(ankle) == [next(z for k, z, e in g.FIX_WORDS if '腳踝' in k)]
+    assert all('opposite' not in e and '對稱' not in z for k, z, e in g.FIX_WORDS if '頭部放大圖鏡像' in k)
+
+
 def test_the_words_of_a_side_drawn_again_name_the_face_the_last_problem_and_the_other_side(synth_set, tmp_path):
     """Gemini avatar_001 v179, the right side drawn again at 20:54: the check found the side face 30 mm off the model, the
     words for the image tool said only "the outline on the model's edges"; the English task did not say what the last
