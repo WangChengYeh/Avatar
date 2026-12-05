@@ -1402,6 +1402,10 @@ def test_a_full_body_head_off_the_model_head_goes_back(monkeypatch):
     assert r['item'] == '頭對模型的頭' and r['level'] == 'FAIL' and r['value'] > 5
     assert g.fix_words([r['item']]) == ['頭和頭髮的外形照底圖，髮髻的高度和大小照底圖。']
     assert g.fix_words([r['msg']]) == g.fix_words([r['item']])   # the stage hands its message, not its item
+    look = g.use_en('長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情照它；髮型照模型圖（模型的頭髮和衣服是這個人物現在的樣子）')
+    look = g.use_en('長相表：這個人原本的樣子。臉、表情照它；**髮型、衣服的款式、身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**（模型的頭髮）')
+    assert look.startswith('a look sheet') and 'grey model' not in look     # not 「模型的頭」 for 「模型的頭髮」
+    assert 'not her hair style' in look and 'hair style and colour' not in look
     assert '頭對模型的頭' in g.FRESH_ITEMS          # tried afresh: not eased by the photo's tries for other items
     # and it sends back a locked photo too (the sides had passed gate 1 before), never the front one
     locked = dict(photo='03_090deg_left', item='頭對模型的頭', level='FAIL')

@@ -1715,6 +1715,13 @@ USES_EN = [
     ('底圖：模型圖，這個人物的模型從這張照片的相機看到的樣子', "the model picture: this figure's model as this photo's camera sees it; "
      'the shape of the body, its place, size and pose, the hair and the edges of the clothes all as in it'),
     ('身體照它的模型', 'the model the body follows; its place as its lines'),
+    # the look sheet as it is handed now: her hair style and the cut of her clothes are the model's (the English said
+    # "hair style ... as in it", the Chinese 「髮型…不要照它」)
+    ('髮型、衣服的款式、身材、姿勢、頭的大小、五官的位置不要照它', 'a look sheet: this person as she was, cut in three (the enlarged '
+     'head, the top, the trousers). Face, expression, brows, hair colour, skin, the colour and fabric of the clothes as in it; '
+     'not her hair style, the cut of her clothes, her build, pose, head size or where the features are: those follow the model '
+     "picture (the model's hair and clothes are how this person is now: where her fringe, the place of the bun, the neckline "
+     'or the trouser hems differ from the model, follow the model)'),
     ('身材、姿勢、頭的大小、五官的位置不要照它', 'a look sheet: this person as she was, cut in three (the enlarged head, the top, '
      'the trousers). Face, expression, brows, hair style and colour, skin, the cut and colour of the clothes as in it; not her '
      'build, pose, head size or where the features are: those follow the model picture'),
@@ -1743,7 +1750,10 @@ USES_EN = [
 
 def use_en(zh):
     """the English words of an image's use (USES_EN); the canvas note kept"""
-    w = next((e for k, e in USES_EN if k in zh), 'as its Chinese words say: ' + zh)
+    # 「模型的頭髮」 is not 「模型的頭」: a look sheet's words name the model's hair, and were handed to the image tool as
+    # "the model's head ... it is a grey model" (found on the redraw-all order of Gemini avatar_001, 2026-12-06)
+    zz = zh.replace('模型的頭髮', '模型之頭髮')
+    w = next((e for k, e in USES_EN if k in zz), 'as its Chinese words say: ' + zh)
     return w + (' (on a canvas as large as the base image: the size and place of the person as in the base image too)'
                 if '放在和底圖一樣大的畫布上' in zh else '')
 
