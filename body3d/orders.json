@@ -68,7 +68,7 @@
    "low20_315deg"
   ],
   "face": {
-   "id": "r1",
+   "id": "r1+e3",
    "targets": {
     "head/head-fat-decr": 0.6,
     "chin/chin-width-incr": 0.178,
@@ -123,8 +123,21 @@
     "expression/units/asian/mouth-retraction": 0.35,
     "head/head-invertedtriangular": 0.332,
     "chin/chin-triangle": 0.6,
-    "expression/units/asian/mouth-corner-puller": 0.45
-   }
+    "expression/units/asian/mouth-corner-puller": 0.45,
+    "ears/l-ear-scale-incr": 0.79,
+    "ears/r-ear-scale-incr": 0.79,
+    "ears/l-ear-scale-vert-decr": 0.723,
+    "ears/r-ear-scale-vert-decr": 0.723,
+    "ears/l-ear-trans-up": 0.071,
+    "ears/r-ear-trans-up": 0.071,
+    "ears/l-ear-rot-forward": 1.0,
+    "ears/r-ear-rot-forward": 1.0,
+    "ears/l-ear-wing-decr": 0.183,
+    "ears/r-ear-wing-decr": 0.183,
+    "ears/l-ear-lobe-incr": 0.094,
+    "ears/r-ear-lobe-incr": 0.094
+   },
+   "ears_why": "決定 24 A（人在控制台選的）：r1 的臉不動，只調耳朵（正面頭部放大圖裡耳朵的外緣，5.0 → 4.1 mm）。Claude 看過五個角度的對照圖、模型本身、上色後的成品（v163 在本機重建，第 4 關 8 FAIL 和原本一樣）。"
   },
   "ease_to": 1,
   "ease_straight": true,
