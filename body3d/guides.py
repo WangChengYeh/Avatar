@@ -103,6 +103,19 @@ GROW = 1.2
 # items added after photos had been tried for others: their tries start with the item (decision 30 B, 2026-12-06: the
 # full-body heads of Gemini avatar_001 v181 were eased 1.73 times on the first look, 45° passing at 8.1 % for 5)
 FRESH_ITEMS = ('頭對模型的頭',)
+# items that send back a photo even when it is locked (released, kept, or passed gate 1 before: next_step.locked_photos),
+# the front photo always excepted. Decision 30 B (the person, 2026-12-06: 「讓六張全身照照模型的髮髻重畫」): Gemini
+# avatar_001's two side photos had passed gate 1 in an earlier version, 10.2 % off the model's head, and were locked:
+# the new item measured them and sent them nowhere
+UNLOCKS = ('頭對模型的頭',)
+
+
+def sends_back(r, released=(), stale=()):
+    """whether a stage result sends its photo back to be drawn again"""
+    if r['level'] != 'FAIL':
+        return False
+    n = r['photo']
+    return n not in released or r['item'] == '大小' or n in stale or (r['item'] in UNLOCKS and n != FULL[0])
 
 # what "followed the line" means. Calibrated on the two perfect sets (renders of known models with the spec cameras:
 # luna-v1, synth) and on what the AI drew without guides (Gemini avatar_001 v015, ChatGPT avatar_001 R83):
@@ -706,7 +719,7 @@ def check_level(P, angle, L, stance=False):
         r_ = face_item(name, P, angle, head_reference(P, angle)[1])
         if r_:
             out.append(r_)
-    if stance and angle != 0:
+    if stance and angle != 0 and wears_hair():      # a model without a hair (the template) has no bun to be held to
         r_ = head_model_item(name, P, angle)
         if r_:
             out.append(r_)
@@ -1668,7 +1681,13 @@ AGAIN_EN = ('The last drawing did not follow the base image; what it got wrong i
 FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, place and size of the person as in the base image.')
 # the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
 # fits; the Chinese stays in the translation for the person
+IMPROVE_USE = ('要改善的圖：上一次畫的這一張，現在的樣子：這個人的臉、膚色、髮色和髮絲、衣服的顏色和布料照它（同一個人），'
+               '頭髮、髮髻、身體和衣服的形狀不照它，照底圖；它錯的地方照下面「要修的」改；它的光不要照，光照場景第 2 條')
 USES_EN = [
+    ('要改善的圖：上一次畫的這一張', "the photo to improve: the last drawing of this photo, as it is now: this person's face, skin, hair "
+     'colour and strands, the colour and fabric of the clothes as in it (the same person); not the shape of its hair, bun, body or '
+     'clothes: those follow the base image; mend what it got wrong as said under "What to fix"; do not take its light: the light is '
+     "the scene's"),
     ('同角度的水平全身照（最接近的、之前畫好的圖）', 'the level full-body photo of the same angle (the nearest drawing made before): '
      "this person, the skin, hair colour, the colour and fabric of the clothes as in it; it is taken level: not its camera tilt, "
      'framing or size, those follow the base image; do not hand this photo back'),
@@ -1696,6 +1715,13 @@ USES_EN = [
     ('底圖：模型圖，這個人物的模型從這張照片的相機看到的樣子', "the model picture: this figure's model as this photo's camera sees it; "
      'the shape of the body, its place, size and pose, the hair and the edges of the clothes all as in it'),
     ('身體照它的模型', 'the model the body follows; its place as its lines'),
+    # the look sheet as it is handed now: her hair style and the cut of her clothes are the model's (the English said
+    # "hair style ... as in it", the Chinese 「髮型…不要照它」)
+    ('髮型、衣服的款式、身材、姿勢、頭的大小、五官的位置不要照它', 'a look sheet: this person as she was, cut in three (the enlarged '
+     'head, the top, the trousers). Face, expression, brows, hair colour, skin, the colour and fabric of the clothes as in it; '
+     'not her hair style, the cut of her clothes, her build, pose, head size or where the features are: those follow the model '
+     "picture (the model's hair and clothes are how this person is now: where her fringe, the place of the bun, the neckline "
+     'or the trouser hems differ from the model, follow the model)'),
     ('身材、姿勢、頭的大小、五官的位置不要照它', 'a look sheet: this person as she was, cut in three (the enlarged head, the top, '
      'the trousers). Face, expression, brows, hair style and colour, skin, the cut and colour of the clothes as in it; not her '
      'build, pose, head size or where the features are: those follow the model picture'),
@@ -1724,7 +1750,10 @@ USES_EN = [
 
 def use_en(zh):
     """the English words of an image's use (USES_EN); the canvas note kept"""
-    w = next((e for k, e in USES_EN if k in zh), 'as its Chinese words say: ' + zh)
+    # 「模型的頭髮」 is not 「模型的頭」: a look sheet's words name the model's hair, and were handed to the image tool as
+    # "the model's head ... it is a grey model" (found on the redraw-all order of Gemini avatar_001, 2026-12-06)
+    zz = zh.replace('模型的頭髮', '模型之頭髮')
+    w = next((e for k, e in USES_EN if k in zz), 'as its Chinese words say: ' + zh)
     return w + (' (on a canvas as large as the base image: the size and place of the person as in the base image too)'
                 if '放在和底圖一樣大的畫布上' in zh else '')
 
@@ -1930,6 +1959,15 @@ def worn_words(text):
     for a, b in WORN_WORDS:
         text = text.replace(a, b)
     return text
+
+
+def wears_hair():
+    """the model wears a hair (model_wear)"""
+    try:
+        import shape_guide
+        return bool((shape_guide.WEAR or {}).get('hair'))
+    except Exception:
+        return False
 
 
 def wears():
@@ -2264,8 +2302,7 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
                               msg='這一張是照 ' + '、'.join(why) + ' 畫的，'
                                   + ('它們之後改過了' if len(why) > 1 else '模型之後改過了' if why == ['模型'] else '那一張之後改過了')
                                   + '：這一張也要照新的重畫')]
-        bad = sorted({r['photo'] for r in res if r['level'] == 'FAIL' and (r['photo'] not in released or r['item'] == '大小'
-                                                                          or r['photo'] in stale)})
+        bad = sorted({r['photo'] for r in res if sends_back(r, released, stale)})
         redo = []
         for n in bad:
             tries = log.setdefault(n, [])
@@ -2715,6 +2752,12 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             hand[n] = [h for h in hand[n] if os.path.basename(h[0]) not in ('head_000deg.jpg',) or n != 'head_000deg']
                     except Exception:
                         pass
+                # drawn again: images 1 and 2 as the first time, the third the photo to improve (the person, 2026-12-05:
+                # 「重畫就是把第三張換成現有的，要改善的圖」), the front and the back excepted (「正面背面，不能套用要改善的圖」).
+                # A stage redraw kept the first time's third (Gemini avatar_001 v181, the left side: the back photo)
+                own_ = os.path.join(os.path.abspath(photos), n + '.jpg')
+                if n in fails and n not in (FULL[0], FULL[180]) and os.path.isfile(own_):
+                    hand[n] = [h for h in hand[n] if h[0] != own_][:MAX_IMAGES - 1] + [(own_, IMPROVE_USE)]
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
