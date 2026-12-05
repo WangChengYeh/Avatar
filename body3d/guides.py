@@ -1710,6 +1710,13 @@ USES_EN = [
     ('已經畫好的水平照貼到模型上', 'the level photos already drawn, laid on the model and seen from this angle; draw on it'),
     ('模型（戴著頭髮、穿著衣服）從這張照片的相機', "the model, wearing its hair and clothes, as this photo's camera sees it: place, size, "
      'pose, the hair and the edges of the clothes as in it'),
+    # ChatGPT avatar_001 v160, 2026-12-06: five front photos, each with a fringe the model does not have, the first one
+    # larger than the model and off its place: "make the front photo from it" never said to draw on it in place
+    ('頭髮照它：沒有瀏海', 'the model picture: draw the front photo on it in place: the outline of the person, her place, size, '
+     'pose and build, and where the features are, all as in it; her hair as in it: no fringe, the forehead bare, the hair drawn '
+     "back into the model's bun"),
+    ('直接拿它生成正面照：在它上面原地畫', 'the model picture: draw the front photo on it in place: the outline of the person, her '
+     'place, size, pose and build, and where the features are, all as in it'),
     ('直接拿它生成正面照', 'the model picture: make the front photo from it (pose, build and where the features are as in it)'),
     ('同角度全身照的頭放大 4 倍', 'the full-body photo of the same angle with its head enlarged 4 times: only make the details sharp'),
     ('底圖：模型圖，這個人物的模型從這張照片的相機看到的樣子', "the model picture: this figure's model as this photo's camera sees it; "
@@ -1721,7 +1728,8 @@ USES_EN = [
      'head, the top, the trousers). Face, expression, brows, hair colour, skin, the colour and fabric of the clothes as in it; '
      'not her hair style, the cut of her clothes, her build, pose, head size or where the features are: those follow the model '
      "picture (the model's hair and clothes are how this person is now: where her fringe, the place of the bun, the neckline "
-     'or the trouser hems differ from the model, follow the model)'),
+     'or the trouser hems differ from the model, follow the model). She has no fringe now: do not copy the fringe in this '
+     'sheet; the forehead is bare'),
     ('身材、姿勢、頭的大小、五官的位置不要照它', 'a look sheet: this person as she was, cut in three (the enlarged head, the top, '
      'the trousers). Face, expression, brows, hair style and colour, skin, the cut and colour of the clothes as in it; not her '
      'build, pose, head size or where the features are: those follow the model picture'),
@@ -2763,7 +2771,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 hand[n] = [(os.path.join(os.path.abspath(out), tool), '底圖：只有規格的線（頭頂、腳底、中線），人物站在線上' if kind == 'frame'
                             else '底圖：已經畫好的水平照貼到模型上、從這個角度看的樣子，照它畫' if kind == 'pasted'
                             else '底圖：模型（戴著頭髮、穿著衣服）從這張照片的相機看到的樣子，位置、大小、姿勢、頭髮和衣服的邊都照它' if kind == 'whole'
-                            else '底圖：模型圖，直接拿它生成正面照（姿勢、身材、五官的位置照它）' if kind == 'first'
+                            else ('底圖：模型圖，直接拿它生成正面照：在它上面原地畫，人的外形、位置、大小、姿勢、身材、五官的位置都照它'
+                                  + ('；頭髮照它：沒有瀏海，額頭露出來，頭髮往後梳成模型的髮髻' if wears_hair() else '')) if kind == 'first'
                             else '底圖：同角度全身照的頭放大 4 倍，只補細節' if kind == 'head'
                             else '底圖：模型圖，這個人物的模型從這張照片的相機看到的樣子，身體的外形、位置、大小、姿勢、頭髮和衣服的邊都照它')] + more
                 if st['key'] == 'heads':

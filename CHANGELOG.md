@@ -4,6 +4,12 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 正面照的話：在模型圖上原地畫、沒有瀏海（body3d 2.66.54，2026-12-06）
+
+- **問題**：ChatGPT avatar_001 v160 畫了 5 張正面照都沒過（五官 49.6、15.0、11.8、11.9、13.4 mm，門檻 9），停在 STOP。疊在模型圖上看：第 1 張人畫大、位置偏；5 張都有瀏海，模型沒有。交給生圖工具的話，第 1 張只寫 "make the front photo from it"，沒說在它上面原地畫；瀏海只在長相表那一句的括號裡帶過。
+- **修正**：正面照底圖的話改成「在它上面原地畫，人的外形、位置、大小、姿勢、身材、五官的位置都照它」，模型戴頭髮時加「沒有瀏海，額頭露出來，頭髮往後梳成模型的髮髻」（中英文）；長相表的英文加 "She has no fringe now: do not copy the fringe in this sheet; the forehead is bare"。
+- **測試**：`test_a_full_body_head_off_the_model_head_goes_back` 加這幾句。
+
 ## 沒對上模型的正面照也打包成 fail（body3d 2.66.53，2026-12-06）
 
 - **問題**：ChatGPT avatar_001 v160 第 1 張正面照沒對上凍結的模型（外形 16.8 mm、五官 49.6 mm），next_step 把它移到 `front_tries/`，沒有像其他照片一樣打包到 `vNNN/fails/`，雲端硬碟上看不到。人：「Where is the dir fails」。
