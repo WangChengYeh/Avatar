@@ -118,3 +118,14 @@ def test_the_models_face_edge_is_where_mediapipe_sees_it_not_its_fixed_points():
     assert 'EDGE_SEEN = True' in fuse and 'face_points.seen_oval(V, faces, body, Tl' in fuse    # and the rebuild's warp of the head
     left = d1[sd][side < 0, 0]; right = d1[sd][side > 0, 0]
     assert np.ptp(left) == 0 and np.ptp(right) == 0 and abs(left[0] + right[0]) < 1e-9   # one value, out on both sides alike: the face does not slide
+
+
+def test_the_face_fit_has_her_ears():
+    """the person, 2026-12-05: 「模型的耳朵沒有調整？」. The fit has the ears' sliders (size, height, place, turn, how far
+    they stand out, the lobe), with a term that sees them: their outline against the background in the front close-up,
+    from the eyes down to under the nose. The cap stays (decision 24 A: lifted, the face aged)"""
+    src = open(os.path.join(os.path.dirname(__file__), '..', 'body3d', 'model_face.py'), encoding='utf-8').read()
+    for k in ('ear-scale', 'ear-v', 'ear-y', 'ear-z', 'ear-rot', 'ear-wing', 'ear-lobe'):
+        assert f"'{k}':L2('ears/" in src
+    assert 'def ears(W)' in src and '[EW*np.clip(ears(W), -20, 20)]' in src and "ears front" in src
+    assert "CAP = float(os.environ.get('FACE_CAP', 0.8))" in src

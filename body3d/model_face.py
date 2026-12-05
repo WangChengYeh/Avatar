@@ -49,6 +49,11 @@ ONE = ONE | {'smile','retract'}
 S.update({'eye-push1':L2('eyes/{s}-eye-push1-out','eyes/{s}-eye-push1-in'), 'eye-push2':L2('eyes/{s}-eye-push2-out','eyes/{s}-eye-push2-in'),
  'eye-bag':L2('eyes/{s}-eye-bag-out','eyes/{s}-eye-bag-in'), 'brow-z':P2('eyebrows/eyebrows-trans-forward','eyebrows/eyebrows-trans-backward'),
  'brow-angle':P2('eyebrows/eyebrows-angle-up','eyebrows/eyebrows-angle-down')})       # the depth of the eye socket, the brow ridge
+# her ears (the person, 2026-12-05: 「模型的耳朵沒有調整？」): seen against the background in the front close-up only
+S.update({'ear-scale':L2('ears/{s}-ear-scale-incr','ears/{s}-ear-scale-decr'), 'ear-v':L2('ears/{s}-ear-scale-vert-incr','ears/{s}-ear-scale-vert-decr'),
+ 'ear-y':L2('ears/{s}-ear-trans-up','ears/{s}-ear-trans-down'), 'ear-z':L2('ears/{s}-ear-trans-forward','ears/{s}-ear-trans-backward'),
+ 'ear-rot':L2('ears/{s}-ear-rot-forward','ears/{s}-ear-rot-backward'), 'ear-wing':L2('ears/{s}-ear-wing-incr','ears/{s}-ear-wing-decr'),
+ 'ear-lobe':L2('ears/{s}-ear-lobe-incr','ears/{s}-ear-lobe-decr')})
 SKIP = ('head-angle','head-back'); names = [k for k in S if not k.startswith(SKIP)]
 CAP = 0.6
 fr = mb._Frame(os.path.join(work,'mh_prep.npz'), 1024)
@@ -188,6 +193,16 @@ for n in PH:                                                           # rows an
     a = int(n[5:8]); both = a in (0, 180); top = rn[0] if a in (0, 135, 180, 225) else rn[1]       # from the nose down where hair and ears sit above
     dirs = (1.0, -1.0) if both else ((1.0,) if cn[0] > cb[0] else (-1.0,))
     rows = np.linspace(top, rn[2] + 0.020*c['s'], 60); PLAN[n] = [(d, rows, edge(PH[n], rows, d)) for d in dirs]
+# her ears against the background in the front close-up, from the eyes down to under the nose, both sides
+EW = float(os.environ.get('FACE_EAR', 1.0))
+def _ear_plan():
+    c = cams['head_000deg']; _, rr = camera.project(L0_[[33, 263, 2]], c)
+    rows = np.linspace(min(rr[0], rr[1]), rr[2], 30)
+    return [(d, rows, edge(PH['head_000deg'], rows, d)) for d in (1.0, -1.0)]
+EAR_PLAN = _ear_plan()
+def ears(W):
+    c = cams['head_000deg']; mm = model_mask(W, c, PH['head_000deg'].shape)
+    return np.concatenate([np.nan_to_num(d*(edge(mm, rows, d) - ph)/c['s']*1000) for d, rows, ph in EAR_PLAN])
 OV = np.unique(fd['oval']); LIPS = np.array([61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185]); OW = 0.1*LW; OW[OV] = 1.5; OW[LIPS] = 1.5; CHIN = OV[np.argsort(px[OV,1])[:11]]; OW[CHIN] = 2.5
 def lips45(Lm):
     out = []
@@ -242,7 +257,7 @@ def outl(W, n):
     return np.concatenate([np.nan_to_num(d*(edge(mm, rows, d) - ph)/c['s']*1000) for d, rows, ph in PLAN[n]])
 def resid(w, dz, views=USE):
     W = place(fr.mesh(w, S), dz); Lm = landmarks(W)
-    return np.concatenate([np.clip(outl(W, n), -20, 20) for n in views] + [FW*np.clip(outl(W, g), -20, 20) for g in GUARD] + [(FW*OW[:,None]*1000*(Lm[:,:2] + OVB - px)).ravel(), 1.0*lips45(Lm)] + [TW*(FW if n in GUARD else 1.0)*turn_res(W, n)[0] for n in USE + GUARD])
+    return np.concatenate([np.clip(outl(W, n), -20, 20) for n in views] + [FW*np.clip(outl(W, g), -20, 20) for g in GUARD] + [(FW*OW[:,None]*1000*(Lm[:,:2] + OVB - px)).ravel(), 1.0*lips45(Lm)] + [TW*(FW if n in GUARD else 1.0)*turn_res(W, n)[0] for n in USE + GUARD] + [EW*np.clip(ears(W), -20, 20)])
 def say(tag, w, dz):
     W = place(fr.mesh(w, S), dz); t = []
     for n in GUARD + USE + CHECK:
@@ -250,6 +265,7 @@ def say(tag, w, dz):
     tr = np.concatenate([turn_res(W, n)[0] for n in USE + GUARD]).reshape(-1,2); th = np.hypot(*tr.T); t.insert(0, f'turning points ({len(th)}) {np.median(th):.1f}/{th.max():.1f}')
     Lm_ = landmarks(W); l0 = 1000*np.hypot(*(Lm_[LIPS,:2] - px[LIPS]).T); c0_ = 1000*np.hypot(*(Lm_[CHIN,:2] - px[CHIN]).T); l45 = np.hypot(*lips45(Lm_).reshape(-1,2).T); t.insert(0, f'lips front {np.median(l0):.1f}/{l0.max():.1f} chin front {np.median(c0_):.1f}/{c0_.max():.1f} lips+chin 45 {np.median(l45):.1f}/{np.percentile(l45,90):.1f}')
     o = 1000*np.hypot(*(landmarks(W)[OV,:2] + OVB[OV] - px[OV]).T); t.insert(0, f'front face shape {np.median(o):.1f}/{np.percentile(o, 90):.1f}')
+    e_ = np.abs(ears(W)); t.append(f'ears front {np.median(e_):.1f}/{np.percentile(e_, 90):.1f}')
     if SEEN:                                           # how much wider the model's face is than hers, a side, as MediaPipe sees both
         Lw = landmarks(W)[:, :2] + OVB; mid = (px[33, 0] + px[263, 0]) / 2; sd = OV[np.abs(px[OV, 0] - mid) > 0.035]
         t.insert(1, f'face wider a side {1000*np.median((Lw[sd, 0] - px[sd, 0])*np.sign(px[sd, 0] - mid)):+.1f}')
@@ -323,7 +339,7 @@ def turn_res(W, n, mm=None):
 # FACE_PCLIP: a point's distance is cut at this many mm (at 10 the sides' under-nose, 13-19 mm off, had no gradient; c5)
 FW = float(os.environ.get('FACE_FRONT', 1.0)); PCLIP = float(os.environ.get('FACE_PCLIP', 10)); TRUST = 4.0; CAP = float(os.environ.get('FACE_CAP', 0.8)); TW = 3.0
 SOFT_CAP = {'laugh-lines': 0.25, 'retract': 0.35, 'smile': 0.45}   # pushed further the face looks old (2026-12-04, round 1)
-HI = np.array([min(CAP, SOFT_CAP.get(k, CAP)) for k in names])      # FACE_CAP: how far any slider may go (0.6 keeps the face pretty, 2026-12-04)
+HI = np.array([min(CAP, SOFT_CAP.get(k, CAP)) for k in names])      # FACE_CAP: how far any slider may go. 0.6 keeps the face pretty (2026-12-04); lifted to the whole range on 2026-12-05 the face aged (cheeks in lumps, deep laugh lines) and the person kept r1 (decision 24 A)
 # no slider may move the face the way it ages (2026-12-04, ChatGPT c3: double chin, hollow cheeks, laugh lines, mouth corners down)
 _AGE = {'neck-double': (-1, 0), 'cheek-vol': (0, 1), 'laugh-lines': (0, 1), 'mouth-angles': (0, 1), 'eye-bag': (0, 1e-6)}
 for _k in [k for k in os.environ.get('FACE_HOLD', '').split(',') if k]: _AGE[_k] = (0, 1e-6)   # sliders that change the skull and so the hair, which no face term sees
