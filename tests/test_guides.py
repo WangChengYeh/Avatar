@@ -1353,3 +1353,14 @@ def test_every_drawing_sent_back_is_kept_with_what_it_was_drawn_from(synth_set, 
     assert len(up) == 1 and '/fails/' + kept[0] in up[0] and '.uploaded' in up[0]
     open(os.path.join(d, '.uploaded'), 'w').close()
     assert ns_.fail_uploads(ws, 1) == []                                                   # put on the Drive once
+
+
+def test_the_words_for_the_image_tool_ask_for_the_model_outline_itself():
+    """the person, 2026-12-05, of low20_090deg (its chest drawn 2 cm flatter than the model and the side photo, the
+    most of the 4.7 % it cut from the level ring's hull): 「給生圖的文字是什麼？沒要求要跟模型底圖輪廓完全一樣」, and chose to
+    add it. The words handed to the image tool on a model's picture said "same place, same size" and called the
+    teal points "only marks"; they now ask for the outline itself, in both languages"""
+    t = g.SAY['whole_prompt']
+    assert '人物的外輪廓要和底圖一模一樣' in t and '不可以畫在點的裡面（畫扁、畫瘦）' in t and '胸和臀的形狀照底圖' in t
+    assert 'The outline of the person must be exactly' in t and 'never inside them (flatter, thinner)' in t
+    assert '只是標記' not in t and 'only marks' not in t
