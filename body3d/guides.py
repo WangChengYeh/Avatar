@@ -2909,6 +2909,17 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                          for i, (path, what) in enumerate(hand[n])]
                 shown_en = [(('Base image ' if i == 0 else 'Image ') + f'`{os.path.basename(path)}`', use_en(hair_words(worn_words(what))))
                             for i, (path, what) in enumerate(hand[n])]
+                if canvas and shown:
+                    # the match is in pixels on the canvas the tool draws on (the person, 2026-12-06: 「ChatGPT 會有畫布大小不
+                    # 一樣的問題，所以我們是以pixel 為單位定義match 模型圖，text input 要把這個描述清楚」)
+                    fr_ = P.image(FULL[0]).shape[0] if P.has(FULL[0]) else canvas
+                    m_ = (canvas - fr_) // 2
+                    shown[0] = (shown[0][0], shown[0][1] + f'（底圖是 {canvas} × {canvas} 像素，照片是中間的 {fr_} × {fr_}，外圍四邊各 {m_} 像素留白：'
+                                f'畫出來的圖也是 {canvas} × {canvas}，人物的每一條線都在底圖同一個像素的位置，不縮放、不移動；外圍留白，之後裁掉）')
+                    shown_en[0] = (shown_en[0][0], shown_en[0][1] + f' (the base image is {canvas} x {canvas} pixels; the photo is its middle '
+                                   f'{fr_} x {fr_}, a white margin of {m_} pixels on each side. Draw at {canvas} x {canvas}: every line of the '
+                                   'person on the very pixel where the base image has it, not scaled, not moved; the margin stays white and is '
+                                   'cut off afterwards)')
                 lines += ['（連同上面這幾張圖交出去；上面的說明是給你看的。）', '',
                           tool_words(n, ('重畫' if n in fails else '畫') + f'一張照片（{n}）。', shown,
                                      prompt_body(prompt) if prompt else None, fix_words(fails.get(n, [])),
