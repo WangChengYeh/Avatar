@@ -239,7 +239,14 @@ def orders():
     act on next_step only, not on messages or comments (docs/Handoff.md), so an instruction for one avatar goes here.
     {"do": "staged", "id": ..., "why": ...}: redraw in stages, keeping every photo that follows its
     lines (guides.py finds the first stage that does not).
-    "keep": [photo names]: only these are copied into the new version, the rest is drawn again on the guides;
+    "keep": [photo names]: only these are copied into the new version, and locked: the stage checks never send them
+    back (the person, 2026-12-05: 「Keep 是要鎖住」); the rest is drawn again on the guides;
+    "redraw": [photo names] or true (every photo but the front one): drawn again, whatever they measure (the person,
+    2026-12-05: 「需要一個 force 強制更新」「這裡的 force 就是強制重畫」「changed force to redraw」): not copied into the
+    new version when the order starts (a new id), kept or not, their tries set aside, and never locked. Not the front
+    photo (front_redo);
+    "depend": true: a photo whose sources (guides.references) were drawn again after it passed is drawn again too,
+    kept or not (「再加一個 depend，就是前面的有改就要更新」);
     "keep": []: none is copied, all 33 are drawn again from the front photo (the old one is kept as LOOK).
     "stance": true: drawn on the template (the left side photo is measured against the template's side outline)
     "model": {"cup": "F", "kg": 45, "cm": 165, "hair": ..., "top": ..., "bottom": ..., "colours": {...}}: the build of
@@ -363,6 +370,27 @@ def settled_photos(ws, n, photos):
                 pass
         return same
     return []
+
+
+def forced(order):
+    """the photos an order draws again whatever they measure (the person, 2026-12-05: 「Keep 是要鎖住，需要一個 force
+    強制更新」「這裡的 force 就是強制重畫」「changed force to redraw」): its "redraw", a list of photo names or true for
+    every photo but the front one (a released front photo has its own way back, front_redo)"""
+    f = (order or {}).get('redraw')
+    return (set(ALL33[1:]) if f is True else set(f or [])) - {ALL33[0]}
+
+
+def locked_photos(ws, n, photos, state, order=None):
+    """the photos of version n that the stage checks measure but never send back: the released front photo, the
+    photos an earlier version passed gate 1 with (settled_photos), and the photos the order keeps. The person,
+    2026-12-05: 「Keep 是要鎖住，需要一個 force 強制更新」: an order's "keep" locks what it copies; what it forces is not
+    copied at all (drawn again when the order starts) and never locked"""
+    order = order or {}
+    locked = set(settled_photos(ws, n, photos)) | set(order.get('keep') or [])
+    locked -= forced(order)
+    if front_released(ws, n, photos, state):
+        locked.add(ALL33[0])
+    return sorted(locked)
 
 
 def front_released(ws, n, photos, state):
@@ -588,8 +616,9 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                          model=model, cache=os.path.join(ws, 'model'),
                          look=dict(sheet=sheet if os.path.isfile(sheet) else None,
                                    heads=old_heads if os.path.isdir(old_heads) else None),
-                         released=sorted(set(([ALL33[0]] if front_released(ws, n, photos, state) else []) + settled_photos(ws, n, photos))),
-                         canvas=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'))
+                         released=locked_photos(ws, n, photos, state, orders().get(f'{(agent or "").lower()}/{avatar}')),
+                         canvas=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'),
+                         depend=bool((orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('depend')))
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
         import traceback
         agent = {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(os.path.basename(os.path.dirname(ws)).lower(), 'executor')
@@ -1179,7 +1208,8 @@ def decide(ws, avatar, agent, name, template, state):
         new = vdir(ws, cn + 1)
         state['staged'] = dict(order=order['id'], version=cn + 1, stance=bool(order.get('stance')), follow=bool(order.get('follow')))
         unlock_for_wear(ws, state, order, cn + 1)       # another hair or other clothes: the model fitted before is not this figure's
-        if order.get('keep') is not None:              # none kept, or only the photos that define her: the rest is drawn anew
+        force_ = forced(order)
+        if order.get('keep') is not None or force_:     # none kept, only the photos that define her, or some forced: drawn anew
             # drawn again from the front photo: the tries of the photos drawn before are not this set's (Gemini's v038
             # front photo was let through on its first try: three tries were left in the log from v033)
             # ... but the photos that are kept are the same photos: what was tried on them stays. Set aside with the
@@ -1190,16 +1220,21 @@ def decide(ws, avatar, agent, name, template, state):
             if os.path.exists(log_):
                 old_ = load(log_, {}) or {}
                 shutil.copyfile(log_, os.path.join(ws, f'stage_log_before_v{cn + 1:03d}.json'))
-                keep_ = order.get('keep') or []
-                new_ = {k: v for k, v in old_.items() if k in keep_}
+                if order.get('keep') is not None:
+                    keep_ = [k for k in order.get('keep') or [] if k not in force_]
+                    stays = lambda k: k in keep_
+                else:                                  # everything copied but what is forced
+                    stays = lambda k: k not in force_
+                new_ = {k: v for k, v in old_.items() if k != '#items' and stays(k)}
                 if isinstance(old_.get('#items'), dict):          # per item, what each kept photo missed (guides.ITEMS)
-                    new_['#items'] = {k: v for k, v in old_['#items'].items() if k in keep_}
+                    new_['#items'] = {k: v for k, v in old_['#items'].items() if stays(k)}
                 json.dump(new_, open(log_, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         state['rounds_from'] = cn + 1                  # a new order from Claude: its rounds are counted from here
         state['waiting'] = None                        # a new order is Claude's answer to whatever the avatar waited for
         if (state.get('report_to') or {}).get('kind') == 'issue':
             state.pop('report_to')                     # the issues are closed: reports go to the Drive's message/
         keep = order.get('keep')
+        kept = [k for k in (keep or []) if k not in force_]     # what is copied: the kept photos that are not forced
         given_look = os.path.join(ws, order['look']) if order.get('look') else None
         if keep is not None and not keep:              # nothing is kept: all 33 are drawn again, the front photo first
             import state_page
@@ -1207,26 +1242,29 @@ def decide(ws, avatar, agent, name, template, state):
                                           + f' {os.path.basename(new)} 不複製任何照片；舊的正面照和 8 張舊的頭部放大圖只留一份當長相的參考（不是輪廓，不要照它的站姿）',
                         steps=[f'mkdir -p {q(new + "/photos")} && ' + look_copy(vs, photos, new, given_look), me])
         if keep:                                       # only the photos that define the figure; the rest is drawn again
-            copy = ' '.join(q(os.path.join(photos, k + '.jpg')) for k in keep)
+            copy = ' '.join(q(os.path.join(photos, k + '.jpg')) for k in kept)
             # the front photo drawn again with the rest kept (the person, 2026-12-04: 「應該是標準的1.1 到1.5」): it gets
             # her look the way a figure drawn again from nothing does. Without it the image tool had the model's five
             # sides alone to draw her from
-            front_again = ALL33[0] not in keep
+            front_again = ALL33[0] not in kept
             return dict(state='DRAW', why='Claude 要這個 avatar 照新的輪廓圖重畫：' + order.get('why', '')
-                                          + f' 只把 {"、".join(keep)} 複製到 {os.path.basename(new)}（它們是這個人物的定義，不要重畫），'
-                                          '其餘的照片下一步起一段一段照輪廓圖畫'
+                                          + (f' 只把 {"、".join(kept)} 複製到 {os.path.basename(new)}（它們是這個人物的定義，不要重畫），' if kept else
+                                             f' {os.path.basename(new)} 不複製任何照片（要留的都列在強制重畫裡），')
+                                          + '其餘的照片下一步起一段一段照輪廓圖畫'
                                           + (('；她原本的長相圖留一份當長相的參考（不是輪廓，不要照它的站姿）' if given_look else
                                               '；舊的正面照和舊的頭部放大圖只留一份當長相的參考（不是輪廓，不要照它的站姿）') if front_again else ''),
-                        steps=[f'mkdir -p {q(new + "/photos")} && cp {copy} {q(new + "/photos")}/'
+                        steps=[f'mkdir -p {q(new + "/photos")}' + (f' && cp {copy} {q(new + "/photos")}/' if kept else '')
                                + (' && ' + look_copy(vs, photos, new, given_look) if front_again else ''), me])
         src = photos
         if order.get('from') and has_photos(os.path.join(vdir(ws, int(order['from'])), 'photos')):
             # Claude names the version to go on from (Gemini: v039, its 33 photos as the image tool gave them; the
             # later versions hold enlarged copies that do not count)
             src = os.path.join(vdir(ws, int(order['from'])), 'photos')
+        drop = ' '.join(q(os.path.join(new, 'photos', k + '.jpg')) for k in sorted(force_))
         return dict(state='DRAW', why='Claude 的指令：' + order.get('why', '')
-                                      + f' 先把 {os.path.basename(os.path.dirname(src))} 的照片複製到 {os.path.basename(new)}，下一步會告訴你哪幾張要照輪廓圖重畫',
-                    steps=[f'mkdir -p {q(new + "/photos")} && cp {q(src)}/*.jpg {q(new + "/photos")}/', me])
+                                      + f' 先把 {os.path.basename(os.path.dirname(src))} 的照片複製到 {os.path.basename(new)}'
+                                      + (f'（強制重畫的 {"、".join(sorted(force_))} 不留）' if force_ else '') + '，下一步會告訴你哪幾張要照輪廓圖重畫',
+                    steps=[f'mkdir -p {q(new + "/photos")} && cp {q(src)}/*.jpg {q(new + "/photos")}/' + (f' && rm -f {drop}' if drop else ''), me])
     # the avatar's rounds: TOTAL_ROUNDS finished runs without a delivery and it stops for a person, whatever failed and
     # whoever was to mend it. Old avatars start counting at the version they are at; a new order starts a new count
     state.setdefault('rounds_from', cn or 1)           # an avatar already under way: the version it is at is round 1
