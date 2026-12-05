@@ -169,9 +169,31 @@ def adjust(v, V, fit):
         lo_, hi_ = float(hold[0]) / 1000, max(float(hold[1]), float(hold[0]) + 1) / 1000
         w = np.clip((v[:, 1] - v[:, 1].min() - lo_) / (hi_ - lo_), 0, 1)[:, None]
         out = v + (out - v) * w
-    bun = cKDTree(V).query(v)[0] > float(fit.get('bun_from_mm', BUN_FROM)) / 1000
+    d = cKDTree(V).query(v)[0]
+    bun = d > float(fit.get('bun_from_mm', BUN_FROM)) / 1000
+    turn = float(fit.get('bun_turn_deg', 0.0))
+    if turn:
+        # the bun carried down the back of her head (turned about the head's left-right axis through the middle of
+        # the head under the hair), its root sliding over the scalp with it. Moved straight down, the part of the bun
+        # nearer the scalp than BUN_FROM stayed where it was and the bun was drawn out into a hanging tail (Gemini
+        # avatar_001, decision 22 B: 50 mm down, its side views a long lump where the photos have a round bun)
+        # only the bun and what is within 2 cm of it turns (the hair over the crown turned too and opened a seam on top);
+        # the layer lying on the scalp under it stays, so no bare patch is left where the bun was
+        core = v[bun] if bun.any() else v[d >= np.percentile(d, 90)]
+        w = np.clip(1 - cKDTree(core).query(v)[0] / 0.02, 0, 1) * np.clip((d - 0.004) / 0.006, 0, 1)
+        a = np.radians(turn) * w; ca, sa = np.cos(a), np.sin(a)
+        y, z = out[:, 1] - c[1], out[:, 2] - c[2]
+        out = out.copy()
+        out[:, 1], out[:, 2] = c[1] + ca * y + sa * z, c[2] - sa * y + ca * z
     if bun.any():
         b = out[bun].mean(0)
+        depth = float(fit.get('bun_depth', 1.0))
+        if depth != 1.0:
+            # the bun thickened away from the head: this hair's bun is a flat ring, round from behind and a flap from the
+            # side, where her photos have a ball (Gemini avatar_001 v163). Along the line from the middle of the head
+            # to the bun, the bun is made `depth` times as deep about its own middle
+            ax = (b - c) / max(np.linalg.norm(b - c), 1e-9); q = out[bun] - b; along = q @ ax
+            out[bun] = b + q + np.outer(along * (depth - 1.0), ax)
         out[bun] = (out[bun] - b) * float(fit.get('bun_scale', 1.0)) + b + np.asarray(fit.get('bun_mm', (0, 0, 0)), float) / 1000
     return out
 
