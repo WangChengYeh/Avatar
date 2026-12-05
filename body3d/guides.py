@@ -1371,12 +1371,12 @@ SAY = {
                     '```text\n'
                     '這張底圖不是照片，是一個人體模型從這個角度看的樣子。請把它畫成一張真人的照片：同樣的位置、同樣的大小、同樣的姿勢、同一個相機角度。\n'
                     '- 在底圖上原地畫：底圖四周的留白要留著，手臂照底圖的長度（斜著看的手臂比正面照短），不要畫成正面照那麼寬。\n'
-                    '- 灰色的皮膚和臉是沒有上色的地方：換成參考照片裡這個人的臉和膚色。臉的位置、大小、朝向照灰色的頭。\n'
-                    '- 有顏色的三塊是頭髮、上衣、褲子：外形和邊的位置照底圖，顏色、髮絲和布料照參考照片。\n'
-                    '- 人物的外輪廓要和底圖一模一樣：身體（胸、背、臀、腿、腳）貼著青色的點畫，頭髮貼著紫色的點畫；不可以畫在點的裡面（畫扁、畫瘦），也不可以畫到點的外面（畫胖、畫大）。胸和臀的形狀照底圖，不照參考照片。\n'
+                    '- 灰色的皮膚和臉是沒有上色的地方：換成一起交給你的照片裡這個人的臉和膚色。臉的位置、大小、朝向照灰色的頭。\n'
+                    '- 有顏色的三塊是頭髮、上衣、褲子：外形和邊的位置照底圖，顏色、髮絲和布料照一起交給你的照片。\n'
+                    '- 人物的外輪廓要和底圖一模一樣：身體（胸、背、臀、腿、腳）貼著青色的點畫，頭髮貼著紫色的點畫；不可以畫在點的裡面（畫扁、畫瘦），也不可以畫到點的外面（畫胖、畫大）。胸和臀的形狀照底圖，不照一起交給你的照片。\n'
                     '- 青色、紅色、紫色的小點是輪廓和衣服的邊的位置（身體的輪廓、衣服的邊、頭髮的輪廓）：照著它們畫，成品上不可以留下任何點。\n'
                     '- 成品上不可以留下任何灰色或模型的表面。\n'
-                    '- 光線照底圖（模型圖）的光：從四周每個方向均勻地照、固定在人身上、不跟著相機轉；左右一樣亮，沒有高光、沒有投下來的影子，只有凹進去的地方（下巴下面、腋下）稍微暗一點。亮度和膚色照參考照片，不要畫暗、不要畫亮。\n'
+                    '- 光線照底圖（模型圖）的光：從四周每個方向均勻地照、固定在人身上、不跟著相機轉；左右一樣亮，沒有高光、沒有投下來的影子，只有凹進去的地方（下巴下面、腋下）稍微暗一點。亮度和膚色照一起交給你的照片，不要畫暗、不要畫亮。\n'
                     '- 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾。\n'
                     '- 背景純白。\n'
                     '```\n\n'
@@ -1411,7 +1411,7 @@ SAY = {
                      '```text\n'
                      '這張底圖不是照片，是把幾張照片投影到人體模型上算出來的草圖。請把它重畫成一張乾淨的照片：同一個人、同樣的位置、同樣的大小、同樣的姿勢。\n'
                      '- 在底圖上原地重畫：底圖兩邊的留白要留著，手臂照底圖的長度（斜著看的手臂比正面照短），不要畫成正面照那麼寬。\n'
-                     '- 灰色的頭是沒有資料的地方：換成參考照片裡這個人的臉和頭髮，大小和位置照灰色的頭。\n'
+                     '- 灰色的頭是沒有資料的地方：換成一起交給你的照片裡這個人的臉和頭髮，大小和位置照灰色的頭。\n'
                      '- 身體上的灰色塊（手臂上緣、肩膀上面、腳背、腿的內側）也是沒有資料的地方：照旁邊的膚色或衣服補上。\n'
                      '- 顏色交界的接縫、條紋、鋸齒、雜點都是計算留下的，不是衣服或皮膚的一部分：全部去掉。\n'
                      '- 成品上不可以留下任何灰色、接縫或模型的表面。\n'
@@ -1482,6 +1482,57 @@ SIDE_WORD = {0: ('正前方', 'directly in front of'), 45: ('左前方（她的�
              90: ('正左方（她的左手那一側）', 'directly left of (her left-hand side)'), 135: ('左後方', 'back left of'),
              180: ('正後方', 'directly behind'), 225: ('右後方', 'back right of'),
              270: ('正右方（她的右手那一側）', 'directly right of (her right-hand side)'), 315: ('右前方（她的右手那一側）', 'front right of (her right-hand side)')}
+
+
+TOOL_DONT = ('不要：不要加任何配件（耳機、耳環、項鍊、手錶、髮飾）；不要加陰影、高光或有方向的光；不要把標記、點、線或灰色留在照片上；'
+             '不要改變底圖上人物的位置、大小和姿勢；不要柔焦、不要棚拍的打光。背景純白。')
+# what a check found, said as how to draw it (the person, 2026-12-05: the words for the image tool tell it the scene and
+# how to use each image; a check's advice was written for the executor: "these two photos differ, draw one again")
+FIX_WORDS = [
+    (('相鄰一致', '放大圖亮度', '曝光', '亮度'), '光和亮度照場景第 2、3 條：從四周每個方向均勻地照，臉的左右一樣亮，臉頰、下巴、耳後、脖子沒有影子也沒有反光；膚色和亮度和正面的照片一樣。'),
+    (('放大倍率', '大小一致', '頭在畫面裡', '頭部高度'), '頭的大小和位置照底圖：不要畫大、不要畫小、不要移動。'),
+    (('耳朵',), '耳朵的位置和大小照底圖。'),
+    (('五官', '臉部位置', '臉的輪廓', '臉的位置'), '臉的位置、大小和朝向照底圖；眼睛、鼻子、嘴巴、下巴的位置照底圖。'),
+    (('鏡像', '頭的輪廓（對正對面'), '頭和頭髮的外形照底圖的點畫（和正對面那一張左右對稱），髮髻的高度和大小照底圖。'),
+    (('腳踝', '腳底', '腳的位置', '腳形'), '腳和腳踝照底圖畫：兩隻腳踝的寬度、兩腳站開的距離、腳的方向和腳底的高度都照底圖。'),
+    (('置中', '旋轉軸', '左右的位置'), '人物的身體中心在畫面正中央，位置照底圖，不要往左或往右移。'),
+    (('頭髮',), '頭髮的外形照底圖的紫色點。'),
+    (('外殼切割', '在模型的輪廓裡面', '在綠線裡面', '外形', '厚度', '寬度', '胸'), '人物的外輪廓貼著底圖的點畫：胸、背、臀、腿、手臂不可以畫在點的裡面（畫扁、畫瘦），也不可以畫到點的外面（畫胖、畫大）。'),
+    (('手臂', '指尖'), '手臂的方向、長度和指尖的位置照底圖（有標記圖時照它的橘色）。'),
+    (('頭頂', '最低點', '高度'), '頭頂和腳底的高度照底圖。'),
+]
+
+
+def fix_words(texts):
+    """what the checks found (their items and messages), said as how to draw it, once each"""
+    out = []
+    for t in texts:
+        hit = [w for keys, w in FIX_WORDS if any(k in t for k in keys)]
+        for w in hit[:1] or ['人物的外形、位置和大小照底圖畫。']:
+            if w not in out:
+                out.append(w)
+    return out
+
+
+def prompt_body(key):
+    """the Chinese words of a verbatim prompt (SAY[key]): what is between its first text fence"""
+    t = SAY[key]; i = t.find('```text\n') + 8
+    return t[i:t.find('```', i)].strip()
+
+
+def tool_words(n, task, images, how=None, fixes=(), problem=''):
+    """the one text handed to the image tool with photo n (the person, 2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖
+    怎麼用」): what to do, the scene (its light is the model picture's), each image and how to use it, how to draw on
+    the base, what to mend, what not to do. images: (label, use); how: lines on drawing on the base"""
+    scene = scene_words(n).split('\n\n', 1)[1].split('\n\n（', 1)[0]
+    clean = lambda x: x.replace('**', '').strip()
+    lines = [f'要做的事：{task}' + (f'上一次畫的問題：{clean(problem)}。' if problem else ''), '', '場景：' + scene, '',
+             '交給你的圖：'] + [f'{i}. {clean(a)}：{clean(b)}' for i, (a, b) in enumerate(images, 1)]
+    if how:
+        lines += ['', '怎麼照底圖畫：', clean(how)]
+    if fixes:
+        lines += ['', '要修的：'] + [f'- {clean(x)}' for x in fixes]
+    return '```text\n' + '\n'.join(lines + ['', TOOL_DONT]) + '\n```'
 
 
 def scene_words(n):
@@ -2192,7 +2243,9 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas)); files[n] = f
                 if canvas and canvas > im.shape[0]:
                     extra = extra + [SAY['canvas'].format(c=canvas, f=im.shape[0], m=(canvas - im.shape[0]) // 2)]
-                lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', scene_words(n), '', SAY['lines_side' if kind == 'lines' and st['key'] == 'sides' else kind], ''] + [x for e in extra for x in (e, '')]
+                prompt = next((k for k in ('whole_prompt', 'pasted_prompt') if SAY[k] in extra), None)
+                extra = [e for e in extra if e not in (SAY['whole_prompt'], SAY['pasted_prompt'])]   # in the one text below
+                lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', SAY['lines_side' if kind == 'lines' and st['key'] == 'sides' else kind], ''] + [x for e in extra for x in (e, '')]
                 refs[n] = references(n, P)
                 # what is handed to the image AI for this photo, MAX_IMAGES at most (Gemini's tool takes three): its
                 # guide, the model from five sides (the user, 2026-11-30: "模型圖很重要"), and one picture for the look:
@@ -2261,6 +2314,13 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
+                # the one text that goes with them (the person, 2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖怎麼用」)
+                shown = [(('底圖 ' if i == 0 else '') + f'`{os.path.basename(path)}`', hair_words(worn_words(what.split('：', 1)[1] if i == 0 and '：' in what else what)))
+                         for i, (path, what) in enumerate(hand[n])]
+                lines += ['**交給生圖工具的話（一字不改，連同上面這幾張圖；只交這一段，上面的說明是給你看的）：**', '',
+                          tool_words(n, ('重畫' if n in fails else '畫') + f'一張照片（{n}）。', shown,
+                                     prompt_body(prompt) if prompt else None, fix_words(fails.get(n, [])),
+                                     '；'.join(fails.get(n, []))), '']
             elif n in fails:
                 lines += [f'## `{n}.jpg`', '']
             if n in fails:

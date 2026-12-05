@@ -836,7 +836,7 @@ def test_a_retouch_sheet_hands_the_pasted_guide_of_a_diagonal(tmp_path, monkeypa
     assert loaded == [(mine, 'the/cache', [])]                                          # once, and before the first guide
     assert asked == [('06_225deg_back_right', True), ('el30_045deg', True)]            # the side photo and the close-up have no pasted guide
     sheet = (req / 'AI修圖單.md').read_text(encoding='utf-8')
-    assert (req / 'reference' / '06_225deg_back_right_貼圖底圖.png').exists() and '## 貼圖底圖' in sheet and 'No grey' in sheet
+    assert (req / 'reference' / '06_225deg_back_right_貼圖底圖.png').exists() and '## 貼圖底圖' in sheet and '交給生圖工具的話在最後一節' in sheet
     assert ns.sheet_pasted(str(req), str(tmp_path), True) == [] and (req / 'AI修圖單.md').read_text(encoding='utf-8') == sheet   # said once
     assert len(loaded) == 1                                                             # nothing to draw: no model loaded
 
@@ -1337,7 +1337,8 @@ def test_a_retouch_sheet_gives_the_image_tool_one_text_per_photo_with_the_scene_
         '同一個人、同一個光源方向（固定在人身上，不跟著鏡頭轉）、同一個膚色與曝光；以 head_000deg 為準，臉頰一致\n', encoding='utf-8')
     assert ns.sheet_words(str(req)) == ['el30_090deg', 'head_045deg']
     sheet = (req / 'AI修圖單.md').read_text(encoding='utf-8')
-    assert '同一個光源方向' not in sheet and sheet.count('照場景第 2 條：從四周每個方向均勻地照') == 2      # the section and the text
+    assert '同一個光源方向' not in sheet and '照場景第 2 條：從四周每個方向均勻地照' in sheet
+    assert '光和亮度照場景第 2、3 條' in sheet                                                       # what to mend, as drawing words
     head = sheet.split('### `head_045deg.jpg`')[1]
     assert '從每個方向均勻地照' in head and '不照全身照上畫出來的光' in head and '模型圖的光' not in head
     assert '1. 底圖 `reference/head_045deg_應該的樣子.jpg`' in head and '2. 上一次畫的這一張 `photos/head_045deg.jpg`' in head

@@ -1677,36 +1677,26 @@ def sheet_words(req):
                '整份修圖單是給你（執行者）看的，不要整份交給生圖工具。放大圖先畫 head_000deg，其他 7 張的第 3 張圖用剛畫好的它。', '']
         for n in names:
             sec = re.search(rf'^## \d+\. {re.escape(n)}\.jpg\n(.*?)(?=^## |\Z)', text, re.M | re.S)
-            what = re.search(r'\*\*問題\*\*：(.*)', sec.group(1)) if sec else None
-            how = re.search(r'\*\*怎麼修\*\*：(.*)', sec.group(1)) if sec else None
+            whats = re.findall(r'\*\*問題\*\*：(.*)', sec.group(1)) if sec else []
+            hows = re.findall(r'\*\*怎麼修\*\*：(.*)', sec.group(1)) if sec else []
             mine = [r for r in refs if r.startswith(n + '_')]
             base = next(((r, k) for r in mine for k in BASES if r.startswith(f'{n}_{k}')), None)
             marks = [(r, k) for r in mine for k in MARKS if r.startswith(f'{n}_{k}')]
             imgs = []
             if base:
-                imgs.append(f'底圖 `reference/{base[0]}`：{BASES[base[1]][0]}。{BASES[base[1]][1]}。')
-            imgs.append(f'上一次畫的這一張 `photos/{n}.jpg`：這個人的臉、膚色、頭髮和衣服的樣子照它（同一個人）；'
-                        '它錯的地方照下面「要修的」改；它的光不要照，光照場景第 2 條。'
-                        + ('' if base else '人物的位置、大小和姿勢照它，只改「要修的」那幾處。'))
+                imgs.append((f'底圖 `reference/{base[0]}`', f'{BASES[base[1]][0]}。{BASES[base[1]][1]}。'))
+            imgs.append((f'上一次畫的這一張 `photos/{n}.jpg`', '這個人的臉、膚色、頭髮和衣服的樣子照它（同一個人）；它錯的地方照下面「要修的」改；'
+                         '它的光不要照，光照場景第 2 條。' + ('' if base else '人物的位置、大小和姿勢照它，只改「要修的」那幾處。')))
             if n.startswith('head_'):                 # the close-ups: skin and brightness are the frontal one's
-                imgs.append('正面放大圖 `head_000deg.jpg`（這一輪先畫好的那張）：膚色、亮度和臉的樣子照它；它的角度不要照。'
-                            if n != 'head_000deg' else '正面照 `01_000deg_front.jpg`：膚色、亮度和臉的樣子照它；它的大小和角度不要照。')
+                imgs.append(('正面放大圖 `head_000deg.jpg`（這一輪先畫好的那張）', '膚色、亮度和臉的樣子照它；它的角度不要照。')
+                            if n != 'head_000deg' else ('正面照 `01_000deg_front.jpg`', '膚色、亮度和臉的樣子照它；它的大小和角度不要照。'))
             for r, k in marks[:3 - len(imgs)]:
-                imgs.append(f'標記圖 `reference/{r}`：{MARKS[k]}。')
-            fix = how.group(1).strip().replace(*LIGHT_SOURCE) if how else '照底圖重畫。'
-            fix = re.sub(r'^重畫：[^。]*。', '', fix)                       # which photos: the executor's, not the tool's
-            fix = fix.replace('不要一張張補，整組 8 張一次重畫：', '').replace('以 head_000deg 為準，', '膚色和亮度以正面放大圖為準，')
-            fix = re.sub(r'整圈放大圖彼此都對不上（不是一兩張的問題）：', '', fix)
-            problem = re.sub(r'（[^（）]*信心[^（）]*）$', '', what.group(1).strip()) if what else ''
-            scene = guides.scene_words(n).split('\n\n', 1)[1].split('\n\n（', 1)[0]
-            out += [f'### `{n}.jpg`', '', '```text',
-                    f'要做的事：重畫這一張照片（{n}）。' + (f'上一次畫的問題：{problem}。' if problem else ''),
-                    '', '場景：' + scene, '',
-                    '交給你的圖：'] + [f'{i}. {x}' for i, x in enumerate(imgs, 1)] + [
-                    '', '要修的：' + fix,
-                    '', '不要：不要加任何配件（耳機、耳環、項鍊、手錶、髮飾）；不要加陰影、高光或有方向的光；不要把標記、點、線或灰色留在照片上；'
-                        '不要改變人物的位置、大小和姿勢；不要柔焦、不要棚拍的打光。背景純白。',
-                    '```', '']
+                imgs.append((f'標記圖 `reference/{r}`', MARKS[k] + '。'))
+            how = {'模型底圖': guides.prompt_body('whole_prompt'), '貼圖底圖': guides.prompt_body('pasted_prompt')}.get(base[1]) if base else None
+            items = [re.sub(r'（[^（）]*信心[^（）]*）$', '', w.strip()) for w in whats]
+            problem = '；'.join(dict.fromkeys(items))
+            fixes = guides.fix_words(items + [h.replace(*LIGHT_SOURCE) for h in hows])
+            out += [f'### `{n}.jpg`', '', guides.tool_words(n, f'重畫這一張照片（{n}）。', imgs, how, fixes, problem), '']
         open(md, 'w', encoding='utf-8').write(text.rstrip('\n') + '\n\n' + '\n'.join(out))
         return names
     except Exception:
@@ -1734,7 +1724,7 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None):
         base_ = '模型底圖' if guides.model_only() else '貼圖底圖'       # what the file is called is what it is
         for f in sorted(os.listdir(os.path.join(req, 'photos'))):
             n = os.path.splitext(f)[0]
-            if not (n == 'top' or n.split('_')[0] in ('el30', 'low20') or (n in guides.FULL.values() and int(n[3:6]) % 90)):
+            if not (n == 'top' or n.split('_')[0] in ('el30', 'low20') or (n in guides.FULL.values() and (int(n[3:6]) % 90 or guides.model_only()))):
                 continue
             pic, share = guides.pasted_guide(photos, n, stance, os.path.join(req, 'shape_cache'))
             if pic is None:
@@ -1747,13 +1737,13 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None):
                 f'\n\n## 模型底圖\n\n' + '、'.join(f'`reference/{n}_模型底圖.png`' for n in done) + '：'
                 '模型（戴著頭髮、穿著衣服）從這張照片的相機看到的樣子，和畫這張照片時的輪廓圖一樣，上面沒有照片。**重畫時把它當底圖交給生圖工具**，'
                 '連同上一次畫的這張：身體的大小和位置、頭髮的外形、衣服的邊都照底圖；「怎麼修」那幾句是在說底圖和上一次畫的差在哪裡。'
-                '交給生圖工具的話和階段 1.4／1.7 一樣：\n\n' + guides.SAY['whole_prompt'] + '\n')
+                '交給生圖工具的話在最後一節「交給生圖工具的話（一張一段）」。\n')
         elif done:
             open(md, 'a', encoding='utf-8').write(
                 f'\n\n{mark}\n\n' + '、'.join(f'`reference/{n}_貼圖底圖.png`' for n in done) + '：'
                 '已經畫好的水平照貼到模型上、從這張照片的相機看到的樣子（灰色是照片沒有顏色的地方）。**重畫時把它當底圖交給生圖工具**，'
                 '連同上一次畫的這張：身體的大小和位置、衣服的邊、皮膚露出的範圍都照底圖；「怎麼修」那幾句是在說底圖和上一次畫的差在哪裡。'
-                '交給生圖工具的話和階段 1.4／1.7 一樣：\n\n' + guides.SAY['pasted_prompt'] + '\n')
+                '交給生圖工具的話在最後一節「交給生圖工具的話（一張一段）」。\n')
     except Exception:
         pass
     return done
