@@ -749,10 +749,27 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
             [f'{guides.stage_name(st["stage"] - 1)}（{guides.STAGES[st["stage"] - 2][1]}）畫好、量過了。接著是 {guides.stage_name(st["stage"])}（{st["title"]}）。', ''] + rows,
             [os.path.join(photos, x + '.jpg') for x in done_names] + [os.path.join(ws, 'state_machine.html'), os.path.join(ws, 'next_step.md')],
             f'接著畫 {guides.stage_name(st["stage"])}')
-    return dict(state='DRAW', why=why, trace=trace, steps=fit_step + [
+    # every drawing a check sent back goes to the Drive with what it was drawn from (guides.record_fails; the person,
+    # 2026-12-05: 「…fail input 圖，文字描述，輸出圖，fail 的原因，都保存在 Google drive 那版的新目錄」)
+    up = fail_uploads(ws, n)
+    return dict(state='DRAW', why=why, trace=trace, steps=fit_step + up + [
         give + f'畫這 {len(st["draw"])} 張：{"、".join(st["draw"])}',
         f'把畫好的照片（檔名 <名稱>.jpg，照片上不能留下輪廓圖的線）放進 {photos}' + ('（覆蓋沒照著線的那幾張）' if redo else '')]
         + told + [me])
+
+
+def fail_uploads(ws, n):
+    """the steps that put version n's kept failed drawings (guides.record_fails) on the Drive, one folder each, each
+    marked .uploaded once it is there"""
+    root = os.path.join(vdir(ws, n), 'fails'); q = shlex.quote; out = []
+    for d in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        f = os.path.join(root, d)
+        if os.path.isdir(f) and not os.path.exists(os.path.join(f, '.uploaded')):
+            files = sorted(x for x in os.listdir(f) if not x.startswith('.'))
+            out.append(f'用 Google Drive 連結器把 `{f}` 裡的 {len(files)} 個檔（{"、".join(files)}）放到雲端硬碟 '
+                       f'`{drive_dir(ws, n)}/fails/{d}/`（這一張沒過檢查：輸入的圖、說明、畫出來的圖、沒過的原因），放好跑 '
+                       f'`touch {q(os.path.join(f, ".uploaded"))}`')
+    return out
 
 
 EASE = 1.0                            # this avatar's coefficient now (set by decide)
