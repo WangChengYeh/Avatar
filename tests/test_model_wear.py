@@ -325,6 +325,17 @@ def test_a_tilted_photo_and_the_top_view_are_held_to_the_model_they_are_drawn_on
     cv2.imwrite(str(photos / 'el30_090deg.jpg'), big, [cv2.IMWRITE_JPEG_QUALITY, 96])
     grown = {r['item']: r for r in g.check_tilted(g.Photos(str(photos)), 'el30_090deg', L, None, True)}
     assert grown['寬度']['level'] == 'FAIL' and grown['在模型的輪廓裡面']['level'] == 'FAIL'
+    # the head top and the lowest point fail only where the photo cuts the model (the user, 2026-12-05: "頭頂不能被切掉，
+    # 最重要的是跟輪廓圖比、跟模型比"): drawn larger, they stand outside it and pass; drawn lower, the head is cut
+    assert grown['頭頂的高度']['level'] == 'PASS' and grown['最低點的高度']['level'] == 'PASS' and '沒有切到模型' in grown['頭頂的高度']['msg']
+    cv2.imwrite(str(photos / 'el30_090deg.jpg'), np.roll(im, int(0.04 * s), 0), [cv2.IMWRITE_JPEG_QUALITY, 96])
+    low = {r['item']: r for r in g.check_tilted(g.Photos(str(photos)), 'el30_090deg', L, None, True)}
+    assert low['頭頂的高度']['level'] == 'FAIL' and 30 < low['頭頂的高度']['value'] < 50 and '頭頂被切掉' in low['頭頂的高度']['msg']
+    assert low['最低點的高度']['level'] == 'PASS'
+    small = cv2.warpAffine(im, cv2.getRotationMatrix2D((size / 2, size / 2), 0, 0.94), (size, size), borderValue=(255, 255, 255))
+    cv2.imwrite(str(photos / 'el30_090deg.jpg'), small, [cv2.IMWRITE_JPEG_QUALITY, 96])
+    cut = {r['item']: r for r in g.check_tilted(g.Photos(str(photos)), 'el30_090deg', L, None, True)}
+    assert cut['頭頂的高度']['level'] == 'FAIL' and cut['最低點的高度']['level'] == 'FAIL' and '腳被切掉' in cut['最低點的高度']['msg']
 
 
 def test_a_guide_says_only_what_is_on_it(dressed, tmp_path, monkeypatch):
