@@ -2801,7 +2801,18 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # A stage redraw kept the first time's third (Gemini avatar_001 v181, the left side: the back photo)
                 own_ = os.path.join(os.path.abspath(photos), n + '.jpg')
                 if n in fails and n not in (FULL[0], FULL[180]) and os.path.isfile(own_):
-                    hand[n] = [h for h in hand[n] if h[0] != own_][:MAX_IMAGES - 1] + [(own_, IMPROVE_USE)]
+                    # a copy beside the guides, as it is now: the executor puts its new drawing over photos/<n>.jpg, and
+                    # the fail pack then showed the new drawing as the photo it was to improve (ChatGPT avatar_001 v160,
+                    # 2026-12-06: the left side's packs, input 3 = output)
+                    # On a canvas (an image tool that draws N x N) it lies on the canvas like the other references:
+                    # handed at 1024 against a 1254 base, the left side was drawn 107 mm too tall twice
+                    snap_ = os.path.join(os.path.abspath(out), f'{n}_to_improve.jpg')
+                    if canvas:
+                        cv2.imwrite(snap_, on_canvas(cv2.imread(own_), canvas))
+                    else:
+                        shutil.copyfile(own_, snap_)
+                    hand[n] = [h for h in hand[n] if h[0] not in (own_, snap_)][:MAX_IMAGES - 1] + [(snap_, IMPROVE_USE + (
+                        '（放在和底圖一樣大的畫布上：人物的大小和位置也和底圖一致）' if canvas else ''))]
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
