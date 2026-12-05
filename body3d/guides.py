@@ -2519,6 +2519,41 @@ def record_fails(out, st, P):
     return made
 
 
+def record_front_fail(gdir, front, digest, rows):
+    """keep a front photo the front loop sets aside (next_step: it does not meet the model) as a fail pack, like
+    record_fails: <version>/fails/01_000deg_front_<digest>/ with the drawing, the images it was handed (the last
+    stage.json in gdir), the words (its section of guides.md) and why. The person, 2026-12-06, after ChatGPT
+    avatar_001 v160's first front photo was set aside in front_tries/ with no pack: 「Where is the dir fails」.
+    rows: the results that set it aside ({item, value, limit, unit, level}). Returns the folder, or None"""
+    import shutil
+    n = FULL[0]
+    d = os.path.join(os.path.dirname(os.path.abspath(gdir)), FAILS, f'{n}_{digest}')
+    if os.path.isdir(d) or not os.path.isfile(front):
+        return None
+    os.makedirs(d)
+    shutil.copyfile(front, os.path.join(d, f'output_{n}.jpg'))
+    prev = {}
+    try:
+        prev = json.load(open(os.path.join(gdir, 'stage.json'), encoding='utf-8'))
+    except (OSError, ValueError):
+        pass
+    handed = []
+    for i, path in enumerate((prev.get('hand') or {}).get(n) or [], 1):
+        if os.path.isfile(path):
+            name_ = f'input_{i}_{os.path.basename(path)}'; shutil.copyfile(path, os.path.join(d, name_)); handed.append(name_)
+    words = open(os.path.join(gdir, 'guides.md'), encoding='utf-8').read() if os.path.isfile(os.path.join(gdir, 'guides.md')) else ''
+    i0 = words.find(f'## `{n}.jpg`'); i1 = words.find('\n## ', i0 + 1) if i0 >= 0 else -1
+    said = words[i0:i1 if i1 > 0 else None].strip() if i0 >= 0 else '（沒有找到這一張的說明）'
+    bad = [r for r in rows if r.get('level') == 'FAIL']
+    open(os.path.join(d, 'README.md'), 'w', encoding='utf-8').write(
+        f'# {n}：正面照沒有對上模型，要重畫\n\n階段 1.1（正面照）\n\n## 沒過的原因\n\n'
+        + '| 量什麼 | 量到 | 門檻 |\n| --- | --- | --- |\n'
+        + ''.join(f'| {r["item"]} | {r["value"]:.1f} {r["unit"]} | {r["limit"]:g} |\n' for r in bad)
+        + '\n## 交給生圖 AI 的圖（輸入）\n\n' + ('\n'.join(f'- `{h}`' for h in handed) or '（沒有找到交出去的圖）')
+        + f'\n\n## 畫出來的圖（輸出）\n\n- `output_{n}.jpg`\n\n## 文字說明（guides.md 這一張的部分）\n\n{said}\n')
+    return d
+
+
 SHIFT_MAX = 0.08          # of the frame's height: a photo moved further than this is drawn wrong, not placed wrong
 SHIFT_DIR = 'shifted_from'   # beside the photos: a photo as it was drawn, before it was moved onto the model
 

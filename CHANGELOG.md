@@ -4,6 +4,12 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 沒對上模型的正面照也打包成 fail（body3d 2.66.53，2026-12-06）
+
+- **問題**：ChatGPT avatar_001 v160 第 1 張正面照沒對上凍結的模型（外形 16.8 mm、五官 49.6 mm），next_step 把它移到 `front_tries/`，沒有像其他照片一樣打包到 `vNNN/fails/`，雲端硬碟上看不到。人：「Where is the dir fails」。
+- **修正**：`guides.record_front_fail`：正面照在正面照迴圈裡被放到一邊時，先打包到 `vNNN/fails/01_000deg_front_<編號>/`（畫出來的圖、交出去的圖、guides.md 這一張的話、沒過的項目），next_step 照常叫執行者放上雲端硬碟。
+- **測試**：`test_a_front_photo_set_aside_is_packed_as_a_fail`。
+
 ## 「頭對模型的頭」也退回鎖住的照片（body3d 2.66.52，2026-12-06）
 
 - **問題**：2.66.51 合併後 Gemini 跑 next_step，退回的是 225° 斜角，不是兩張側面：側面在之前的版本過了第 1 關，被 `next_step.locked_photos` 鎖住（settled），新的一項量到 10.2% 也不退回。決定 30 B 要六張全身照都照模型的髮髻重畫。

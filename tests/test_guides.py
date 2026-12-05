@@ -1416,6 +1416,24 @@ def test_a_full_body_head_off_the_model_head_goes_back(monkeypatch):
     assert g.head_model_item('06_225deg_back_right', None, 225)['level'] == 'PASS'
 
 
+def test_a_front_photo_set_aside_is_packed_as_a_fail(tmp_path):
+    """the person, 2026-12-06, after ChatGPT avatar_001 v160's first front photo went to front_tries/ with nothing on
+    the Drive: 「Where is the dir fails」"""
+    import json
+    v = tmp_path / 'v160'; gd = v / 'guides'; gd.mkdir(parents=True)
+    tool = gd / '01_000deg_front_tool.png'; tool.write_bytes(b'png')
+    (gd / 'stage.json').write_text(json.dumps({'hand': {g.FULL[0]: [str(tool)]}}), encoding='utf-8')
+    (gd / 'guides.md').write_text('# x\n\n## `01_000deg_front.jpg`　輪廓圖\n\nLines: only image 1\n\n## `05_180deg_back.jpg`\n', encoding='utf-8')
+    front = tmp_path / 'f.jpg'; front.write_bytes(b'jpg')
+    rows = [dict(item='模板的五官', value=49.6, limit=9, unit='mm', level='FAIL'), dict(item='模板的站姿（腿）', value=2.4, limit=10, unit='mm', level='PASS')]
+    d = g.record_front_fail(str(gd), str(front), 'abc123', rows)
+    assert d and d.endswith('fails/01_000deg_front_abc123')
+    names = sorted(os.listdir(d)); readme = open(os.path.join(d, 'README.md'), encoding='utf-8').read()
+    assert names == ['README.md', 'input_1_01_000deg_front_tool.png', 'output_01_000deg_front.jpg']
+    assert '模板的五官 | 49.6 mm | 9' in readme and '站姿' not in readme and 'Lines: only image 1' in readme and '05_180' not in readme
+    assert g.record_front_fail(str(gd), str(front), 'abc123', rows) is None          # once
+
+
 def test_the_words_hold_the_lines_to_the_model_picture_alone():
     """the person, 2026-12-06: 「Text input 要嚴格要求 模型圖 線條要100%match, input 2 / input 3 並沒有這樣的要求」. Gemini
     avatar_001 v181 06_225deg_back_right was told to take the hair of the photo before (its small bun) and, for an ankle

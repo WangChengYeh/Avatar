@@ -601,6 +601,11 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                         shutil.copyfile(front, look)
                         if os.path.isfile(sheet):
                             os.remove(sheet)
+                    if not ok:                         # a fail pack, like every drawing a check sends back (guides.record_fails)
+                        try:
+                            guides.record_front_fail(gdir, front, fd, res)
+                        except Exception:
+                            pass
                     os.replace(front, os.path.join(tries_, f'{len(seen):02d}_{fd}.jpg'))
                     loop['guide'] = loop['model']
                     loop_say = (f'這一版第 {tried} 張正面照和模型沒有對上（{numbers}）。模型凍結，不照它調：下一張正面照照同一張模型圖重畫；'
