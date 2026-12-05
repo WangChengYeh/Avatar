@@ -1577,9 +1577,11 @@ FIX_WORDS = [
      'The middle of the body at the middle of the frame, where the base image has it; not moved left or right.'),
     (('頭髮',), '頭髮的外形照底圖上模型的頭髮。', "The outline of the hair as the model's hair in the base image."),
     (('臉的外形', '側臉'),
-     '側臉照底圖上模型的臉畫：額頭、鼻子、嘴唇、下巴的位置和形狀都照模型；頭不要往上仰、不要往下低，不要往前伸或往後縮，臉朝的方向照底圖。',
-     "The side of the face as the model's face in the base image: forehead, nose, lips and chin where and as the model has "
-     'them; the head not tilted up or down, not pushed forward or back, facing the way the base image faces.'),
+     '整個人和頭的位置照底圖，不要往前或往後移；側臉照底圖上模型的臉畫：額頭、鼻子、嘴唇、下巴的位置和形狀都照模型，髮髻的大小和位置照模型；'
+     '頭不要往上仰、不要往下低，不要往前伸或往後縮，臉朝的方向照底圖。',
+     'The whole person and the head where the base image has them, not moved forward or back; the side of the face as the '
+     "model's face in the base image: forehead, nose, lips and chin where and as the model has them, the bun as large and "
+     'where the model has it; the head not tilted up or down, not pushed forward or back, facing the way the base image faces.'),
     (('翻轉的輪廓', '左右翻轉'),
      '人物的外形照底圖：和另一側的照片左右翻轉後要重合（身體的前後厚度、手臂和腳的位置都一樣），不要把另一側的照片翻過來照抄。',
      'The shape of the person as in the base image: flipped left to right it lies on the photo from the other side (the same '
