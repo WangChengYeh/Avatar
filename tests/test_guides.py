@@ -1288,6 +1288,14 @@ def test_depend_draws_again_what_was_drawn_from_a_photo_drawn_again(synth_set, t
     down = g.stale_photos(P, log[g.DEPENDS], key)
     assert {g.FULL[270], 'head_270deg', 'el30_270deg', 'low20_270deg', 'head_090deg'} <= set(down), sorted(down)
     assert down['head_270deg'] == [g.FULL[270]] and g.FULL[0] not in down and g.FULL[180] not in down
+    # a list (「depend 填45度放大圖，它會把用到的 check，其它不加」): only that photo, watching all it uses up the chain
+    shutil.rmtree(photos); photos = some(synth_set, tmp_path / 'p')
+    log = {}; one = ['head_045deg']
+    assert g.status(photos, log, depend=one)['stage'] is None and set(log[g.DEPENDS]) == {'head_045deg'}
+    assert set(log[g.DEPENDS]['head_045deg']['refs']) >= {g.FULL[45], g.FULL[90], g.FULL[180], 'head_000deg'}   # up the chain
+    cv2.imwrite(p, cv2.imread(p), [cv2.IMWRITE_JPEG_QUALITY, 90])           # the left side drawn again
+    st = g.status(photos, log, depend=one)
+    assert st['key'] == 'heads' and st['redo'] == ['head_045deg'], (st['key'], st['redo'])     # nothing else
     assert g.status(photos, {}, depend=False)['stage'] is None                # without depend: as before
     # the model too (「要把模型也加進 depend」): another model sends every photo but the front one back
     log = {}

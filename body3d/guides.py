@@ -1767,13 +1767,31 @@ def the_model(build=None, cache=None, front=None):
 DEPENDS = '#depends'      # in the stage log: {photo: {'self': its digest when it passed, 'refs': {source: digest}}}
 
 
-def stale_photos(P, deps, model_key):
+def upstream(n, P):
+    """every photo `n` is drawn from, and what those are drawn from, all the way up (references)"""
+    out, todo = [], list(references(n, P))
+    while todo:
+        r_ = todo.pop(0)
+        if r_ not in out and r_ != n:
+            out.append(r_); todo += references(r_, P)
+    return out
+
+
+def tracked(depend):
+    """the photos depend looks after: all of them (true), or the ones it names (the person, 2026-12-05: 「depend 填
+    45度放大圖，它會把用到的 check，其它不加」)"""
+    return set(ALL) if depend is True else set(depend or [])
+
+
+def stale_photos(P, deps, model_key, depend=True):
     """{photo: [why]} the photos to draw again because what they were drawn from changed (depend): a source drawn
     again, or the model changed (every photo but the front one), since the photo passed; and then, all the way down,
     every photo drawn from one of those (the person, 2026-12-05: 「depend 的 depend 也要自動加入」). A record from
     before the model counted gets it filled in, not sent back"""
-    out = {}
+    out = {}; mine = tracked(depend)
     for n in ALL:
+        if n not in mine:
+            continue
         rec = deps.get(n)
         if not rec or not P.has(n) or rec.get('self') != P.digest(n):
             continue
@@ -1785,7 +1803,7 @@ def stale_photos(P, deps, model_key):
                 moved.append('模型')
         if moved:
             out[n] = moved
-    grew = True
+    grew = depend is True                              # a list: the photos it names only, each watching all it uses
     while grew:                                        # what was drawn from a photo to draw again is drawn again too
         grew = False
         for n in ALL:
@@ -1812,7 +1830,7 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
     # the model the photos are drawn on, as one fingerprint (its build, face, hair, what it wears, the fitted one)
     model_key = hashlib.sha1(json.dumps(model or {}, sort_keys=True, default=str).encode()).hexdigest()[:12]
     deps = log.setdefault(DEPENDS, {}) if depend else {}
-    STALE = stale_photos(P, deps, model_key) if depend else {}
+    STALE = stale_photos(P, deps, model_key, depend) if depend else {}
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
         if key == 'front':             # locked with its model once released: measured as written, on whatever rung the flow is
@@ -1869,8 +1887,10 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
             return dict(stage=i + 1, key=key, title=title, draw=draw, redo=redo, results=res, waived=waived, P=P,
                         misnamed=misnamed(photos, missing), model=record, before=before, follow=follow, fitted=fitted)
         for n in names if depend else []:              # passed: what it was drawn from, as it is now
-            if P.has(n) and (deps.get(n) or {}).get('self') != P.digest(n):
-                deps[n] = dict(self=P.digest(n), refs={r_: P.digest(r_) for r_ in references(n, P)}, model=model_key)
+            if n in tracked(depend) and P.has(n) and (deps.get(n) or {}).get('self') != P.digest(n):
+                # depend true: its sources (the rest follows down the chain); a list: all it uses, up the chain
+                refs = references(n, P) if depend is True else upstream(n, P)
+                deps[n] = dict(self=P.digest(n), refs={r_: P.digest(r_) for r_ in refs}, model=model_key)
         before.append(dict(stage=i + 1, results=res))
     return dict(stage=None, key=None, title='33 張都畫好了', draw=[], redo=[], results=[], waived=waived, P=P, misnamed={},
                 model=record, before=before, follow=follow, fitted=fitted)
