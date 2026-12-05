@@ -334,8 +334,37 @@ def model_head(P, angle, L=None):
                                         L=None if L is None else {**L, **{q: v * k for q, v in L.items() if q in ('top', 'floor', 'cx', 's')}})
         big = big[0] if isinstance(big, tuple) else big
         M2 = M.copy(); M2[:, :2] /= k
-        _MODEL_HEAD_PIC[key] = cv2.warpAffine(big, M2, (W, H), flags=cv2.INTER_AREA, borderValue=(255, 255, 255))
+        pic = cv2.warpAffine(big, M2, (W, H), flags=cv2.INTER_AREA, borderValue=(255, 255, 255))
+        _MODEL_HEAD_PIC[key] = fit_head(pic, head_reference(P, angle)[1])
     return _MODEL_HEAD_PIC[key]
+
+
+HEAD_FIT = (0.82, 1.22)    # how much the model's head may be scaled onto the photo's: beyond, the photo is wrong
+
+
+def fit_head(pic, ref):
+    """the model's head (`pic`, the close-up's frame) scaled and moved onto the head of the full-body photo enlarged 4x
+    (`ref`, its outline): its own shape, the photo's size and place. ChatGPT avatar_001 v156-v159: head_045deg and
+    head_315deg drawn on the model's head to 97 % (489 against 492 px wide) failed four rounds as "drawn 8 % small,
+    the face 7-14 mm off": the close-up is measured against the full-body photo, whose head was 8 % larger than the
+    model's. A base and a check that disagree cannot both be met; the close-up has to lie on the full-body photo, where
+    it is baked"""
+    if pic is None or ref is None or not ref.any():
+        return pic
+    m = cv2.cvtColor(pic, cv2.COLOR_BGR2GRAY) < 245
+    r, rm = head_rows(ref), head_rows(m)
+    if r.stop <= r.start or rm.stop <= rm.start:
+        return pic
+    am, ar = m[rm].sum(), ref[r].sum()
+    if am < 100 or ar < 100:
+        return pic
+    k = float(np.sqrt(ar / am))
+    if not HEAD_FIT[0] <= k <= HEAD_FIT[1]:
+        return pic
+    xm, xr = float(np.nonzero(m[rm])[1].mean()), float(np.nonzero(ref[r])[1].mean())
+    A = np.float32([[k, 0, xr - k * xm], [0, k, r.start - k * rm.start]])     # top of the head and its middle onto the photo's
+    H, W = pic.shape[:2]
+    return cv2.warpAffine(pic, A, (W, H), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
 
 
 def opposite_head(P, name, L, figure):
