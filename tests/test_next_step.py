@@ -854,7 +854,7 @@ def test_a_retouch_sheet_hands_the_pasted_guide_of_a_diagonal(tmp_path, monkeypa
     assert len(loaded) == 1                                                             # nothing to draw: no model loaded
 
 
-def test_a_retouch_sheet_hands_the_first_two_images_of_the_first_drawing_then_the_photo_to_improve(tmp_path, monkeypatch):
+def test_a_retouch_sheet_hands_the_images_of_the_first_drawing_never_the_photo_to_improve(tmp_path, monkeypatch):
     """the person, 2026-12-05: 「重畫就是把第三張換成現有的，要改善的圖」: a photo drawn again gets the images it was first
     drawn with, the third replaced by the photo to be improved"""
     import cv2
@@ -880,7 +880,7 @@ def test_a_retouch_sheet_hands_the_first_two_images_of_the_first_drawing_then_th
     ns.sheet_pasted(str(req), str(ph), True, look=str(ph / (F[0] + '.jpg')))
     refs = sorted(os.listdir(req / 'reference'))
     assert refs == sorted([f'{F[180]}_模型的五個方向.png', f'{F[180]}_正面照.jpg', f'{F[90]}_來源_{F[0]}.jpg',
-                           f'head_090deg_來源_{F[90]}.jpg']), refs
+                           f'{F[90]}_參考_{F[180]}.jpg', f'head_090deg_來源_{F[90]}.jpg']), refs
     (req / 'AI修圖單.md').write_text('# AI 修圖單\n\n## 1. 05_180deg_back.jpg\n- **問題**：腳踝\n- **怎麼修**：照底圖\n', encoding='utf-8')
     ns.sheet_words(str(req))
     text = (req / 'AI修圖單.md').read_text(encoding='utf-8')
@@ -890,7 +890,10 @@ def test_a_retouch_sheet_hands_the_first_two_images_of_the_first_drawing_then_th
     assert f'`reference/{F[180]}_模型的五個方向.png`' in back and f'`reference/{F[180]}_正面照.jpg`' in back and '要改善的圖' not in back
     assert back.index('模型的五個方向') < back.index('_正面照.jpg')
     side = text.split(f'### `{F[90]}.jpg`')[1].split('### ')[0]
-    assert f'`reference/{F[90]}_來源_{F[0]}.jpg`' in side and f'要改善的圖 `photos/{F[90]}.jpg`' in side
+    assert f'`reference/{F[90]}_來源_{F[0]}.jpg`' in side and '要改善的圖' not in side
+    # never the drawing to improve (the person, 2026-12-06: 「重畫改成真的完全重畫，不要給上次錯誤的」): a photo drawn before it
+    assert f'`reference/{F[90]}_參考_{F[180]}.jpg`' in side
+    assert guides.retouch_third(F[270]) == F[90] and guides.retouch_third('head_045deg') == 'head_000deg' and guides.retouch_third(F[0]) is None
 
 
 def test_one_coefficient_makes_every_check_easier_or_harder(monkeypatch):
@@ -1395,18 +1398,18 @@ def test_a_retouch_sheet_gives_the_image_tool_one_text_per_photo_with_the_scene_
     assert '光和亮度照場景第 2、3 條' in sheet                                                       # what to mend, as drawing words
     head = sheet.split('### `head_045deg.jpg`')[1]
     assert '從每個方向均勻地照' in head and '不照全身照上畫出來的光' in head and '模型圖的光' not in head
-    # the first two as when it was first drawn, the third the photo to be improved (「重畫就是把第三張換成現有的，要改善的圖」)
+    # as when it was first drawn, never the drawing to improve (2026-12-06: 「重畫改成真的完全重畫，不要給上次錯誤的」)
     assert '1. 底圖 `reference/head_045deg_模型的頭.png`' in head and '2. `reference/head_045deg_來源_02_045deg_front_left.jpg`：同角度的全身照' in head
-    assert '3. 要改善的圖 `photos/head_045deg.jpg`' in head and '它的光不要照' in head and '應該的樣子' not in head
+    assert '要改善的圖' not in head and '應該的樣子' not in head
     assert '重畫：head_000deg' not in head and '整組 8 張' not in head and '信心' not in head and 'close-up' not in head
     tilt = sheet.split('### `el30_090deg.jpg`')[1].split('### ')[0]
     assert '1. 底圖 `reference/el30_090deg_模型底圖.png`' in tilt and '照模型' in tilt and '青色' not in tilt
-    assert '2. `reference/el30_090deg_來源_03_090deg_left.jpg`' in tilt and '3. 要改善的圖 `photos/el30_090deg.jpg`' in tilt
+    assert '2. `reference/el30_090deg_來源_03_090deg_left.jpg`' in tilt and '要改善的圖' not in tilt
     assert '輪廓上限' not in tilt.split('**中文翻譯')[0] and '標記圖' not in tilt                     # marks are for review (「不需要再給它點點的這些圖」)
     en_head = head.split('**中文翻譯')[0]
     assert 'even from every direction' in en_head
     assert "Base image `reference/head_045deg_模型的頭.png`" in en_head and 'the full-body photo of the same angle' in en_head
-    assert 'The photo to improve `photos/head_045deg.jpg`' in en_head
+    assert 'The photo to improve' not in en_head
     assert ns.sheet_words(str(req)) == [] and (req / 'AI修圖單.md').read_text(encoding='utf-8') == sheet      # said once
     t = guides.SAY['whole_prompt']
     assert '光線照底圖（模型圖）的光' in t and '光線照參考照片' not in t and 'Light as in the base image (the model picture)' in t
@@ -1437,7 +1440,8 @@ def test_a_retouched_photo_that_still_fails_is_kept_with_its_words_inputs_and_re
     made = ns.round_fails(str(ws), 2)
     assert len(made) == 1 and os.path.basename(made[0]).startswith('head_045deg_')
     files = sorted(os.listdir(made[0]))
-    assert files == ['README.md', 'input_1_head_045deg_應該的樣子.jpg', 'input_2_head_045deg.jpg', 'output_head_045deg.jpg']   # no model's head on this sheet
+    # no model's head on this sheet, and never the drawing to improve (2026-12-06: 「不要給上次錯誤的」)
+    assert files == ['README.md', 'input_1_head_045deg_應該的樣子.jpg', 'output_head_045deg.jpg'], files
     readme = open(os.path.join(made[0], 'README.md'), encoding='utf-8').read()
     assert '頭部放大圖相鄰一致' in readme and '不一致的組：000°/045°' in readme and '場景：' in readme and '交給你的圖：' in readme
     assert ns.round_fails(str(ws), 2) == []                                                      # kept once
