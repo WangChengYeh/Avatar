@@ -27,3 +27,15 @@ def test_the_hair_is_moved_onto_the_photos_head(monkeypatch):
     render = lambda a, fit, shape: disc(int(110 + h.get(fit, 'shift_y')))
     fit, after, before = h.fit(P(), (0, 180), ('shift_y',), {'shift_mm': [0, 0, 0]}, render=render, rounds=6)
     assert after > before and abs(h.get(fit, 'shift_y') + 10) <= 2
+
+
+def test_tuned_hair_does_not_make_the_photos_it_was_tuned_to_stale():
+    """ChatGPT avatar_001 v160, 2026-12-06: right after the hair was tuned to the back photo, the released back photo was
+    sent back as 「前面的照片改了」. The fingerprint is the model with the order's hair; a record with the tuned one counts"""
+    import guides
+    class P:
+        def has(self, n): return n == guides.FULL[180]
+        def digest(self, n): return 'b'
+    deps = {guides.FULL[180]: {'self': 'b', 'refs': {}, 'model': 'k_tuned'}}
+    assert guides.FULL[180] not in guides.stale_photos(P(), deps, 'k_base', True, None, also={'k_base', 'k_tuned'})
+    assert guides.FULL[180] in guides.stale_photos(P(), deps, 'k_other', True, None, also={'k_other'})

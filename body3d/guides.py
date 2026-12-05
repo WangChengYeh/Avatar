@@ -2125,7 +2125,7 @@ def the_model(build=None, cache=None, front=None):
         import model_wear
         wear = model_wear.worn(build)                  # what her model wears: names, beside cup, kg and cm
         tint = model_wear.colours(build); shown = build.pop('colours', None)
-        hair_fit = model_wear.fitted(build); build.pop('hair_fit', None)   # the hair made to lie on her photos (decision 20)
+        hair_fit = model_wear.fitted(build); build.pop('hair_fit', None); build.pop('hair_fit_base', None)   # the hair made to lie on her photos (decision 20)
         for k in model_wear.KINDS:
             build.pop(k, None)
         npz, record = model_build.ensure(build or None, cache)
@@ -2212,7 +2212,7 @@ def guide_digest(P, n, stance=False, follow=False, fitted=False, work=None, ctxs
     return None if im is None else hashlib.sha1(cv2.imencode('.png', im)[1].tobytes()).hexdigest()[:12]
 
 
-def stale_photos(P, deps, model_key, depend=True, guide=None):
+def stale_photos(P, deps, model_key, depend=True, guide=None, also=()):
     """{photo: [why]} the photos to draw again because what they were drawn from changed (depend): a source drawn
     again, or the model changed (every photo but the front one), since the photo passed; and then, all the way down,
     every photo drawn from one of those (the person, 2026-12-05: 「depend 的 depend 也要自動加入」). A record from
@@ -2236,7 +2236,7 @@ def stale_photos(P, deps, model_key, depend=True, guide=None):
         if n != FULL[0]:                               # the model too (「要把模型也加進 depend」), not for the front
             if 'model' not in rec:                     # photo: the model was fitted to it
                 rec['model'] = model_key
-            elif rec['model'] != model_key:
+            elif rec['model'] != model_key and rec['model'] not in also:
                 moved.append('模型')
         if moved:
             out[n] = moved
@@ -2265,13 +2265,25 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
     follow = bool(model and model.get('follow')); fitted = bool(record and record.get('fitted_to'))
     waived = []; before = []                           # before: what the stages already passed measured (state_page)
     # the model the photos are drawn on, as one fingerprint (its build, face, hair, what it wears, the fitted one)
-    model_key = hashlib.sha1(json.dumps(model or {}, sort_keys=True, default=str).encode()).hexdigest()[:12]
+    key_ = lambda m_: hashlib.sha1(json.dumps(m_ or {}, sort_keys=True, default=str).encode()).hexdigest()[:12]
+    # the hair tuned to the photos drawn so far (next_step: hair_tune, the order's hair kept as hair_fit_base) does not
+    # make those photos "drawn on another model": the fingerprint is the model with the order's hair. A record written
+    # with the tuned hair in it is taken too (ChatGPT avatar_001 v160, 2026-12-06: its released back photo was sent back
+    # as 「前面的照片改了」 right after the hair was tuned to it)
+    base_ = {k: v for k, v in (model or {}).items() if k != 'hair_fit_base'}
+    if model and 'hair_fit_base' in model:
+        if model['hair_fit_base'] is None:
+            base_.pop('hair_fit', None)
+        else:
+            base_['hair_fit'] = model['hair_fit_base']
+    model_key = key_(base_)
+    model_keys = {model_key, key_({k: v for k, v in (model or {}).items() if k != 'hair_fit_base'})}
     deps = log.setdefault(DEPENDS, {}) if depend else {}
     import tempfile
     _ctxs, _work = {}, []                              # one shape and one set of lines a stage, made when first needed
     guide_of = lambda n: guide_digest(P, n, stance, follow, fitted,
                                       _work[0] if _work else _work.append(tempfile.mkdtemp(prefix='guide_digest_')) or _work[0], _ctxs)
-    STALE = stale_photos(P, deps, model_key, depend, guide_of) if depend else {}
+    STALE = stale_photos(P, deps, model_key, depend, guide_of, also=model_keys) if depend else {}
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
         if key == 'front':             # locked with its model once released: measured as written, on whatever rung the flow is

@@ -491,18 +491,6 @@ def tune_hair(ws, n, photos, state, model, key, digest):
         fit_, after, before = hair_tune.fit(guides.Photos(photos), angles, keys, start)
         state.setdefault('hair_tuned', {})[key] = digest
         state['hair_fit'] = fit_
-        # the photos it was tuned to are not "drawn on another model": their record takes the new model's fingerprint
-        # (guides.status: model_key), or depend would send back the very photos the hair was fitted to
-        import hashlib
-        new_key = hashlib.sha1(json.dumps(dict(model or {}, hair_fit=fit_), sort_keys=True, default=str).encode()).hexdigest()[:12]
-        log_p = os.path.join(ws, 'stage_log.json'); log_ = load(log_p, {}) or {}
-        deps_ = log_.get(guides.DEPENDS) or {}
-        upto = (ALL33[0], ALL33[4]) + ((ALL33[2], ALL33[6]) if key == 'sides' else ())
-        for x in upto:
-            if isinstance(deps_.get(x), dict):
-                deps_[x]['model'] = new_key
-        if deps_:
-            json.dump(log_, open(log_p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         state.setdefault('hair_log', []).append(dict(key=key, version=n, digest=digest, before=round(before, 4), after=round(after, 4),
                                                     fit=fit_, at=datetime.datetime.now().astimezone().isoformat(timespec='seconds')))
         what = '頭髮的大小和高度' if key == 'back' else '髮髻的大小和位置'
@@ -617,7 +605,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     if face_:
         model = dict(model or {}, face=face_)
     if state is not None and state.get('hair_fit'):    # the hair tuned to the photos drawn so far (hair_tune, decision 33)
-        model = dict(model or {}, hair_fit=state['hair_fit'])
+        model = dict(model or {}, hair_fit_base=(model or {}).get('hair_fit'), hair_fit=state['hair_fit'])
     gdir = os.path.join(vdir(ws, n), 'guides')
     look = os.path.join(vdir(ws, n), LOOK)
     old_heads = os.path.join(vdir(ws, n), LOOK_HEADS)
@@ -1774,7 +1762,7 @@ def figure_model(order_, state):
     if order_.get('face'):                              # the face Claude tuned on the close-ups: the guides are drawn on the model that carries it
         model['face'] = order_['face']
     if state.get('hair_fit'):                           # the hair tuned to the photos drawn so far (hair_tune, decision 33)
-        model['hair_fit'] = state['hair_fit']
+        model['hair_fit_base'] = model.get('hair_fit'); model['hair_fit'] = state['hair_fit']
     return model or None
 
 
