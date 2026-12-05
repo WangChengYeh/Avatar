@@ -1565,6 +1565,9 @@ FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, p
 # the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
 # fits; the Chinese stays in the translation for the person
 USES_EN = [
+    ('同角度的全身照（最接近的、之前畫好的圖）', 'the full-body photo of the same angle (the nearest drawing made before): '
+     "this person's face, skin, hair colour and strands at this angle as in it; it is a full-body photo: not its framing or "
+     'size, those follow the base image (draw the head only)'),
     ('同一個俯仰角、最接近的角度', 'a photo from the same tilt, the nearest angle already drawn: how she looks from this height, the skin, '
      'the colour and fabric of the clothes as in it; not its turn, place or size: those follow the base image'),
     ('原圖：這個人原本的樣子', "this person's original picture (the input she was made from): face, expression, skin, hair colour, the "
@@ -2482,13 +2485,16 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             # first (the person: 「第一張就是可以100% match 的模型圖」, 「第二張是最接近的第一張之前產生的圖，
                             # 第三張是最接近的第二張之前產生的圖」)
                             f_ = f'{n}_model_head.png'; cv2.imwrite(os.path.join(out, f_), on_canvas(mh, canvas))
-                            enlarged = hand[n][0][0]
                             hand[n][0] = (os.path.join(os.path.abspath(out), f_),
                                           '底圖：模型的頭，同一個角度、和這張放大圖完全一樣的框，用 4 倍解析度直接畫的：頭的大小、位置、朝向、臉型和下巴、'
                                           '耳朵、髮型和髮髻都照它，在它上面原地畫；灰色的皮膚和臉換成這個人的臉和膚色')
-                            hand[n].insert(1, (enlarged, '最接近的、之前畫好的圖：同角度的全身照，頭放大 4 倍（所以模糊）：這個人在這個角度的臉、膚色、'
-                                                         '髮色和髮絲照它；頭的大小和形狀照底圖，不照它'))
-                            hand[n] = [h for h in hand[n] if os.path.basename(h[0]) != FULL[0] + '.jpg' or n != 'head_000deg']
+                            # then the full-body photo of the same angle and the frontal close-up (the person: 「放大圖：全身圖+正面放大圖」)
+                            full_ = os.path.join(os.path.abspath(photos), FULL[int(n[5:8])] + '.jpg')
+                            if os.path.isfile(full_):
+                                hand[n].insert(1, (full_, '同角度的全身照（最接近的、之前畫好的圖）：這個人在這個角度的臉、膚色、髮色和髮絲照它；'
+                                                          '它是全身照，構圖和大小不要照它，照底圖（只畫頭）'))
+                            seen_ = set(); hand[n] = [h for h in hand[n] if not (h[0] in seen_ or seen_.add(h[0]))]
+                            hand[n] = [h for h in hand[n] if os.path.basename(h[0]) not in ('head_000deg.jpg',) or n != 'head_000deg']
                     except Exception:
                         pass
                 hand[n] = hand[n][:MAX_IMAGES]
