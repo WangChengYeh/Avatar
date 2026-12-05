@@ -1565,6 +1565,8 @@ FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, p
 # the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
 # fits; the Chinese stays in the translation for the person
 USES_EN = [
+    ('同一個俯仰角、最接近的角度', 'a photo from the same tilt, the nearest angle already drawn: how she looks from this height, the skin, '
+     'the colour and fabric of the clothes as in it; not its turn, place or size: those follow the base image'),
     ('原圖：這個人原本的樣子', "this person's original picture (the input she was made from): face, expression, skin, hair colour, the "
      'colour and fabric of the clothes as in it; the pose, angle, build, hair style and the cut of the clothes as in the base image, not as in it'),
     ('模型的頭，同一個角度、和這張放大圖完全一樣的框', "the model's head from the same angle, in exactly this picture's frame, drawn at 4 times the "
@@ -2405,10 +2407,12 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                                  '衣服的款式和顏色照它；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**')]
                 else:
                     src = list(refs[n])
-                    # the person, 2026-12-05: 「前幾張：正面側面背面就是加原圖」「側面背面的第三張，就是正面圖」「45度就是第一張是0度跟
-                    # 第二張90度」: after the model, the back and the sides get her original picture and the front photo; a
-                    # diagonal the two level photos it lies between, the front or the back first
-                    if st['key'] in ('back', 'sides'):
+                    # the person, 2026-12-05: 「背面需要原圖，之後的就不要了」「側面背面的第三張，就是正面圖」「45度就是第一張是0度跟
+                    # 第二張90度」: after the model, the back gets her original picture and the front photo; a side the photo
+                    # drawn just before it and the front photo; a diagonal the two level photos it lies between
+                    if st['key'] == 'sides':                  # the nearest drawn before, then the front photo (「側面…第三張，就是正面圖」)
+                        src = [r for r in ([FULL[180], FULL[0]] if n == FULL[90] else [FULL[90], FULL[0]]) if P.has(r)]
+                    if st['key'] == 'back':                   # her original picture, then the front photo (「背面需要原圖，之後的就不要了」)
                         src = [FULL[0]] if P.has(FULL[0]) else []
                         if look.get('original') and os.path.isfile(look['original']):
                             more = [(look['original'], '原圖：這個人原本的樣子（人給的輸入圖）：臉、表情、膚色、髮色、衣服的顏色和布料照它；'
@@ -2434,13 +2438,22 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                          '身體、衣服、位置、大小、相機的角度全部照底圖，不要照這一張的構圖'))
                             src = []
                             if kind == 'whole':
-                                # the model's skin is grey and its clothes are flat colour: her skin and the cloth are in
-                                # a photo. Not the level photo of this angle (the tool gave it back: v069): the one 45 deg on
-                                near_ = FULL[(int(n.split('_')[1][:3]) + 45) % 360]
-                                if P.has(near_) and P.image(near_) is not None:
-                                    more.append((os.path.join(os.path.abspath(photos), near_ + '.jpg'),
-                                                 '已經畫好的照片（從旁邊 45 度看的水平照）：**這是同一個人**，膚色、衣服的顏色和布料照它；'
-                                                 '相機的角度、人物的位置和大小不要照它，照底圖'))
+                                # the third: a photo of the same tilt, the nearest angle already drawn (the person,
+                                # 2026-12-05: 「仰角：2nd 同角度 / 3rd 同仰角」); before any of its ring is drawn, the
+                                # level photo 45 deg on (not the level photo of this angle: the tool gave it back, v069)
+                                ring_, a_ = n.split('_')[0], int(n.split('_')[1][:3])
+                                same = [f'{ring_}_{b:03d}deg' for b in sorted(ANGLES, key=lambda b: (min(abs(b - a_), 360 - abs(b - a_)), b)) if b != a_]
+                                same = next((r for r in same if P.has(r) and P.image(r) is not None), None)
+                                if same:
+                                    more.append((os.path.join(os.path.abspath(photos), same + '.jpg'),
+                                                 '同一個俯仰角、最接近的角度、已經畫好的照片：從這個高度看的樣子、膚色、衣服的顏色和布料照它；'
+                                                 '相機的水平角度、人物的位置和大小不要照它，照底圖'))
+                                else:
+                                    near_ = FULL[(a_ + 45) % 360]
+                                    if P.has(near_) and P.image(near_) is not None:
+                                        more.append((os.path.join(os.path.abspath(photos), near_ + '.jpg'),
+                                                     '已經畫好的照片（從旁邊 45 度看的水平照）：**這是同一個人**，膚色、衣服的顏色和布料照它；'
+                                                     '相機的角度、人物的位置和大小不要照它，照底圖'))
                     for r in src:
                         ref = os.path.join(os.path.abspath(photos), r + '.jpg')
                         if canvas and im is not None and canvas > im.shape[0] and os.path.isfile(ref):

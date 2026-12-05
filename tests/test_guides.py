@@ -684,7 +684,7 @@ def test_three_images_for_a_photo_and_the_front_photo_is_never_let_through(synth
     some(synth_set, str(ph), [g.FULL[0], g.FULL[180]])
     st = g.make(str(ph), str(out))
     left = st['hand'][g.FULL[90]]                  # after the front photo: the guide and the photos it comes from, no model sheet
-    assert all(len(v) <= g.MAX_IMAGES for v in st['hand'].values()) and [os.path.basename(x) for x in left[1:]] == [g.FULL[0] + '.jpg']   # a side: (her original picture when there is one,) then the front photo
+    assert all(len(v) <= g.MAX_IMAGES for v in st['hand'].values()) and [os.path.basename(x) for x in left[1:]] == [g.FULL[180] + '.jpg', g.FULL[0] + '.jpg']   # a side: the photo drawn before it, then the front photo
     assert not any(x.endswith(g.SHEET_FILE) for x in left)
     # a front photo that does not follow the model, tried MAX_TRIES times: still to be redrawn
     moved(str(ph / (g.FULL[0] + '.jpg')), dy=-200)
@@ -1002,7 +1002,7 @@ def test_a_tilted_photo_is_handed_its_guide_and_the_enlarged_head_not_the_level_
     said = open(st['guides'], encoding='utf-8').read()
     if '貼出來的' in said:                                 # the pasted guide could be made here
         hand = st['hand']['el30_045deg']
-        assert [os.path.basename(h) for h in hand] == ['el30_045deg_guide.png', 'head_045deg.jpg'], hand
+        assert [os.path.basename(h) for h in hand] == ['el30_045deg_tool.png', 'head_045deg.jpg'], hand   # the guide without points
         assert '只用它補底圖上灰色的頭' in said and g.FULL[45] + '.jpg`　已經畫好的照片' not in said
     else:
         pytest.skip('no pasted guide here')
