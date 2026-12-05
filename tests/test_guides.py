@@ -214,10 +214,11 @@ def test_the_front_photo_is_measured_as_written_on_any_rung(synth_set, tmp_path,
     assert os.environ['AVATAR_EASE'] == '4'                                           # and the rung is left as it was
 
 
-def test_after_three_tries_the_item_grows_easier_and_no_photo_goes_through_unmet(synth_set, tmp_path):
+def test_after_three_tries_the_item_grows_easier_and_no_photo_goes_through_unmet(synth_set, tmp_path, monkeypatch):
     """the user, 2026-12-01: "放行是3次之後這項規格 每多一次就new factor = factor * 1.2". A photo that missed an item
     three times used to be let through as it was, and the photos after it were drawn from it. Now it is asked for
     again, and from the fourth try on that item is 1.2 times easier each try, for this photo, until it is met"""
+    monkeypatch.setattr(g, 'shift_offset', lambda *a: None)   # the photo drawn too low stays too low (no shift: its own test)
     photos = some(synth_set, tmp_path / 'photos'); out = str(tmp_path / 'guides')
     p = os.path.join(photos, g.FULL[225] + '.jpg')
     def drawn(dy):                                                                  # the 225 deg photo drawn `dy` px too low
@@ -300,9 +301,10 @@ def test_an_empty_newest_version_is_filled_from_the_last_one_never_started_over(
     assert '階段 1.1' not in r['why'] and '01_000deg_front' not in r['steps'][0]
 
 
-def test_what_was_tried_on_a_photo_carries_into_the_next_version(synth_set, tmp_path):
+def test_what_was_tried_on_a_photo_carries_into_the_next_version(synth_set, tmp_path, monkeypatch):
     """a retouch round opens a new version with the photos copied: the tries do not start again. The fourth try of
     an item is the fourth in the next version too, and is measured 1.2 times easier"""
+    monkeypatch.setattr(g, 'shift_offset', lambda *a: None)   # no shift: the tries are what is tested
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'
     p1 = some(synth_set, str(ws / 'v001' / 'photos')); bad = os.path.join(p1, g.FULL[225] + '.jpg')
     for dy in (45, 50, 55):
