@@ -1429,3 +1429,28 @@ def test_a_retouched_photo_that_still_fails_is_kept_with_its_words_inputs_and_re
     assert ns.round_fails(str(ws), 2) == []                                                      # kept once
     up = ns.fail_uploads(str(ws), 2)
     assert len(up) == 1 and 'fails/head_045deg_' in up[0] and '.uploaded' in up[0]
+
+
+def test_a_version_that_ran_with_a_photo_to_draw_again_draws_it_first(tmp_path, monkeypatch):
+    """the person, 2026-12-05, decision 29: 「照現在的規則：前面改了，後面全部跟著重畫」. Gemini avatar_001 v177 was told
+    to draw the left side again (the back it was drawn from had changed), ran run_all instead, and the next step read
+    the gates and sent it to retouch close-ups; a retouch round runs run_all with no check. With depend on, a version
+    that ran is checked in stages first: a photo to draw again is drawn before the gates are read"""
+    ws = avatar(tmp_path)
+    version(ws, 1, G1, ['頭部放大圖相鄰一致 head_000deg / head_045deg'])
+    asked = []
+    def draw(*a, **k):
+        asked.append(a[1]); return dict(state='DRAW', why='階段 1.3：左側面。', steps=['畫 03_090deg_left'])
+    monkeypatch.setattr(ns, 'draw_step', draw)
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(depend=True)})
+    state = dict(staged=dict(order=None, version=1, stance=True))
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    assert r['state'] == 'DRAW' and asked == [1] and r['why'].startswith('v1 跑過了，但有照片還要先重畫') and '左側面' in r['why']
+    # the stages passed: on to the gates as before
+    monkeypatch.setattr(ns, 'draw_step', lambda *a, **k: None)
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)['state'] != 'DRAW'
+    # depend off: the gates, no check in stages
+    monkeypatch.setattr(ns, 'draw_step', draw); asked.clear()
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict()})
+    ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    assert asked == []

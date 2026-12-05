@@ -1391,6 +1391,17 @@ def decide(ws, avatar, agent, name, template, state):
             run_cmd(photos, os.path.join(cur, 'output'), name, template)
             + f'   # 約 45 分鐘。跑的時候每 {PROGRESS_EVERY} 分鐘看一次 {os.path.join(cur, "output", "progress.json")}，'
               '放一則「進度」訊息（跑到哪一步、過了幾分鐘）'] + told + [me])
+    order_d = orders().get(f'{agent.lower()}/{avatar}') or {}
+    if order_d.get('depend') and state.get('staged') and os.path.exists(os.path.join(out, 'gates.json')):
+        # a version that ran with a photo still to be drawn again because what it was drawn from changed: the photos come
+        # first, then the gates (the person, 2026-12-05, decision 29: 「照現在的規則：前面改了，後面全部跟著重畫」). Gemini
+        # avatar_001 v177: told to draw the left side again (the back had changed), it ran run_all, and the next step read
+        # the gates and sent it to retouch close-ups, the side never drawn; a retouch round runs run_all without a check
+        d = draw_step(ws, cn, photos, me, stance=bool((state.get('staged') or {}).get('stance')),
+                      model=order_d.get('model'), state=state, agent=agent, avatar=avatar)
+        if d and d.get('state') == 'DRAW':
+            d['why'] = f'v{cn} 跑過了，但有照片還要先重畫（依賴：前面的照片改了，後面的跟著重畫）。' + d.get('why', '')
+            return d
     gates = load(os.path.join(out, 'gates.json'), {})
     progress = load(os.path.join(out, 'progress.json'), {})
     diagnosis = load(os.path.join(out, 'diagnosis.json'), []) or []
