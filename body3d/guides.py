@@ -100,6 +100,26 @@ MAX_TRIES = 3                    # tries of a photo at an item as it is written;
 # through unmet: from the fourth try on, the item it keeps missing is 1.2 times easier with every try, for this
 # photo only, until it is met; how far it had to grow is written with the result
 GROW = 1.2
+# a redraw handed back as the photo it was to improve: mean grey difference (0-255, both at 128 x 128) under this.
+# Gemini avatar_001 v182 (2026-12-06): the side photos came back 0.2-0.3 apart from the last drawing, measured the same,
+# and each counted as a try, so the left side passed on an eased limit without being drawn again
+UNCHANGED = 1.5
+
+
+def same_picture(a, b):
+    """the grey difference of two pictures of one size (None when one is missing or the sizes differ)"""
+    x, y = cv2.imread(a, 0) if os.path.isfile(a) else None, cv2.imread(b, 0) if os.path.isfile(b) else None
+    if x is None or y is None or x.shape != y.shape:
+        return None
+    x, y = (cv2.resize(i, (128, 128), interpolation=cv2.INTER_AREA).astype(float) for i in (x, y))
+    return float(np.abs(x - y).mean())
+
+
+def unchanged(P, n):
+    """photo n as it was handed to be improved (guides/<n>_to_improve.jpg): the grey difference when it is that picture
+    again (under UNCHANGED), else None"""
+    d = same_picture(P.path(n), os.path.join(os.path.dirname(os.path.abspath(P.folder)), 'guides', n + '_to_improve.jpg'))
+    return d if d is not None and d < UNCHANGED else None
 # items added after photos had been tried for others: their tries start with the item (decision 30 B, 2026-12-06: the
 # full-body heads of Gemini avatar_001 v181 were eased 1.73 times on the first look, 45° passing at 8.1 % for 5)
 FRESH_ITEMS = ('頭對模型的頭',)
@@ -1644,6 +1664,8 @@ TOOL_DONT_EN = ('Do not: add any accessory (earbuds, earrings, necklace, watch, 
 # what a check found, said as how to draw it (the person, 2026-12-05: the words for the image tool tell it the scene and
 # how to use each image; a check's advice was written for the executor: "these two photos differ, draw one again")
 FIX_WORDS = [
+    (('沒有重畫',), '照底圖重新畫一張新的照片，不要交回之前的那一張。',
+     'Draw a new picture from the base image; do not hand back the earlier one.'),
     (('相鄰一致', '放大圖亮度', '曝光', '亮度'),
      '光和亮度照場景第 2、3 條：從四周每個方向均勻地照，臉的左右一樣亮，臉頰、下巴、耳後、脖子沒有影子也沒有反光；膚色和亮度和正面的照片一樣。',
      'Light and brightness as items 2 and 3 of the scene: even from every direction, both halves of the face equally bright, '
@@ -2311,12 +2333,17 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
             res = check_stage(P, key, stance)
         # a released photo is not sent back: it was measured and looked at as it was drawn. Gemini, v040: its released
         # front photo, enlarged from 1024 to 2048 (an enlargement step tried and withdrawn on 2026-11-30), measured 8.2 mm where it had measured 7.7 (limit 8)
+        same = {}                      # {photo: grey difference} of the photos handed back unchanged
         if key != 'front':             # never the front photo: every photo is drawn from it, and the model has to be met
             items = log.setdefault(ITEMS, {})           # {photo: {item: [the versions that missed it]}}
             for r in res:
                 n = r['photo']
                 if r['level'] != 'FAIL' or n in released or not r.get('limit'):
                     continue
+                if n not in same:
+                    same[n] = unchanged(P, n)
+                if same[n] is not None:
+                    continue               # not drawn again: not a try, nothing eased
                 d = P.digest(n)
                 # a log from before: the photo's tries; not for an item that came after them (FRESH_ITEMS), which would
                 # be eased on the first look by tries that never measured it
@@ -2329,6 +2356,10 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
                         r['level'] = 'PASS'
                 if r['level'] == 'FAIL' and d not in seen:
                     seen.append(d)
+            res = res + [dict(photo=n, item='沒有重畫', value=round(g, 2), limit=UNCHANGED, unit='', level='FAIL',
+                              msg=f'交回來的照片和要改善的那一張幾乎一樣（灰階平均差 {g:.1f}，0–255）：沒有重畫，這一次不算；'
+                                  '要把三張圖和英文那段交給生圖工具，照底圖重新畫一張')
+                         for n, g in same.items() if g is not None]
         stale = [n for n in names if n in STALE]
         for n in stale:
             why = STALE[n]
@@ -2341,7 +2372,7 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
         for n in bad:
             tries = log.setdefault(n, [])
             d = P.digest(n)
-            if d not in tries:
+            if d not in tries and same.get(n) is None:
                 tries.append(d)
             redo.append(n)             # no photo is let through unmet (GROW)
         if missing or redo:
@@ -2826,7 +2857,9 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # 「重畫就是把第三張換成現有的，要改善的圖」), the front and the back excepted (「正面背面，不能套用要改善的圖」).
                 # A stage redraw kept the first time's third (Gemini avatar_001 v181, the left side: the back photo)
                 own_ = os.path.join(os.path.abspath(photos), n + '.jpg')
-                if n in fails and n not in (FULL[0], FULL[180]) and os.path.isfile(own_):
+                # handed back unchanged (UNCHANGED): the image tool copied image 3, so it gets the first time's images
+                again_ = any('沒有重畫' in m for m in fails.get(n, []))
+                if n in fails and n not in (FULL[0], FULL[180]) and os.path.isfile(own_) and not again_:
                     # a copy beside the guides, as it is now: the executor puts its new drawing over photos/<n>.jpg, and
                     # the fail pack then showed the new drawing as the photo it was to improve (ChatGPT avatar_001 v160,
                     # 2026-12-06: the left side's packs, input 3 = output)
