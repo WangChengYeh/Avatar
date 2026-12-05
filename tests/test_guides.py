@@ -648,7 +648,8 @@ def test_every_photo_is_handed_over_with_the_photos_it_is_drawn_from(synth_set, 
     st = g.make(photos, str(tmp_path / 'guides'))
     said = open(st['guides'], encoding='utf-8').read()
     assert st['references'] == {F[180]: [F[0]]} and '同一個人' in said and '會畫出另一個人' in said
-    assert st['hand'][F[180]][1].endswith(F[0] + '.jpg') and st['hand'][F[180]][1] in said        # the list names it
+    assert st['hand'][F[180]][1].endswith(g.SHEET_FILE) and st['hand'][F[180]][2].endswith(F[0] + '.jpg')   # the back: the model from five sides, then the front photo
+    assert st['hand'][F[180]][2] in said                                                          # the list names it
     # nothing to refer to before the front photo, and the step says so by naming none
     empty = tmp_path / 'e'; empty.mkdir()
     st = g.make(str(empty), str(tmp_path / 'g0'))
