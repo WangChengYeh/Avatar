@@ -11,7 +11,7 @@
 | 誰 | 做什麼 |
 | --- | --- |
 | **人** | 1. **準備輸入**：人物的參考圖或設定（給 AI 生圖用），以及雲端硬碟的 `avatar/` 資料夾（見[專案迴圈](Project-Loop.md#avatar-放在哪裡)）。<br>2. **提供 token**：AI 生圖、AI 寫程式所需的 API key 與額度；Google Drive 連結器（每個 agent 都要能讀寫 `avatar/`）；每個 agent 都要有 GitHub（`gh auth login` 或 GitHub 連結器），能在 `WangChengYeh/Avatar` 開 PR、留言。<br>其他都不用動手：不改圖、不改程式、不手動修中間檔。 |
-| **AI 生圖** | 依[生圖規格](Workflow-and-Validation.md#生圖規格)生 33 張照片：**分七次畫（階段 1.1–1.7）**：階段 1.1 是一個迴圈（第 1 張正面照照模型圖畫：模型有身體、頭髮、衣服；程式讓整個模型配合它；第 2 張起畫在配合過的模型圖上，對上、Claude 複核放行後正面照和模型一起鎖住），之後每一段照 `next_step` 給的輪廓圖（底圖＋小點：青色是模型的外形、紅色是衣服的邊、紫色是頭髮的輪廓、藍色是對面照片翻轉的外形）（[分段畫](Workflow-and-Validation.md#分段畫先給輪廓再畫)）；收到 **AI 修圖單**（`ai_fix_request/`）就照單重畫那幾張。 |
+| **AI 生圖** | 依[生圖規格](Workflow-and-Validation.md#生圖規格)生 33 張照片：**分七次畫（階段 1.1–1.7）**：階段 1.1 是一個迴圈（第 1 張正面照照模型圖畫：模型有身體、頭髮、衣服；程式讓整個模型配合它；第 2 張起畫在配合過的模型圖上，對上、Claude 複核放行後正面照和模型一起鎖住），之後每一段照 `next_step` 給的輪廓圖畫（[分段畫](Workflow-and-Validation.md#分段畫先給輪廓再畫)）；收到 **AI 修圖單**（`ai_fix_request/`）就照單重畫那幾張。每一張交給生圖工具的只有它那一段英文的話和列的圖（[交給生圖工具的東西](Workflow-and-Validation.md#交給生圖工具的東西)）；有點的 review 圖是給人對照的。 |
 | **AI 寫程式**（Claude Code、ChatGPT 的工作、Antigravity 等） | 照[執行者 runbook](Agent-Runbook.md) 反覆跑 `next_step.py`（它會跑 `run_all.py`、自動抓新的 SOP，每一版跑完照它說的用連結器把結果放到雲端硬碟）、讀客戶頁與診斷；照片有問題就把 AI 修圖單交給 AI 生圖；程式有問題就照 **AI 改 code 單**（`ai_code_request/`）補檢查、改程式、驗收、開 PR；逐項看需複核（WARN）並寫進交付的訊息；在 Yoga2 做匯入驗收。 |
 
 ## 東西放在哪裡、怎麼交換（GitHub ＋ 雲端硬碟）

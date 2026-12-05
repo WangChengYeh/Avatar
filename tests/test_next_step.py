@@ -836,9 +836,48 @@ def test_a_retouch_sheet_hands_the_pasted_guide_of_a_diagonal(tmp_path, monkeypa
     assert loaded == [(mine, 'the/cache', [])]                                          # once, and before the first guide
     assert asked == [('06_225deg_back_right', True), ('el30_045deg', True)]            # the side photo and the close-up have no pasted guide
     sheet = (req / 'AI修圖單.md').read_text(encoding='utf-8')
-    assert (req / 'reference' / '06_225deg_back_right_貼圖底圖.png').exists() and '## 貼圖底圖' in sheet and 'No grey' in sheet
+    assert (req / 'reference' / '06_225deg_back_right_貼圖底圖.png').exists() and '## 貼圖底圖' in sheet and '交給生圖工具的話在最後一節' in sheet
     assert ns.sheet_pasted(str(req), str(tmp_path), True) == [] and (req / 'AI修圖單.md').read_text(encoding='utf-8') == sheet   # said once
     assert len(loaded) == 1                                                             # nothing to draw: no model loaded
+
+
+def test_a_retouch_sheet_hands_the_first_two_images_of_the_first_drawing_then_the_photo_to_improve(tmp_path, monkeypatch):
+    """the person, 2026-12-05: 「重畫就是把第三張換成現有的，要改善的圖」: a photo drawn again gets the images it was first
+    drawn with, the third replaced by the photo to be improved"""
+    import cv2
+    import numpy as np
+    import guides
+    F = guides.FULL
+    assert guides.retouch_second(F[0]) == guides.retouch_second(F[180]) == guides.SHEET_FILE      # the model from five sides
+    assert guides.retouch_second(F[90]) == F[0] and guides.retouch_second(F[270]) == F[0]           # 「側面的23對調」
+    assert [guides.retouch_second(F[a]) for a in (45, 135, 225, 315)] == [F[0], F[180], F[180], F[0]]
+    assert guides.retouch_second('head_045deg') == F[45] and guides.retouch_second('head_000deg') == F[0]
+    assert guides.retouch_second('top') == F[0] and guides.retouch_second('low20_270deg') == F[270] and guides.retouch_second('x') is None
+    ph = tmp_path / 'photos'; ph.mkdir()
+    req = tmp_path / 'ai_fix_request'; (req / 'photos').mkdir(parents=True)
+    for n in (F[180], F[90], 'head_090deg'):
+        cv2.imwrite(str(req / 'photos' / (n + '.jpg')), np.full((64, 64, 3), 255, np.uint8))
+    for n in (F[0], F[180], F[90]):
+        cv2.imwrite(str(ph / (n + '.jpg')), np.full((64, 64, 3), 128, np.uint8))
+    (req / 'AI修圖單.md').write_text('# AI 修圖單\n\n## 1. 05_180deg_back.jpg\n- **問題**：腳踝\n- **怎麼修**：照底圖\n', encoding='utf-8')
+    monkeypatch.setattr(guides, 'the_model', lambda *a, **k: None)
+    monkeypatch.setattr(guides, 'pasted_guide', lambda *a, **k: (None, ''))
+    monkeypatch.setattr(guides, 'model_head', lambda *a, **k: None)
+    monkeypatch.setattr(guides, 'model_views', lambda: np.full((32, 96, 3), 90, np.uint8))
+    ns.sheet_pasted(str(req), str(ph), True, look=str(ph / (F[0] + '.jpg')))
+    refs = sorted(os.listdir(req / 'reference'))
+    assert refs == sorted([f'{F[180]}_模型的五個方向.png', f'{F[180]}_正面照.jpg', f'{F[90]}_來源_{F[0]}.jpg',
+                           f'head_090deg_來源_{F[90]}.jpg']), refs
+    (req / 'AI修圖單.md').write_text('# AI 修圖單\n\n## 1. 05_180deg_back.jpg\n- **問題**：腳踝\n- **怎麼修**：照底圖\n', encoding='utf-8')
+    ns.sheet_words(str(req))
+    text = (req / 'AI修圖單.md').read_text(encoding='utf-8')
+    # the back as when first drawn: the model from five sides, then the front photo; not the photo to improve (the person,
+    # 2026-12-05: 「正面背面，不能套用要改善的圖」)
+    back = text.split(f'### `{F[180]}.jpg`')[1].split('### ')[0]
+    assert f'`reference/{F[180]}_模型的五個方向.png`' in back and f'`reference/{F[180]}_正面照.jpg`' in back and '要改善的圖' not in back
+    assert back.index('模型的五個方向') < back.index('_正面照.jpg')
+    side = text.split(f'### `{F[90]}.jpg`')[1].split('### ')[0]
+    assert f'`reference/{F[90]}_來源_{F[0]}.jpg`' in side and f'要改善的圖 `photos/{F[90]}.jpg`' in side
 
 
 def test_one_coefficient_makes_every_check_easier_or_harder(monkeypatch):
@@ -1317,3 +1356,101 @@ def test_force_draws_again_what_it_names(tmp_path, monkeypatch):
     assert ns.forced(dict(redraw=True)) == set(ns.ALL33[1:]) and ns.forced({}) == set()
     src = open(ns.__file__, encoding='utf-8').read()
     assert "for k in kept)" in src and "rm -f {drop}" in src                    # the copy steps leave them out
+
+
+def test_a_retouch_sheet_gives_the_image_tool_one_text_per_photo_with_the_scene_and_each_image(tmp_path):
+    """the person, 2026-12-05: 「模型圖是燈光位置？就是它的規格」, 「給AI 生圖的文字要交代場景、每張參考圖怎麼用，重寫一次」.
+    A retouch sheet was handed whole for every photo: what to mend for all eight, a base never named as the base, "the
+    same light source direction". Now each photo has its own text: the scene with the studio's light, each image it is
+    handed and how to use it (at most three), what to mend in words for the tool, what not to do; once"""
+    import guides
+    req = tmp_path / 'ai_fix_request'; (req / 'photos').mkdir(parents=True); (req / 'reference').mkdir()
+    for n in ('head_045deg', 'el30_090deg'):
+        (req / 'photos' / (n + '.jpg')).write_bytes(b'\xff\xd8\xff')
+    for r in ('head_045deg_應該的樣子.jpg', 'head_045deg_模型的頭.png', 'head_045deg_來源_02_045deg_front_left.jpg', 'el30_090deg_模型底圖.png',
+              'el30_090deg_來源_03_090deg_left.jpg', 'el30_090deg_輪廓上限.jpg'):
+        (req / 'reference' / r).write_bytes(b'\xff\xd8\xff')
+    (req / 'AI修圖單.md').write_text(
+        '# AI 修圖單\n\n## 1. el30_090deg.jpg\n- **問題**：外殼切割（信心高）\n- **怎麼修**：照底圖重畫\n\n'
+        '## 2. head_045deg.jpg\n- **問題**：相鄰不一致（頭部放大圖相鄰一致，信心高）\n'
+        '- **怎麼修**：重畫：head_000deg、head_045deg。整圈放大圖彼此都對不上（不是一兩張的問題）：不要一張張補，整組 8 張一次重畫：'
+        '同一個人、同一個光源方向（固定在人身上，不跟著鏡頭轉）、同一個膚色與曝光；以 head_000deg 為準，臉頰一致\n', encoding='utf-8')
+    assert ns.sheet_words(str(req)) == ['el30_090deg', 'head_045deg']
+    sheet = (req / 'AI修圖單.md').read_text(encoding='utf-8')
+    assert '同一個光源方向' not in sheet and '照場景第 2 條：從四周每個方向均勻地照' in sheet
+    assert '光和亮度照場景第 2、3 條' in sheet                                                       # what to mend, as drawing words
+    head = sheet.split('### `head_045deg.jpg`')[1]
+    assert '從每個方向均勻地照' in head and '不照全身照上畫出來的光' in head and '模型圖的光' not in head
+    # the first two as when it was first drawn, the third the photo to be improved (「重畫就是把第三張換成現有的，要改善的圖」)
+    assert '1. 底圖 `reference/head_045deg_模型的頭.png`' in head and '2. `reference/head_045deg_來源_02_045deg_front_left.jpg`：同角度的全身照' in head
+    assert '3. 要改善的圖 `photos/head_045deg.jpg`' in head and '它的光不要照' in head and '應該的樣子' not in head
+    assert '重畫：head_000deg' not in head and '整組 8 張' not in head and '信心' not in head and 'close-up' not in head
+    tilt = sheet.split('### `el30_090deg.jpg`')[1].split('### ')[0]
+    assert '1. 底圖 `reference/el30_090deg_模型底圖.png`' in tilt and '照模型' in tilt and '青色' not in tilt
+    assert '2. `reference/el30_090deg_來源_03_090deg_left.jpg`' in tilt and '3. 要改善的圖 `photos/el30_090deg.jpg`' in tilt
+    assert '輪廓上限' not in tilt.split('**中文翻譯')[0] and '標記圖' not in tilt                     # marks are for review (「不需要再給它點點的這些圖」)
+    en_head = head.split('**中文翻譯')[0]
+    assert 'even from every direction' in en_head
+    assert "Base image `reference/head_045deg_模型的頭.png`" in en_head and 'the full-body photo of the same angle' in en_head
+    assert 'The photo to improve `photos/head_045deg.jpg`' in en_head
+    assert ns.sheet_words(str(req)) == [] and (req / 'AI修圖單.md').read_text(encoding='utf-8') == sheet      # said once
+    t = guides.SAY['whole_prompt']
+    assert '光線照底圖（模型圖）的光' in t and '光線照參考照片' not in t and 'Light as in the base image (the model picture)' in t
+
+
+def test_a_retouched_photo_that_still_fails_is_kept_with_its_words_inputs_and_reasons(tmp_path, monkeypatch):
+    """the person, 2026-12-05: 「整個input text, input photo, output photo, 如果check fail, 就要打包傳回來review」. A photo
+    redrawn from a retouch sheet that still fails in the next version is kept in that version's fails/: its words for
+    the image tool, the images they hand over, the photo drawn, why it failed; then put on the Drive with the version"""
+    ws = tmp_path / 'avatar_001'
+    req = ws / 'v001' / 'output' / 'ai_fix_request'; (req / 'photos').mkdir(parents=True); (req / 'reference').mkdir()
+    for v in ('v001', 'v002'):
+        (ws / v / 'photos').mkdir(parents=True, exist_ok=True)
+    for n in ('head_045deg', 'head_090deg'):
+        for d in (ws / 'v001' / 'photos', req / 'photos'):
+            (d / (n + '.jpg')).write_bytes(b'old ' + n.encode())
+        (req / 'reference' / (n + '_應該的樣子.jpg')).write_bytes(b'base')
+    (ws / 'v002' / 'photos' / 'head_045deg.jpg').write_bytes(b'new 045')          # drawn again, still failing
+    (ws / 'v002' / 'photos' / 'head_090deg.jpg').write_bytes(b'new 090')          # drawn again, passing
+    (ws / 'v002' / 'photos' / 'head_000deg.jpg').write_bytes(b'new 000')
+    (req / 'AI修圖單.md').write_text('# AI 修圖單\n\n## 1. head_045deg.jpg\n- **問題**：不一致\n- **怎麼修**：照底圖\n\n'
+                                     '## 2. head_090deg.jpg\n- **問題**：不一致\n- **怎麼修**：照底圖\n', encoding='utf-8')
+    assert ns.sheet_words(str(req)) == ['head_045deg', 'head_090deg']
+    (ws / 'v002' / 'output').mkdir()
+    (ws / 'v002' / 'output' / 'diagnosis.json').write_text(json.dumps([{
+        'item': '頭部放大圖相鄰一致', 'action': '重畫：head_045deg', 'cause': '臉頰不一樣',
+        'path': ['關卡 2 烘焙前檢查', '不一致的組：000°/045°']}], ensure_ascii=False), encoding='utf-8')
+    made = ns.round_fails(str(ws), 2)
+    assert len(made) == 1 and os.path.basename(made[0]).startswith('head_045deg_')
+    files = sorted(os.listdir(made[0]))
+    assert files == ['README.md', 'input_1_head_045deg_應該的樣子.jpg', 'input_2_head_045deg.jpg', 'output_head_045deg.jpg']   # no model's head on this sheet
+    readme = open(os.path.join(made[0], 'README.md'), encoding='utf-8').read()
+    assert '頭部放大圖相鄰一致' in readme and '不一致的組：000°/045°' in readme and '場景：' in readme and '交給你的圖：' in readme
+    assert ns.round_fails(str(ws), 2) == []                                                      # kept once
+    up = ns.fail_uploads(str(ws), 2)
+    assert len(up) == 1 and 'fails/head_045deg_' in up[0] and '.uploaded' in up[0]
+
+
+def test_a_version_that_ran_with_a_photo_to_draw_again_draws_it_first(tmp_path, monkeypatch):
+    """the person, 2026-12-05, decision 29: 「照現在的規則：前面改了，後面全部跟著重畫」. Gemini avatar_001 v177 was told
+    to draw the left side again (the back it was drawn from had changed), ran run_all instead, and the next step read
+    the gates and sent it to retouch close-ups; a retouch round runs run_all with no check. With depend on, a version
+    that ran is checked in stages first: a photo to draw again is drawn before the gates are read"""
+    ws = avatar(tmp_path)
+    version(ws, 1, G1, ['頭部放大圖相鄰一致 head_000deg / head_045deg'])
+    asked = []
+    def draw(*a, **k):
+        asked.append(a[1]); return dict(state='DRAW', why='階段 1.3：左側面。', steps=['畫 03_090deg_left'])
+    monkeypatch.setattr(ns, 'draw_step', draw)
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(depend=True)})
+    state = dict(staged=dict(order=None, version=1, stance=True))
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    assert r['state'] == 'DRAW' and asked == [1] and r['why'].startswith('v1 跑過了，但有照片還要先重畫') and '左側面' in r['why']
+    # the stages passed: on to the gates as before
+    monkeypatch.setattr(ns, 'draw_step', lambda *a, **k: None)
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)['state'] != 'DRAW'
+    # depend off: the gates, no check in stages
+    monkeypatch.setattr(ns, 'draw_step', draw); asked.clear()
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict()})
+    ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    assert asked == []

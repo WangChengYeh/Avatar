@@ -35,6 +35,7 @@
 """
 import argparse
 import hashlib
+import contextlib
 import json
 import os
 import sys
@@ -289,6 +290,51 @@ def head_reference(P, angle):
     im = cv2.warpAffine(full, M, (W, H), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
     mm = cv2.warpAffine(m.astype(np.uint8), M, (W, H), flags=cv2.INTER_LINEAR) > 0
     return im, mm
+
+
+@contextlib.contextmanager
+def plain():
+    """while it lasts, a guide is drawn without its points and lines (the model's outline, the garments' edges, the hair,
+    the face): the picture handed to the image tool. The person, 2026-12-05: 「那些點點比較像是後面製作的時候給人 review 的
+    一個工程，在給AI 生圖的時候，只要給它模型圖這些的圖相關的這些圖應該就夠了」. The guide with them is kept for review"""
+    import figure_garments, shape_guide
+    g = globals(); names = ('worn_dots', 'hair_dots', 'face_dots', 'head_hair_dots')
+    kept = ({k: g[k] for k in names}, figure_garments.outline_dots, figure_garments.on_model, shape_guide.Shape.draw)
+    nothing = lambda *a, **k: True
+    try:
+        for k in names:
+            g[k] = nothing
+        figure_garments.outline_dots = nothing; figure_garments.on_model = nothing
+        shape_guide.Shape.draw = lambda self, *a, **k: 0.0      # the share it covers: nothing drawn
+        yield
+    finally:
+        g.update(kept[0]); figure_garments.outline_dots, figure_garments.on_model, shape_guide.Shape.draw = kept[1:]
+
+
+_MODEL_HEAD_PIC = {}
+
+
+def model_head(P, angle, L=None):
+    """the model's head as the close-up of `angle` frames it (head_warp), drawn at the close-up's own resolution: the
+    model's face, ears and hair in their detail. The person, 2026-12-05, of the close-ups' words: 「一定要有模型圖。模型圖有
+    更多的細節」 (a close-up was handed the full-body photo's head enlarged 4x, blurred, and the photo it came from; the
+    model showed only as a row of teal points). None when the full-body photo is not there"""
+    M = head_warp(P, angle)
+    if M is None:
+        return None
+    import shape_guide
+    H, W = P.image(FULL[angle]).shape[:2]
+    key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), str(sorted(shape_guide.WEAR.items())), angle, H, W,
+           None if L is None else str(sorted((k, v) for k, v in L.items() if not hasattr(v, 'shape'))), M.tobytes())
+    if key not in _MODEL_HEAD_PIC:
+        k = int(round(ct.HEAD_ZOOM))                 # drawn this much larger, so the crop is at full detail
+        a_, th_ = model_camera(FULL[angle])
+        big = shape_guide.model_picture(H * k, FRONT_HEIGHT[0], a_, th_,
+                                        L=None if L is None else {**L, **{q: v * k for q, v in L.items() if q in ('top', 'floor', 'cx', 's')}})
+        big = big[0] if isinstance(big, tuple) else big
+        M2 = M.copy(); M2[:, :2] /= k
+        _MODEL_HEAD_PIC[key] = cv2.warpAffine(big, M2, (W, H), flags=cv2.INTER_AREA, borderValue=(255, 255, 255))
+    return _MODEL_HEAD_PIC[key]
 
 
 def opposite_head(P, name, L, figure):
@@ -1182,6 +1228,29 @@ def look_sheet(look, out):
 
 
 SHEET_FILE = 'model_views.png'   # in a guides folder: the model seen from six sides, to hand to the image AI with every guide
+
+
+def retouch_second(n):
+    """the second image of a photo, as when it was first drawn (make): SHEET_FILE for the front and the back photo, else
+    the name of the photo it is drawn from. A retouch sheet hands the same two, then the photo to be improved (the
+    person, 2026-12-05: 「重畫就是把第三張換成現有的，要改善的圖」)"""
+    a = {v: k for k, v in FULL.items()}
+    if n in (FULL[0], FULL[180]):
+        return SHEET_FILE
+    if n in a:
+        return {90: FULL[0], 270: FULL[0], 45: FULL[0], 135: FULL[180], 225: FULL[180], 315: FULL[0]}.get(a[n])
+    if n == 'top':
+        return FULL[0]
+    try:                                         # a close-up or a tilted photo: the level full-body photo of its angle
+        return FULL.get(int((n[5:8] if n.startswith('head_') else n.split('_')[1][:3])))
+    except (ValueError, IndexError):
+        return None
+
+
+def model_views():
+    """the model from five sides, as handed with the front and the back photo (SHEET_FILE); the model loaded first"""
+    import shape_guide
+    return shape_guide.model_sheet(ct.FRAME_SPEC)
 FAINT = 0.38                     # how much of the model picture shows under a guide's lines
 
 
@@ -1371,12 +1440,11 @@ SAY = {
                     '```text\n'
                     '這張底圖不是照片，是一個人體模型從這個角度看的樣子。請把它畫成一張真人的照片：同樣的位置、同樣的大小、同樣的姿勢、同一個相機角度。\n'
                     '- 在底圖上原地畫：底圖四周的留白要留著，手臂照底圖的長度（斜著看的手臂比正面照短），不要畫成正面照那麼寬。\n'
-                    '- 灰色的皮膚和臉是沒有上色的地方：換成參考照片裡這個人的臉和膚色。臉的位置、大小、朝向照灰色的頭。\n'
-                    '- 有顏色的三塊是頭髮、上衣、褲子：外形和邊的位置照底圖，顏色、髮絲和布料照參考照片。\n'
-                    '- 人物的外輪廓要和底圖一模一樣：身體（胸、背、臀、腿、腳）貼著青色的點畫，頭髮貼著紫色的點畫；不可以畫在點的裡面（畫扁、畫瘦），也不可以畫到點的外面（畫胖、畫大）。胸和臀的形狀照底圖，不照參考照片。\n'
-                    '- 青色、紅色、紫色的小點是輪廓和衣服的邊的位置（身體的輪廓、衣服的邊、頭髮的輪廓）：照著它們畫，成品上不可以留下任何點。\n'
+                    '- 灰色的皮膚和臉是沒有上色的地方：換成一起交給你的照片裡這個人的臉和膚色。臉的位置、大小、朝向照灰色的頭。\n'
+                    '- 有顏色的三塊是頭髮、上衣、褲子：外形和邊的位置照底圖，顏色、髮絲和布料照一起交給你的照片。\n'
+                    '- 人物的外輪廓要和底圖上的模型一模一樣：身體（胸、背、臀、腿、腳）和頭髮都貼著模型的邊畫；不可以畫在模型的裡面（畫扁、畫瘦），也不可以畫到模型的外面（畫胖、畫大）。胸和臀的形狀照底圖，不照一起交給你的照片。\n'
                     '- 成品上不可以留下任何灰色或模型的表面。\n'
-                    '- 光線照參考照片：均勻、沒有方向，不要畫暗、不要畫亮、不要加陰影。\n'
+                    '- 光線照底圖（模型圖）的光：從四周每個方向均勻地照、固定在人身上、不跟著相機轉；左右一樣亮，沒有高光、沒有投下來的影子，只有凹進去的地方（下巴下面、腋下）稍微暗一點。亮度和膚色照一起交給你的照片，不要畫暗、不要畫亮。\n'
                     '- 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾。\n'
                     '- 背景純白。\n'
                     '```\n\n'
@@ -1385,17 +1453,17 @@ SAY = {
                     'in the same place, at the same size, in the same pose, from the same camera angle.\n'
                     '- Draw in place: keep the white margins of the base image; the arms are as long as in the base image '
                     '(arms seen at an angle are shorter than in the front photo).\n'
-                    '- The grey skin and face are not coloured yet: replace them with the face and skin of the person in the reference photo. '
+                    '- The grey skin and face are not coloured yet: replace them with the face and skin of the person in the photos given with it. '
                     'The face keeps the place, size and direction of the grey head.\n'
                     '- The three coloured areas are the hair, the top and the trousers: keep their shape and their edges where the base image has them; '
-                    'take their colour, the strands of hair and the fabric from the reference photo.\n'
-                    '- The outline of the person must be exactly the base image\'s: the body (chest, back, hips, legs, feet) right on the teal points, '
-                    'the hair right on the violet points; never inside them (flatter, thinner) and never outside them (fatter, larger). '
-                    'The shape of the chest and the hips is the base image\'s, not the reference photo\'s.\n'
-                    '- The small teal, red and violet points are where the outline and the edges are (the outline of the body, the edges of the clothes, '
-                    'the outline of the hair): follow them, and leave no point in the result.\n'
+                    'take their colour, the strands of hair and the fabric from the photos given with it.\n'
+                    '- The outline of the person must be exactly the model\'s in the base image: the body (chest, back, hips, legs, feet) '
+                    'and the hair right on the model\'s edges; never inside them (flatter, thinner) and never outside them (fatter, larger). '
+                    'The shape of the chest and the hips is the base image\'s, not that of the photos given with it.\n'
                     '- No grey and no model surface may remain.\n'
-                    '- Light as in the reference photo: even, with no direction; not darker, not brighter, no added shadows.\n'
+                    '- Light as in the base image (the model picture): even soft light from every direction, fixed to the person, not following '
+                    'the camera; both sides equally bright, no highlights, no cast shadows, only recesses (under the chin, the armpits) a little darker. '
+                    'Brightness and skin colour as in the photos given with it; not darker, not brighter.\n'
                     '- No accessories: no earphones, earrings, necklace, watch or hair ornaments.\n'
                     '- Pure white background.\n'
                     '```',
@@ -1409,7 +1477,7 @@ SAY = {
                      '```text\n'
                      '這張底圖不是照片，是把幾張照片投影到人體模型上算出來的草圖。請把它重畫成一張乾淨的照片：同一個人、同樣的位置、同樣的大小、同樣的姿勢。\n'
                      '- 在底圖上原地重畫：底圖兩邊的留白要留著，手臂照底圖的長度（斜著看的手臂比正面照短），不要畫成正面照那麼寬。\n'
-                     '- 灰色的頭是沒有資料的地方：換成參考照片裡這個人的臉和頭髮，大小和位置照灰色的頭。\n'
+                     '- 灰色的頭是沒有資料的地方：換成一起交給你的照片裡這個人的臉和頭髮，大小和位置照灰色的頭。\n'
                      '- 身體上的灰色塊（手臂上緣、肩膀上面、腳背、腿的內側）也是沒有資料的地方：照旁邊的膚色或衣服補上。\n'
                      '- 顏色交界的接縫、條紋、鋸齒、雜點都是計算留下的，不是衣服或皮膚的一部分：全部去掉。\n'
                      '- 成品上不可以留下任何灰色、接縫或模型的表面。\n'
@@ -1482,6 +1550,152 @@ SIDE_WORD = {0: ('正前方', 'directly in front of'), 45: ('左前方（她的�
              270: ('正右方（她的右手那一側）', 'directly right of (her right-hand side)'), 315: ('右前方（她的右手那一側）', 'front right of (her right-hand side)')}
 
 
+TOOL_DONT = ('不要：不要加任何配件（耳機、耳環、項鍊、手錶、髮飾）；不要加陰影、高光或有方向的光；不要把標記、點、線或灰色留在照片上；'
+             '不要改變底圖上人物的位置、大小和姿勢；不要柔焦、不要棚拍的打光。背景純白。')
+TOOL_DONT_EN = ('Do not: add any accessory (earbuds, earrings, necklace, watch, hair ornament); add shadows, highlights or light from '
+                'one side; leave marks, points, lines or grey in the photo; change the place, size or pose of the person on the base '
+                'image; soften the focus or light it like a studio portrait. Pure white background.')
+# what a check found, said as how to draw it (the person, 2026-12-05: the words for the image tool tell it the scene and
+# how to use each image; a check's advice was written for the executor: "these two photos differ, draw one again")
+FIX_WORDS = [
+    (('相鄰一致', '放大圖亮度', '曝光', '亮度'),
+     '光和亮度照場景第 2、3 條：從四周每個方向均勻地照，臉的左右一樣亮，臉頰、下巴、耳後、脖子沒有影子也沒有反光；膚色和亮度和正面的照片一樣。',
+     'Light and brightness as items 2 and 3 of the scene: even from every direction, both halves of the face equally bright, '
+     'no shadow and no shine on the cheeks, the jaw, behind the ears or on the neck; skin and brightness as in the frontal photo.'),
+    (('放大倍率', '大小一致', '頭在畫面裡', '頭部高度'), '頭的大小和位置照底圖：不要畫大、不要畫小、不要移動。',
+     'The size and place of the head as in the base image: not larger, not smaller, not moved.'),
+    (('耳朵',), '耳朵的位置和大小照底圖。', 'The place and size of the ears as in the base image.'),
+    (('五官', '臉部位置', '臉的輪廓', '臉的位置'), '臉的位置、大小和朝向照底圖；眼睛、鼻子、嘴巴、下巴的位置照底圖。',
+     'The place, size and direction of the face as in the base image; the eyes, nose, mouth and chin where the base image has them.'),
+    (('鏡像', '頭的輪廓（對正對面'), '頭和頭髮的外形照底圖（和正對面那一張左右對稱），髮髻的高度和大小照底圖。',
+     'The outline of the head and hair as in the base image (the mirror image of the photo from the opposite side); '
+     'the height and size of the bun as in the base image.'),
+    (('腳踝', '腳底', '腳的位置', '腳形'), '腳和腳踝照底圖畫：兩隻腳踝的寬度、兩腳站開的距離、腳的方向和腳底的高度都照底圖。',
+     'Feet and ankles as in the base image: the width of both ankles, how far apart the feet stand, which way they point and '
+     'the height of the soles.'),
+    (('置中', '旋轉軸', '左右的位置'), '人物的身體中心在畫面正中央，位置照底圖，不要往左或往右移。',
+     'The middle of the body at the middle of the frame, where the base image has it; not moved left or right.'),
+    (('頭髮',), '頭髮的外形照底圖上模型的頭髮。', "The outline of the hair as the model's hair in the base image."),
+    (('外殼切割', '在模型的輪廓裡面', '在綠線裡面', '外形', '厚度', '寬度', '胸'),
+     '人物的外輪廓貼著底圖上模型的邊畫：胸、背、臀、腿、手臂不可以畫在模型的裡面（畫扁、畫瘦），也不可以畫到模型的外面（畫胖、畫大）。',
+     "The outline of the person right on the model's edges in the base image: chest, back, hips, legs and arms never inside "
+     'the model (flatter, thinner) and never outside it (fatter, larger).'),
+    (('手臂', '指尖'), '手臂的方向、長度和指尖的位置照底圖。',
+     'Which way the arms point, how long they are and where the fingertips are, as in the base image.'),
+    (('頭頂', '最低點', '高度'), '頭頂和腳底的高度照底圖。', 'The height of the head top and the soles as in the base image.'),
+]
+FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, place and size of the person as in the base image.')
+# the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
+# fits; the Chinese stays in the translation for the person
+USES_EN = [
+    ('同角度的水平全身照（最接近的、之前畫好的圖）', 'the level full-body photo of the same angle (the nearest drawing made before): '
+     "this person, the skin, hair colour, the colour and fabric of the clothes as in it; it is taken level: not its camera tilt, "
+     'framing or size, those follow the base image; do not hand this photo back'),
+    ('同角度的全身照（最接近的、之前畫好的圖）', 'the full-body photo of the same angle (the nearest drawing made before): '
+     "this person's face, skin, hair colour and strands at this angle as in it; it is a full-body photo: not its framing or "
+     'size, those follow the base image (draw the head only)'),
+    ('同一個俯仰角、最接近的角度', 'a photo from the same tilt, the nearest angle already drawn: how she looks from this height, the skin, '
+     'the colour and fabric of the clothes as in it; not its turn, place or size: those follow the base image'),
+    ('原圖：這個人原本的樣子', "this person's original picture (the input she was made from): face, expression, skin, hair colour, the "
+     'colour and fabric of the clothes as in it; the pose, angle, build, hair style and the cut of the clothes as in the base image, not as in it'),
+    ('模型的頭，同一個角度、和這張放大圖完全一樣的框', "the model's head from the same angle, in exactly this picture's frame, drawn at 4 times the "
+     'resolution: the size, place and direction of the head, the shape of the face and chin, the ears, the hair style and the bun '
+     "all as in it; draw on it in place, replacing the grey skin and face with this person's face and skin"),
+    ('最接近的、之前畫好的圖：同角度的全身照', 'the nearest drawing made before: the full-body photo of the same angle with its head '
+     "enlarged 4 times (so it is blurred): this person's face, skin, hair colour and strands at this angle as in it; the size and "
+     'shape of the head as in the base image, not as in it'),
+    ('模型的頭', "the model's head, from the same angle at the same size: the outline of the head, the shape of the face "
+     'and chin, the ears, the hair style and the bun as in it; it is a grey model: not its skin, the look of its features or its light'),
+    ('只有規格的線', 'only the lines of the spec (head top, floor, middle line); the person stands on them'),
+    ('已經畫好的水平照貼到模型上', 'the level photos already drawn, laid on the model and seen from this angle; draw on it'),
+    ('模型（戴著頭髮、穿著衣服）從這張照片的相機', "the model, wearing its hair and clothes, as this photo's camera sees it: place, size, "
+     'pose, the hair and the edges of the clothes as in it'),
+    ('直接拿它生成正面照', 'the model picture: make the front photo from it (pose, build and where the features are as in it)'),
+    ('同角度全身照的頭放大 4 倍', 'the full-body photo of the same angle with its head enlarged 4 times: only make the details sharp'),
+    ('身體照它的模型', 'the model the body follows; its place as its lines'),
+    ('身材、姿勢、頭的大小、五官的位置不要照它', 'a look sheet: this person as she was, cut in three (the enlarged head, the top, '
+     'the trousers). Face, expression, brows, hair style and colour, skin, the cut and colour of the clothes as in it; not her '
+     'build, pose, head size or where the features are: those follow the model picture'),
+    ('長相表', 'a look sheet: this person as she was, cut in three (the enlarged head, the top, the trousers). Face, expression, '
+     'brows, hair style and colour, skin, the cut and colour of the clothes as in it; the pose and place in the frame as the base image'),
+    ('模型的五個方向', 'the model from five sides: a reference only, so you know how deep the body is'),
+    ('原本同一個角度的頭部放大圖', "this person's own enlarged head from the same angle: the look, hair style, skin texture, light "
+     'and how real it is, as in it'),
+    ('只用它補底圖上灰色的頭', "this person's enlarged head from the same angle: use it only to fill the grey head of the base "
+     'image (face, hair, hair style); body, clothes, place, size and camera angle all as in the base image'),
+    ('同一個角度的頭部放大圖', "this person's enlarged head from the same angle: face, skin, hair colour and strands as in it; the "
+     'place and size of the head, the outline of the hair (violet points), the body, the clothes and the camera angle as in the base image'),
+    ('從旁邊 45 度看的水平照', 'a photo already drawn (the level photo 45 degrees to the side): the same person; skin and the colour '
+     'and fabric of the clothes as in it; not its camera angle, place or size'),
+    ('髮型和衣服的邊照底圖', 'a photo already drawn: the same person; face, skin, hair colour, the colour and fabric of the clothes '
+     'exactly as in it (hair style and the edges of the clothes as in the base image)'),
+    ('已經畫好的照片', 'a photo already drawn: the same person; face, hair style, skin, the cut and colour of the clothes exactly as in it'),
+]
+
+
+def use_en(zh):
+    """the English words of an image's use (USES_EN); the canvas note kept"""
+    w = next((e for k, e in USES_EN if k in zh), 'as its Chinese words say: ' + zh)
+    return w + (' (on a canvas as large as the base image: the size and place of the person as in the base image too)'
+                if '放在和底圖一樣大的畫布上' in zh else '')
+
+
+def fix_words(texts, en=False):
+    """what the checks found (their items and messages), said as how to draw it, once each (en: in English)"""
+    out = []
+    for t in texts:
+        hit = [w for keys, *w in FIX_WORDS if any(k in t for k in keys)]
+        for w in hit[:1] or [list(FIX_DEFAULT)]:
+            w = w[1] if en else w[0]
+            if w not in out:
+                out.append(w)
+    return out
+
+
+def prompt_body(key, en=False):
+    """the words of a verbatim prompt (SAY[key]): its first text fence (Chinese) or its second (English)"""
+    t = SAY[key]; i = t.find('```text\n') + 8
+    if en:
+        i = t.find('```text\n', t.find('```', i) + 3) + 8
+    return t[i:t.find('```', i)].strip()
+
+
+def scene_en(n):
+    """the English of photo n's scene words, item by item as the Chinese has them (one line of a thousand characters
+    showed cut off on the person's screen: 「英文的部分不完整，中文的部分卻完整了」)"""
+    w = scene_words(n)
+    w = w[w.rfind('（') + 1:w.rfind('）')].strip()
+    for i, k in enumerate(('The person stands', 'The studio walls', 'Brightness:', 'The camera circles', 'This photo:',
+                           'Do not add any accessory'), 1):
+        w = w.replace(' ' + k, f'\n\n{i}. ' + k if i == 1 else f'\n{i}. ' + k, 1)
+    return w
+
+
+def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
+    """the text handed to the image tool with photo n, in English, and its Chinese translation for the person (the person,
+    2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖怎麼用」, 「給AI 生圖的是英文，給我review 補上中文翻譯」): what to do,
+    the scene (its light is the model picture's), each image and how to use it, how to draw on the base, what to mend,
+    what not to do. images: (label, use) in Chinese; how: lines on drawing on the base; en: the same in English, as a
+    dict with task, images, how, fixes"""
+    scene = scene_words(n).split('\n\n', 1)[1].split('\n\n（', 1)[0]
+    clean = lambda x: x.replace('**', '').strip()
+    zh = [f'要做的事：{task}' + (f'上一次畫的問題：{clean(problem)}。' if problem else ''), '', '場景：' + scene, '',
+          '交給你的圖：'] + [f'{i}. {clean(a)}：{clean(b)}' for i, (a, b) in enumerate(images, 1)]
+    if how:
+        zh += ['', '怎麼照底圖畫：', clean(how)]
+    if fixes:
+        zh += ['', '要修的：'] + [f'- {clean(x)}' for x in fixes]
+    en = en or {}
+    e = [f'Task: {en.get("task", task)}', '', 'Scene: ' + scene_en(n), '', 'The images you are given:'] + [
+        f'{i}. {clean(a)}: {clean(b)}' for i, (a, b) in enumerate(en.get('images', images), 1)]
+    if en.get('how'):
+        e += ['', 'How to draw on the base image:', clean(en['how'])]
+    if en.get('fixes'):
+        e += ['', 'What to fix:'] + [f'- {clean(x)}' for x in en['fixes']]
+    return ('**交給生圖工具的話（一字不改，英文；只交這一段）：**\n\n```text\n' + '\n'.join(e + ['', TOOL_DONT_EN]) + '\n```\n\n'
+            '**中文翻譯（給人 review，不要交給生圖工具）：**\n\n```text\n' + '\n'.join(zh + ['', TOOL_DONT]) + '\n```')
+
+
 def scene_words(n):
     """the words that go to the image tool with photo `n`: the one studio (person, light, camera, where each is and
     which of them moves) and where this photo's camera stands in it"""
@@ -1490,8 +1704,11 @@ def scene_words(n):
     else:
         angle = int(n.split('_')[1][:3]); side, side_en = SIDE_WORD[angle]
         if n.startswith('head_'):
-            zh = f'相機在人的{side} {angle}°，和頭同高，平視；只是拉近到頭佔滿畫面，光和全身照完全一樣。'
-            en = f'the camera is {side_en} the person, at head height, level; only moved in until the head fills the frame, the light exactly as in the full-body photos.'
+            zh = (f'相機在人的{side} {angle}°，和頭同高，平視；只是拉近到頭佔滿畫面。光照第 2 條，不照全身照上畫出來的光：'
+                  '臉的左右一樣亮，臉頰、下巴、耳後、脖子沒有影子也沒有反光。頭的大小和位置照底圖。')
+            en = (f'the camera is {side_en} the person, at head height, level; only moved in until the head fills the frame. The light is the studio light above, '
+                  'not whatever light a full-body photo was drawn with: both halves of the face equally bright, '
+                  'no shadow and no shine on the cheeks, the jaw, behind the ears or on the neck. The size and place of the head as in the base image.')
         elif n.startswith('el30_'):
             zh = f'相機在人的{side} {angle}°，升高到比頭還高，往下 30° 看著人。'
             en = f'the camera is {side_en} the person, raised above the head, looking 30 degrees down at the person.'
@@ -2165,7 +2382,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     except Exception:
         pass
     for f in os.listdir(out):                      # the guides of earlier stages were made from photos since redrawn
-        if f.endswith('_guide.png'):
+        if f.endswith(('_guide.png', '_tool.png', '_model_head.png')):
             os.remove(os.path.join(out, f))
     lines = [f'# 輪廓圖：{stage_name(st["stage"])}（階段 1 照片，分 1.1–1.{len(STAGES)} 畫）　{st["title"]}' if st['stage'] else '# 33 張都畫好了：跑 run_all', '']
     files = {}; refs = {}; hand = {}
@@ -2184,10 +2401,20 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
         for n in st['draw']:
             im, kind, extra = guide_image(P, n, st['key'], ctx, stance, st.get('follow'), st.get('fitted'))
             if im is not None:
-                f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas)); files[n] = f
+                f = f'{n}_guide.png'; files[n] = f; tool = f
+                cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas))
+                if kind in ('whole', 'pasted', 'head', 'first'):
+                    # the image tool gets the model's picture alone; the guide with its points is for review (2026-12-05)
+                    with plain():
+                        clean = guide_image(P, n, st['key'], ctx, stance, st.get('follow'), st.get('fitted'))[0]
+                    tool = f'{n}_tool.png'
+                    cv2.imwrite(os.path.join(out, tool), on_canvas(clean if clean is not None else im, canvas))
+                    extra = extra + [f'（交給生圖 AI 的是沒有點的 `{tool}`；有點的 `{f}` 是給你和 Claude 對照、檢查用的，不要交出去。）']
                 if canvas and canvas > im.shape[0]:
                     extra = extra + [SAY['canvas'].format(c=canvas, f=im.shape[0], m=(canvas - im.shape[0]) // 2)]
-                lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', scene_words(n), '', SAY['lines_side' if kind == 'lines' and st['key'] == 'sides' else kind], ''] + [x for e in extra for x in (e, '')]
+                prompt = next((k for k in ('whole_prompt', 'pasted_prompt') if SAY[k] in extra), None)
+                extra = [e for e in extra if e not in (SAY['whole_prompt'], SAY['pasted_prompt'])]   # in the one text below
+                lines += [f'## `{n}.jpg`　輪廓圖 `{f}`', '', SAY['lines_side' if kind == 'lines' and st['key'] == 'sides' else kind], ''] + [x for e in extra for x in (e, '')]
                 refs[n] = references(n, P)
                 # what is handed to the image AI for this photo, MAX_IMAGES at most (Gemini's tool takes three): its
                 # guide, the model from five sides (the user, 2026-11-30: "模型圖很重要"), and one picture for the look:
@@ -2209,6 +2436,19 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                                  '衣服的款式和顏色照它；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**')]
                 else:
                     src = list(refs[n])
+                    # the person, 2026-12-05: 「背面需要原圖，之後的就不要了」「側面背面的第三張，就是正面圖」「45度就是第一張是0度跟
+                    # 第二張90度」: after the model, the back gets the model from five sides and the front photo (below); a side the photo
+                    # drawn just before it and the front photo; a diagonal the two level photos it lies between
+                    if st['key'] == 'sides':                  # the front photo, then the one drawn just before (「側面的23對調」)
+                        src = [r for r in ([FULL[0], FULL[180]] if n == FULL[90] else [FULL[0], FULL[90]]) if P.has(r)]
+                    if st['key'] == 'back':
+                        # the model, the model from five sides as with the front photo, then the front photo (the
+                        # person, 2026-12-05: 「背面也要跟正面一樣，2nd 也是 模型的五個方向」「只改第二個，第三不動」)
+                        src = [FULL[0]] if P.has(FULL[0]) else []
+                        more = [(os.path.join(os.path.abspath(out), SHEET_FILE), '模型的五個方向：只當參考，讓它知道身體有多厚')]
+                    elif st['key'] == 'diagonals':
+                        a_ = next(a for a in ANGLES if FULL[a] == n)
+                        src = [FULL[b] for b in {45: (0, 90), 135: (180, 90), 225: (180, 270), 315: (0, 270)}[a_] if P.has(FULL[b])]
                     if st['key'] == 'heads':
                         src = [r for r in src if not r[:2].isdigit() or r == FULL[0]]     # the same-angle photo is the guide itself
                         if old_head and os.path.isfile(old_head):
@@ -2219,21 +2459,33 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         # photo back (Gemini avatar_001 v069: 8 of 9 drawings were the level photo, to the pixel; with
                         # the enlarged head of the angle in its place, v065 had 13 of 16 right at the first try)
                         head_ = f'head_{int(n.split("_")[1][:3]):03d}deg'
-                        if P.has(head_) and P.image(head_) is not None:
+                        ring_, a_ = n.split('_')[0], int(n.split('_')[1][:3])
+                        level_ = FULL.get(a_)
+                        if kind == 'whole':
+                            # on the model's picture: the second is the level photo of the same angle, the third a photo of
+                            # the same tilt, the nearest angle already drawn (the person, 2026-12-05: 「仰角：2nd 同角度，3rd
+                            # 同仰角」). On a pasted guide the tool gave the level photo back (v069); the base is the
+                            # model's picture now, and the words say what to take from it and what not
+                            src = []
+                            if level_ and P.has(level_) and P.image(level_) is not None:
+                                more.append((os.path.join(os.path.abspath(photos), level_ + '.jpg'),
+                                             '同角度的水平全身照（最接近的、之前畫好的圖）：這個人、膚色、髮色、衣服的顏色和布料照它；它是平視的：'
+                                             '相機的俯仰角、構圖和大小不要照它，照底圖，不要把這一張交回來'))
+                            same = [f'{ring_}_{b:03d}deg' for b in sorted(ANGLES, key=lambda b: (min(abs(b - a_), 360 - abs(b - a_)), b)) if b != a_]
+                            same = next((r for r in same if P.has(r) and P.image(r) is not None), None)
+                            if same:
+                                more.append((os.path.join(os.path.abspath(photos), same + '.jpg'),
+                                             '同一個俯仰角、最接近的角度、已經畫好的照片：從這個高度看的樣子、膚色、衣服的顏色和布料照它；'
+                                             '相機的水平角度、人物的位置和大小不要照它，照底圖'))
+                            elif P.has(head_) and P.image(head_) is not None:   # none of its ring drawn yet: the close-up of the angle
+                                more.append((os.path.join(os.path.abspath(photos), head_ + '.jpg'),
+                                             '這個人同一個角度的頭部放大圖：臉、膚色、髮色和髮絲照它。頭的位置和大小、頭髮的外形、身體、衣服、'
+                                             '相機的角度全部照底圖，不要照這一張的構圖'))
+                        elif P.has(head_) and P.image(head_) is not None:
                             more.append((os.path.join(os.path.abspath(photos), head_ + '.jpg'),
-                                         '這個人同一個角度的頭部放大圖：**臉、膚色、髮色和髮絲照它**。頭的位置和大小、頭髮的外形（紫色的點）、'
-                                         '身體、衣服、相機的角度全部照底圖，不要照這一張的構圖' if kind == 'whole' else
                                          '這個人同一個角度的頭部放大圖：**只用它補底圖上灰色的頭**（臉、頭髮、髮型）。'
                                          '身體、衣服、位置、大小、相機的角度全部照底圖，不要照這一張的構圖'))
                             src = []
-                            if kind == 'whole':
-                                # the model's skin is grey and its clothes are flat colour: her skin and the cloth are in
-                                # a photo. Not the level photo of this angle (the tool gave it back: v069): the one 45 deg on
-                                near_ = FULL[(int(n.split('_')[1][:3]) + 45) % 360]
-                                if P.has(near_) and P.image(near_) is not None:
-                                    more.append((os.path.join(os.path.abspath(photos), near_ + '.jpg'),
-                                                 '已經畫好的照片（從旁邊 45 度看的水平照）：**這是同一個人**，膚色、衣服的顏色和布料照它；'
-                                                 '相機的角度、人物的位置和大小不要照它，照底圖'))
                     for r in src:
                         ref = os.path.join(os.path.abspath(photos), r + '.jpg')
                         if canvas and im is not None and canvas > im.shape[0] and os.path.isfile(ref):
@@ -2247,15 +2499,47 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                 cv2.imwrite(ref, on_canvas(pic, canvas), [cv2.IMWRITE_JPEG_QUALITY, 95])
                         more.append((ref, '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣'
                                           + ('（放在和底圖一樣大的畫布上：人物的大小和位置也和底圖一致）' if os.path.basename(ref).startswith('ref_') else '')))
-                hand[n] = [(os.path.join(os.path.abspath(out), f), '底圖：只有規格的線（頭頂、腳底、中線），人物站在線上' if kind == 'frame'
+                hand[n] = [(os.path.join(os.path.abspath(out), tool), '底圖：只有規格的線（頭頂、腳底、中線），人物站在線上' if kind == 'frame'
                             else '底圖：已經畫好的水平照貼到模型上、從這個角度看的樣子，照它畫' if kind == 'pasted'
                             else '底圖：模型（戴著頭髮、穿著衣服）從這張照片的相機看到的樣子，位置、大小、姿勢、頭髮和衣服的邊都照它' if kind == 'whole'
                             else '底圖：模型圖，直接拿它生成正面照（姿勢、身材、五官的位置照它）' if kind == 'first'
                             else '底圖：同角度全身照的頭放大 4 倍，只補細節' if kind == 'head'
                             else '底圖：身體照它的模型，位置照它的線')] + more
+                if st['key'] == 'heads':
+                    # the model's head at the close-up's framing (the person, 2026-12-05: 「一定要有模型圖。模型圖有更多的細節」)
+                    try:
+                        mh = model_head(P, int(n[5:8]), None if stance else L)
+                        if mh is not None:
+                            # the first image is the model, matching to the pixel; then the drawings nearest it, nearest
+                            # first (the person: 「第一張就是可以100% match 的模型圖」, 「第二張是最接近的第一張之前產生的圖，
+                            # 第三張是最接近的第二張之前產生的圖」)
+                            f_ = f'{n}_model_head.png'; cv2.imwrite(os.path.join(out, f_), on_canvas(mh, canvas))
+                            hand[n][0] = (os.path.join(os.path.abspath(out), f_),
+                                          '底圖：模型的頭，同一個角度、和這張放大圖完全一樣的框，用 4 倍解析度直接畫的：頭的大小、位置、朝向、臉型和下巴、'
+                                          '耳朵、髮型和髮髻都照它，在它上面原地畫；灰色的皮膚和臉換成這個人的臉和膚色')
+                            # then the full-body photo of the same angle and the frontal close-up (the person: 「放大圖：全身圖+正面放大圖」)
+                            full_ = os.path.join(os.path.abspath(photos), FULL[int(n[5:8])] + '.jpg')
+                            if os.path.isfile(full_):
+                                hand[n].insert(1, (full_, '同角度的全身照（最接近的、之前畫好的圖）：這個人在這個角度的臉、膚色、髮色和髮絲照它；'
+                                                          '它是全身照，構圖和大小不要照它，照底圖（只畫頭）'))
+                            seen_ = set(); hand[n] = [h for h in hand[n] if not (h[0] in seen_ or seen_.add(h[0]))]
+                            hand[n] = [h for h in hand[n] if os.path.basename(h[0]) not in ('head_000deg.jpg',) or n != 'head_000deg']
+                    except Exception:
+                        pass
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
+                # the one text that goes with them (the person, 2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖怎麼用」)
+                shown = [(('底圖 ' if i == 0 else '') + f'`{os.path.basename(path)}`', hair_words(worn_words(what.split('：', 1)[1] if i == 0 and '：' in what else what)))
+                         for i, (path, what) in enumerate(hand[n])]
+                shown_en = [(('Base image ' if i == 0 else 'Image ') + f'`{os.path.basename(path)}`', use_en(hair_words(worn_words(what))))
+                            for i, (path, what) in enumerate(hand[n])]
+                lines += ['（連同上面這幾張圖交出去；上面的說明是給你看的。）', '',
+                          tool_words(n, ('重畫' if n in fails else '畫') + f'一張照片（{n}）。', shown,
+                                     prompt_body(prompt) if prompt else None, fix_words(fails.get(n, [])),
+                                     '；'.join(fails.get(n, [])),
+                                     dict(task=('Draw this photo again' if n in fails else 'Draw a photo') + f' ({n}).', images=shown_en,
+                                          how=prompt_body(prompt, True) if prompt else None, fixes=fix_words(fails.get(n, []), True))), '']
             elif n in fails:
                 lines += [f'## `{n}.jpg`', '']
             if n in fails:
@@ -2270,7 +2554,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
         # the model from every side, on one sheet beside the guides (the user, 2026-11-29: then the information is
         # complete; a front view alone does not show how deep the chest is); 2026-11-30: with the front photo only
         try:
-            if st['key'] != 'front':
+            if st['key'] not in ('front', 'back'):      # the back as the front (the person, 2026-12-05)
                 raise LookupError
             import shape_guide
             sheet = os.path.join(out, SHEET_FILE)
@@ -2279,7 +2563,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
             st['sheet'] = sheet
             lines += [f'**模型的五個方向：`{SHEET_FILE}`。** 同一個模型從正面（中間）、她的左側（右邊那格）、她的右側（左邊那格）、'
                       '上面、下面看的樣子，像零件的三視圖那樣排：每一格放在「從那一邊看」的位置，每一格都和照片一樣大（1:1，中間那格就是正面的模型圖）。'
-                      '這張**只是參考，不要照著它畫成一張圖**：畫正面照時交給生圖 AI（清單裡有它），讓它知道這個身體從別的方向看有多厚：'
+                      '這張**只是參考，不要照著它畫成一張圖**：畫正面照和背面照時交給生圖 AI（清單裡有它），讓它知道這個身體從別的方向看有多厚：'
                       '胸往前多少、臀往後多少、腰有多細都照模型，不要畫得比模型豐滿或單薄（從正面看不出厚度，畫錯了要到側面才對不上）。', '']
         except Exception:
             pass

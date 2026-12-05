@@ -280,11 +280,16 @@ def test_a_guide_of_a_model_that_wears_everything_has_no_photo_on_it(dressed, tm
     assert st['key'] == 'diagonals' and len(st['draw']) == 4
     said = open(st['guides'], encoding='utf-8').read()
     assert '底圖上沒有照片' in said and '貼到模型上' not in said and '貼出來的' not in said and '綠線' not in said
-    assert 'This base image is not a photo: it is a body model' in said          # the words for the image tool itself
+    assert 'This base image is not a photo: it is a body model' in said and '交給生圖工具的話（一字不改，英文' in said   # the words for the image tool itself
+    assert '這張底圖不是照片，是一個人體模型' in said and '中文翻譯（給人 review' in said
     assert not os.path.exists(tmp_path / 'guides' / 'shape_cache')               # no shape is fitted to her photos for it
     for n in st['draw']:
+        handed = cv2.imread(os.path.join(str(tmp_path / 'guides'), n + '_tool.png'))
+        with g.plain():                                                           # the image tool: the model's picture, no point
+            assert np.array_equal(handed, g.model_guide(n, size))                 # (2026-12-05: 「不需要再給它點點的這些圖」)
+        assert f'{n}_tool.png' in said and '不要交出去' in said
         guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][n]))
-        assert np.array_equal(guide, g.model_guide(n, size))                     # the model's picture and its points: nothing else
+        assert np.array_equal(guide, g.model_guide(n, size))                     # for review: the model's picture and its points
         im, mask = sg.model_picture(size, g.FRONT_HEIGHT[0], *g.model_camera(n), parts=True)[:2]
         inside = cv2.erode(mask.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
         dots = (np.abs(guide.astype(int) - im).sum(2) > 0) & inside              # inside her outline only the points differ

@@ -648,7 +648,8 @@ def test_every_photo_is_handed_over_with_the_photos_it_is_drawn_from(synth_set, 
     st = g.make(photos, str(tmp_path / 'guides'))
     said = open(st['guides'], encoding='utf-8').read()
     assert st['references'] == {F[180]: [F[0]]} and '同一個人' in said and '會畫出另一個人' in said
-    assert st['hand'][F[180]][1].endswith(F[0] + '.jpg') and st['hand'][F[180]][1] in said        # the list names it
+    assert st['hand'][F[180]][1].endswith(g.SHEET_FILE) and st['hand'][F[180]][2].endswith(F[0] + '.jpg')   # the back: the model from five sides, then the front photo
+    assert st['hand'][F[180]][2] in said                                                          # the list names it
     # nothing to refer to before the front photo, and the step says so by naming none
     empty = tmp_path / 'e'; empty.mkdir()
     st = g.make(str(empty), str(tmp_path / 'g0'))
@@ -675,16 +676,23 @@ def test_three_images_for_a_photo_and_the_front_photo_is_never_let_through(synth
     assert sheet and cv2.imread(sheet).shape[:2] == (1024, 1024)             # the size the SOP asks for
     st = g.make(str(ph), str(out), look=dict(sheet=sheet, heads=None))
     hand = st['hand'][g.FULL[0]]
-    assert len(hand) == g.MAX_IMAGES and hand[0].endswith('_guide.png') and hand[1].endswith(g.SHEET_FILE) and hand[2] == sheet
+    assert len(hand) == g.MAX_IMAGES and hand[0].endswith('_tool.png') and hand[1].endswith(g.SHEET_FILE) and hand[2] == sheet   # the guide without points
     text = (out / 'guides.md').read_text(encoding='utf-8')
     assert '不多不少' in text and '長相表' in text
     assert '固定不動的柔光' in text and '光不跟著相機轉' in text and 'the light does not follow the camera' in text    # every photo is told the scene
     assert '這一張：相機在人的' in text and '{camera' not in text                                   # and where its own camera stands (2026-12-02)
     assert text.count('不要加任何配件') >= 1 and 'no earbuds' in text       # every photo, not only the pasted guides (2026-12-01)
+    # the back: the model, the model from five sides as with the front photo, then the front photo (the person,
+    # 2026-12-05: 「背面也要跟正面一樣，2nd 也是 模型的五個方向」「只改第二個，第三不動」)
+    some(synth_set, str(ph), [g.FULL[0]])
+    st = g.make(str(ph), str(out), look=dict(original=os.path.join(synth_set, g.FULL[0] + '.jpg')))
+    back = st['hand'][g.FULL[180]]
+    assert back[1].endswith(g.SHEET_FILE) and os.path.isfile(back[1]) and os.path.basename(back[2]) == g.FULL[0] + '.jpg' and len(back) == 3
+    assert 'the model from five sides' in (out / 'guides.md').read_text(encoding='utf-8')
     some(synth_set, str(ph), [g.FULL[0], g.FULL[180]])
     st = g.make(str(ph), str(out))
     left = st['hand'][g.FULL[90]]                  # after the front photo: the guide and the photos it comes from, no model sheet
-    assert all(len(v) <= g.MAX_IMAGES for v in st['hand'].values()) and [os.path.basename(x) for x in left[1:]] == [g.FULL[0] + '.jpg', g.FULL[180] + '.jpg']
+    assert all(len(v) <= g.MAX_IMAGES for v in st['hand'].values()) and [os.path.basename(x) for x in left[1:]] == [g.FULL[0] + '.jpg', g.FULL[180] + '.jpg']   # a side: the front photo, then the one drawn before it (「側面的23對調」)
     assert not any(x.endswith(g.SHEET_FILE) for x in left)
     # a front photo that does not follow the model, tried MAX_TRIES times: still to be redrawn
     moved(str(ph / (g.FULL[0] + '.jpg')), dy=-200)
@@ -1002,7 +1010,7 @@ def test_a_tilted_photo_is_handed_its_guide_and_the_enlarged_head_not_the_level_
     said = open(st['guides'], encoding='utf-8').read()
     if '貼出來的' in said:                                 # the pasted guide could be made here
         hand = st['hand']['el30_045deg']
-        assert [os.path.basename(h) for h in hand] == ['el30_045deg_guide.png', 'head_045deg.jpg'], hand
+        assert [os.path.basename(h) for h in hand] == ['el30_045deg_tool.png', 'head_045deg.jpg'], hand   # the guide without points
         assert '只用它補底圖上灰色的頭' in said and g.FULL[45] + '.jpg`　已經畫好的照片' not in said
     else:
         pytest.skip('no pasted guide here')
@@ -1026,13 +1034,13 @@ def test_on_a_wider_canvas_the_photos_handed_over_lie_on_that_canvas_too(tmp_pat
     ph = str(tmp_path / 'photos'); _model_photo(ph, g.FULL[0], 0)
     st = g.make(ph, str(tmp_path / 'guides'), canvas=1254)
     assert st['stage'] == 2
-    guide, ref = st['hand'][g.FULL[180]][:2]
+    guide, ref = st['hand'][g.FULL[180]][0], st['hand'][g.FULL[180]][2]        # the back: the model, its five sides, the front photo
     assert os.path.basename(ref) == f'ref_{g.FULL[0]}.jpg' and '放在和底圖一樣大的畫布上' in open(st['guides'], encoding='utf-8').read()
     a, b, photo = cv2.imread(guide), cv2.imread(ref), cv2.imread(os.path.join(ph, g.FULL[0] + '.jpg'))
     assert a.shape[:2] == b.shape[:2] == (1254, 1254) and (b[:115] > 250).all() and (b[:, 1139:] > 250).all()
     assert np.abs(b[115:1139, 115:1139].astype(int) - photo.astype(int)).mean() < 2          # the same picture, in the middle
     st = g.make(ph, str(tmp_path / 'plain'))                                                 # no canvas: the photo as it is
-    assert st['hand'][g.FULL[180]][1] == os.path.join(os.path.abspath(ph), g.FULL[0] + '.jpg')
+    assert st['hand'][g.FULL[180]][2] == os.path.join(os.path.abspath(ph), g.FULL[0] + '.jpg')
 
 
 def test_no_part_is_let_through_unmet(tmp_path):
@@ -1143,7 +1151,7 @@ def test_from_four_photos_on_the_diagonals_are_drawn_on_the_photos_laid_on_the_m
     said = open(st['guides'], encoding='utf-8').read()
     assert '4 張水平全身照貼出來的' in said and '照它畫' in said
     # told to the image tool in words (the user: "要用描述的：生圖工具不要把接縫和灰色"): what the grey and the seams are, and that none may stay
-    assert '原文交給生圖工具' in said and '成品上不可以留下任何灰色、接縫或模型的表面' in said and 'No grey, no seam and no model surface may remain' in said
+    assert '交給生圖工具的話（一字不改' in said and '成品上不可以留下任何灰色、接縫或模型的表面' in said and '怎麼照底圖畫：' in said
     # the tool drew the tilted photos darker than the level ones and put an earbud on her (2026-12-01)
     assert '不要畫暗' in said and 'do not darken' in said and '不要加任何配件' in said and 'Do not add any accessory' in said
     guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), g.FULL[45] + '_guide.png'))
@@ -1361,6 +1369,6 @@ def test_the_words_for_the_image_tool_ask_for_the_model_outline_itself():
     add it. The words handed to the image tool on a model's picture said "same place, same size" and called the
     teal points "only marks"; they now ask for the outline itself, in both languages"""
     t = g.SAY['whole_prompt']
-    assert '人物的外輪廓要和底圖一模一樣' in t and '不可以畫在點的裡面（畫扁、畫瘦）' in t and '胸和臀的形狀照底圖' in t
-    assert 'The outline of the person must be exactly' in t and 'never inside them (flatter, thinner)' in t
-    assert '只是標記' not in t and 'only marks' not in t
+    assert '人物的外輪廓要和底圖上的模型一模一樣' in t and '不可以畫在模型的裡面（畫扁、畫瘦）' in t and '胸和臀的形狀照底圖' in t
+    assert 'The outline of the person must be exactly' in t and 'never inside them (flatter, thinner)' in t and 'teal points' not in t
+    assert '只是標記' not in t and 'only marks' not in t and '青色' not in t
