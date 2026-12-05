@@ -703,6 +703,12 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     try:                                               # what was measured, for the page of the way this avatar went
         import state_page
         trace = state_page.draw_trace(ws, n, st, photos, gdir)
+        # the front photos set aside in this version: each try moves one out of photos/, which is then the same every
+        # time, and record_way counted five different front photos as "the same answer, the photos not changed"
+        # (ChatGPT avatar_001 v160, 2026-12-06: a second STOP beside the real one)
+        tries_ = os.path.join(vdir(ws, n), 'front_tries')
+        if trace is not None and os.path.isdir(tries_):
+            trace['front_tries'] = sorted(os.listdir(tries_))
     except Exception:
         pass
     redo = st['redo']
