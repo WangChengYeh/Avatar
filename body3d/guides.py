@@ -1767,6 +1767,60 @@ def the_model(build=None, cache=None, front=None):
 DEPENDS = '#depends'      # in the stage log: {photo: {'self': its digest when it passed, 'refs': {source: digest}}}
 
 
+def upstream(n, P):
+    """every photo `n` is drawn from, and what those are drawn from, all the way up (references)"""
+    out, todo = [], list(references(n, P))
+    while todo:
+        r_ = todo.pop(0)
+        if r_ not in out and r_ != n:
+            out.append(r_); todo += references(r_, P)
+    return out
+
+
+def tracked(depend, P):
+    """the photos depend looks after: all of them (true); or the ones it names and every photo they are drawn from, up
+    to the source, as make does with a target (the person, 2026-12-05: 「depend 填45度放大圖，它會把用到的 check，其它
+    不加」「規格改成 depend: ["head_045deg"] 就一路檢查有沒有需要更新到源頭」)"""
+    if depend is True:
+        return set(ALL)
+    out = set()
+    for n in depend or []:
+        out |= {n} | set(upstream(n, P))
+    return out
+
+
+def stale_photos(P, deps, model_key, depend=True):
+    """{photo: [why]} the photos to draw again because what they were drawn from changed (depend): a source drawn
+    again, or the model changed (every photo but the front one), since the photo passed; and then, all the way down,
+    every photo drawn from one of those (the person, 2026-12-05: 「depend 的 depend 也要自動加入」). A record from
+    before the model counted gets it filled in, not sent back"""
+    out = {}; mine = tracked(depend, P)
+    for n in ALL:
+        if n not in mine:
+            continue
+        rec = deps.get(n)
+        if not rec or not P.has(n) or rec.get('self') != P.digest(n):
+            continue
+        moved = [r_ for r_, d_ in (rec.get('refs') or {}).items() if P.has(r_) and P.digest(r_) != d_]
+        if n != FULL[0]:                               # the model too (「要把模型也加進 depend」), not for the front
+            if 'model' not in rec:                     # photo: the model was fitted to it
+                rec['model'] = model_key
+            elif rec['model'] != model_key:
+                moved.append('模型')
+        if moved:
+            out[n] = moved
+    grew = True
+    while grew:                                        # what was drawn from a photo to draw again is drawn again too,
+        grew = False                                   # within what depend looks after
+        for n in ALL:
+            if n in out or n == FULL[0] or not P.has(n) or n not in mine:
+                continue
+            up = [r_ for r_ in references(n, P) if r_ in out]
+            if up:
+                out[n] = up; grew = True
+    return out
+
+
 def status(photos, log=None, stance=False, model=None, cache=None, released=(), depend=False):
     """{'stage': 1..7 (階段 1.1-1.7) or None when all 33 are drawn and measured, 'key', 'title', 'draw': the photos to draw now,
     'results': this stage's measurements, 'waived': photos let through after MAX_TRIES}. log: {photo: [digests of
@@ -1779,6 +1833,10 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
     # the model is fitted the front photo is measured against the spec alone (its frame and pose), not against a model
     follow = bool(model and model.get('follow')); fitted = bool(record and record.get('fitted_to'))
     waived = []; before = []                           # before: what the stages already passed measured (state_page)
+    # the model the photos are drawn on, as one fingerprint (its build, face, hair, what it wears, the fitted one)
+    model_key = hashlib.sha1(json.dumps(model or {}, sort_keys=True, default=str).encode()).hexdigest()[:12]
+    deps = log.setdefault(DEPENDS, {}) if depend else {}
+    STALE = stale_photos(P, deps, model_key, depend) if depend else {}
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
         if key == 'front':             # locked with its model once released: measured as written, on whatever rung the flow is
@@ -1808,17 +1866,13 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
                         r['level'] = 'PASS'
                 if r['level'] == 'FAIL' and d not in seen:
                     seen.append(d)
-        deps = log.setdefault(DEPENDS, {}) if depend else {}
-        stale = []
-        for n in names if depend else []:
-            rec = deps.get(n)
-            if not rec or not P.has(n) or rec.get('self') != P.digest(n):
-                continue
-            moved = [r_ for r_, d_ in (rec.get('refs') or {}).items() if P.has(r_) and P.digest(r_) != d_]
-            if moved:
-                stale.append(n)
-                res = res + [dict(photo=n, item='前面的照片改了（依賴）', value=len(moved), limit=0, unit='張', level='FAIL',
-                                  msg=f'這一張是照 {"、".join(moved)} 畫的，那一張之後重畫過了：這一張也要照新的重畫')]
+        stale = [n for n in names if n in STALE]
+        for n in stale:
+            why = STALE[n]
+            res = res + [dict(photo=n, item='前面的照片改了（依賴）', value=len(why), limit=0, unit='張', level='FAIL',
+                              msg='這一張是照 ' + '、'.join(why) + ' 畫的，'
+                                  + ('它們之後改過了' if len(why) > 1 else '模型之後改過了' if why == ['模型'] else '那一張之後改過了')
+                                  + '：這一張也要照新的重畫')]
         bad = sorted({r['photo'] for r in res if r['level'] == 'FAIL' and (r['photo'] not in released or r['item'] == '大小'
                                                                           or r['photo'] in stale)})
         redo = []
@@ -1839,8 +1893,8 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
             return dict(stage=i + 1, key=key, title=title, draw=draw, redo=redo, results=res, waived=waived, P=P,
                         misnamed=misnamed(photos, missing), model=record, before=before, follow=follow, fitted=fitted)
         for n in names if depend else []:              # passed: what it was drawn from, as it is now
-            if P.has(n) and (deps.get(n) or {}).get('self') != P.digest(n):
-                deps[n] = dict(self=P.digest(n), refs={r_: P.digest(r_) for r_ in references(n, P)})
+            if n in tracked(depend, P) and P.has(n) and (deps.get(n) or {}).get('self') != P.digest(n):
+                deps[n] = dict(self=P.digest(n), refs={r_: P.digest(r_) for r_ in references(n, P)}, model=model_key)
         before.append(dict(stage=i + 1, results=res))
     return dict(stage=None, key=None, title='33 張都畫好了', draw=[], redo=[], results=[], waived=waived, P=P, misnamed={},
                 model=record, before=before, follow=follow, fitted=fitted)

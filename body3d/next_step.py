@@ -245,8 +245,11 @@ def orders():
     2026-12-05: 「需要一個 force 強制更新」「這裡的 force 就是強制重畫」「changed force to redraw」): not copied into the
     new version when the order starts (a new id), kept or not, their tries set aside, and never locked. Not the front
     photo (front_redo);
-    "depend": true: a photo whose sources (guides.references) were drawn again after it passed is drawn again too,
-    kept or not (「再加一個 depend，就是前面的有改就要更新」);
+    "depend": true: a photo whose sources (guides.references) or model changed after it passed is drawn again, and so
+    is every photo drawn from it, all the way down, kept or not (「再加一個 depend，就是前面的有改就要更新」「depend 的
+    depend 也要自動加入」); a list of photo names: targets, as in a makefile: they and every photo they are drawn from,
+    up to the source, are looked after the same way, and no other photo (「depend 填45度放大圖，它會把用到的 check，其它
+    不加」「規格改成 depend: ["head_045deg"] 就一路檢查有沒有需要更新到源頭」);
     "keep": []: none is copied, all 33 are drawn again from the front photo (the old one is kept as LOOK).
     "stance": true: drawn on the template (the left side photo is measured against the template's side outline)
     "model": {"cup": "F", "kg": 45, "cm": 165, "hair": ..., "top": ..., "bottom": ..., "colours": {...}}: the build of
@@ -618,7 +621,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                                    heads=old_heads if os.path.isdir(old_heads) else None),
                          released=locked_photos(ws, n, photos, state, orders().get(f'{(agent or "").lower()}/{avatar}')),
                          canvas=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'),
-                         depend=bool((orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('depend')))
+                         depend=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('depend'))
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
         import traceback
         agent = {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(os.path.basename(os.path.dirname(ws)).lower(), 'executor')
