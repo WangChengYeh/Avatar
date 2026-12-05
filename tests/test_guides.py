@@ -691,7 +691,7 @@ def test_three_images_for_a_photo_and_the_front_photo_is_never_let_through(synth
     some(synth_set, str(ph), [g.FULL[0], g.FULL[180]])
     st = g.make(str(ph), str(out))
     left = st['hand'][g.FULL[90]]                  # after the front photo: the guide and the photos it comes from, no model sheet
-    assert all(len(v) <= g.MAX_IMAGES for v in st['hand'].values()) and [os.path.basename(x) for x in left[1:]] == [g.FULL[180] + '.jpg', g.FULL[0] + '.jpg']   # a side: the photo drawn before it, then the front photo
+    assert all(len(v) <= g.MAX_IMAGES for v in st['hand'].values()) and [os.path.basename(x) for x in left[1:]] == [g.FULL[0] + '.jpg', g.FULL[180] + '.jpg']   # a side: the front photo, then the one drawn before it (「側面的23對調」)
     assert not any(x.endswith(g.SHEET_FILE) for x in left)
     # a front photo that does not follow the model, tried MAX_TRIES times: still to be redrawn
     moved(str(ph / (g.FULL[0] + '.jpg')), dy=-200)

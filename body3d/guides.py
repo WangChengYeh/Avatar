@@ -1238,7 +1238,7 @@ def retouch_second(n):
     if n in (FULL[0], FULL[180]):
         return SHEET_FILE
     if n in a:
-        return {90: FULL[180], 270: FULL[90], 45: FULL[0], 135: FULL[180], 225: FULL[180], 315: FULL[0]}.get(a[n])
+        return {90: FULL[0], 270: FULL[0], 45: FULL[0], 135: FULL[180], 225: FULL[180], 315: FULL[0]}.get(a[n])
     if n == 'top':
         return FULL[0]
     try:                                         # a close-up or a tilted photo: the level full-body photo of its angle
@@ -2439,8 +2439,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     # the person, 2026-12-05: 「背面需要原圖，之後的就不要了」「側面背面的第三張，就是正面圖」「45度就是第一張是0度跟
                     # 第二張90度」: after the model, the back gets the model from five sides and the front photo (below); a side the photo
                     # drawn just before it and the front photo; a diagonal the two level photos it lies between
-                    if st['key'] == 'sides':                  # the nearest drawn before, then the front photo (「側面…第三張，就是正面圖」)
-                        src = [r for r in ([FULL[180], FULL[0]] if n == FULL[90] else [FULL[90], FULL[0]]) if P.has(r)]
+                    if st['key'] == 'sides':                  # the front photo, then the one drawn just before (「側面的23對調」)
+                        src = [r for r in ([FULL[0], FULL[180]] if n == FULL[90] else [FULL[0], FULL[90]]) if P.has(r)]
                     if st['key'] == 'back':
                         # the model, the model from five sides as with the front photo, then the front photo (the
                         # person, 2026-12-05: 「背面也要跟正面一樣，2nd 也是 模型的五個方向」「只改第二個，第三不動」)
