@@ -9,6 +9,7 @@
 - **問題**：畫側面（階段 1.3）交出去的第 2 張是剛畫好的前一張（左側面是背面照，右側面是左側面照），第 3 張是正面照。人說「側面的23對調」。
 - **修正**：側面的第 2 張改成正面照，第 3 張是剛畫好的前一張。重畫側面時第 2 張跟著改成正面照（`guides.retouch_second`），第 3 張還是要改善的圖。
 - **測試**：`test_three_images_for_a_photo_and_the_front_photo_is_never_let_through`、`test_a_retouch_sheet_hands_the_first_two_images_of_the_first_drawing_then_the_photo_to_improve` 改成新的順序。
+- **文件**：Workflow-and-Validation「交出去的圖」改成三條規則和兩張表（第一次畫、重畫），每一格寫交出去的檔名；Agent-Runbook 的 RETOUCH 拿掉「其他 7 張的第 3 張用剛畫好的 head_000deg」；glossary 加「要改善的圖」。
 
 ## 重畫交出去的圖：第 1、2 張和第一次畫一樣，第 3 張是要改善的圖，正面、背面除外（body3d 2.66.43，2026-12-05）
 
