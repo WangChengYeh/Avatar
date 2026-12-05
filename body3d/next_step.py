@@ -264,6 +264,8 @@ def orders():
     原本的長相圖，後面衍生的圖都有模型的影像，不能用」): that file is the look, and no old close-ups go with it
     "front_ok": "<digest>" (+ "front_ok_why"): Claude releases that front photo; "front_redo": {"digest", "note"}:
     Claude sends that front photo back with what to change
+    "back_ok": "<digest>" / "back_redo": {"digest", "note"}: the same for the back photo (the person, 2026-12-06:
+    「背面照完成也要review」): it waits in REVIEW after its stage passes, before the sides are drawn from it
     "canvas": N: the image tool draws on an N x N canvas (guides and reference photos are laid on it)
     "keep": [] also takes the avatar back to the first rung of the ladder of check coefficients (another set of photos
         starts where a new avatar starts); "ladder": "<any word>" does the same once per word
@@ -474,6 +476,58 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
                    f'用 {me} --said "<人的原話，一字不改>" 登記；人沒說的不可以登記'])
 
 
+BACK_REVIEW = True                     # the back photo is looked at too before the sides are drawn from it
+
+
+def back_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
+    """the REVIEW state for the back photo, or None when it is released. The person, 2026-12-06: 「背面照完成也要
+    review」: the two sides and every photo after them are drawn from it. Claude releases it in the order (back_ok:
+    its digest) or sends it back (back_redo: {digest, note}); the person may say ok or 「重畫 …」 to the executor"""
+    q = shlex.quote
+    name = ALL33[4]
+    digest = front_digest(photos, name)
+    if not digest or state is None:
+        return None
+    order = order or {}
+    if state.get('back_ok') == digest or str(order.get('back_ok') or '') == digest:
+        state['back_ok'] = digest
+        return None
+    br = state.get('back_review') or {}
+    if br.get('digest') != digest:
+        br = dict(digest=digest, version=n, asked_at=datetime.datetime.now().astimezone().isoformat(timespec='seconds'))
+        state['back_review'] = br
+    told = said(state, br.get('asked_at'), OK_WORDS + REDO_WORDS)
+    word = re.split(r'[\s，,。.!！:：]', told[1], maxsplit=1)[0].lower() if told else ''
+    if told and word in OK_WORDS:
+        state.setdefault('said_used', []).append(told[0][5:])
+        state['back_ok'] = digest
+        return None
+    redo = order.get('back_redo') or {}
+    note_ = str(redo.get('note') or '')[:400] if str(redo.get('digest') or '') == digest else (told[1] if told else '')
+    if str(redo.get('digest') or '') == digest or told:
+        if told:
+            state.setdefault('said_used', []).append(told[0][5:])
+        away = os.path.join(vdir(ws, n), f'rejected_{name}_{digest}.jpg')
+        return dict(state='DRAW', why=f'背面照複核後要重畫：「{note_}」。照片移到旁邊留著，照背面照的輪廓圖重新畫這一張',
+                    steps=[f'mv {q(os.path.join(photos, name + ".jpg"))} {q(away)}   # 不是刪掉：移到旁邊留著', me])
+    v = vdir(ws, n)
+    back = os.path.join(photos, name + '.jpg'); front = os.path.join(photos, ALL33[0] + '.jpg')
+    note = os.path.join(ws, 'back_review.md')
+    open(note, 'w', encoding='utf-8').write(
+        f'球在：Claude（複核背面照，放行或退回）\n\n> 由 **{agent}** 回報（執行者，{avatar}）\n\n**背面照畫好了，請 Claude 複核。** `{os.path.basename(v)}` 的背面照已經量過，'
+        '但和正面照是不是同一個人、頭髮和衣服對不對、漂不漂亮，程式量不到。兩張側面和後面的照片都照它畫，所以先停在這裡。\n\n'
+        + (('量到的（都在門檻內才會送到這裡）：\n\n| 項目 | 量到 | 門檻 |\n| --- | --- | --- |\n'
+            + ''.join(f'| {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} |\n' for x in measured) + '\n') if measured else '')
+        + f'照片和這一則訊息放在一起：`{name}.jpg`、`{ALL33[0]}.jpg`（正面照）（背面照的編號 {digest}）\n\n'
+        f'Claude 複核之後放行或退回，不需要人親自說 ok；人要的話也可以直接在對話框對 {agent} 說 ok 或「重畫＋要改什麼」。\n')
+    return dict(state='REVIEW', why='背面照量過了，等 Claude 複核（人：「背面照完成也要review」）。放行之前不畫後面的照片', claude=True,
+                steps=posted_steps(br.get('posted'), message_step(ws, agent, note, [back, front], '背面照請複核'), me)
+                + [f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘再問一次。Claude 複核後從 GitHub 放行或退回：'
+                   '這個指令印 UPDATE 就照做（git pull），再跑一次就會拿到下一步',
+                   '還是 REVIEW：回到上一步繼續等。不要畫後面的照片。人直接在對話框對你說 ok 或「重畫 …」也算：'
+                   f'用 {me} --said "<人的原話，一字不改>" 登記；人沒說的不可以登記'])
+
+
 def posted_steps(posted, post, me):
     """the steps of a message Claude has to see (a front photo to review, a stop): post it and register its folder's
     name with --posted, on every answer until it is registered. The program cannot see the Drive. Until 2026-12-03 it
@@ -668,6 +722,12 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         if follow and loop.get('model') and state.get('model_fit') != loop['model'] and front_released(ws, n, photos, state):
             state['model_fit'] = loop['model']         # released: this front photo and this model are locked from here on
             loop_say = f'正面照（編號 {front_digest(photos)}）放行了：它和模型（照 {loop["model"]} 調的）從現在起都不可以再改。'
+    if BACK_REVIEW and state is not None and (not st['stage'] or st['stage'] > 2) and front_released(ws, n, photos, state):
+        measured = [x for b in st.get('before') or [] if b.get('stage') == 2 for x in b['results'] if x.get('photo') == ALL33[4]]
+        r = back_review(ws, n, photos, state, agent or '', avatar or os.path.basename(ws),
+                        orders().get(f'{(agent or "").lower()}/{avatar}'), me, measured)
+        if r:
+            return r
     if not st['stage']:
         return None
     tries = len((load(os.path.join(ws, 'stage_log.json'), {}) or {}).get(ALL33[0], []))
@@ -2012,6 +2072,8 @@ def main(argv=None):
         state.setdefault('posted_log', []).append(dict(name=name_, at=at_))
         if state.get('front_review') and not state['front_review'].get('posted'):
             state['front_review']['posted'] = name_
+        elif state.get('back_review') and not state['back_review'].get('posted') and state.get('back_ok') != state['back_review'].get('digest'):
+            state['back_review']['posted'] = name_
         if state.get('stopped') and not state.get('stop_posted'):
             state['stop_posted'] = name_
     if a.said:
