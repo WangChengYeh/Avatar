@@ -1660,10 +1660,13 @@ FIX_WORDS = [
     (('頭髮',), '頭髮的外形照底圖上模型的頭髮。', "The outline of the hair as the model's hair in the base image."),
     (('臉的外形', '側臉'),
      '整個人和頭的位置照底圖，不要往前或往後移；側臉照底圖上模型的臉畫：額頭、鼻子、嘴唇、下巴的位置和形狀都照模型，髮髻的大小和位置照模型；'
-     '頭不要往上仰、不要往下低，不要往前伸或往後縮，臉朝的方向照底圖。',
+     '頭不要往上仰、不要往下低，不要往前伸或往後縮，臉朝的方向照底圖：臉轉向鏡頭的程度和模型一樣，不要多轉過來'
+     '（正側面 90°、270° 是純側面：只看得到一隻眼睛，鼻子和嘴唇就在臉的輪廓上）。',
      'The whole person and the head where the base image has them, not moved forward or back; the side of the face as the '
      "model's face in the base image: forehead, nose, lips and chin where and as the model has them, the bun as large and "
-     'where the model has it; the head not tilted up or down, not pushed forward or back, facing the way the base image faces.'),
+     'where the model has it; the head not tilted up or down, not pushed forward or back, facing the way the base image faces: '
+     "turned towards the camera exactly as much as the model's head, no more (at 90° and 270° a pure profile: one eye only, "
+     'the nose and the lips on the outline of the face).'),
     (('翻轉的輪廓', '左右翻轉'),
      '人物的外形照底圖：和另一側的照片左右翻轉後要重合（身體的前後厚度、手臂和腳的位置都一樣），不要把另一側的照片翻過來照抄。',
      'The shape of the person as in the base image: flipped left to right it lies on the photo from the other side (the same '
@@ -1682,11 +1685,11 @@ FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, p
 # the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
 # fits; the Chinese stays in the translation for the person
 IMPROVE_USE = ('要改善的圖：上一次畫的這一張，現在的樣子：這個人的臉、膚色、髮色和髮絲、衣服的顏色和布料照它（同一個人），'
-               '頭髮、髮髻、身體和衣服的形狀不照它，照底圖；它錯的地方照下面「要修的」改；它的光不要照，光照場景第 2 條')
+               '頭和臉轉的角度、頭髮、髮髻、身體和衣服的形狀不照它，照底圖；它錯的地方照下面「要修的」改；它的光不要照，光照場景第 2 條')
 USES_EN = [
     ('要改善的圖：上一次畫的這一張', "the photo to improve: the last drawing of this photo, as it is now: this person's face, skin, hair "
-     'colour and strands, the colour and fabric of the clothes as in it (the same person); not the shape of its hair, bun, body or '
-     'clothes: those follow the base image; mend what it got wrong as said under "What to fix"; do not take its light: the light is '
+     'colour and strands, the colour and fabric of the clothes as in it (the same person); not the turn of its head and face, '
+     'nor the shape of its hair, bun, body or clothes: those follow the base image; mend what it got wrong as said under "What to fix"; do not take its light: the light is '
      "the scene's"),
     ('同角度的水平全身照（最接近的、之前畫好的圖）', 'the level full-body photo of the same angle (the nearest drawing made before): '
      "this person, the skin, hair colour, the colour and fabric of the clothes as in it; it is taken level: not its camera tilt, "

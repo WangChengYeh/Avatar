@@ -1879,11 +1879,11 @@ def sheet_words(req):
                 # its colours, not its shapes: the lines are image 1's (the person, 2026-12-06: 「input 2 / input 3 並沒有這樣的要求」;
                 # 「頭髮…照它」 kept the small bun of the drawing before, Gemini avatar_001 v181 06_225deg_back_right)
                 imgs.append((f'要改善的圖 `photos/{n}.jpg`', '上一次畫的這一張，現在的樣子：這個人的臉、膚色、髮色和髮絲、衣服的顏色和布料照它（同一個人），'
-                             + ('頭髮、髮髻、身體和衣服的形狀不照它，照底圖；' if (base or head_model) else '') +
+                             + ('頭和臉轉的角度、頭髮、髮髻、身體和衣服的形狀不照它，照底圖；' if (base or head_model) else '') +
                              '它錯的地方照下面「要修的」改；它的光不要照，光照場景第 2 條。' + ('' if (base or head_model) else '人物的位置、大小和姿勢照它，只改「要修的」那幾處。')))
                 en.append((f'The photo to improve `photos/{n}.jpg`', "the last drawing of this photo, as it is now: this person's face, skin, "
                            'hair colour and strands, the colour and fabric of the clothes as in it (the same person)'
-                           + ('; not the shape of its hair, bun, body or clothes: those follow the base image' if (base or head_model) else '')
+                           + ('; not the turn of its head and face, nor the shape of its hair, bun, body or clothes: those follow the base image' if (base or head_model) else '')
                            + '; mend what it got wrong as said under "What to fix"; do not take its '
                            "light: the light is the scene's." + ('' if (base or head_model) else ' Place, size and pose as in it; change only what "What to fix" says.')))
             # the mark images (the hull's green line, the arms, the feet) are for review, not for the tool (2026-12-05:
