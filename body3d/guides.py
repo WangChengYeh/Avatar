@@ -1577,9 +1577,14 @@ def prompt_body(key, en=False):
 
 
 def scene_en(n):
-    """the English of photo n's scene words"""
+    """the English of photo n's scene words, item by item as the Chinese has them (one line of a thousand characters
+    showed cut off on the person's screen: 「英文的部分不完整，中文的部分卻完整了」)"""
     w = scene_words(n)
-    return w[w.rfind('（') + 1:w.rfind('）')].strip()
+    w = w[w.rfind('（') + 1:w.rfind('）')].strip()
+    for i, k in enumerate(('The person stands', 'The studio walls', 'Brightness:', 'The camera circles', 'This photo:',
+                           'Do not add any accessory'), 1):
+        w = w.replace(' ' + k, f'\n\n{i}. ' + k if i == 1 else f'\n{i}. ' + k, 1)
+    return w
 
 
 def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
