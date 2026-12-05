@@ -110,6 +110,9 @@ FRESH_ITEMS = ('頭對模型的頭',)
 UNLOCKS = ('頭對模型的頭',)
 
 
+# one round, the model not changed in it (the person, 2026-12-06: 「中間也不要調模型」): the front photo is measured in
+# the frame of the spec only; the model is fitted to it, with the hair to all four, when the round is drawn (next_step)
+FRONT_SPEC = False
 FROZEN_NOW = set()          # the reviewed photos of the status being made (status sets it): never sent back
 
 
@@ -2301,7 +2304,7 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
             was = os.environ.get('AVATAR_EASE'); os.environ['AVATAR_EASE'] = '1'
             try:
                 # a model that wears a hair or clothes: its front photo is drawn on it, so it is held to it from the first one
-                res = check_stage(P, key, stance and (not follow or wears()))
+                res = check_stage(P, key, stance and (not follow or wears()) and not FRONT_SPEC)
             finally:
                 os.environ.pop('AVATAR_EASE') if was is None else os.environ.__setitem__('AVATAR_EASE', was)
         else:

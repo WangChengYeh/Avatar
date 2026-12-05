@@ -396,7 +396,8 @@ def reviewed_photos(photos, state):
     if ROUND_REVIEW:
         names_ = REVIEWS['round'][0]
         d_ = ','.join(front_digest(photos, x) or '' for x in names_)
-        return list(names_) if state.get('round_ok') and state['round_ok'] == d_ else []
+        waiting = (state.get('hair_tuned') or {}).get('round') == d_     # the model changed after the round was drawn: held as it is for the review
+        return list(names_) if (state.get('round_ok') and state['round_ok'] == d_) or waiting else []
     if state.get('front_ok') and front_digest(photos) == state['front_ok']:
         out.append(ALL33[0])
     # each as soon as it is released: ChatGPT avatar_001 v160, 2026-12-06: its released back photo was drawn again twice
@@ -680,6 +681,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     order_ = orders().get(f'{(agent or "").lower()}/{avatar}') or {}
     follow = bool(order_.get('follow') or ((state or {}).get('staged') or {}).get('follow'))
     fit_note = None; loop = {}; loop_say = ''; frozen = False
+    guides.FRONT_SPEC = bool(ROUND_REVIEW and follow)  # one round: the model is not fitted to the front photo until the round is drawn
     if follow:
         # stage 1.1 is a loop (the user, 2026-11-30): "生正面照，之後改模型，再生正面照，之後改模型，每一個動作都要看有沒有
         # match，ok 就把正面照跟模型 freeze。所以生正面照要用最新的模型". Three small steps at least: the 1st front photo
@@ -693,7 +695,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         # the person, 2026-12-04: 「這時候要開正面照，但是模型要freeze」: the front photo is drawn again on the model as it is
         frozen = bool(order_.get('freeze_model') and loop.get('model'))
         front = os.path.join(photos, ALL33[0] + '.jpg'); cache = os.path.join(ws, 'model'); fd = front_digest(photos)
-        if state is not None and fd and not front_released(ws, n, photos, state):
+        if state is not None and fd and not front_released(ws, n, photos, state) and not ROUND_REVIEW:
             P_ = guides.Photos(photos); guides.the_model(model, cache)
             if not any(x['level'] == 'FAIL' for x in front_frame(guides, P_)):       # in the frame of the spec
                 # the model its guide showed; None: no fitted model. The person, 2026-12-03: 「先有漂亮的正面照、模型去配合、
@@ -827,6 +829,19 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
             digest_ = ','.join(front_digest(photos, x) for x in names_)
             tuned_ = ''
             if follow and (state.get('hair_tuned') or {}).get(key_) != digest_ and state.get(f'{key_}_ok') != digest_:
+                if key_ == 'round':
+                    # the round is drawn: now the model changes, once (「中間也不要調模型」): its body and face fitted to the
+                    # front photo of the round, then its hair to all four
+                    fd_ = front_digest(photos)
+                    if loop.get('model') != fd_:
+                        try:
+                            import model_build
+                            model_build.fit(os.path.join(photos, ALL33[0] + '.jpg'),
+                                            {k: v for k, v in model.items() if k not in ('follow', 'fitted', 'face', 'hair_fit_base')} or None,
+                                            os.path.join(ws, 'model'), say=lambda *_: None)
+                            loop['model'] = model['fitted'] = fd_; guides.the_model(model, os.path.join(ws, 'model'))
+                        except Exception as error:
+                            print(f'（模型沒有照正面照調：{type(error).__name__}: {error}）', file=sys.stderr)
                 tuned_ = tune_hair(ws, n, photos, state, model, key_, digest_)
             measured = [x for b in st.get('before') or [] if b.get('stage') == stage_ for x in b['results'] if x.get('photo') in names_]
             r = back_review(ws, n, photos, state, agent or '', avatar or os.path.basename(ws),
