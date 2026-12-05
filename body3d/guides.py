@@ -110,12 +110,15 @@ FRESH_ITEMS = ('頭對模型的頭',)
 UNLOCKS = ('頭對模型的頭',)
 
 
+FROZEN_NOW = set()          # the reviewed photos of the status being made (status sets it): never sent back
+
+
 def sends_back(r, released=(), stale=()):
     """whether a stage result sends its photo back to be drawn again"""
     if r['level'] != 'FAIL':
         return False
     n = r['photo']
-    return n not in released or r['item'] == '大小' or n in stale or (r['item'] in UNLOCKS and n != FULL[0])
+    return n not in released or r['item'] == '大小' or n in stale or (r['item'] in UNLOCKS and n != FULL[0] and n not in FROZEN_NOW)
 
 # what "followed the line" means. Calibrated on the two perfect sets (renders of known models with the spec cameras:
 # luna-v1, synth) and on what the AI drew without guides (Gemini avatar_001 v015, ChatGPT avatar_001 R83):
@@ -2255,7 +2258,7 @@ def stale_photos(P, deps, model_key, depend=True, guide=None, also=()):
     return out
 
 
-def status(photos, log=None, stance=False, model=None, cache=None, released=(), depend=False):
+def status(photos, log=None, stance=False, model=None, cache=None, released=(), depend=False, frozen=()):
     """{'stage': 1..7 (階段 1.1-1.7) or None when all 33 are drawn and measured, 'key', 'title', 'draw': the photos to draw now,
     'results': this stage's measurements, 'waived': photos let through after MAX_TRIES}. log: {photo: [digests of
     the versions that failed]} from earlier calls, updated here. depend: a photo whose sources (references) were drawn
@@ -2287,6 +2290,11 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
     guide_of = lambda n: guide_digest(P, n, stance, follow, fitted,
                                       _work[0] if _work else _work.append(tempfile.mkdtemp(prefix='guide_digest_')) or _work[0], _ctxs)
     STALE = stale_photos(P, deps, model_key, depend, guide_of, also=model_keys) if depend else {}
+    # the photos Claude reviewed and released with the model (front, back, the two sides: the person, 2026-12-06:
+    # 「側面review放行之後正面背面側面模型都要鎖定」) are never drawn again, not for a source or the model either
+    released = set(released) | set(frozen); FROZEN_NOW.clear(); FROZEN_NOW.update(frozen)
+    for n in frozen:
+        STALE.pop(n, None)
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
         if key == 'front':             # locked with its model once released: measured as written, on whatever rung the flow is
@@ -2615,7 +2623,7 @@ def shift_photo(path, dxy, keep):
     cv2.imwrite(path, out, [cv2.IMWRITE_JPEG_QUALITY, 95])
 
 
-def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=(), canvas=None, depend=False):
+def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=(), canvas=None, depend=False, frozen=()):
     """write the guides of the stage to draw now into `out` (one PNG per photo, guides.md, stage.json); returns the
     status without the photo cache. log_path: where the failed tries of every photo are kept (default: in `out`).
     next_step keeps one for the whole avatar: a photo let through after MAX_TRIES stays let through in the next
@@ -2624,7 +2632,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     log_path = log_path or os.path.join(out, 'stage_log.json')
     log = json.load(open(log_path, encoding='utf-8')) if os.path.exists(log_path) else {}
     before_ = json.dumps(log)
-    st = status(photos, log, stance, model, cache, released, depend)
+    st = status(photos, log, stance, model, cache, released, depend, frozen)
     # a photo that misses only because the figure is in the wrong place: moved onto the model picture it was drawn on and
     # measured again; if every item passes it is kept, as the image tool's drawing (the person, 2026-12-05: 「如果shift 就
     # 可以解決問題的，我們就shift 一下，就把它當AI 生成的」). Gemini avatar_001 v179's right side: the whole figure 20 mm
@@ -2642,7 +2650,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
         keep_ = os.path.join(os.path.dirname(os.path.abspath(photos)), SHIFT_DIR)
         trial = json.loads(before_)
         shift_photo(path_, dxy, keep_)
-        st2 = status(photos, trial, stance, model, cache, released, depend)
+        st2 = status(photos, trial, stance, model, cache, released, depend, frozen)
         if n in (st2.get('redo') or []) or st2.get('stage') is not None and st2['stage'] < st['stage']:
             shutil.copyfile(os.path.join(keep_, n + '.jpg'), path_)      # not enough: the photo as it was drawn
             os.remove(os.path.join(keep_, n + '.jpg'))

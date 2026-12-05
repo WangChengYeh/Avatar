@@ -385,6 +385,22 @@ def forced(order):
     return (set(ALL33[1:]) if f is True else set(f or [])) - {ALL33[0]}
 
 
+def reviewed_photos(photos, state):
+    """the photos Claude reviewed and released, as they are now: the front, and once the sides are released the back and
+    the two sides with them. The person, 2026-12-06: 「側面review放行之後正面背面側面模型都要鎖定」: from then on they and
+    the model are locked; the model is not tuned again (hair_tune stops at the sides) and no check sends them back"""
+    state = state or {}
+    out = []
+    if state.get('front_ok') and front_digest(photos) == state['front_ok']:
+        out.append(ALL33[0])
+    names = REVIEWS['sides'][0] + REVIEWS['back'][0]
+    digs = {x: front_digest(photos, x) for x in names}
+    sides = ','.join(digs[x] or '' for x in REVIEWS['sides'][0])
+    if state.get('sides_ok') and state['sides_ok'] == sides and state.get('back_ok') == digs[ALL33[4]]:
+        out += list(names)
+    return out
+
+
 def locked_photos(ws, n, photos, state, order=None):
     """the photos of version n that the stage checks measure but never send back: the released front photo, the
     photos an earlier version passed gate 1 with (settled_photos), and the photos the order keeps. The person,
@@ -517,7 +533,12 @@ def back_review(ws, n, photos, state, agent, avatar, order, me, measured=(), key
         return None
     digest = ','.join(digs); name = names[0]
     order = order or {}
-    if state.get(f'{key}_ok') == digest or str(order.get(f'{key}_ok') or '') == digest:
+    if str((order.get(f'{key}_redo') or {}).get('digest') or '') == digest and state.get(f'{key}_ok') == digest:
+        # Claude sends back a photo already released (the person, 2026-12-06, on Gemini's back photo let through: 「衣服
+        # 位置差很多！」): the release is void
+        state.pop(f'{key}_ok', None)
+    if (state.get(f'{key}_ok') == digest or str(order.get(f'{key}_ok') or '') == digest) \
+            and str((order.get(f'{key}_redo') or {}).get('digest') or '') != digest:
         state[f'{key}_ok'] = digest
         return None
     br = state.get(f'{key}_review') or {}
@@ -732,6 +753,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                                    heads=old_heads if os.path.isdir(old_heads) else None,
                                    original=original if original and os.path.isfile(original) else None),
                          released=locked_photos(ws, n, photos, state, orders().get(f'{(agent or "").lower()}/{avatar}')),
+                         frozen=reviewed_photos(photos, state),
                          canvas=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'),
                          depend=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('depend'))
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
