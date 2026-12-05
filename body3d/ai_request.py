@@ -85,7 +85,13 @@ def photos_of(leaf):
         if not cand:
             m = re.match(r'(?:腳間距 |腳踝 )?(\d+)° vs (\d+)°', leaf['item'])
             cand = [FULL[int(a)] for a in m.groups() if int(a) in FULL] if m else []
-        if cand:
+        if cand and re.match(r'(腳間距|腳踝) \d+° vs \d+°', leaf['item']):
+            # the feet of two opposite photos: both, each drawn to its own model picture. Gemini avatar_001 v180-v181:
+            # 腳踝 45° vs 225° named the 225° photo (drawn later); it was redrawn to its model and measured as before
+            # (8.74 % against 8.19 %), the 45° one being the one off the model. Which of the two is wrong is not in
+            # the item; both drawn to the model meet
+            names.update(cand)
+        elif cand:
             last = max(upstream_rank(p) for p in cand)
             names.update(p for p in cand if upstream_rank(p) == last)
     return sorted(names)
