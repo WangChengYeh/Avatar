@@ -343,6 +343,13 @@ HI = np.array([min(CAP, SOFT_CAP.get(k, CAP)) for k in names])      # FACE_CAP: 
 # no slider may move the face the way it ages (2026-12-04, ChatGPT c3: double chin, hollow cheeks, laugh lines, mouth corners down)
 _AGE = {'neck-double': (-1, 0), 'cheek-vol': (0, 1), 'laugh-lines': (0, 1), 'mouth-angles': (0, 1), 'eye-bag': (0, 1e-6)}
 for _k in [k for k in os.environ.get('FACE_HOLD', '').split(',') if k]: _AGE[_k] = (0, 1e-6)   # sliders that change the skull and so the hair, which no face term sees
+# the cap on the face as it will be, not on this round's change (the person, 2026-12-05: 「解開上限，只能少部分越界，不是大量」):
+# FACE_BASE, the weights of the face already in the model (r1); FACE_TOTAL_CAP, how far any slider may go with them added
+# (0.6 keeps the face pretty); FACE_OVER, the few that may go past it, to the whole range
+_BASE = json.load(open(os.environ['FACE_BASE']))['weights'] if os.environ.get('FACE_BASE') else {}
+_TCAP = float(os.environ.get('FACE_TOTAL_CAP', 0) or 0); _OVER = {k for k in os.environ.get('FACE_OVER', '').split(',') if k}
+T_LO = np.array([(-(1.0 if k in _OVER else _TCAP) - _BASE.get(k, 0.0)) if _TCAP else -np.inf for k in names], float)
+T_HI = np.array([((1.0 if k in _OVER else _TCAP) - _BASE.get(k, 0.0)) if _TCAP else np.inf for k in names], float)
 AGE_LO = np.array([_AGE.get(k, (-1, 1))[0] for k in names], float); AGE_HI = np.array([_AGE.get(k, (-1, 1))[1] for k in names], float)
 w = {k: 0.0 for k in names}
 if len(_a) > 3 and _a[3] != '-': w.update({k: v for k, v in json.load(open(_a[3]))['weights'].items() if k in w})
@@ -391,7 +398,7 @@ for it in range(ROUNDS):
     for j, k in enumerate(names):
         hi = min(1.0, w[k]+0.3); lo = max(lb[j], w[k]-0.3); A[:, j] = (resid(dict(w, **{k: hi}), dz) - resid(dict(w, **{k: lo}), dz))/(hi - lo)
     g = TRUST*np.sqrt(len(r0)/n_)
-    sol = lsq_linear(np.vstack([A, g*np.eye(n_)]), np.concatenate([A@x0 - r0, g*x0]), bounds=(np.maximum(np.maximum(lb, -HI), AGE_LO), np.minimum(HI, AGE_HI)))
+    sol = lsq_linear(np.vstack([A, g*np.eye(n_)]), np.concatenate([A@x0 - r0, g*x0]), bounds=(_lo := np.maximum(np.maximum(np.maximum(lb, -HI), AGE_LO), T_LO), np.maximum(np.minimum(np.minimum(HI, AGE_HI), T_HI), _lo + 1e-6)))
     w = dict(zip(names, x0 + np.clip(sol.x - x0, -0.25, 0.25))); dz = dz_of(w); say(f'round {it+1}', w, dz)
 print('sliders that moved: ' + ', '.join(f'{k} {v:+.2f}' for k, v in sorted(w.items(), key=lambda kv: -abs(kv[1])) if abs(v) > 0.1))
 json.dump(dict(weights={k: round(float(v),3) for k,v in w.items()}, targets=mb.as_targets({k:v for k,v in w.items() if k not in ONE}, {k:S[k] for k in S if k not in ONE}) | {S[k][0]: round(float(w[k]),3) for k in ONE if w[k] > 0.02}, dz=dz, scale=sc), open(OUT,'w'), indent=1, ensure_ascii=False)
