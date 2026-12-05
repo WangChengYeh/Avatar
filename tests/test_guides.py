@@ -1384,6 +1384,21 @@ def test_the_words_for_the_image_tool_ask_for_the_model_outline_itself():
     assert '只是標記' not in t and 'only marks' not in t and '青色' not in t
 
 
+def test_the_words_hold_the_lines_to_the_model_picture_alone():
+    """the person, 2026-12-06: 「Text input 要嚴格要求 模型圖 線條要100%match, input 2 / input 3 並沒有這樣的要求」. Gemini
+    avatar_001 v181 06_225deg_back_right was told to take the hair of the photo before (its small bun) and, for an ankle
+    fail whose cause reads 「鏡像的兩張」, to draw the head like the photo opposite"""
+    w = g.tool_words('06_225deg_back_right', '重畫。', [('底圖 a', '模型（戴著頭髮）'), ('b', 'c')],
+                     en=dict(images=[('Base a', 'the model'), ('b', 'c')]))
+    assert g.LINES_EN in w and g.LINES_ZH in w and '100 %' in g.LINES_EN and '100%' in g.LINES_ZH
+    assert w.index('The images you are given') < w.index(g.LINES_EN)
+    frame = g.tool_words('06_225deg_back_right', '畫。', [('底圖 a', '只有規格的線（頭頂、腳底、中線）'), ('b', 'c')])
+    assert g.LINES_EN not in frame and g.LINES_ZH not in frame
+    ankle = ['不同角度看到的身體形狀不一致（鏡像的兩張、左右厚度或腳踝對不上）（腳踝 45° vs 225°）']
+    assert g.fix_words(ankle) == [next(z for k, z, e in g.FIX_WORDS if '腳踝' in k)]
+    assert all('opposite' not in e and '對稱' not in z for k, z, e in g.FIX_WORDS if '頭部放大圖鏡像' in k)
+
+
 def test_the_words_of_a_side_drawn_again_name_the_face_the_last_problem_and_the_other_side(synth_set, tmp_path):
     """Gemini avatar_001 v179, the right side drawn again at 20:54: the check found the side face 30 mm off the model, the
     words for the image tool said only "the outline on the model's edges"; the English task did not say what the last

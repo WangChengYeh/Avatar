@@ -1597,9 +1597,11 @@ FIX_WORDS = [
     (('耳朵',), '耳朵的位置和大小照底圖。', 'The place and size of the ears as in the base image.'),
     (('五官', '臉部位置', '臉的輪廓', '臉的位置'), '臉的位置、大小和朝向照底圖；眼睛、鼻子、嘴巴、下巴的位置照底圖。',
      'The place, size and direction of the face as in the base image; the eyes, nose, mouth and chin where the base image has them.'),
-    (('鏡像', '頭的輪廓（對正對面'), '頭和頭髮的外形照底圖（和正對面那一張左右對稱），髮髻的高度和大小照底圖。',
-     'The outline of the head and hair as in the base image (the mirror image of the photo from the opposite side); '
-     'the height and size of the bun as in the base image.'),
+    # not a bare 鏡像: the cause of an ankle pair (diagnose.py) says 「鏡像的兩張」 too, and an ankle fail was handed a line
+    # on the bun (Gemini avatar_001 v181 06_225deg_back_right: what it was to mend was the ankles). Nor the photo opposite:
+    # the lines are the base image's alone (the person, 2026-12-06: 「Text input 要嚴格要求 模型圖 線條要100%match」)
+    (('頭部放大圖鏡像', '頭的輪廓（對正對面'), '頭和頭髮的外形照底圖，髮髻的高度和大小照底圖。',
+     'The outline of the head and hair as in the base image; the height and size of the bun as in the base image.'),
     (('腳踝', '腳底', '腳的位置', '腳形'), '腳和腳踝照底圖畫：兩隻腳踝的寬度、兩腳站開的距離、腳的方向和腳底的高度都照底圖。',
      'Feet and ankles as in the base image: the width of both ankles, how far apart the feet stand, which way they point and '
      'the height of the soles.'),
@@ -1721,6 +1723,27 @@ def scene_en(n):
     return w
 
 
+# the lines are the model picture's, to the line; the other images give no shape (the person, 2026-12-06, after Gemini
+# avatar_001's full-body photos had drawn the bun of the photo before, not the model's, 7-10 % off its head at six angles:
+# 「Text input 要嚴格要求 模型圖 線條要100%match, input 2 / input 3 並沒有這樣的要求」)
+LINES_ZH = ('線條：只有第 1 張（模型圖）決定線條。人物、頭、頭髮和髮髻的外輪廓、衣服的邊，都要和第 1 張 100% 一樣，一條線都不差：'
+            '不畫小、不畫大、不移動。第 2、3 張不決定任何線條和形狀：只拿它們的臉、膚色、髮色和髮絲、衣服的顏色和布料。'
+            '它們的頭髮、髮髻、身體或衣服的形狀、大小、位置和第 1 張不一樣時，照第 1 張。')
+LINES_EN = ('Lines: only image 1 (the model picture) sets the lines. The outline of the person, of the head, the hair and the bun, '
+            'and the edges of the clothes match image 1 100 %, line for line: not smaller, not larger, not moved. Images 2 and 3 '
+            'set no line and no shape: take from them only the face, skin, hair colour and strands, and the colour and fabric of '
+            'the clothes. Where their hair, bun, body or clothes have another shape, size or place than image 1, follow image 1.')
+
+
+def model_first(images):
+    """whether the first image handed with a photo is a model picture (the model, its head, the photos laid on it), whose
+    lines the drawing is to keep; not a guide of the spec lines only"""
+    if not images:
+        return False
+    a, b = images[0]
+    return '模型' in f'{a}{b}' and '只有規格的線' not in f'{a}{b}'
+
+
 def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
     """the text handed to the image tool with photo n, in English, and its Chinese translation for the person (the person,
     2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖怎麼用」, 「給AI 生圖的是英文，給我review 補上中文翻譯」): what to do,
@@ -1731,6 +1754,8 @@ def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
     clean = lambda x: x.replace('**', '').strip()
     zh = [f'要做的事：{task}' + (f'上一次畫的問題：{clean(problem)}。' if problem else ''), '', '場景：' + scene, '',
           '交給你的圖：'] + [f'{i}. {clean(a)}：{clean(b)}' for i, (a, b) in enumerate(images, 1)]
+    if model_first(images):
+        zh += ['', LINES_ZH]
     if how:
         zh += ['', '怎麼照底圖畫：', clean(how)]
     if fixes:
@@ -1738,6 +1763,8 @@ def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
     en = en or {}
     e = [f'Task: {en.get("task", task)}', '', 'Scene: ' + scene_en(n), '', 'The images you are given:'] + [
         f'{i}. {clean(a)}: {clean(b)}' for i, (a, b) in enumerate(en.get('images', images), 1)]
+    if model_first(images):
+        e += ['', LINES_EN]
     if en.get('how'):
         e += ['', 'How to draw on the base image:', clean(en['how'])]
     if en.get('fixes'):
