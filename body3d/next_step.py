@@ -479,49 +479,90 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
 BACK_REVIEW = True                     # the back photo is looked at too before the sides are drawn from it
 
 
-def back_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
-    """the REVIEW state for the back photo, or None when it is released. The person, 2026-12-06: 「背面照完成也要
-    review」: the two sides and every photo after them are drawn from it. Claude releases it in the order (back_ok:
-    its digest) or sends it back (back_redo: {digest, note}); the person may say ok or 「重畫 …」 to the executor"""
+def tune_hair(ws, n, photos, state, model, key, digest):
+    """the model's hair tuned to the photos of this step (hair_tune.STAGES[key]); kept in state['hair_fit'], which
+    goes with the model from here on. A line for the review message, or '' when nothing could be tuned"""
+    try:
+        sys.path.insert(0, HERE)
+        import guides, hair_tune, shape_guide
+        guides.the_model(dict(model or {}, **({'hair_fit': state['hair_fit']} if state.get('hair_fit') else {})), os.path.join(ws, 'model'))
+        angles, keys = hair_tune.STAGES[key]
+        start = dict(shape_guide.HAIR_FIT or {})
+        fit_, after, before = hair_tune.fit(guides.Photos(photos), angles, keys, start)
+        state.setdefault('hair_tuned', {})[key] = digest
+        state['hair_fit'] = fit_
+        # the photos it was tuned to are not "drawn on another model": their record takes the new model's fingerprint
+        # (guides.status: model_key), or depend would send back the very photos the hair was fitted to
+        import hashlib
+        new_key = hashlib.sha1(json.dumps(dict(model or {}, hair_fit=fit_), sort_keys=True, default=str).encode()).hexdigest()[:12]
+        log_p = os.path.join(ws, 'stage_log.json'); log_ = load(log_p, {}) or {}
+        deps_ = log_.get(guides.DEPENDS) or {}
+        upto = (ALL33[0], ALL33[4]) + ((ALL33[2], ALL33[6]) if key == 'sides' else ())
+        for x in upto:
+            if isinstance(deps_.get(x), dict):
+                deps_[x]['model'] = new_key
+        if deps_:
+            json.dump(log_, open(log_p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        state.setdefault('hair_log', []).append(dict(key=key, version=n, digest=digest, before=round(before, 4), after=round(after, 4),
+                                                    fit=fit_, at=datetime.datetime.now().astimezone().isoformat(timespec='seconds')))
+        what = '頭髮的大小和高度' if key == 'back' else '髮髻的大小和位置'
+        return (f'模型的{what}照這幾張照片微調了（人，決定 33）：頭部輪廓重疊 {before:.3f} → {after:.3f}'
+                f'（{", ".join(f"{k} {hair_tune.get(start, k):g} → {hair_tune.get(fit_, k):g}" for k in keys)}）。')
+    except Exception as error:
+        print(f'（頭髮沒有微調：{type(error).__name__}: {error}）', file=sys.stderr)
+        return ''
+
+
+REVIEWS = {'back': ((ALL33[4],), '背面照', '兩張側面和後面的照片'),
+           'sides': ((ALL33[2], ALL33[6]), '兩張側面照', '斜角、放大圖和後面的照片')}
+
+
+def back_review(ws, n, photos, state, agent, avatar, order, me, measured=(), key='back', tuned=''):
+    """the REVIEW state for the back photo (key 'back') or the two side photos ('sides'), or None when released. The
+    person, 2026-12-06: 「背面照完成也要review」; decision 33 A: the sides too, after the bun is tuned to them. Claude
+    releases them in the order (back_ok / sides_ok: the digests, comma between) or sends them back (back_redo /
+    sides_redo: {digest, note}); the person may say ok or 「重畫 …」 to the executor"""
     q = shlex.quote
-    name = ALL33[4]
-    digest = front_digest(photos, name)
-    if not digest or state is None:
+    names, label, after = REVIEWS[key]
+    digs = [front_digest(photos, x) for x in names]
+    if not all(digs) or state is None:
         return None
+    digest = ','.join(digs); name = names[0]
     order = order or {}
-    if state.get('back_ok') == digest or str(order.get('back_ok') or '') == digest:
-        state['back_ok'] = digest
+    if state.get(f'{key}_ok') == digest or str(order.get(f'{key}_ok') or '') == digest:
+        state[f'{key}_ok'] = digest
         return None
-    br = state.get('back_review') or {}
+    br = state.get(f'{key}_review') or {}
     if br.get('digest') != digest:
         br = dict(digest=digest, version=n, asked_at=datetime.datetime.now().astimezone().isoformat(timespec='seconds'))
-        state['back_review'] = br
+        state[f'{key}_review'] = br
     told = said(state, br.get('asked_at'), OK_WORDS + REDO_WORDS)
     word = re.split(r'[\s，,。.!！:：]', told[1], maxsplit=1)[0].lower() if told else ''
     if told and word in OK_WORDS:
         state.setdefault('said_used', []).append(told[0][5:])
-        state['back_ok'] = digest
+        state[f'{key}_ok'] = digest
         return None
-    redo = order.get('back_redo') or {}
+    redo = order.get(f'{key}_redo') or {}
     note_ = str(redo.get('note') or '')[:400] if str(redo.get('digest') or '') == digest else (told[1] if told else '')
     if str(redo.get('digest') or '') == digest or told:
         if told:
             state.setdefault('said_used', []).append(told[0][5:])
-        away = os.path.join(vdir(ws, n), f'rejected_{name}_{digest}.jpg')
-        return dict(state='DRAW', why=f'背面照複核後要重畫：「{note_}」。照片移到旁邊留著，照背面照的輪廓圖重新畫這一張',
-                    steps=[f'mv {q(os.path.join(photos, name + ".jpg"))} {q(away)}   # 不是刪掉：移到旁邊留著', me])
+        moves = [f'mv {q(os.path.join(photos, x + ".jpg"))} {q(os.path.join(vdir(ws, n), f"rejected_{x}_{d_}.jpg"))}   # 不是刪掉：移到旁邊留著'
+                 for x, d_ in zip(names, digs)]
+        return dict(state='DRAW', why=f'{label}複核後要重畫：「{note_}」。照片移到旁邊留著，照輪廓圖重新畫', steps=moves + [me])
     v = vdir(ws, n)
-    back = os.path.join(photos, name + '.jpg'); front = os.path.join(photos, ALL33[0] + '.jpg')
-    note = os.path.join(ws, 'back_review.md')
+    pics = [os.path.join(photos, x + '.jpg') for x in names]; front = os.path.join(photos, ALL33[0] + '.jpg')
+    note = os.path.join(ws, f'{key}_review.md')
     open(note, 'w', encoding='utf-8').write(
-        f'球在：Claude（複核背面照，放行或退回）\n\n> 由 **{agent}** 回報（執行者，{avatar}）\n\n**背面照畫好了，請 Claude 複核。** `{os.path.basename(v)}` 的背面照已經量過，'
-        '但和正面照是不是同一個人、頭髮和衣服對不對、漂不漂亮，程式量不到。兩張側面和後面的照片都照它畫，所以先停在這裡。\n\n'
-        + (('量到的（都在門檻內才會送到這裡）：\n\n| 項目 | 量到 | 門檻 |\n| --- | --- | --- |\n'
-            + ''.join(f'| {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} |\n' for x in measured) + '\n') if measured else '')
-        + f'照片和這一則訊息放在一起：`{name}.jpg`、`{ALL33[0]}.jpg`（正面照）（背面照的編號 {digest}）\n\n'
+        f'球在：Claude（複核{label}，放行或退回）\n\n> 由 **{agent}** 回報（執行者，{avatar}）\n\n**{label}畫好了，請 Claude 複核。** `{os.path.basename(v)}` 的{label}已經量過，'
+        f'但和正面照是不是同一個人、頭髮和衣服對不對、漂不漂亮，程式量不到。{after}都照它畫，所以先停在這裡。\n\n'
+        + (f'{tuned}\n\n' if tuned else '')
+        + (('量到的（都在門檻內才會送到這裡）：\n\n| 照片 | 項目 | 量到 | 門檻 |\n| --- | --- | --- | --- |\n'
+            + ''.join(f'| {x.get("photo", "")} | {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} |\n' for x in measured) + '\n') if measured else '')
+        + '照片和這一則訊息放在一起：' + '、'.join(f'`{x}.jpg`' for x in names) + f'、`{ALL33[0]}.jpg`（正面照）（編號 {digest}）\n\n'
         f'Claude 複核之後放行或退回，不需要人親自說 ok；人要的話也可以直接在對話框對 {agent} 說 ok 或「重畫＋要改什麼」。\n')
-    return dict(state='REVIEW', why='背面照量過了，等 Claude 複核（人：「背面照完成也要review」）。放行之前不畫後面的照片', claude=True,
-                steps=posted_steps(br.get('posted'), message_step(ws, agent, note, [back, front], '背面照請複核'), me)
+    return dict(state='REVIEW', why=f'{label}量過了，等 Claude 複核（人：「背面照完成也要review」，決定 33）。放行之前不畫後面的照片', claude=True,
+                steps=posted_steps(br.get('posted'), message_step(ws, agent, note, pics + [front], f'{label}請複核'), me)
                 + [f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘再問一次。Claude 複核後從 GitHub 放行或退回：'
                    '這個指令印 UPDATE 就照做（git pull），再跑一次就會拿到下一步',
                    '還是 REVIEW：回到上一步繼續等。不要畫後面的照片。人直接在對話框對你說 ok 或「重畫 …」也算：'
@@ -575,6 +616,8 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     face_ = (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('face')
     if face_:
         model = dict(model or {}, face=face_)
+    if state is not None and state.get('hair_fit'):    # the hair tuned to the photos drawn so far (hair_tune, decision 33)
+        model = dict(model or {}, hair_fit=state['hair_fit'])
     gdir = os.path.join(vdir(ws, n), 'guides')
     look = os.path.join(vdir(ws, n), LOOK)
     old_heads = os.path.join(vdir(ws, n), LOOK_HEADS)
@@ -722,12 +765,22 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         if follow and loop.get('model') and state.get('model_fit') != loop['model'] and front_released(ws, n, photos, state):
             state['model_fit'] = loop['model']         # released: this front photo and this model are locked from here on
             loop_say = f'正面照（編號 {front_digest(photos)}）放行了：它和模型（照 {loop["model"]} 調的）從現在起都不可以再改。'
-    if BACK_REVIEW and state is not None and (not st['stage'] or st['stage'] > 2) and front_released(ws, n, photos, state):
-        measured = [x for b in st.get('before') or [] if b.get('stage') == 2 for x in b['results'] if x.get('photo') == ALL33[4]]
-        r = back_review(ws, n, photos, state, agent or '', avatar or os.path.basename(ws),
-                        orders().get(f'{(agent or "").lower()}/{avatar}'), me, measured)
-        if r:
-            return r
+    if BACK_REVIEW and state is not None and front_released(ws, n, photos, state):
+        for key_, stage_ in (('back', 2), ('sides', 3)):
+            if st['stage'] and st['stage'] <= stage_:
+                break
+            names_ = REVIEWS[key_][0]
+            if not all(os.path.isfile(os.path.join(photos, x + '.jpg')) for x in names_):
+                break
+            digest_ = ','.join(front_digest(photos, x) for x in names_)
+            tuned_ = ''
+            if follow and (state.get('hair_tuned') or {}).get(key_) != digest_ and state.get(f'{key_}_ok') != digest_:
+                tuned_ = tune_hair(ws, n, photos, state, model, key_, digest_)
+            measured = [x for b in st.get('before') or [] if b.get('stage') == stage_ for x in b['results'] if x.get('photo') in names_]
+            r = back_review(ws, n, photos, state, agent or '', avatar or os.path.basename(ws),
+                            orders().get(f'{(agent or "").lower()}/{avatar}'), me, measured, key=key_, tuned=tuned_)
+            if r:
+                return r
     if not st['stage']:
         return None
     tries = len((load(os.path.join(ws, 'stage_log.json'), {}) or {}).get(ALL33[0], []))
@@ -1720,6 +1773,8 @@ def figure_model(order_, state):
             model['fitted'] = fitted
     if order_.get('face'):                              # the face Claude tuned on the close-ups: the guides are drawn on the model that carries it
         model['face'] = order_['face']
+    if state.get('hair_fit'):                           # the hair tuned to the photos drawn so far (hair_tune, decision 33)
+        model['hair_fit'] = state['hair_fit']
     return model or None
 
 
@@ -2072,8 +2127,12 @@ def main(argv=None):
         state.setdefault('posted_log', []).append(dict(name=name_, at=at_))
         if state.get('front_review') and not state['front_review'].get('posted'):
             state['front_review']['posted'] = name_
-        elif state.get('back_review') and not state['back_review'].get('posted') and state.get('back_ok') != state['back_review'].get('digest'):
-            state['back_review']['posted'] = name_
+        else:
+            for k_ in ('back', 'sides'):
+                rv_ = state.get(f'{k_}_review')
+                if rv_ and not rv_.get('posted') and state.get(f'{k_}_ok') != rv_.get('digest'):
+                    rv_['posted'] = name_
+                    break
         if state.get('stopped') and not state.get('stop_posted'):
             state['stop_posted'] = name_
     if a.said:
