@@ -857,20 +857,27 @@ def test_a_retouch_sheet_hands_the_first_two_images_of_the_first_drawing_then_th
     req = tmp_path / 'ai_fix_request'; (req / 'photos').mkdir(parents=True)
     for n in (F[180], F[90], 'head_090deg'):
         cv2.imwrite(str(req / 'photos' / (n + '.jpg')), np.full((64, 64, 3), 255, np.uint8))
-    for n in (F[180], F[90]):
+    for n in (F[0], F[180], F[90]):
         cv2.imwrite(str(ph / (n + '.jpg')), np.full((64, 64, 3), 128, np.uint8))
     (req / 'AI修圖單.md').write_text('# AI 修圖單\n\n## 1. 05_180deg_back.jpg\n- **問題**：腳踝\n- **怎麼修**：照底圖\n', encoding='utf-8')
     monkeypatch.setattr(guides, 'the_model', lambda *a, **k: None)
     monkeypatch.setattr(guides, 'pasted_guide', lambda *a, **k: (None, ''))
     monkeypatch.setattr(guides, 'model_head', lambda *a, **k: None)
     monkeypatch.setattr(guides, 'model_views', lambda: np.full((32, 96, 3), 90, np.uint8))
-    ns.sheet_pasted(str(req), str(ph), True)
+    ns.sheet_pasted(str(req), str(ph), True, look=str(ph / (F[0] + '.jpg')))
     refs = sorted(os.listdir(req / 'reference'))
-    assert refs == sorted([f'{F[180]}_模型的五個方向.png', f'{F[90]}_來源_{F[180]}.jpg', f'head_090deg_來源_{F[90]}.jpg']), refs
+    assert refs == sorted([f'{F[180]}_模型的五個方向.png', f'{F[180]}_正面照.jpg', f'{F[90]}_來源_{F[180]}.jpg',
+                           f'head_090deg_來源_{F[90]}.jpg']), refs
+    (req / 'AI修圖單.md').write_text('# AI 修圖單\n\n## 1. 05_180deg_back.jpg\n- **問題**：腳踝\n- **怎麼修**：照底圖\n', encoding='utf-8')
     ns.sheet_words(str(req))
-    back = (req / 'AI修圖單.md').read_text(encoding='utf-8').split(f'### `{F[180]}.jpg`')[1].split('### ')[0]
-    assert f'`reference/{F[180]}_模型的五個方向.png`' in back and f'要改善的圖 `photos/{F[180]}.jpg`' in back
-    assert back.index('模型的五個方向') < back.index('要改善的圖')
+    text = (req / 'AI修圖單.md').read_text(encoding='utf-8')
+    # the back as when first drawn: the model from five sides, then the front photo; not the photo to improve (the person,
+    # 2026-12-05: 「正面背面，不能套用要改善的圖」)
+    back = text.split(f'### `{F[180]}.jpg`')[1].split('### ')[0]
+    assert f'`reference/{F[180]}_模型的五個方向.png`' in back and f'`reference/{F[180]}_正面照.jpg`' in back and '要改善的圖' not in back
+    assert back.index('模型的五個方向') < back.index('_正面照.jpg')
+    side = text.split(f'### `{F[90]}.jpg`')[1].split('### ')[0]
+    assert f'`reference/{F[90]}_來源_{F[180]}.jpg`' in side and f'要改善的圖 `photos/{F[90]}.jpg`' in side
 
 
 def test_one_coefficient_makes_every_check_easier_or_harder(monkeypatch):

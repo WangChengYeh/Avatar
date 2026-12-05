@@ -85,7 +85,7 @@ MUST = (
     '**人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。',
     '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。大小也一樣：每一張都是 1024 × 1024，生圖工具直接輸出的大小；不可以自己放大或縮小。生圖工具出不了 1024 × 1024 時，底圖會放在它的畫布正中間、外圍留白：照底圖畫，再照 `next_step` 印的用 `body3d/photo_size.py` 把外圍裁掉（不縮放；只有這支程式可以）。',
     '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
-    '**交給生圖 AI 的只有兩樣：那一張的「交給生圖工具的話」英文那段（一字不改），和那一段列的圖（最多 3 張，照列的順序：第 1 張是模型圖；重畫時第 3 張是要改善的那一張）。** 第一次畫在 `guides.md`，重畫在修圖單最後一節。中文翻譯是給人看的，不要交；有點的 `*_guide.png`、標記圖、整份修圖單都不要交。不要自己裁切、換成別張或多給。',
+    '**交給生圖 AI 的只有兩樣：那一張的「交給生圖工具的話」英文那段（一字不改），和那一段列的圖（最多 3 張，照列的順序：第 1 張是模型圖；重畫時第 3 張是要改善的那一張，正面、背面除外）。** 第一次畫在 `guides.md`，重畫在修圖單最後一節。中文翻譯是給人看的，不要交；有點的 `*_guide.png`、標記圖、整份修圖單都不要交。不要自己裁切、換成別張或多給。',
     '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就照它印的放一則訊息到雲端硬碟的 `message/`，不要自己想辦法繞過。',
     '**每一版跑完先放上雲端硬碟並登記（UPLOAD）。** 照片、縮圖、雲端硬碟的連結都不可以放到 GitHub，只寫路徑。',
 )
@@ -1539,7 +1539,8 @@ def decide(ws, avatar, agent, name, template, state):
         req = os.path.join(out, 'ai_fix_request')
         redo = sorted(os.listdir(os.path.join(req, 'photos')))
         order_ = orders().get(f'{(agent or "").lower()}/{avatar}') or {}
-        sheet_pasted(req, photos, bool(order_.get('stance')), model=figure_model(order_, state), cache=os.path.join(ws, 'model'))
+        sheet_pasted(req, photos, bool(order_.get('stance')), model=figure_model(order_, state), cache=os.path.join(ws, 'model'),
+                     look=os.path.join(vdir(ws, cn), guides_look_sheet()))
         sheet_words(req)
         wide = sheet_on_canvas(req, order_.get('canvas'))
         return dict(state='RETOUCH', why=f'照片的問題（{first["item"]}，信心{first["confidence"]}）', steps=[
@@ -1692,7 +1693,7 @@ def sheet_words(req):
         refs = sorted(os.listdir(os.path.join(req, 'reference'))) if os.path.isdir(os.path.join(req, 'reference')) else []
         out = [mark, '',
                '**每一張分開交給生圖工具**：它那一段話（一字不改），加上那一段列的圖（最多 3 張，照列的順序），不多不少。'
-               '整份修圖單是給你（執行者）看的，不要整份交給生圖工具。第 1、2 張和第一次畫這一張時一樣，第 3 張是要改善的圖（上一次畫的這一張）。', '']
+               '整份修圖單是給你（執行者）看的，不要整份交給生圖工具。第 1、2 張和第一次畫這一張時一樣，第 3 張是要改善的圖（上一次畫的這一張）；正面、背面三張都和第一次畫時一樣，不交要改善的圖。', '']
         for n in names:
             sec = re.search(rf'^## \d+\. {re.escape(n)}\.jpg\n(.*?)(?=^## |\Z)', text, re.M | re.S)
             whats = re.findall(r'\*\*問題\*\*：(.*)', sec.group(1)) if sec else []
@@ -1730,12 +1731,27 @@ def sheet_words(req):
                              '它的角度、位置和大小不要照，照底圖。'))
                 en.append((f'`reference/{src_}`', 'the photo this one was first drawn from: this person\'s face, skin, hair colour, the '
                            'colour and fabric of the clothes as in it; not its angle, place or size: those follow the base image.'))
-            # the third: the photo to be improved, as it is now (the person, 2026-12-05: 「重畫就是把第三張換成現有的，要改善的圖」)
-            imgs.append((f'要改善的圖 `photos/{n}.jpg`', '上一次畫的這一張，現在的樣子：這個人的臉、膚色、頭髮和衣服的樣子照它（同一個人）；'
-                         '它錯的地方照下面「要修的」改；它的光不要照，光照場景第 2 條。' + ('' if (base or head_model) else '人物的位置、大小和姿勢照它，只改「要修的」那幾處。')))
-            en.append((f'The photo to improve `photos/{n}.jpg`', "the last drawing of this photo, as it is now: this person's face, skin, "
-                       'hair and clothes as in it (the same person); mend what it got wrong as said under "What to fix"; do not take its '
-                       "light: the light is the scene's." + ('' if (base or head_model) else ' Place, size and pose as in it; change only what "What to fix" says.')))
+            # the third: the photo to be improved, as it is now (the person, 2026-12-05: 「重畫就是把第三張換成現有的，要改善的圖」);
+            # the front and the back as when first drawn (「正面背面，不能套用要改善的圖」)
+            if n in (guides.FULL[0], guides.FULL[180]):
+                look_ = f'{n}_長相表.jpg' if f'{n}_長相表.jpg' in mine else None
+                front_ = f'{n}_正面照.jpg' if f'{n}_正面照.jpg' in mine else None
+                if look_:
+                    zh_ = ('長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情、眉毛、髮型髮色、膚色、'
+                           '衣服的款式和顏色照它；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**')
+                    imgs.append((f'`reference/{look_}`', zh_))
+                    en.append((f'`reference/{look_}`', guides.use_en(zh_)))
+                if front_:
+                    imgs.append((f'`reference/{front_}`', '正面照：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣；'
+                                 '它是從前面看的：角度、姿勢、位置和大小不要照它，照底圖'))
+                    en.append((f'`reference/{front_}`', 'the front photo: the same person; face, hair style, skin, the cut and colour of the '
+                               'clothes exactly as in it. It is seen from the front: not its angle, pose, place or size, those follow the base image.'))
+            else:
+                imgs.append((f'要改善的圖 `photos/{n}.jpg`', '上一次畫的這一張，現在的樣子：這個人的臉、膚色、頭髮和衣服的樣子照它（同一個人）；'
+                             '它錯的地方照下面「要修的」改；它的光不要照，光照場景第 2 條。' + ('' if (base or head_model) else '人物的位置、大小和姿勢照它，只改「要修的」那幾處。')))
+                en.append((f'The photo to improve `photos/{n}.jpg`', "the last drawing of this photo, as it is now: this person's face, skin, "
+                           'hair and clothes as in it (the same person); mend what it got wrong as said under "What to fix"; do not take its '
+                           "light: the light is the scene's." + ('' if (base or head_model) else ' Place, size and pose as in it; change only what "What to fix" says.')))
             # the mark images (the hull's green line, the arms, the feet) are for review, not for the tool (2026-12-05:
             # 「不需要再給它點點的這些圖」)
             key = {'模型底圖': 'whole_prompt', '貼圖底圖': 'pasted_prompt'}.get(base[1]) if base else None
@@ -1752,7 +1768,14 @@ def sheet_words(req):
         return []
 
 
-def sheet_pasted(req, photos, stance=False, model=None, cache=None):
+def guides_look_sheet():
+    """the file name of a version's look sheet (guides.LOOK_SHEET), without importing guides at the top"""
+    sys.path.insert(0, HERE)
+    import guides
+    return guides.LOOK_SHEET
+
+
+def sheet_pasted(req, photos, stance=False, model=None, cache=None, look=None):
     """the pasted guide of every photo on a retouch sheet that was drawn from one (the diagonals, the top view, the
     tilted rings) into its reference folder, and what to do with it written on the sheet; the photos it was made
     for. A sheet used to say in words what to change, and the image tool drew something else (Gemini avatar_001
@@ -1794,6 +1817,12 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None):
                 elif second and os.path.isfile(os.path.join(photos, second + '.jpg')):
                     os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
                     shutil.copy2(os.path.join(photos, second + '.jpg'), os.path.join(req, 'reference', f'{n}_來源_{second}.jpg'))
+                # the front and the back photo are drawn again with all three as at first, not the photo to improve (the
+                # person, 2026-12-05: 「正面背面，不能套用要改善的圖」): the front with her look sheet, the back with the front photo
+                if n == guides.FULL[0] and look and os.path.isfile(look):
+                    shutil.copy2(look, os.path.join(req, 'reference', f'{n}_長相表.jpg'))
+                if n == guides.FULL[180] and os.path.isfile(os.path.join(photos, guides.FULL[0] + '.jpg')):
+                    shutil.copy2(os.path.join(photos, guides.FULL[0] + '.jpg'), os.path.join(req, 'reference', f'{n}_正面照.jpg'))
             except Exception:
                 pass
         for f in sorted(os.listdir(os.path.join(req, 'photos'))):
