@@ -122,7 +122,7 @@
     "top": "#a2656b",
     "bottom": "#454449"
    },
-   "hair_fit": {"scale": 1.05, "shift_mm": [0.0, -9.0, 4.5], "bun_mm": [0.0, -7.5, 0.0], "bun_scale": 0.825, "hold_mm": [40, 90]}
+   "hair_fit": {"scale": 1.05, "shift_mm": [0.0, -9.0, 4.5], "bun_mm": [0.0, -7.5, 0.0], "bun_scale": 0.825, "hold_mm": [40, 90], "bun_turn_deg": 0.0, "bun_depth": 1.4}
   },
   "ladder": "new-set-2026-12-03",
   "canvas": 1254,
@@ -149,7 +149,7 @@
    "low20_315deg"
   ],
   "face": {
-   "id": "c7",
+   "id": "c7+ears",
    "targets": {
     "chin/chin-width-incr": 0.082,
     "chin/chin-jaw-drop-incr": 0.104,
@@ -206,14 +206,27 @@
     "expression/units/asian/mouth-retraction": 0.35,
     "head/head-invertedtriangular": 0.365,
     "head/head-round": 0.21,
-    "head/head-diamond": 0.215
-   }
+    "head/head-diamond": 0.215,
+    "ears/l-ear-scale-incr": 0.698,
+    "ears/r-ear-scale-incr": 0.698,
+    "ears/l-ear-scale-vert-decr": 0.701,
+    "ears/r-ear-scale-vert-decr": 0.701,
+    "ears/l-ear-trans-up": 0.398,
+    "ears/r-ear-trans-up": 0.398,
+    "ears/l-ear-rot-forward": 0.8,
+    "ears/r-ear-rot-forward": 0.8,
+    "ears/l-ear-wing-decr": 0.38,
+    "ears/r-ear-wing-decr": 0.38,
+    "ears/l-ear-lobe-decr": 0.075,
+    "ears/r-ear-lobe-decr": 0.075
+   },
+   "ears_why": "人（2026-12-05）：「ChatGPT 也有髮髻跟耳朵的調整？」「ChatGPT 模型要改頭髮跟耳朵」。臉 c7 不動，只調耳朵（ChatGPT 的正面頭部放大圖裡耳朵的外緣，4.7 → 1.4 mm）。Claude 看過上色後的成品（v144 在本機重建，係數 2 四道關卡全過）。"
   },
   "ease_to": 1,
   "ease_straight": true,
   "ease_why": "人（2026-12-04，決定 15，Gemini）：「X4 會誤差很大，是不是用X1」「之前不錯的是x1，就用x1」：同一套，ChatGPT 過了係數 4 也直接收到係數 1。",
   "go": "2026-12-05-x1-after-v150",
-  "hair_fit_why": "決定 23 A（人在控制台選的）：ChatGPT 的模型頭髮照它自己的八張頭部放大圖調（每張先對好位置）：整頭大 5%、往下 9 mm、往前 4.5 mm，髮髻往下 7.5 mm、小 17.5%，鼻子高度以下不動；輪廓平均差 6.1 → 4.8 mm。照片不用重畫。",
+  "hair_fit_why": "決定 23 A（人在控制台選的）：ChatGPT 的模型頭髮照它自己的八張頭部放大圖調（每張先對好位置）：整頭大 5%、往下 9 mm、往前 4.5 mm，髮髻往下 7.5 mm、小 17.5%，鼻子高度以下不動；輪廓平均差 6.1 → 4.8 mm。照片不用重畫。 人（2026-12-05）：「ChatGPT 模型要改頭髮跟耳朵」：髮髻往離開頭的方向加厚 1.4 倍（側面比較圓）；它的照片本來就是高的圓髮髻，不用轉下來。",
   "go_why": "Claude 看了 STOP（v146–v150）：v147 起第 1 關在係數 1 全過（el30_135deg 的手臂修好了）。卡在第 2 關「頭部放大圖相鄰一致」：五組相鄰的放大圖同一塊皮膚亮度差 11–16/255（門檻 10），五輪裡真正重畫的只有兩次。Gemini 同一項重畫幾次就過了（v162）。照規範：四周均勻柔光、固定在人身上、不跟著相機轉、沒有方向性明暗；8 張放大圖一次重畫，亮度和膚色照 head_000deg。go：再最多 5 輪。",
   "front_ok": "a77eed2bede7",
   "front_ok_why": "2026-12-04 Claude 複核 v121 的正面照（a77eed2bede7），照的是凍結的模型（臉 c7），長相參考是人的輸入圖 IMG_4852。1024 × 1024，T 字姿勢。在最嚴的門檻下全過：人物高度 85.6%、外形 3.0 mm、最差的部位 6.2 mm、寬度 −4.2%、站姿 2.5 mm、五官 6.4 mm、頭髮的外形 2.6 mm。頭髮照模型（往後梳、沒有瀏海、深棕），臉漂亮、帶著笑，和 IMG_4852 是同一個人。",
