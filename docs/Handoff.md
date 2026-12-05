@@ -44,6 +44,11 @@
 5. **頭髮和耳朵的配法不在 repo**：本機 `~/Documents/Claude/runs/hairfit/`（v4 是 Gemini 的轉和加厚，c1、c2 是 ChatGPT 的）、`runs/facefit/chatgpt/ears.json`。要給別的人物用，先搬進 repo。
 6. **鎖模型的把關還沒接上程式**：`face_points.review_gaps` 寫好了，`next_step` 鎖模型時還不會要那張對照圖和 Claude 的 review；每一輪的擬合由 Claude 手動跑 `python body3d/model_face.py <work> <out.json> [起點.json] [輪數] [photos]`。
 7. **文件**：技術報告第 4 篇加一顆雷：頭髮放大後離開頭皮會被重建丟掉（2.66.16 的保護）。
+8. **交給生圖工具的話還沒做完的**（2.66.39–2.66.41）：
+   - 產生「同一個光源方向」的 `check_turnaround.head_pair_advice` 沒改（改了執行者拉程式後要先重跑一輪），現在是寫進修圖單時換掉。
+   - 話裡用檔名指圖；生圖工具多半只知道第幾張，要不要改成「第 1 張圖」，等人決定。
+   - 正面照沒有「怎麼照底圖畫」那一段：保持姿勢、身材、五官位置，頭髮畫在模型的頭外面，這些只寫在給執行者的說明裡。給執行者的說明還寫著「模型是光頭、沒有衣服」，穿衣服的模型要改說法。
+   - 英文和中文是兩份各自寫的，改其中一份要記得改另一份（`USES_EN`、`FIX_WORDS`、`BASES_EN`、`MARKS_EN`）。
 
 ### 等人決定
 
