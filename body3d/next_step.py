@@ -393,11 +393,15 @@ def reviewed_photos(photos, state):
     out = []
     if state.get('front_ok') and front_digest(photos) == state['front_ok']:
         out.append(ALL33[0])
+    # each as soon as it is released: ChatGPT avatar_001 v160, 2026-12-06: its released back photo was drawn again twice
+    # after the hair was tuned to the sides (its guide had changed with the hair)
     names = REVIEWS['sides'][0] + REVIEWS['back'][0]
     digs = {x: front_digest(photos, x) for x in names}
+    if digs[ALL33[4]] and state.get('back_ok') == digs[ALL33[4]]:
+        out.append(ALL33[4])
     sides = ','.join(digs[x] or '' for x in REVIEWS['sides'][0])
-    if state.get('sides_ok') and state['sides_ok'] == sides and state.get('back_ok') == digs[ALL33[4]]:
-        out += list(names)
+    if state.get('sides_ok') and state['sides_ok'] == sides:
+        out += list(REVIEWS['sides'][0])
     return out
 
 
