@@ -70,6 +70,14 @@ def test_same_fail_without_progress_escalates(tmp_path):
     r3 = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
     issue = (ws / 'issue.md').read_text(encoding='utf-8')
     assert r3['state'] == 'ESCALATE' and '2 輪沒進步' in r3['why'] and '雲端硬碟 `avatar/chatgpt/avatar_001/v003`' in issue   # the Drive path, not a release
+    # Claude answers it with a fix: the same v003 results are not escalated again (ChatGPT avatar_001 v159, 2026-12-06:
+    # PR 379 merged and pulled, and the next step raised the same escalation on the same results)
+    state['waiting'] = dict(kind='message', number=0, code='old')
+    import unittest.mock as um
+    with um.patch.object(ns, 'current_code', lambda: 'new'):
+        r4 = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    assert not (r4['state'] == 'ESCALATE' and '2 輪沒進步' in r4['why']), r4
+    assert state.get('answered_out', '').endswith('v003/output') and not state.get('waiting')
 
 
 def run_(fail, reached=1):

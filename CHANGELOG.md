@@ -9,6 +9,7 @@
 - **問題**：Gemini avatar_001 v180–v181：「腳踝 45° vs 225°」（雙腳踝總寬 8.19% 對 8.74% 身高）。修圖單照「後畫的那張」規則只列了 06_225deg_back_right；它照模型圖重畫，和模型重疊 93%、腳的寬度和模型差不多，量出來還是 8.74%。量了才知道是 45° 那張的腳比模型寬，225° 那張本來就對。比的項目本身看不出是哪一張錯。
 - **修正**：`ai_request.photos_of`：「腳踝 a° vs b°」「腳間距 a° vs b°」兩張都列進修圖單，各自照自己的模型圖重畫。其他比兩張的項目照舊列後畫的那張。
 - **測試**：`test_an_item_of_two_photos_names_the_one_drawn_later` 加上腳踝、腳間距兩張都列。
+- **另一個修正（同一版）**：ChatGPT avatar_001 v159 求救（同一個 FAIL 兩輪沒進步），Claude 用 PR 379 修好合併；ChatGPT pull 之後，next_step 拿同一份 v159 的結果又判一次「兩輪沒進步」再求救（0316），新的修圖單一直沒畫。現在 Claude 改程式回答了的那一版（`state['answered_out']`），不會因為同樣的結果再求救，先照新程式畫。測試 `test_same_fail_without_progress_escalates` 加一段。
 
 ## 放大圖的底圖（模型的頭）照全身照的頭放好大小和位置（body3d 2.66.49，2026-12-05）
 

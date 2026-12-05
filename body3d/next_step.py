@@ -1357,6 +1357,7 @@ def decide(ws, avatar, agent, name, template, state):
         if st not in ('CLOSED', 'MERGED') and wait_answered(w, state):
             state['waiting'] = None                    # the fix is here: go on under it, report on the issue
             state['report_to'] = dict(kind=kind, number=num)
+            state['answered_out'] = out                # this run's escalation is answered: it is not raised again
             w = None
     if w:
         if st in ('CLOSED', 'MERGED'):
@@ -1527,7 +1528,10 @@ def decide(ws, avatar, agent, name, template, state):
     if not history or history[-1].get('out') != out:
         history.append(dict(out=out, photos=photos, fail=items, asked=asked_items(diagnosis, items, kept), code=code, reached=reached(gates),
                             at=datetime.datetime.now().astimezone().isoformat(timespec='seconds')))
-    repeated = stuck([r for r in history if r.get('code') == code])
+    # a run whose escalation Claude answered with a fix is not escalated again on the same results: the fix is tried
+    # first (ChatGPT avatar_001 v159, 2026-12-06: PR 379 merged, pulled, and the next step raised the same "stuck"
+    # escalation on the same v159 results, so the new retouch sheet was never drawn)
+    repeated = [] if state.get('answered_out') == out else stuck([r for r in history if r.get('code') == code])
     reason = escalate.REASONS[1] if repeated else None
     reason = reason or escalate.auto_reason(diagnosis, progress, gates)
     first = sorted(diagnosis, key=lambda d: d.get('order', 99))[0] if diagnosis else None
