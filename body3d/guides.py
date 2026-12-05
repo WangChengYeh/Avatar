@@ -1565,6 +1565,9 @@ FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, p
 # the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
 # fits; the Chinese stays in the translation for the person
 USES_EN = [
+    ('同角度的水平全身照（最接近的、之前畫好的圖）', 'the level full-body photo of the same angle (the nearest drawing made before): '
+     "this person, the skin, hair colour, the colour and fabric of the clothes as in it; it is taken level: not its camera tilt, "
+     'framing or size, those follow the base image; do not hand this photo back'),
     ('同角度的全身照（最接近的、之前畫好的圖）', 'the full-body photo of the same angle (the nearest drawing made before): '
      "this person's face, skin, hair colour and strands at this angle as in it; it is a full-body photo: not its framing or "
      'size, those follow the base image (draw the head only)'),
@@ -2433,30 +2436,33 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         # photo back (Gemini avatar_001 v069: 8 of 9 drawings were the level photo, to the pixel; with
                         # the enlarged head of the angle in its place, v065 had 13 of 16 right at the first try)
                         head_ = f'head_{int(n.split("_")[1][:3]):03d}deg'
-                        if P.has(head_) and P.image(head_) is not None:
+                        ring_, a_ = n.split('_')[0], int(n.split('_')[1][:3])
+                        level_ = FULL.get(a_)
+                        if kind == 'whole':
+                            # on the model's picture: the second is the level photo of the same angle, the third a photo of
+                            # the same tilt, the nearest angle already drawn (the person, 2026-12-05: 「仰角：2nd 同角度，3rd
+                            # 同仰角」). On a pasted guide the tool gave the level photo back (v069); the base is the
+                            # model's picture now, and the words say what to take from it and what not
+                            src = []
+                            if level_ and P.has(level_) and P.image(level_) is not None:
+                                more.append((os.path.join(os.path.abspath(photos), level_ + '.jpg'),
+                                             '同角度的水平全身照（最接近的、之前畫好的圖）：這個人、膚色、髮色、衣服的顏色和布料照它；它是平視的：'
+                                             '相機的俯仰角、構圖和大小不要照它，照底圖，不要把這一張交回來'))
+                            same = [f'{ring_}_{b:03d}deg' for b in sorted(ANGLES, key=lambda b: (min(abs(b - a_), 360 - abs(b - a_)), b)) if b != a_]
+                            same = next((r for r in same if P.has(r) and P.image(r) is not None), None)
+                            if same:
+                                more.append((os.path.join(os.path.abspath(photos), same + '.jpg'),
+                                             '同一個俯仰角、最接近的角度、已經畫好的照片：從這個高度看的樣子、膚色、衣服的顏色和布料照它；'
+                                             '相機的水平角度、人物的位置和大小不要照它，照底圖'))
+                            elif P.has(head_) and P.image(head_) is not None:   # none of its ring drawn yet: the close-up of the angle
+                                more.append((os.path.join(os.path.abspath(photos), head_ + '.jpg'),
+                                             '這個人同一個角度的頭部放大圖：臉、膚色、髮色和髮絲照它。頭的位置和大小、頭髮的外形、身體、衣服、'
+                                             '相機的角度全部照底圖，不要照這一張的構圖'))
+                        elif P.has(head_) and P.image(head_) is not None:
                             more.append((os.path.join(os.path.abspath(photos), head_ + '.jpg'),
-                                         '這個人同一個角度的頭部放大圖：**臉、膚色、髮色和髮絲照它**。頭的位置和大小、頭髮的外形（紫色的點）、'
-                                         '身體、衣服、相機的角度全部照底圖，不要照這一張的構圖' if kind == 'whole' else
                                          '這個人同一個角度的頭部放大圖：**只用它補底圖上灰色的頭**（臉、頭髮、髮型）。'
                                          '身體、衣服、位置、大小、相機的角度全部照底圖，不要照這一張的構圖'))
                             src = []
-                            if kind == 'whole':
-                                # the third: a photo of the same tilt, the nearest angle already drawn (the person,
-                                # 2026-12-05: 「仰角：2nd 同角度 / 3rd 同仰角」); before any of its ring is drawn, the
-                                # level photo 45 deg on (not the level photo of this angle: the tool gave it back, v069)
-                                ring_, a_ = n.split('_')[0], int(n.split('_')[1][:3])
-                                same = [f'{ring_}_{b:03d}deg' for b in sorted(ANGLES, key=lambda b: (min(abs(b - a_), 360 - abs(b - a_)), b)) if b != a_]
-                                same = next((r for r in same if P.has(r) and P.image(r) is not None), None)
-                                if same:
-                                    more.append((os.path.join(os.path.abspath(photos), same + '.jpg'),
-                                                 '同一個俯仰角、最接近的角度、已經畫好的照片：從這個高度看的樣子、膚色、衣服的顏色和布料照它；'
-                                                 '相機的水平角度、人物的位置和大小不要照它，照底圖'))
-                                else:
-                                    near_ = FULL[(a_ + 45) % 360]
-                                    if P.has(near_) and P.image(near_) is not None:
-                                        more.append((os.path.join(os.path.abspath(photos), near_ + '.jpg'),
-                                                     '已經畫好的照片（從旁邊 45 度看的水平照）：**這是同一個人**，膚色、衣服的顏色和布料照它；'
-                                                     '相機的角度、人物的位置和大小不要照它，照底圖'))
                     for r in src:
                         ref = os.path.join(os.path.abspath(photos), r + '.jpg')
                         if canvas and im is not None and canvas > im.shape[0] and os.path.isfile(ref):
