@@ -1401,6 +1401,8 @@ def test_a_full_body_head_off_the_model_head_goes_back(monkeypatch):
     r = g.head_model_item('06_225deg_back_right', None, 225)
     assert r['item'] == '頭對模型的頭' and r['level'] == 'FAIL' and r['value'] > 5
     assert g.fix_words([r['item']]) == ['頭和頭髮的外形照底圖，髮髻的高度和大小照底圖。']
+    assert g.fix_words([r['msg']]) == g.fix_words([r['item']])   # the stage hands its message, not its item
+    assert '頭對模型的頭' in g.FRESH_ITEMS          # tried afresh: not eased by the photo's tries for other items
     monkeypatch.setattr(g, 'head_reference', lambda P, a: (None, ref(head(60))))
     assert g.head_model_item('06_225deg_back_right', None, 225)['level'] == 'PASS'
 

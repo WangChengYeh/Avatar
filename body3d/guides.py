@@ -100,6 +100,9 @@ MAX_TRIES = 3                    # tries of a photo at an item as it is written;
 # through unmet: from the fourth try on, the item it keeps missing is 1.2 times easier with every try, for this
 # photo only, until it is met; how far it had to grow is written with the result
 GROW = 1.2
+# items added after photos had been tried for others: their tries start with the item (decision 30 B, 2026-12-06: the
+# full-body heads of Gemini avatar_001 v181 were eased 1.73 times on the first look, 45° passing at 8.1 % for 5)
+FRESH_ITEMS = ('頭對模型的頭',)
 
 # what "followed the line" means. Calibrated on the two perfect sets (renders of known models with the spec cameras:
 # luna-v1, synth) and on what the AI drew without guides (Gemini avatar_001 v015, ChatGPT avatar_001 R83):
@@ -1634,7 +1637,7 @@ FIX_WORDS = [
     # not a bare 鏡像: the cause of an ankle pair (diagnose.py) says 「鏡像的兩張」 too, and an ankle fail was handed a line
     # on the bun (Gemini avatar_001 v181 06_225deg_back_right: what it was to mend was the ankles). Nor the photo opposite:
     # the lines are the base image's alone (the person, 2026-12-06: 「Text input 要嚴格要求 模型圖 線條要100%match」)
-    (('頭對模型的頭', '頭部放大圖鏡像', '頭的輪廓（對正對面'), '頭和頭髮的外形照底圖，髮髻的高度和大小照底圖。',
+    (('頭對模型的頭', '和模型的頭不重疊', '頭部放大圖鏡像', '頭的輪廓（對正對面'), '頭和頭髮的外形照底圖，髮髻的高度和大小照底圖。',
      'The outline of the head and hair as in the base image; the height and size of the bun as in the base image.'),
     (('腳踝', '腳底', '腳的位置', '腳形'), '腳和腳踝照底圖畫：兩隻腳踝的寬度、兩腳站開的距離、腳的方向和腳底的高度都照底圖。',
      'Feet and ankles as in the base image: the width of both ankles, how far apart the feet stand, which way they point and '
@@ -2243,7 +2246,9 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
                 if r['level'] != 'FAIL' or n in released or not r.get('limit'):
                     continue
                 d = P.digest(n)
-                seen = items.setdefault(n, {}).setdefault(r['item'], list(log.get(n, [])))   # a log from before: the photo's tries
+                # a log from before: the photo's tries; not for an item that came after them (FRESH_ITEMS), which would
+                # be eased on the first look by tries that never measured it
+                seen = items.setdefault(n, {}).setdefault(r['item'], [] if r['item'] in FRESH_ITEMS else list(log.get(n, [])))
                 k = max(0, len([x for x in seen if x != d]) - (MAX_TRIES - 1))
                 if k:
                     r['grown'] = round(GROW ** k, 2); r['limit'] = round(r['limit'] * GROW ** k, 2)
