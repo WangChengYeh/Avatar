@@ -703,21 +703,23 @@ def row_edge(m, rows, d):
     return out
 
 
-def face_outline(P, angle, m, L=None):
+def face_outline(P, angle, m, L=None, around=(0.0, 0.0)):
     """how far the face's outline in the close-up `m` (its mask) lies off the model's (face_curve), as a shape: the
     close-up's outline is moved up to FACE_SHIFT to lie best, then (90th percentile of the rows in mm, the rows the
-    close-up has nothing on in %, the move in mm (right, down)). None when there is no curve for this close-up"""
+    close-up has nothing on in %, the move in mm (right, down)). None when there is no curve for this close-up.
+    around: (right, down) in mm, where the moves are centred (a close-up: where its full-body photo has the face)"""
     c = face_curve(P, angle, L)
     if c is None:
         return None
     sides, px = c
     lim = int(round(FACE_SHIFT * px)); best = None
-    for dy in range(-lim, lim + 1):
+    cx, cy = (int(round(v / 1000 * px)) for v in around)
+    for dy in range(cy - lim, cy + lim + 1):
         raw = np.concatenate([row_edge(m, rows + dy, d) - xm for d, rows, xm in sides])
         ok = np.isfinite(raw)
         if ok.sum() < 10:
             continue
-        dx = float(np.clip(np.median(raw[ok]), -lim, lim))
+        dx = float(np.clip(np.median(raw[ok]), cx - lim, cx + lim))
         v = float(np.percentile(np.abs(raw[ok] - dx), 90)) / px * 1000
         if best is None or v < best[0]:
             best = (v, 100.0 * (1 - ok.mean()), (1000 * dx / px, 1000 * dy / px))
@@ -750,7 +752,16 @@ def face_item(name, P, angle, m, L=None):
     full-body face that is off the model's is off it again (Gemini avatar_001 v151-v169: the right side's profile
     2 cm before the model's, the full-body photo's as well as the close-up's)"""
     try:
-        f = face_outline(P, angle, m, L)
+        around = (0.0, 0.0)
+        if name.startswith('head_'):
+            # a close-up copies its full-body photo's head, and is held to where that photo has the head (頭在畫面裡的
+            # 左右／高度): its face's outline is compared where that photo has the face. Gemini avatar_001 v170: the
+            # 315 deg full-body face 7 mm right of the model's line (it passed, at 5.7 mm loosened to 6); its close-up
+            # could not both follow it within 10 mm and lie within 4 mm of the model's line, eight drawings in a row
+            full = face_outline(P, angle, head_reference(P, angle)[1], L)
+            if full is not None:
+                around = full[2]
+        f = face_outline(P, angle, m, L, around)
     except Exception:
         return None
     if f is None:
