@@ -1432,3 +1432,22 @@ def test_a_photo_off_only_in_place_is_moved_onto_its_model_and_kept(synth_set, t
     st = g.make(photos2, out2)
     assert st['redo'] == [g.FULL[270]] and not st['shifted'] and open(p2, 'rb').read() == drawn2
     assert not os.path.isfile(os.path.join(str(v2), g.SHIFT_DIR, g.FULL[270] + '.jpg'))
+
+
+def test_the_model_head_base_is_laid_on_the_full_body_photos_head():
+    """ChatGPT avatar_001 v156-v159: close-ups drawn on the model's head to 97 % failed four rounds as "8 % small, the
+    face 7-14 mm off", measured against the full-body photo's head enlarged 4x, 8 % larger than the model's. The base
+    keeps the model's shape and takes the photo's size and place (guides.fit_head)"""
+    H = W = 512
+    pic = np.full((H, W, 3), 255, np.uint8); cv2.circle(pic, (230, 200), 80, (90, 90, 90), -1)
+    cv2.rectangle(pic, (200, 270), (260, 511), (90, 90, 90), -1)                       # a neck down to the edge
+    ref = np.zeros((H, W), bool); cv2.circle(ref.view(np.uint8), (260, 196), 88, 1, -1)
+    ref[262:, 227:293] = True
+    out = g.fit_head(pic, ref)
+    m = cv2.cvtColor(out, cv2.COLOR_BGR2GRAY) < 245
+    r = g.head_rows(ref)
+    iou = lambda a: (a[r] & ref[r]).sum() / (a[r] | ref[r]).sum()
+    before = cv2.cvtColor(pic, cv2.COLOR_BGR2GRAY) < 245
+    assert iou(m) > iou(before) + 0.05 and iou(m) > 0.9
+    far = np.zeros((H, W), bool); cv2.circle(far.view(np.uint8), (260, 196), 160, 1, -1)   # twice the size: not trusted
+    assert np.array_equal(g.fit_head(pic, far), pic)
