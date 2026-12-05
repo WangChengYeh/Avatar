@@ -2414,19 +2414,15 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 else:
                     src = list(refs[n])
                     # the person, 2026-12-05: 「背面需要原圖，之後的就不要了」「側面背面的第三張，就是正面圖」「45度就是第一張是0度跟
-                    # 第二張90度」: after the model, the back gets her original picture and the front photo; a side the photo
+                    # 第二張90度」: after the model, the back gets the model from five sides and the front photo (below); a side the photo
                     # drawn just before it and the front photo; a diagonal the two level photos it lies between
                     if st['key'] == 'sides':                  # the nearest drawn before, then the front photo (「側面…第三張，就是正面圖」)
                         src = [r for r in ([FULL[180], FULL[0]] if n == FULL[90] else [FULL[90], FULL[0]]) if P.has(r)]
                     if st['key'] == 'back':
-                        # like the front photo: the model from five sides, then her original picture (the person,
-                        # 2026-12-05: 「背面也要跟正面一樣，2nd 也是 模型的五個方向」, after 「背面需要原圖」); the front
-                        # photo is not handed: the back is drawn on the model, not from the front photo
-                        src = []
+                        # the model, the model from five sides as with the front photo, then the front photo (the
+                        # person, 2026-12-05: 「背面也要跟正面一樣，2nd 也是 模型的五個方向」「只改第二個，第三不動」)
+                        src = [FULL[0]] if P.has(FULL[0]) else []
                         more = [(os.path.join(os.path.abspath(out), SHEET_FILE), '模型的五個方向：只當參考，讓它知道身體有多厚')]
-                        if look.get('original') and os.path.isfile(look['original']):
-                            more += [(look['original'], '原圖：這個人原本的樣子（人給的輸入圖）：臉、表情、膚色、髮色、衣服的顏色和布料照它；'
-                                                       '姿勢、角度、身材、髮型和衣服的款式照底圖，不照它')]
                     elif st['key'] == 'diagonals':
                         a_ = next(a for a in ANGLES if FULL[a] == n)
                         src = [FULL[b] for b in {45: (0, 90), 135: (180, 90), 225: (180, 270), 315: (0, 270)}[a_] if P.has(FULL[b])]
