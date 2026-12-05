@@ -1777,10 +1777,16 @@ def upstream(n, P):
     return out
 
 
-def tracked(depend):
-    """the photos depend looks after: all of them (true), or the ones it names (the person, 2026-12-05: 「depend 填
-    45度放大圖，它會把用到的 check，其它不加」)"""
-    return set(ALL) if depend is True else set(depend or [])
+def tracked(depend, P):
+    """the photos depend looks after: all of them (true); or the ones it names and every photo they are drawn from, up
+    to the source, as make does with a target (the person, 2026-12-05: 「depend 填45度放大圖，它會把用到的 check，其它
+    不加」「規格改成 depend: ["head_045deg"] 就一路檢查有沒有需要更新到源頭」)"""
+    if depend is True:
+        return set(ALL)
+    out = set()
+    for n in depend or []:
+        out |= {n} | set(upstream(n, P))
+    return out
 
 
 def stale_photos(P, deps, model_key, depend=True):
@@ -1788,7 +1794,7 @@ def stale_photos(P, deps, model_key, depend=True):
     again, or the model changed (every photo but the front one), since the photo passed; and then, all the way down,
     every photo drawn from one of those (the person, 2026-12-05: 「depend 的 depend 也要自動加入」). A record from
     before the model counted gets it filled in, not sent back"""
-    out = {}; mine = tracked(depend)
+    out = {}; mine = tracked(depend, P)
     for n in ALL:
         if n not in mine:
             continue
@@ -1803,11 +1809,11 @@ def stale_photos(P, deps, model_key, depend=True):
                 moved.append('模型')
         if moved:
             out[n] = moved
-    grew = depend is True                              # a list: the photos it names only, each watching all it uses
-    while grew:                                        # what was drawn from a photo to draw again is drawn again too
-        grew = False
+    grew = True
+    while grew:                                        # what was drawn from a photo to draw again is drawn again too,
+        grew = False                                   # within what depend looks after
         for n in ALL:
-            if n in out or n == FULL[0] or not P.has(n):
+            if n in out or n == FULL[0] or not P.has(n) or n not in mine:
                 continue
             up = [r_ for r_ in references(n, P) if r_ in out]
             if up:
@@ -1887,10 +1893,8 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
             return dict(stage=i + 1, key=key, title=title, draw=draw, redo=redo, results=res, waived=waived, P=P,
                         misnamed=misnamed(photos, missing), model=record, before=before, follow=follow, fitted=fitted)
         for n in names if depend else []:              # passed: what it was drawn from, as it is now
-            if n in tracked(depend) and P.has(n) and (deps.get(n) or {}).get('self') != P.digest(n):
-                # depend true: its sources (the rest follows down the chain); a list: all it uses, up the chain
-                refs = references(n, P) if depend is True else upstream(n, P)
-                deps[n] = dict(self=P.digest(n), refs={r_: P.digest(r_) for r_ in refs}, model=model_key)
+            if n in tracked(depend, P) and P.has(n) and (deps.get(n) or {}).get('self') != P.digest(n):
+                deps[n] = dict(self=P.digest(n), refs={r_: P.digest(r_) for r_ in references(n, P)}, model=model_key)
         before.append(dict(stage=i + 1, results=res))
     return dict(stage=None, key=None, title='33 張都畫好了', draw=[], redo=[], results=[], waived=waived, P=P, misnamed={},
                 model=record, before=before, follow=follow, fitted=fitted)

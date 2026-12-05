@@ -1291,11 +1291,14 @@ def test_depend_draws_again_what_was_drawn_from_a_photo_drawn_again(synth_set, t
     # a list (「depend 填45度放大圖，它會把用到的 check，其它不加」): only that photo, watching all it uses up the chain
     shutil.rmtree(photos); photos = some(synth_set, tmp_path / 'p')
     log = {}; one = ['head_045deg']
-    assert g.status(photos, log, depend=one)['stage'] is None and set(log[g.DEPENDS]) == {'head_045deg'}
-    assert set(log[g.DEPENDS]['head_045deg']['refs']) >= {g.FULL[45], g.FULL[90], g.FULL[180], 'head_000deg'}   # up the chain
+    # 「一路檢查有沒有需要更新到源頭」: it and everything it is drawn from, up to the source, as make does
+    assert g.status(photos, log, depend=one)['stage'] is None
+    assert set(log[g.DEPENDS]) == {'head_045deg', g.FULL[45], g.FULL[0], g.FULL[90], g.FULL[180], 'head_000deg'}
     cv2.imwrite(p, cv2.imread(p), [cv2.IMWRITE_JPEG_QUALITY, 90])           # the left side drawn again
+    down = g.stale_photos(g.Photos(photos), log[g.DEPENDS], key, one)
+    assert set(down) == {g.FULL[45], 'head_045deg'}, sorted(down)             # the path from it down to the target
     st = g.status(photos, log, depend=one)
-    assert st['key'] == 'heads' and st['redo'] == ['head_045deg'], (st['key'], st['redo'])     # nothing else
+    assert st['key'] == 'diagonals' and st['redo'] == [g.FULL[45]], (st['key'], st['redo'])     # the 45 deg photo first
     assert g.status(photos, {}, depend=False)['stage'] is None                # without depend: as before
     # the model too (「要把模型也加進 depend」): another model sends every photo but the front one back
     log = {}
