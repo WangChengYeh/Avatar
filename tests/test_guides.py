@@ -34,6 +34,13 @@ def moved(path, dx=0, dy=0):
     cv2.imwrite(path, cv2.warpAffine(im, M, im.shape[1::-1], borderValue=(255, 255, 255)), [cv2.IMWRITE_JPEG_QUALITY, 95])
 
 
+def stretched(path, k=1.25):
+    """the same picture with the figure drawn wider (stretched sideways about the middle): no shift puts it right"""
+    im = cv2.imread(path); H, W = im.shape[:2]
+    M = np.float32([[k, 0, (1 - k) * W / 2], [0, 1, 0]])
+    cv2.imwrite(path, cv2.warpAffine(im, M, (W, H), borderValue=(255, 255, 255)), [cv2.IMWRITE_JPEG_QUALITY, 95])
+
+
 def test_perfect_photos_follow_every_line(synth_set):
     P = g.Photos(str(synth_set))
     for key, _, _ in g.STAGES:
@@ -207,10 +214,11 @@ def test_the_front_photo_is_measured_as_written_on_any_rung(synth_set, tmp_path,
     assert os.environ['AVATAR_EASE'] == '4'                                           # and the rung is left as it was
 
 
-def test_after_three_tries_the_item_grows_easier_and_no_photo_goes_through_unmet(synth_set, tmp_path):
+def test_after_three_tries_the_item_grows_easier_and_no_photo_goes_through_unmet(synth_set, tmp_path, monkeypatch):
     """the user, 2026-12-01: "放行是3次之後這項規格 每多一次就new factor = factor * 1.2". A photo that missed an item
     three times used to be let through as it was, and the photos after it were drawn from it. Now it is asked for
     again, and from the fourth try on that item is 1.2 times easier each try, for this photo, until it is met"""
+    monkeypatch.setattr(g, 'shift_offset', lambda *a: None)   # the photo drawn too low stays too low (no shift: its own test)
     photos = some(synth_set, tmp_path / 'photos'); out = str(tmp_path / 'guides')
     p = os.path.join(photos, g.FULL[225] + '.jpg')
     def drawn(dy):                                                                  # the 225 deg photo drawn `dy` px too low
@@ -293,9 +301,10 @@ def test_an_empty_newest_version_is_filled_from_the_last_one_never_started_over(
     assert '階段 1.1' not in r['why'] and '01_000deg_front' not in r['steps'][0]
 
 
-def test_what_was_tried_on_a_photo_carries_into_the_next_version(synth_set, tmp_path):
+def test_what_was_tried_on_a_photo_carries_into_the_next_version(synth_set, tmp_path, monkeypatch):
     """a retouch round opens a new version with the photos copied: the tries do not start again. The fourth try of
     an item is the fourth in the next version too, and is measured 1.2 times easier"""
+    monkeypatch.setattr(g, 'shift_offset', lambda *a: None)   # no shift: the tries are what is tested
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'
     p1 = some(synth_set, str(ws / 'v001' / 'photos')); bad = os.path.join(p1, g.FULL[225] + '.jpg')
     for dy in (45, 50, 55):
@@ -1348,7 +1357,7 @@ def test_every_drawing_sent_back_is_kept_with_what_it_was_drawn_from(synth_set, 
     st = g.make(photos, out)                                   # the right side is asked for, on the left one's flip
     assert st['draw'] == [g.FULL[270]] and g.FULL[270] in st['hand']
     shutil.copyfile(os.path.join(str(synth_set), g.FULL[270] + '.jpg'), os.path.join(photos, g.FULL[270] + '.jpg'))
-    moved(os.path.join(photos, g.FULL[270] + '.jpg'), dx=45)   # drawn 4 cm to the side
+    stretched(os.path.join(photos, g.FULL[270] + '.jpg'))       # drawn too deep: no shift mends it
     st = g.make(photos, out)
     assert st['redo'] == [g.FULL[270]]
     kept = os.listdir(os.path.join(str(v), g.FAILS)); assert len(kept) == 1 and kept[0].startswith(g.FULL[270] + '_')
@@ -1373,3 +1382,53 @@ def test_the_words_for_the_image_tool_ask_for_the_model_outline_itself():
     assert '人物的外輪廓要和底圖上的模型一模一樣' in t and '不可以畫在模型的裡面（畫扁、畫瘦）' in t and '胸和臀的形狀照底圖' in t
     assert 'The outline of the person must be exactly' in t and 'never inside them (flatter, thinner)' in t and 'teal points' not in t
     assert '只是標記' not in t and 'only marks' not in t and '青色' not in t
+
+
+def test_the_words_of_a_side_drawn_again_name_the_face_the_last_problem_and_the_other_side(synth_set, tmp_path):
+    """Gemini avatar_001 v179, the right side drawn again at 20:54: the check found the side face 30 mm off the model, the
+    words for the image tool said only "the outline on the model's edges"; the English task did not say what the last
+    drawing got wrong (only the Chinese did); the left side handed with it was not said to be the other side, and the
+    drawing came back with the head tilted up. The person, 2026-12-05: 「可以」 to the three"""
+    face = '臉的外形（側臉：額頭、鼻子、嘴、下巴）離模型的那條線 30 mm：臉的形狀和位置照模型'
+    assert any('Side of the face' in w or 'side of the face' in w for w in g.fix_words([face], True))
+    assert any('頭不要往上仰' in w for w in g.fix_words([face]))
+    assert any('do not copy the other photo flipped' in w for w in g.fix_words(['輪廓和 03_090deg_left 左右翻轉後不重疊的部分佔 19.6%'], True))
+    ph = tmp_path / 'p'; out = tmp_path / 'guides'
+    some(synth_set, str(ph), [g.FULL[0], g.FULL[180], g.FULL[90]])
+    st = g.make(str(ph), str(out))
+    assert st['draw'] == [g.FULL[270]]
+    said = (out / 'guides.md').read_text(encoding='utf-8')
+    assert 'the photo from the other side, already drawn, left and right reversed' in said and '不要把它翻過來照抄' in said
+    shutil.copyfile(os.path.join(str(synth_set), g.FULL[270] + '.jpg'), os.path.join(str(ph), g.FULL[270] + '.jpg'))
+    stretched(os.path.join(str(ph), g.FULL[270] + '.jpg'))
+    st = g.make(str(ph), str(out))
+    said = (out / 'guides.md').read_text(encoding='utf-8')
+    assert st['redo'] == [g.FULL[270]] and g.AGAIN_EN in said                   # the English task says it was wrong
+
+
+def test_a_photo_off_only_in_place_is_moved_onto_its_model_and_kept(synth_set, tmp_path):
+    """the person, 2026-12-05: 「如果shift 就可以解決問題的，我們就shift 一下，就把它當AI 生成的」. Gemini avatar_001
+    v179's right side failed as a side face 29 mm off: laid on its model picture, the whole figure was 20 mm forward and
+    its depth within 1-4 mm. A photo that fails is moved onto the model picture it was drawn on; when every item then
+    passes it is kept (the drawing as it was in shifted_from/), else it is put back as drawn"""
+    v = tmp_path / 'v001'; photos = some(synth_set, v / 'photos', [g.FULL[a] for a in (0, 180, 90)]); out = str(v / 'guides')
+    st = g.make(photos, out)
+    assert st['draw'] == [g.FULL[270]] and os.path.isfile(os.path.join(out, g.FULL[270] + '_tool.png'))
+    p = os.path.join(photos, g.FULL[270] + '.jpg')
+    shutil.copyfile(os.path.join(str(synth_set), g.FULL[270] + '.jpg'), p); moved(p, dx=45)
+    drawn = open(p, 'rb').read()
+    st = g.make(photos, out)
+    assert g.FULL[270] not in (st['redo'] or []) and g.FULL[270] in st['shifted']
+    dx, dy = st['shifted'][g.FULL[270]]
+    assert abs(dx + 45) < 4 and abs(dy) < 4                                    # moved back where the model is
+    assert open(os.path.join(str(v), g.SHIFT_DIR, g.FULL[270] + '.jpg'), 'rb').read() == drawn   # the drawing as it was
+    assert '程式移過位置' in (v / 'guides' / 'guides.md').read_text(encoding='utf-8')
+    # drawn wrong, not only placed wrong: put back as drawn and sent back
+    v2 = tmp_path / 'v002'; photos2 = some(synth_set, v2 / 'photos', [g.FULL[a] for a in (0, 180, 90)]); out2 = str(v2 / 'guides')
+    g.make(photos2, out2)
+    p2 = os.path.join(photos2, g.FULL[270] + '.jpg')
+    shutil.copyfile(os.path.join(str(synth_set), g.FULL[270] + '.jpg'), p2); stretched(p2); moved(p2, dx=45)
+    drawn2 = open(p2, 'rb').read()
+    st = g.make(photos2, out2)
+    assert st['redo'] == [g.FULL[270]] and not st['shifted'] and open(p2, 'rb').read() == drawn2
+    assert not os.path.isfile(os.path.join(str(v2), g.SHIFT_DIR, g.FULL[270] + '.jpg'))

@@ -1771,7 +1771,7 @@ def sheet_words(req):
             said = items + [h.replace(*LIGHT_SOURCE) for h in hows]
             out += [f'### `{n}.jpg`', '', guides.tool_words(
                 n, f'重畫這一張照片（{n}）。', imgs, guides.prompt_body(key) if key else None, guides.fix_words(said), problem,
-                dict(task=f'Draw this photo again ({n}).', images=en, how=guides.prompt_body(key, True) if key else None,
+                dict(task=f'Draw this photo again ({n}). {guides.AGAIN_EN}', images=en, how=guides.prompt_body(key, True) if key else None,
                      fixes=guides.fix_words(said, True))), '']
         open(md, 'w', encoding='utf-8').write(text.rstrip('\n') + '\n\n' + '\n'.join(out))
         return names

@@ -37,6 +37,7 @@ import argparse
 import hashlib
 import contextlib
 import json
+import shutil
 import os
 import sys
 
@@ -1576,6 +1577,16 @@ FIX_WORDS = [
     (('置中', '旋轉軸', '左右的位置'), '人物的身體中心在畫面正中央，位置照底圖，不要往左或往右移。',
      'The middle of the body at the middle of the frame, where the base image has it; not moved left or right.'),
     (('頭髮',), '頭髮的外形照底圖上模型的頭髮。', "The outline of the hair as the model's hair in the base image."),
+    (('臉的外形', '側臉'),
+     '整個人和頭的位置照底圖，不要往前或往後移；側臉照底圖上模型的臉畫：額頭、鼻子、嘴唇、下巴的位置和形狀都照模型，髮髻的大小和位置照模型；'
+     '頭不要往上仰、不要往下低，不要往前伸或往後縮，臉朝的方向照底圖。',
+     'The whole person and the head where the base image has them, not moved forward or back; the side of the face as the '
+     "model's face in the base image: forehead, nose, lips and chin where and as the model has them, the bun as large and "
+     'where the model has it; the head not tilted up or down, not pushed forward or back, facing the way the base image faces.'),
+    (('翻轉的輪廓', '左右翻轉'),
+     '人物的外形照底圖：和另一側的照片左右翻轉後要重合（身體的前後厚度、手臂和腳的位置都一樣），不要把另一側的照片翻過來照抄。',
+     'The shape of the person as in the base image: flipped left to right it lies on the photo from the other side (the same '
+     'depth of the body, the same arms and feet); do not copy the other photo flipped.'),
     (('外殼切割', '在模型的輪廓裡面', '在綠線裡面', '外形', '厚度', '寬度', '胸'),
      '人物的外輪廓貼著底圖上模型的邊畫：胸、背、臀、腿、手臂不可以畫在模型的裡面（畫扁、畫瘦），也不可以畫到模型的外面（畫胖、畫大）。',
      "The outline of the person right on the model's edges in the base image: chest, back, hips, legs and arms never inside "
@@ -1584,6 +1595,8 @@ FIX_WORDS = [
      'Which way the arms point, how long they are and where the fingertips are, as in the base image.'),
     (('頭頂', '最低點', '高度'), '頭頂和腳底的高度照底圖。', 'The height of the head top and the soles as in the base image.'),
 ]
+AGAIN_EN = ('The last drawing did not follow the base image; what it got wrong is under "What to fix": mend those, '
+            'keep the rest.')   # the English task of a photo drawn again (the person, 2026-12-05: its problem was in Chinese only)
 FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, place and size of the person as in the base image.')
 # the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
 # fits; the Chinese stays in the translation for the person
@@ -1629,6 +1642,12 @@ USES_EN = [
      'place and size of the head, the outline of the hair (violet points), the body, the clothes and the camera angle as in the base image'),
     ('從旁邊 45 度看的水平照', 'a photo already drawn (the level photo 45 degrees to the side): the same person; skin and the colour '
      'and fabric of the clothes as in it; not its camera angle, place or size'),
+    ('另一側已經畫好的照片', 'the photo from the other side, already drawn, left and right reversed: the same person; face, skin, '
+     'hair colour, the colour and fabric of the clothes as in it; do not copy it flipped: the face, the angle of the head and '
+     'the depth of the body as in the base image'),
+    ('它是從別的角度拍的', 'a photo already drawn: the same person; face, skin, hair colour, the colour and fabric of the clothes '
+     'as in it. It is taken from another angle: not the way the person faces, the angle of the head or the framing; those, the '
+     'hair style and the edges of the clothes follow the base image'),
     ('髮型和衣服的邊照底圖', 'a photo already drawn: the same person; face, skin, hair colour, the colour and fabric of the clothes '
      'exactly as in it (hair style and the edges of the clothes as in the base image)'),
     ('已經畫好的照片', 'a photo already drawn: the same person; face, hair style, skin, the cut and colour of the clothes exactly as in it'),
@@ -2368,6 +2387,44 @@ def record_fails(out, st, P):
     return made
 
 
+SHIFT_MAX = 0.08          # of the frame's height: a photo moved further than this is drawn wrong, not placed wrong
+SHIFT_DIR = 'shifted_from'   # beside the photos: a photo as it was drawn, before it was moved onto the model
+
+
+def shift_offset(pic, tool):
+    """(dx, dy) in px that lays the figure of a drawn photo on the model picture it was drawn on (the `_tool.png` handed
+    with it), or None: the two outlines by phase correlation, kept only when the shift makes them overlap more"""
+    if pic is None or tool is None:
+        return None
+    H, W = pic.shape[:2]
+    if tool.shape[:2] != (H, W):                  # handed on a wider canvas: the photo's frame is its middle
+        y0, x0 = (tool.shape[0] - H) // 2, (tool.shape[1] - W) // 2
+        if y0 < 0 or x0 < 0:
+            return None
+        tool = tool[y0:y0 + H, x0:x0 + W]
+    mp = (ct.segment(pic)[0] > 0).astype(np.float32)
+    mt = (cv2.cvtColor(tool, cv2.COLOR_BGR2GRAY) < 245).astype(np.float32)
+    if mp.sum() < 100 or mt.sum() < 100:
+        return None
+    (dx, dy), _ = cv2.phaseCorrelate(mp, mt)      # how far the photo's figure lies from the model's
+    if np.hypot(dx, dy) < 1.5 or max(abs(dx), abs(dy)) > SHIFT_MAX * H:
+        return None
+    M = np.float32([[1, 0, dx], [0, 1, dy]])
+    moved_ = cv2.warpAffine(mp, M, (W, H)) > 0.5
+    iou = lambda a: (a & (mt > 0)).sum() / max(1, (a | (mt > 0)).sum())
+    return (float(dx), float(dy)) if iou(moved_) > iou(mp > 0) + 0.01 else None
+
+
+def shift_photo(path, dxy, keep):
+    """move a drawn photo by dxy (px), white where it was moved from; the photo as drawn kept in `keep`"""
+    pic = cv2.imread(path); H, W = pic.shape[:2]
+    os.makedirs(keep, exist_ok=True)
+    shutil.copyfile(path, os.path.join(keep, os.path.basename(path)))
+    out = cv2.warpAffine(pic, np.float32([[1, 0, dxy[0]], [0, 1, dxy[1]]]), (W, H), flags=cv2.INTER_LINEAR,
+                         borderMode=cv2.BORDER_CONSTANT, borderValue=(255, 255, 255))
+    cv2.imwrite(path, out, [cv2.IMWRITE_JPEG_QUALITY, 95])
+
+
 def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=(), canvas=None, depend=False):
     """write the guides of the stage to draw now into `out` (one PNG per photo, guides.md, stage.json); returns the
     status without the photo cache. log_path: where the failed tries of every photo are kept (default: in `out`).
@@ -2376,8 +2433,33 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     os.makedirs(out, exist_ok=True)
     log_path = log_path or os.path.join(out, 'stage_log.json')
     log = json.load(open(log_path, encoding='utf-8')) if os.path.exists(log_path) else {}
+    before_ = json.dumps(log)
     st = status(photos, log, stance, model, cache, released, depend)
+    # a photo that misses only because the figure is in the wrong place: moved onto the model picture it was drawn on and
+    # measured again; if every item passes it is kept, as the image tool's drawing (the person, 2026-12-05: 「如果shift 就
+    # 可以解決問題的，我們就shift 一下，就把它當AI 生成的」). Gemini avatar_001 v179's right side: the whole figure 20 mm
+    # forward, its depth within 1-4 mm of the model's, failed as a "side face 29 mm off"
+    shifted = {}
+    for n in list(st.get('redo') or []):
+        why_ = {r['item'] for r in st['results'] if r['photo'] == n and r['level'] == 'FAIL'}
+        tool_ = os.path.join(out, f'{n}_tool.png')
+        if n == FULL[0] or n in released or not why_ or why_ <= {'前面的照片改了（依賴）', '大小', '檔案'} or not os.path.isfile(tool_):
+            continue
+        path_ = os.path.join(photos, n + '.jpg')
+        dxy = shift_offset(cv2.imread(path_), cv2.imread(tool_))
+        if dxy is None:
+            continue
+        keep_ = os.path.join(os.path.dirname(os.path.abspath(photos)), SHIFT_DIR)
+        trial = json.loads(before_)
+        shift_photo(path_, dxy, keep_)
+        st2 = status(photos, trial, stance, model, cache, released, depend)
+        if n in (st2.get('redo') or []) or st2.get('stage') is not None and st2['stage'] < st['stage']:
+            shutil.copyfile(os.path.join(keep_, n + '.jpg'), path_)      # not enough: the photo as it was drawn
+            os.remove(os.path.join(keep_, n + '.jpg'))
+            continue
+        shifted[n] = dxy; log.clear(); log.update(trial); st = st2; before_ = json.dumps(log)
     json.dump(log, open(log_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    st['shifted'] = shifted
     P = st.pop('P')
     try:
         record_fails(out, st, P)                   # before the guides it was drawn on are made again
@@ -2387,6 +2469,10 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
         if f.endswith(('_guide.png', '_tool.png', '_model_head.png')):
             os.remove(os.path.join(out, f))
     lines = [f'# 輪廓圖：{stage_name(st["stage"])}（階段 1 照片，分 1.1–1.{len(STAGES)} 畫）　{st["title"]}' if st['stage'] else '# 33 張都畫好了：跑 run_all', '']
+    if shifted:
+        lines += ['**程式移過位置、量過了的照片**（只差在整個人的位置：照它交的模型圖移好，當成生圖工具畫的收下；畫的原樣在 '
+                  f'`{SHIFT_DIR}/`）：' + '、'.join(f'`{k}.jpg` 往{"右" if v[0] > 0 else "左"} {abs(v[0]):.0f} px、往{"下" if v[1] > 0 else "上"} {abs(v[1]):.0f} px'
+                                                 for k, v in sorted(shifted.items())), '']
     files = {}; refs = {}; hand = {}
     look = look or {}          # {'sheet': the look sheet of a figure drawn again, 'heads': the folder of her old enlarged heads}
     if st['stage']:
@@ -2499,7 +2585,13 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             if pic is not None and pic.shape[0] < canvas:
                                 ref = os.path.join(os.path.abspath(out), f'ref_{r}.jpg')
                                 cv2.imwrite(ref, on_canvas(pic, canvas), [cv2.IMWRITE_JPEG_QUALITY, 95])
-                        more.append((ref, '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣'
+                        # from another angle: what is the same is the person, not the picture (Gemini avatar_001 v179: the
+                        # right side handed the left one came back with the head tilted up and the waist 22 mm too deep)
+                        other = {FULL[90]: FULL[270], FULL[270]: FULL[90]}.get(n) == r
+                        more.append((ref, ('另一側已經畫好的照片，從另一側拍的，左右相反：**這是同一個人**，臉、膚色、髮色、衣服的顏色和布料照它；'
+                                           '不要把它翻過來照抄，臉、頭的角度和身體的厚度照底圖' if other else
+                                           '已經畫好的照片：**這是同一個人**，臉、髮型、膚色、衣服的款式和顏色要和它一模一樣；'
+                                           '它是從別的角度拍的：人朝的方向、頭的角度和構圖不要照它，照底圖')
                                           + ('（放在和底圖一樣大的畫布上：人物的大小和位置也和底圖一致）' if os.path.basename(ref).startswith('ref_') else '')))
                 hand[n] = [(os.path.join(os.path.abspath(out), tool), '底圖：只有規格的線（頭頂、腳底、中線），人物站在線上' if kind == 'frame'
                             else '底圖：已經畫好的水平照貼到模型上、從這個角度看的樣子，照它畫' if kind == 'pasted'
@@ -2540,7 +2632,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                           tool_words(n, ('重畫' if n in fails else '畫') + f'一張照片（{n}）。', shown,
                                      prompt_body(prompt) if prompt else None, fix_words(fails.get(n, [])),
                                      '；'.join(fails.get(n, [])),
-                                     dict(task=('Draw this photo again' if n in fails else 'Draw a photo') + f' ({n}).', images=shown_en,
+                                     dict(task=(f'Draw this photo again ({n}). {AGAIN_EN}' if n in fails else f'Draw a photo ({n}).'), images=shown_en,
                                           how=prompt_body(prompt, True) if prompt else None, fixes=fix_words(fails.get(n, []), True))), '']
             elif n in fails:
                 lines += [f'## `{n}.jpg`', '']
