@@ -1295,3 +1295,17 @@ def test_a_sheet_that_hands_back_a_close_up_drawn_the_wrong_way_round_is_written
     assert ns.stale_reversed(str(tmp_path), str(sheet))
     cv2.imwrite(str(sheet / 'head_270deg.jpg'), side())                             # the base is the spec head now
     assert not ns.stale_reversed(str(tmp_path), str(sheet))
+
+
+def test_keep_locks_and_force_takes_the_lock_off(monkeypatch):
+    """the person, 2026-12-05: 「Keep 是要鎖住，需要一個 force 強制更新」: what an order keeps is never sent back by a stage
+    check; "force" (names, or true for all) takes the lock off; the released front photo stays locked"""
+    monkeypatch.setattr(ns, 'settled_photos', lambda ws, n, photos: ['top', 'el30_000deg'])
+    monkeypatch.setattr(ns, 'front_released', lambda ws, n, photos, state: True)
+    lock = lambda order: ns.locked_photos('ws', 3, 'photos', {}, order)
+    assert lock(None) == sorted(['01_000deg_front', 'top', 'el30_000deg'])
+    assert set(lock(dict(keep=['01_000deg_front', '05_180deg_back']))) == {'01_000deg_front', '05_180deg_back', 'top', 'el30_000deg'}
+    assert set(lock(dict(keep=['05_180deg_back'], force=['05_180deg_back', 'top']))) == {'01_000deg_front', 'el30_000deg'}
+    assert lock(dict(keep=['05_180deg_back'], force=True)) == ['01_000deg_front']     # the front photo has front_redo
+    monkeypatch.setattr(ns, 'front_released', lambda ws, n, photos, state: False)
+    assert '01_000deg_front' not in lock(dict(keep=['05_180deg_back']))

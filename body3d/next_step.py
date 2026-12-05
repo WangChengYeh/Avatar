@@ -239,7 +239,10 @@ def orders():
     act on next_step only, not on messages or comments (docs/Handoff.md), so an instruction for one avatar goes here.
     {"do": "staged", "id": ..., "why": ...}: redraw in stages, keeping every photo that follows its
     lines (guides.py finds the first stage that does not).
-    "keep": [photo names]: only these are copied into the new version, the rest is drawn again on the guides;
+    "keep": [photo names]: only these are copied into the new version, and locked: the stage checks never send them
+    back (the person, 2026-12-05: 「Keep 是要鎖住」); the rest is drawn again on the guides;
+    "force": [photo names] or true: the lock taken off (kept photos, and photos settled by an earlier gate 1): they are
+    measured and drawn again when they miss (「需要一個 force 強制更新」). Not the released front photo (front_redo);
     "keep": []: none is copied, all 33 are drawn again from the front photo (the old one is kept as LOOK).
     "stance": true: drawn on the template (the left side photo is measured against the template's side outline)
     "model": {"cup": "F", "kg": 45, "cm": 165, "hair": ..., "top": ..., "bottom": ..., "colours": {...}}: the build of
@@ -363,6 +366,21 @@ def settled_photos(ws, n, photos):
                 pass
         return same
     return []
+
+
+def locked_photos(ws, n, photos, state, order=None):
+    """the photos of version n that the stage checks measure but never send back: the released front photo, the
+    photos an earlier version passed gate 1 with (settled_photos), and the photos the order keeps. The person,
+    2026-12-05: 「Keep 是要鎖住，需要一個 force 強制更新」: an order's "keep" locks what it copies, and its "force"
+    (a list of photo names, or true for every one) takes the lock off them, so they are measured and drawn again
+    when they miss. The front photo is not forced: it has its own way back (front_redo)"""
+    order = order or {}
+    locked = set(settled_photos(ws, n, photos)) | set(order.get('keep') or [])
+    force = order.get('force')
+    locked -= set(ALL33) if force is True else set(force or [])
+    if front_released(ws, n, photos, state):
+        locked.add(ALL33[0])
+    return sorted(locked)
 
 
 def front_released(ws, n, photos, state):
@@ -588,7 +606,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                          model=model, cache=os.path.join(ws, 'model'),
                          look=dict(sheet=sheet if os.path.isfile(sheet) else None,
                                    heads=old_heads if os.path.isdir(old_heads) else None),
-                         released=sorted(set(([ALL33[0]] if front_released(ws, n, photos, state) else []) + settled_photos(ws, n, photos))),
+                         released=locked_photos(ws, n, photos, state, orders().get(f'{(agent or "").lower()}/{avatar}')),
                          canvas=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'))
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
         import traceback
