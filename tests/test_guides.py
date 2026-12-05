@@ -1522,3 +1522,20 @@ def test_the_model_head_base_is_laid_on_the_full_body_photos_head():
     assert iou(m) > iou(before) + 0.05 and iou(m) > 0.9
     far = np.zeros((H, W), bool); cv2.circle(far.view(np.uint8), (260, 196), 160, 1, -1)   # twice the size: not trusted
     assert np.array_equal(g.fit_head(pic, far), pic)
+
+
+def test_a_redraw_handed_back_unchanged_is_not_a_try(tmp_path):
+    """Gemini avatar_001 v182: the side photos came back as the photo to improve (grey difference 0.2), counted as tries
+    and the left side passed on an eased limit; such a photo is now named, not counted, and gets the first time's images"""
+    import numpy as np, cv2
+    ph = tmp_path / 'v001' / 'photos'; gd = tmp_path / 'v001' / 'guides'; ph.mkdir(parents=True); gd.mkdir()
+    rng = np.random.default_rng(0); im = rng.integers(0, 255, (256, 256, 3), dtype=np.uint8)
+    cv2.imwrite(str(ph / '03_090deg_left.jpg'), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    cv2.imwrite(str(gd / '03_090deg_left_to_improve.jpg'), im, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    P = g.Photos(str(ph))
+    assert g.unchanged(P, '03_090deg_left') is not None
+    cv2.imwrite(str(ph / '03_090deg_left.jpg'), 255 - im)
+    assert g.unchanged(P, '03_090deg_left') is None
+    assert g.unchanged(P, '07_270deg_right') is None
+    assert g.fix_words(['交回來的照片和要改善的那一張幾乎一樣：沒有重畫'], en=True) == \
+        ['Draw a new picture from the base image; do not hand back the earlier one.']
