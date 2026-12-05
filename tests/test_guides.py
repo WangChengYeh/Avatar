@@ -1282,6 +1282,12 @@ def test_depend_draws_again_what_was_drawn_from_a_photo_drawn_again(synth_set, t
     st = g.status(photos, log, depend=True)
     assert st['key'] == 'sides' and st['redo'] == [g.FULL[270]], st['redo']  # the right side is drawn from the left one
     assert any(r['item'] == '前面的照片改了（依賴）' for r in st['results'])
+    # and what was drawn from those, all the way down (「depend 的 depend 也要自動加入」): the right side's close-up and
+    # its tilted photos come from the right side, which comes from the left one
+    P = g.Photos(photos); key = g.hashlib.sha1(g.json.dumps({}, sort_keys=True, default=str).encode()).hexdigest()[:12]
+    down = g.stale_photos(P, log[g.DEPENDS], key)
+    assert {g.FULL[270], 'head_270deg', 'el30_270deg', 'low20_270deg', 'head_090deg'} <= set(down), sorted(down)
+    assert down['head_270deg'] == [g.FULL[270]] and g.FULL[0] not in down and g.FULL[180] not in down
     assert g.status(photos, {}, depend=False)['stage'] is None                # without depend: as before
     # the model too (「要把模型也加進 depend」): another model sends every photo but the front one back
     log = {}
