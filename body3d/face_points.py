@@ -87,16 +87,16 @@ def seen_oval(W, faces, body, Lm, oval, px_m=6000.0):
     mid = (Lm[33, 0] + Lm[263, 0]) / 2; toward = float(np.sign(Lm[1, 2] - Lm[33, 2])) or 1.0
     head = np.asarray(body, bool) & (W[:, 1] > Lm[152, 1] - 0.05) & (np.abs(W[:, 0] - mid) < 0.12)
     # lit the way the spec lights every photo and every model picture (docs/Workflow-and-Validation.md, 光線: even
-    # all-round soft light fixed to her, no light from one side): shape_guide.all_round_light over her whole figure.
+    # all-round soft light fixed to her, no light from one side): lighting.all_round_light over her whole figure.
     # The person, 2026-12-05, on a drawing lit from the upper left: 「這個不對」「燈光有規範？」 (it made the two sides of
     # her face differ by 3 mm)
-    import shape_guide
+    import lighting
     b = np.asarray(body, bool); tri = np.r_[faces[:, [0, 1, 2]], faces[:, [0, 2, 3]]]; tri = tri[b[tri].all(1)]
     lo, tall = W[b, 1].min(), float(np.ptp(W[b, 1])); Vn = (W - [(W[b, 0].min() + W[b, 0].max()) / 2, lo, 0]) / tall
     T_ = Vn[tri]; nrm = np.cross(T_[:, 1] - T_[:, 0], T_[:, 2] - T_[:, 0]); nrm /= np.linalg.norm(nrm, axis=1)[:, None] + 1e-12
     if (np.einsum('ij,ij->i', nrm, T_.mean(1) - Vn[b].mean(0)) > 0).mean() < 0.5:
         nrm = -nrm
-    shade = shape_guide.all_round_light(Vn, tri, nrm, b)
+    shade = lighting.all_round_light(Vn, tri, nrm, b)
     on = head[tri].all(1) & (nrm[:, 2] * toward > 0); P, shade = W[tri[on]], shade[on]
     x0, y1 = W[head, 0].min() - 0.02, W[head, 1].max() + 0.02
     wd, hd = int((W[head, 0].max() - x0 + 0.02) * px_m), int((y1 - W[head, 1].min() + 0.02) * px_m)

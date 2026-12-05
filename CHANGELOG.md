@@ -4,6 +4,13 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 改了第 4 關的程式，重建不再從 uv 那一步重跑（body3d 2.66.31，2026-12-05）
+
+- **問題**：完整測試 `tests/test_reuse.py` 沒過：改 `part_compare.py`（第 4 關）時，指紋從 `uv` 那一步就變了，應該只有最後一步 `fit`。
+  - 原因是 2.66.26：`face_points.seen_oval` 為了用規範的光，import 了 `shape_guide`；`shape_guide` 又 import 了 `part_compare`。重建的 `uv` 那一步會用到 `face_points`，所以第 4 關的程式一改，每一個人物的重建都要從 `uv` 重跑。
+- **修正**：光（`all_round_light` 和它的常數）搬到自己的模組 `body3d/lighting.py`；`shape_guide` 從那裡拿，名字不變；`face_points` 只 import `lighting`。計算一模一樣。
+- **驗證**：`tests/test_reuse.py`、`tests/test_face_points.py` 全過；`shape_guide.all_round_light` 和 `lighting.all_round_light` 是同一個函式。這一版本身動到 `uv` 那一步的程式，下一次重建會從 `uv` 重跑一次。
+
 ## 臉的輪廓對模型：對不上就重畫（body3d 2.66.30，2026-12-05）
 
 - **問題**：人說「脸部轮廓图需要做 check，就是我们刚刚看到的那一条曲线，那个曲线有没有 match？如果不 match 的话，照片要重画」。頭部放大圖原本只和全身照的頭放大 4 倍比，沒有和模型的臉比；調臉時看到的那條曲線（模型的臉的外形）沒有任何檢查。
