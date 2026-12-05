@@ -799,10 +799,10 @@ def round_fails(ws, n):
             continue
         os.makedirs(d_)
         shutil.copy2(drawn, os.path.join(d_, f'output_{f}'))
-        block = re.search(rf'^### `{re.escape(f)}`\n\n```text\n(.*?)```', text, re.M | re.S)
+        block = re.search(rf'^### `{re.escape(f)}`\n\n(.*?)(?=^### |\Z)', text, re.M | re.S)
         words = block.group(1).strip() if block else '（這張修圖單沒有一張一段的話：整份修圖單交給生圖工具）'
         ins = []
-        for i, ref in enumerate(re.findall(r'`((?:reference|photos)/[^`]+|[\w.]+\.jpg)`', words) if block else [], 1):
+        for i, ref in enumerate(dict.fromkeys(re.findall(r'`((?:reference|photos)/[^`]+|[\w.]+\.jpg)`', words.split('**中文翻譯')[0])) if block else [], 1):
             src = os.path.join(prev, ref) if '/' in ref else os.path.join(here, 'photos', ref)
             if os.path.isfile(src):
                 dst = f'input_{i}_{os.path.basename(ref)}'; shutil.copy2(src, os.path.join(d_, dst)); ins.append(dst)
@@ -812,7 +812,7 @@ def round_fails(ws, n):
             f'# {f}：v{n:03d} 重畫後還是沒過', '',
             f'照 v{n - 1:03d} 的修圖單重畫，v{n:03d} 量了還是沒過。', '', '## 沒過的原因', ''] + rows + [
             '', '## 輸入的圖', ''] + [f'- `{x}`' for x in ins] + ['', '## 輸出的圖', '', f'- `output_{f}`', '',
-            '## 交給生圖工具的話', '', '```text', words, '```', '']))
+            '## 交給生圖工具的話', '', words, '']))
         made.append(d_)
     return made
 
@@ -1635,6 +1635,21 @@ def figure_model(order_, state):
 
 # what each image on a retouch sheet is, and how the image tool is to use it: the base it draws on, the photo it drew
 # before, a mark to read and not to draw
+BASES_EN = {'應該的樣子': ('the full-body photo of the same angle with its head enlarged 4 times (so it is blurred)',
+                       'draw on it in place: the size, place and direction of the head, the outline of the hair, and where the '
+                       'eyes, nose, mouth and ears are stay as they are; only make the details sharp'),
+            '模型底圖': ("the body model wearing its hair and clothes, as this photo's camera sees it; its skin and face are grey",
+                     'draw on it in place: the outline of the person on the teal points, the hair on the violet points, the edges '
+                     "of the clothes on the red points; place, size and pose unchanged. Replace the grey skin and face with this "
+                     "person's face and skin; leave no point, no grey and no model surface"),
+            '貼圖底圖': ("the photos already drawn, laid on the model and seen from this photo's camera; grey is where no photo gave colour",
+                     'draw on it in place: place, size, pose and the edges of the clothes unchanged; replace the grey, the seams '
+                     'and the specks with clean skin or cloth')}
+MARKS_EN = {'輪廓上限': 'the green line is the hull carved from the level photos, an upper bound: the whole person inside it and '
+                    'thinner than it. Read the line only; do not draw the green line, and do not draw the person in its shape',
+            '手臂位置': 'orange is where the arms are and which way they point: draw the arms on it. Read it only; do not draw the orange',
+            '腳的位置': 'where the feet are: draw the feet there. Read it only; do not draw the mark',
+            '應該的身形': 'the outline the body should have: its widths as here. Read it only; do not draw it'}
 BASES = {'應該的樣子': ('同一個角度的全身照，頭的部分放大 4 倍（所以模糊）',
                     '在它上面原地畫：頭的大小、位置、朝向、頭髮的外形，眼睛、鼻子、嘴巴、耳朵的位置都不動，只把細節畫清楚'),
          '模型底圖': ('人體模型戴著頭髮、穿著衣服，從這張照片的相機看到的樣子；皮膚和臉是灰色',
@@ -1682,21 +1697,34 @@ def sheet_words(req):
             mine = [r for r in refs if r.startswith(n + '_')]
             base = next(((r, k) for r in mine for k in BASES if r.startswith(f'{n}_{k}')), None)
             marks = [(r, k) for r in mine for k in MARKS if r.startswith(f'{n}_{k}')]
-            imgs = []
+            imgs, en = [], []
             if base:
                 imgs.append((f'底圖 `reference/{base[0]}`', f'{BASES[base[1]][0]}。{BASES[base[1]][1]}。'))
+                en.append((f'Base image `reference/{base[0]}`', f'{BASES_EN[base[1]][0]}. {BASES_EN[base[1]][1][:1].upper()}{BASES_EN[base[1]][1][1:]}.'))
             imgs.append((f'上一次畫的這一張 `photos/{n}.jpg`', '這個人的臉、膚色、頭髮和衣服的樣子照它（同一個人）；它錯的地方照下面「要修的」改；'
                          '它的光不要照，光照場景第 2 條。' + ('' if base else '人物的位置、大小和姿勢照它，只改「要修的」那幾處。')))
+            en.append((f'The last drawing of this photo `photos/{n}.jpg`', "this person's face, skin, hair and clothes as in it (the same "
+                       'person); mend what it got wrong as said under "What to fix"; do not take its light: the light is the '
+                       "scene's." + ('' if base else ' Place, size and pose as in it; change only what "What to fix" says.')))
             if n.startswith('head_'):                 # the close-ups: skin and brightness are the frontal one's
-                imgs.append(('正面放大圖 `head_000deg.jpg`（這一輪先畫好的那張）', '膚色、亮度和臉的樣子照它；它的角度不要照。')
-                            if n != 'head_000deg' else ('正面照 `01_000deg_front.jpg`', '膚色、亮度和臉的樣子照它；它的大小和角度不要照。'))
+                if n != 'head_000deg':
+                    imgs.append(('正面放大圖 `head_000deg.jpg`（這一輪先畫好的那張）', '膚色、亮度和臉的樣子照它；它的角度不要照。'))
+                    en.append(('The frontal head image `head_000deg.jpg` (drawn first in this round)',
+                               'skin, brightness and the look of the face as in it; not its angle.'))
+                else:
+                    imgs.append(('正面照 `01_000deg_front.jpg`', '膚色、亮度和臉的樣子照它；它的大小和角度不要照。'))
+                    en.append(('The front photo `01_000deg_front.jpg`', 'skin, brightness and the look of the face as in it; not its size or angle.'))
             for r, k in marks[:3 - len(imgs)]:
                 imgs.append((f'標記圖 `reference/{r}`', MARKS[k] + '。'))
-            how = {'模型底圖': guides.prompt_body('whole_prompt'), '貼圖底圖': guides.prompt_body('pasted_prompt')}.get(base[1]) if base else None
+                en.append((f'Mark image `reference/{r}`', MARKS_EN[k] + '.'))
+            key = {'模型底圖': 'whole_prompt', '貼圖底圖': 'pasted_prompt'}.get(base[1]) if base else None
             items = [re.sub(r'（[^（）]*信心[^（）]*）$', '', w.strip()) for w in whats]
             problem = '；'.join(dict.fromkeys(items))
-            fixes = guides.fix_words(items + [h.replace(*LIGHT_SOURCE) for h in hows])
-            out += [f'### `{n}.jpg`', '', guides.tool_words(n, f'重畫這一張照片（{n}）。', imgs, how, fixes, problem), '']
+            said = items + [h.replace(*LIGHT_SOURCE) for h in hows]
+            out += [f'### `{n}.jpg`', '', guides.tool_words(
+                n, f'重畫這一張照片（{n}）。', imgs, guides.prompt_body(key) if key else None, guides.fix_words(said), problem,
+                dict(task=f'Draw this photo again ({n}).', images=en, how=guides.prompt_body(key, True) if key else None,
+                     fixes=guides.fix_words(said, True))), '']
         open(md, 'w', encoding='utf-8').write(text.rstrip('\n') + '\n\n' + '\n'.join(out))
         return names
     except Exception:

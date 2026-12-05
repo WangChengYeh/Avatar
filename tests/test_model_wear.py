@@ -280,7 +280,8 @@ def test_a_guide_of_a_model_that_wears_everything_has_no_photo_on_it(dressed, tm
     assert st['key'] == 'diagonals' and len(st['draw']) == 4
     said = open(st['guides'], encoding='utf-8').read()
     assert '底圖上沒有照片' in said and '貼到模型上' not in said and '貼出來的' not in said and '綠線' not in said
-    assert '這張底圖不是照片，是一個人體模型' in said and '交給生圖工具的話（一字不改' in said   # the words for the image tool itself
+    assert 'This base image is not a photo: it is a body model' in said and '交給生圖工具的話（一字不改，英文' in said   # the words for the image tool itself
+    assert '這張底圖不是照片，是一個人體模型' in said and '中文翻譯（給人 review' in said
     assert not os.path.exists(tmp_path / 'guides' / 'shape_cache')               # no shape is fitted to her photos for it
     for n in st['draw']:
         guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][n]))

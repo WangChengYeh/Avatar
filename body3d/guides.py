@@ -1385,19 +1385,19 @@ SAY = {
                     'in the same place, at the same size, in the same pose, from the same camera angle.\n'
                     '- Draw in place: keep the white margins of the base image; the arms are as long as in the base image '
                     '(arms seen at an angle are shorter than in the front photo).\n'
-                    '- The grey skin and face are not coloured yet: replace them with the face and skin of the person in the reference photo. '
+                    '- The grey skin and face are not coloured yet: replace them with the face and skin of the person in the photos given with it. '
                     'The face keeps the place, size and direction of the grey head.\n'
                     '- The three coloured areas are the hair, the top and the trousers: keep their shape and their edges where the base image has them; '
-                    'take their colour, the strands of hair and the fabric from the reference photo.\n'
+                    'take their colour, the strands of hair and the fabric from the photos given with it.\n'
                     '- The outline of the person must be exactly the base image\'s: the body (chest, back, hips, legs, feet) right on the teal points, '
                     'the hair right on the violet points; never inside them (flatter, thinner) and never outside them (fatter, larger). '
-                    'The shape of the chest and the hips is the base image\'s, not the reference photo\'s.\n'
+                    'The shape of the chest and the hips is the base image\'s, not that of the photos given with it.\n'
                     '- The small teal, red and violet points are where the outline and the edges are (the outline of the body, the edges of the clothes, '
                     'the outline of the hair): follow them, and leave no point in the result.\n'
                     '- No grey and no model surface may remain.\n'
                     '- Light as in the base image (the model picture): even soft light from every direction, fixed to the person, not following '
                     'the camera; both sides equally bright, no highlights, no cast shadows, only recesses (under the chin, the armpits) a little darker. '
-                    'Brightness and skin colour as in the reference photo; not darker, not brighter.\n'
+                    'Brightness and skin colour as in the photos given with it; not darker, not brighter.\n'
                     '- No accessories: no earphones, earrings, necklace, watch or hair ornaments.\n'
                     '- Pure white background.\n'
                     '```',
@@ -1486,53 +1486,125 @@ SIDE_WORD = {0: ('正前方', 'directly in front of'), 45: ('左前方（她的�
 
 TOOL_DONT = ('不要：不要加任何配件（耳機、耳環、項鍊、手錶、髮飾）；不要加陰影、高光或有方向的光；不要把標記、點、線或灰色留在照片上；'
              '不要改變底圖上人物的位置、大小和姿勢；不要柔焦、不要棚拍的打光。背景純白。')
+TOOL_DONT_EN = ('Do not: add any accessory (earbuds, earrings, necklace, watch, hair ornament); add shadows, highlights or light from '
+                'one side; leave marks, points, lines or grey in the photo; change the place, size or pose of the person on the base '
+                'image; soften the focus or light it like a studio portrait. Pure white background.')
 # what a check found, said as how to draw it (the person, 2026-12-05: the words for the image tool tell it the scene and
 # how to use each image; a check's advice was written for the executor: "these two photos differ, draw one again")
 FIX_WORDS = [
-    (('相鄰一致', '放大圖亮度', '曝光', '亮度'), '光和亮度照場景第 2、3 條：從四周每個方向均勻地照，臉的左右一樣亮，臉頰、下巴、耳後、脖子沒有影子也沒有反光；膚色和亮度和正面的照片一樣。'),
-    (('放大倍率', '大小一致', '頭在畫面裡', '頭部高度'), '頭的大小和位置照底圖：不要畫大、不要畫小、不要移動。'),
-    (('耳朵',), '耳朵的位置和大小照底圖。'),
-    (('五官', '臉部位置', '臉的輪廓', '臉的位置'), '臉的位置、大小和朝向照底圖；眼睛、鼻子、嘴巴、下巴的位置照底圖。'),
-    (('鏡像', '頭的輪廓（對正對面'), '頭和頭髮的外形照底圖的點畫（和正對面那一張左右對稱），髮髻的高度和大小照底圖。'),
-    (('腳踝', '腳底', '腳的位置', '腳形'), '腳和腳踝照底圖畫：兩隻腳踝的寬度、兩腳站開的距離、腳的方向和腳底的高度都照底圖。'),
-    (('置中', '旋轉軸', '左右的位置'), '人物的身體中心在畫面正中央，位置照底圖，不要往左或往右移。'),
-    (('頭髮',), '頭髮的外形照底圖的紫色點。'),
-    (('外殼切割', '在模型的輪廓裡面', '在綠線裡面', '外形', '厚度', '寬度', '胸'), '人物的外輪廓貼著底圖的點畫：胸、背、臀、腿、手臂不可以畫在點的裡面（畫扁、畫瘦），也不可以畫到點的外面（畫胖、畫大）。'),
-    (('手臂', '指尖'), '手臂的方向、長度和指尖的位置照底圖（有標記圖時照它的橘色）。'),
-    (('頭頂', '最低點', '高度'), '頭頂和腳底的高度照底圖。'),
+    (('相鄰一致', '放大圖亮度', '曝光', '亮度'),
+     '光和亮度照場景第 2、3 條：從四周每個方向均勻地照，臉的左右一樣亮，臉頰、下巴、耳後、脖子沒有影子也沒有反光；膚色和亮度和正面的照片一樣。',
+     'Light and brightness as items 2 and 3 of the scene: even from every direction, both halves of the face equally bright, '
+     'no shadow and no shine on the cheeks, the jaw, behind the ears or on the neck; skin and brightness as in the frontal photo.'),
+    (('放大倍率', '大小一致', '頭在畫面裡', '頭部高度'), '頭的大小和位置照底圖：不要畫大、不要畫小、不要移動。',
+     'The size and place of the head as in the base image: not larger, not smaller, not moved.'),
+    (('耳朵',), '耳朵的位置和大小照底圖。', 'The place and size of the ears as in the base image.'),
+    (('五官', '臉部位置', '臉的輪廓', '臉的位置'), '臉的位置、大小和朝向照底圖；眼睛、鼻子、嘴巴、下巴的位置照底圖。',
+     'The place, size and direction of the face as in the base image; the eyes, nose, mouth and chin where the base image has them.'),
+    (('鏡像', '頭的輪廓（對正對面'), '頭和頭髮的外形照底圖的點畫（和正對面那一張左右對稱），髮髻的高度和大小照底圖。',
+     'The outline of the head and hair on the points of the base image (the mirror image of the photo from the opposite side); '
+     'the height and size of the bun as in the base image.'),
+    (('腳踝', '腳底', '腳的位置', '腳形'), '腳和腳踝照底圖畫：兩隻腳踝的寬度、兩腳站開的距離、腳的方向和腳底的高度都照底圖。',
+     'Feet and ankles as in the base image: the width of both ankles, how far apart the feet stand, which way they point and '
+     'the height of the soles.'),
+    (('置中', '旋轉軸', '左右的位置'), '人物的身體中心在畫面正中央，位置照底圖，不要往左或往右移。',
+     'The middle of the body at the middle of the frame, where the base image has it; not moved left or right.'),
+    (('頭髮',), '頭髮的外形照底圖的紫色點。', 'The outline of the hair on the violet points of the base image.'),
+    (('外殼切割', '在模型的輪廓裡面', '在綠線裡面', '外形', '厚度', '寬度', '胸'),
+     '人物的外輪廓貼著底圖的點畫：胸、背、臀、腿、手臂不可以畫在點的裡面（畫扁、畫瘦），也不可以畫到點的外面（畫胖、畫大）。',
+     'The outline of the person right on the points of the base image: chest, back, hips, legs and arms never inside them '
+     '(flatter, thinner) and never outside them (fatter, larger).'),
+    (('手臂', '指尖'), '手臂的方向、長度和指尖的位置照底圖（有標記圖時照它的橘色）。',
+     'Which way the arms point, how long they are and where the fingertips are, as in the base image (and the orange of a mark image).'),
+    (('頭頂', '最低點', '高度'), '頭頂和腳底的高度照底圖。', 'The height of the head top and the soles as in the base image.'),
+]
+FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, place and size of the person as in the base image.')
+# the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
+# fits; the Chinese stays in the translation for the person
+USES_EN = [
+    ('只有規格的線', 'only the lines of the spec (head top, floor, middle line); the person stands on them'),
+    ('已經畫好的水平照貼到模型上', 'the level photos already drawn, laid on the model and seen from this angle; draw on it'),
+    ('模型（戴著頭髮、穿著衣服）從這張照片的相機', "the model, wearing its hair and clothes, as this photo's camera sees it: place, size, "
+     'pose, the hair and the edges of the clothes as in it'),
+    ('直接拿它生成正面照', 'the model picture: make the front photo from it (pose, build and where the features are as in it)'),
+    ('同角度全身照的頭放大 4 倍', 'the full-body photo of the same angle with its head enlarged 4 times: only make the details sharp'),
+    ('身體照它的模型', 'the model the body follows; its place as its lines'),
+    ('身材、姿勢、頭的大小、五官的位置不要照它', 'a look sheet: this person as she was, cut in three (the enlarged head, the top, '
+     'the trousers). Face, expression, brows, hair style and colour, skin, the cut and colour of the clothes as in it; not her '
+     'build, pose, head size or where the features are: those follow the model picture'),
+    ('長相表', 'a look sheet: this person as she was, cut in three (the enlarged head, the top, the trousers). Face, expression, '
+     'brows, hair style and colour, skin, the cut and colour of the clothes as in it; the pose and place in the frame as the base image'),
+    ('模型的五個方向', 'the model from five sides: a reference only, so you know how deep the body is'),
+    ('原本同一個角度的頭部放大圖', "this person's own enlarged head from the same angle: the look, hair style, skin texture, light "
+     'and how real it is, as in it'),
+    ('只用它補底圖上灰色的頭', "this person's enlarged head from the same angle: use it only to fill the grey head of the base "
+     'image (face, hair, hair style); body, clothes, place, size and camera angle all as in the base image'),
+    ('同一個角度的頭部放大圖', "this person's enlarged head from the same angle: face, skin, hair colour and strands as in it; the "
+     'place and size of the head, the outline of the hair (violet points), the body, the clothes and the camera angle as in the base image'),
+    ('從旁邊 45 度看的水平照', 'a photo already drawn (the level photo 45 degrees to the side): the same person; skin and the colour '
+     'and fabric of the clothes as in it; not its camera angle, place or size'),
+    ('髮型和衣服的邊照底圖', 'a photo already drawn: the same person; face, skin, hair colour, the colour and fabric of the clothes '
+     'exactly as in it (hair style and the edges of the clothes as in the base image)'),
+    ('已經畫好的照片', 'a photo already drawn: the same person; face, hair style, skin, the cut and colour of the clothes exactly as in it'),
 ]
 
 
-def fix_words(texts):
-    """what the checks found (their items and messages), said as how to draw it, once each"""
+def use_en(zh):
+    """the English words of an image's use (USES_EN); the canvas note kept"""
+    w = next((e for k, e in USES_EN if k in zh), 'as its Chinese words say: ' + zh)
+    return w + (' (on a canvas as large as the base image: the size and place of the person as in the base image too)'
+                if '放在和底圖一樣大的畫布上' in zh else '')
+
+
+def fix_words(texts, en=False):
+    """what the checks found (their items and messages), said as how to draw it, once each (en: in English)"""
     out = []
     for t in texts:
-        hit = [w for keys, w in FIX_WORDS if any(k in t for k in keys)]
-        for w in hit[:1] or ['人物的外形、位置和大小照底圖畫。']:
+        hit = [w for keys, *w in FIX_WORDS if any(k in t for k in keys)]
+        for w in hit[:1] or [list(FIX_DEFAULT)]:
+            w = w[1] if en else w[0]
             if w not in out:
                 out.append(w)
     return out
 
 
-def prompt_body(key):
-    """the Chinese words of a verbatim prompt (SAY[key]): what is between its first text fence"""
+def prompt_body(key, en=False):
+    """the words of a verbatim prompt (SAY[key]): its first text fence (Chinese) or its second (English)"""
     t = SAY[key]; i = t.find('```text\n') + 8
+    if en:
+        i = t.find('```text\n', t.find('```', i) + 3) + 8
     return t[i:t.find('```', i)].strip()
 
 
-def tool_words(n, task, images, how=None, fixes=(), problem=''):
-    """the one text handed to the image tool with photo n (the person, 2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖
-    怎麼用」): what to do, the scene (its light is the model picture's), each image and how to use it, how to draw on
-    the base, what to mend, what not to do. images: (label, use); how: lines on drawing on the base"""
+def scene_en(n):
+    """the English of photo n's scene words"""
+    w = scene_words(n)
+    return w[w.rfind('（') + 1:w.rfind('）')].strip()
+
+
+def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
+    """the text handed to the image tool with photo n, in English, and its Chinese translation for the person (the person,
+    2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖怎麼用」, 「給AI 生圖的是英文，給我review 補上中文翻譯」): what to do,
+    the scene (its light is the model picture's), each image and how to use it, how to draw on the base, what to mend,
+    what not to do. images: (label, use) in Chinese; how: lines on drawing on the base; en: the same in English, as a
+    dict with task, images, how, fixes"""
     scene = scene_words(n).split('\n\n', 1)[1].split('\n\n（', 1)[0]
     clean = lambda x: x.replace('**', '').strip()
-    lines = [f'要做的事：{task}' + (f'上一次畫的問題：{clean(problem)}。' if problem else ''), '', '場景：' + scene, '',
-             '交給你的圖：'] + [f'{i}. {clean(a)}：{clean(b)}' for i, (a, b) in enumerate(images, 1)]
+    zh = [f'要做的事：{task}' + (f'上一次畫的問題：{clean(problem)}。' if problem else ''), '', '場景：' + scene, '',
+          '交給你的圖：'] + [f'{i}. {clean(a)}：{clean(b)}' for i, (a, b) in enumerate(images, 1)]
     if how:
-        lines += ['', '怎麼照底圖畫：', clean(how)]
+        zh += ['', '怎麼照底圖畫：', clean(how)]
     if fixes:
-        lines += ['', '要修的：'] + [f'- {clean(x)}' for x in fixes]
-    return '```text\n' + '\n'.join(lines + ['', TOOL_DONT]) + '\n```'
+        zh += ['', '要修的：'] + [f'- {clean(x)}' for x in fixes]
+    en = en or {}
+    e = [f'Task: {en.get("task", task)}', '', 'Scene: ' + scene_en(n), '', 'The images you are given:'] + [
+        f'{i}. {clean(a)}: {clean(b)}' for i, (a, b) in enumerate(en.get('images', images), 1)]
+    if en.get('how'):
+        e += ['', 'How to draw on the base image:', clean(en['how'])]
+    if en.get('fixes'):
+        e += ['', 'What to fix:'] + [f'- {clean(x)}' for x in en['fixes']]
+    return ('**交給生圖工具的話（一字不改，英文；只交這一段）：**\n\n```text\n' + '\n'.join(e + ['', TOOL_DONT_EN]) + '\n```\n\n'
+            '**中文翻譯（給人 review，不要交給生圖工具）：**\n\n```text\n' + '\n'.join(zh + ['', TOOL_DONT]) + '\n```')
 
 
 def scene_words(n):
@@ -2317,10 +2389,14 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # the one text that goes with them (the person, 2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖怎麼用」)
                 shown = [(('底圖 ' if i == 0 else '') + f'`{os.path.basename(path)}`', hair_words(worn_words(what.split('：', 1)[1] if i == 0 and '：' in what else what)))
                          for i, (path, what) in enumerate(hand[n])]
-                lines += ['**交給生圖工具的話（一字不改，連同上面這幾張圖；只交這一段，上面的說明是給你看的）：**', '',
+                shown_en = [(('Base image ' if i == 0 else 'Image ') + f'`{os.path.basename(path)}`', use_en(hair_words(worn_words(what))))
+                            for i, (path, what) in enumerate(hand[n])]
+                lines += ['（連同上面這幾張圖交出去；上面的說明是給你看的。）', '',
                           tool_words(n, ('重畫' if n in fails else '畫') + f'一張照片（{n}）。', shown,
                                      prompt_body(prompt) if prompt else None, fix_words(fails.get(n, [])),
-                                     '；'.join(fails.get(n, []))), '']
+                                     '；'.join(fails.get(n, [])),
+                                     dict(task=('Draw this photo again' if n in fails else 'Draw a photo') + f' ({n}).', images=shown_en,
+                                          how=prompt_body(prompt, True) if prompt else None, fixes=fix_words(fails.get(n, []), True))), '']
             elif n in fails:
                 lines += [f'## `{n}.jpg`', '']
             if n in fails:
