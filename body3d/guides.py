@@ -103,6 +103,19 @@ GROW = 1.2
 # items added after photos had been tried for others: their tries start with the item (decision 30 B, 2026-12-06: the
 # full-body heads of Gemini avatar_001 v181 were eased 1.73 times on the first look, 45° passing at 8.1 % for 5)
 FRESH_ITEMS = ('頭對模型的頭',)
+# items that send back a photo even when it is locked (released, kept, or passed gate 1 before: next_step.locked_photos),
+# the front photo always excepted. Decision 30 B (the person, 2026-12-06: 「讓六張全身照照模型的髮髻重畫」): Gemini
+# avatar_001's two side photos had passed gate 1 in an earlier version, 10.2 % off the model's head, and were locked:
+# the new item measured them and sent them nowhere
+UNLOCKS = ('頭對模型的頭',)
+
+
+def sends_back(r, released=(), stale=()):
+    """whether a stage result sends its photo back to be drawn again"""
+    if r['level'] != 'FAIL':
+        return False
+    n = r['photo']
+    return n not in released or r['item'] == '大小' or n in stale or (r['item'] in UNLOCKS and n != FULL[0])
 
 # what "followed the line" means. Calibrated on the two perfect sets (renders of known models with the spec cameras:
 # luna-v1, synth) and on what the AI drew without guides (Gemini avatar_001 v015, ChatGPT avatar_001 R83):
@@ -2264,8 +2277,7 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
                               msg='這一張是照 ' + '、'.join(why) + ' 畫的，'
                                   + ('它們之後改過了' if len(why) > 1 else '模型之後改過了' if why == ['模型'] else '那一張之後改過了')
                                   + '：這一張也要照新的重畫')]
-        bad = sorted({r['photo'] for r in res if r['level'] == 'FAIL' and (r['photo'] not in released or r['item'] == '大小'
-                                                                          or r['photo'] in stale)})
+        bad = sorted({r['photo'] for r in res if sends_back(r, released, stale)})
         redo = []
         for n in bad:
             tries = log.setdefault(n, [])
