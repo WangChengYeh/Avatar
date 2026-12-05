@@ -11,33 +11,34 @@
    "cupsize": 0.8525
   },
   "targets": {
-   "torso/measure-bust-circ-decr": 0.333,
-   "torso/measure-underbust-circ-incr": 0.702,
-   "torso/measure-waist-circ-decr": 0.113,
-   "torso/measure-hips-circ-incr": 0.284,
-   "hip/hip-scale-horiz-decr": 0.054,
-   "torso/measure-waisttohip-dist-incr": 0.082,
-   "legs/l-upperleg-scale-horiz-incr": 0.178,
-   "legs/r-upperleg-scale-horiz-incr": 0.178,
-   "legs/l-upperleg-fat-incr": 0.287,
-   "legs/r-upperleg-fat-incr": 0.287,
-   "legs/l-lowerleg-fat-incr": 0.241,
-   "legs/r-lowerleg-fat-incr": 0.241,
-   "eyes/l-eye-trans-down": 1.0,
-   "eyes/r-eye-trans-down": 1.0,
+   "torso/measure-bust-circ-decr": 0.62,
+   "torso/measure-underbust-circ-incr": 0.311,
+   "torso/measure-waist-circ-incr": 0.062,
+   "torso/measure-hips-circ-incr": 0.488,
+   "hip/hip-scale-horiz-decr": 0.205,
+   "legs/l-upperleg-scale-horiz-incr": 0.298,
+   "legs/r-upperleg-scale-horiz-incr": 0.298,
+   "legs/l-upperleg-fat-incr": 0.194,
+   "legs/r-upperleg-fat-incr": 0.194,
+   "legs/l-lowerleg-scale-horiz-incr": 0.062,
+   "legs/r-lowerleg-scale-horiz-incr": 0.062,
+   "legs/l-lowerleg-fat-incr": 0.074,
+   "legs/r-lowerleg-fat-incr": 0.074,
+   "eyes/l-eye-trans-down": 0.505,
+   "eyes/r-eye-trans-down": 0.505,
    "eyes/l-eye-trans-out": 1.0,
    "eyes/r-eye-trans-out": 1.0,
-   "eyes/l-eye-scale-decr": 0.139,
-   "eyes/r-eye-scale-decr": 0.139,
+   "eyes/l-eye-scale-incr": 0.705,
+   "eyes/r-eye-scale-incr": 0.705,
    "eyebrows/eyebrows-trans-up": 1.0,
-   "nose/nose-trans-down": 0.733,
+   "nose/nose-trans-up": 0.34,
    "nose/nose-scale-vert-incr": 1.0,
-   "mouth/mouth-trans-down": 1.0,
-   "mouth/mouth-scale-horiz-incr": 0.555,
-   "chin/chin-height-incr": 0.403,
-   "head/head-scale-vert-incr": 0.135,
-   "head/head-scale-horiz-incr": 0.654,
-   "head/head-trans-up": 0.03,
+   "mouth/mouth-trans-down": 0.562,
+   "mouth/mouth-scale-horiz-incr": 0.513,
+   "chin/chin-height-decr": 0.046,
+   "head/head-scale-vert-incr": 0.339,
+   "head/head-scale-horiz-incr": 0.391,
+   "head/head-trans-down": 0.127,
    "head/head-fat-decr": 0.6,
    "chin/chin-width-incr": 0.178,
    "chin/chin-jaw-drop-decr": 0.6,
@@ -133,13 +134,61 @@
     "bun_depth": 1.8
    }
   },
-  "fitted_to": "9e10a76dd786",
+  "fitted_to": "49e4958f3253",
   "face": "r1+e3"
  },
- "hair_fit": null,
- "hair_log": null,
+ "hair_fit": {
+  "scale": 1.085,
+  "shift_mm": [
+   0.0,
+   -6.0,
+   3.0
+  ],
+  "bun_mm": [
+   0.0,
+   0.0,
+   17.5
+  ],
+  "bun_scale": 1.02375,
+  "hold_mm": [
+   40,
+   90
+  ],
+  "bun_turn_deg": 20.0,
+  "bun_depth": 1.8
+ },
+ "hair_log": [
+  {
+   "key": "back",
+   "version": 182,
+   "digest": "3a03095b41ee",
+   "before": 0.9691,
+   "after": 0.9691,
+   "fit": {
+    "scale": 1.085,
+    "shift_mm": [
+     0.0,
+     -6.0,
+     3.0
+    ],
+    "bun_mm": [
+     0.0,
+     0.0,
+     17.5
+    ],
+    "bun_scale": 1.02375,
+    "hold_mm": [
+     40,
+     90
+    ],
+    "bun_turn_deg": 20.0,
+    "bun_depth": 1.8
+   },
+   "at": "2026-12-06T05:20:20+08:00"
+  }
+ ],
  "released": {
-  "front_ok": "7832fbae787f"
+  "front_ok": "49e4958f3253"
  },
  "version": 182
 }
