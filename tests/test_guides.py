@@ -458,8 +458,8 @@ def test_drawn_on_the_template_the_left_side_must_follow_its_outline(synth_set, 
     # this set's front photo was not drawn on the template: with the stance binding it is the first to be mended
     first = g.status(photos, stance=True)
     assert first['stage'] == 1 and '模板的正面外形' in [r['item'] for r in first['results'] if r['level'] == 'FAIL']
-    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL', 'DIAG_CENTRE_FAIL'):
-        monkeypatch.setattr(g, k, 999.0)    # here: the side photo
+    for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL', 'DIAG_CENTRE_FAIL', 'FACE_OUTLINE_FAIL'):
+        monkeypatch.setattr(g, k, 999.0)    # here: the side photo (this figure's face is not the model's)
     st = g.status(photos, stance=True)
     bad = [r for r in st['results'] if r['level'] == 'FAIL']
     assert st['stage'] == 3 and st['redo'] == [g.FULL[90]] and [r['item'] for r in bad] == ['模板的側面外形']    # the part-by-part limit is off here
