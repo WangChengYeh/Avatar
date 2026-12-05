@@ -1505,8 +1505,8 @@ def test_the_reviewed_photos_are_locked_once_the_sides_are_released(tmp_path):
         (ph / (ns.ALL33[i] + '.jpg')).write_bytes(ns.ALL33[i].encode())
     d = lambda i: ns.front_digest(str(ph), ns.ALL33[i])
     state = dict(front_ok=d(0), back_ok=d(4))
-    assert ns.reviewed_photos(str(ph), state) == [ns.ALL33[0]]                 # the sides not released yet
+    assert ns.reviewed_photos(str(ph), state) == [ns.ALL33[0], ns.ALL33[4]]   # each locked once released
     state['sides_ok'] = f'{d(2)},{d(6)}'
     assert set(ns.reviewed_photos(str(ph), state)) == {ns.ALL33[i] for i in (0, 2, 4, 6)}
     (ph / (ns.ALL33[6] + '.jpg')).write_bytes(b'drawn again')                 # another picture is not the released one
-    assert ns.reviewed_photos(str(ph), state) == [ns.ALL33[0]]
+    assert ns.reviewed_photos(str(ph), state) == [ns.ALL33[0], ns.ALL33[4]]
