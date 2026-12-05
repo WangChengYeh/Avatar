@@ -1353,6 +1353,20 @@ def retouch_second(n):
         return None
 
 
+def retouch_third(n):
+    """the third image of a photo drawn again (not the front or the back): a photo drawn before it, never the drawing to
+    be improved (the person, 2026-12-06: 「重畫改成真的完全重畫，不要給上次錯誤的」: the image tool handed that drawing back
+    unchanged, Gemini avatar_001 v182)"""
+    a = {v: k for k, v in FULL.items()}
+    if n in (FULL[0], FULL[180]):
+        return None
+    if n in a:
+        return {90: FULL[180], 270: FULL[90], 45: FULL[90], 135: FULL[90], 225: FULL[270], 315: FULL[270]}.get(a[n])
+    if n.startswith('head_'):
+        return None if n == 'head_000deg' else 'head_000deg'
+    return FULL[0] if retouch_second(n) != FULL[0] else None
+
+
 def model_views():
     """the model from five sides, as handed with the front and the back photo (SHEET_FILE); the model loaded first"""
     import shape_guide
@@ -1707,8 +1721,8 @@ FIX_WORDS = [
      'Which way the arms point, how long they are and where the fingertips are, as in the base image.'),
     (('頭頂', '最低點', '高度'), '頭頂和腳底的高度照底圖。', 'The height of the head top and the soles as in the base image.'),
 ]
-AGAIN_EN = ('The last drawing did not follow the base image; what it got wrong is under "What to fix": mend those, '
-            'keep the rest.')   # the English task of a photo drawn again (the person, 2026-12-05: its problem was in Chinese only)
+AGAIN_EN = ('The last drawing did not follow the base image and is not given to you: draw this photo anew from the '
+            'images below; what the last drawing got wrong is under "What to fix".')
 FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, place and size of the person as in the base image.')
 # the images handed with a photo, said in English: (a piece of the Chinese words, the English words), the first that
 # fits; the Chinese stays in the translation for the person
@@ -2857,9 +2871,9 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # 「重畫就是把第三張換成現有的，要改善的圖」), the front and the back excepted (「正面背面，不能套用要改善的圖」).
                 # A stage redraw kept the first time's third (Gemini avatar_001 v181, the left side: the back photo)
                 own_ = os.path.join(os.path.abspath(photos), n + '.jpg')
-                # handed back unchanged (UNCHANGED): the image tool copied image 3, so it gets the first time's images
-                again_ = any('沒有重畫' in m for m in fails.get(n, []))
-                if n in fails and n not in (FULL[0], FULL[180]) and os.path.isfile(own_) and not again_:
+                # drawn anew with the first time's images, never the drawing to improve (the person, 2026-12-06: 「重畫改成真的
+                # 完全重畫，不要給上次錯誤的」); it is kept beside the guides to tell a drawing handed back unchanged (UNCHANGED)
+                if n in fails and n not in (FULL[0], FULL[180]) and os.path.isfile(own_):
                     # a copy beside the guides, as it is now: the executor puts its new drawing over photos/<n>.jpg, and
                     # the fail pack then showed the new drawing as the photo it was to improve (ChatGPT avatar_001 v160,
                     # 2026-12-06: the left side's packs, input 3 = output)
@@ -2870,8 +2884,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         cv2.imwrite(snap_, on_canvas(cv2.imread(own_), canvas))
                     else:
                         shutil.copyfile(own_, snap_)
-                    hand[n] = [h for h in hand[n] if h[0] not in (own_, snap_)][:MAX_IMAGES - 1] + [(snap_, IMPROVE_USE + (
-                        '（放在和底圖一樣大的畫布上：人物的大小和位置也和底圖一致）' if canvas else ''))]
+                    hand[n] = [h for h in hand[n] if h[0] not in (own_, snap_)]
                 hand[n] = hand[n][:MAX_IMAGES]
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
@@ -2889,7 +2902,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
             elif n in fails:
                 lines += [f'## `{n}.jpg`', '']
             if n in fails:
-                lines += ['上一次畫的沒有照著線（重畫時以上一次畫的這張為底，只改沒對上的地方，其餘不要動）：'] \
+                lines += ['上一次畫的沒有照著線（重畫是照底圖重新畫一張：上一次畫的那張不交給生圖工具，也不要拿它來改）：'] \
                     + [f'- {m}' for m in fails[n]] + ['']
         if shape is None and shape_why and st['key'] in ('diagonals', 'tilted'):
             lines += [f'（這一段沒有衣服的邊線：{shape_why}。照其餘的線畫。）', '']

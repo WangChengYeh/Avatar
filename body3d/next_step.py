@@ -1901,7 +1901,7 @@ def sheet_words(req):
         refs = sorted(os.listdir(os.path.join(req, 'reference'))) if os.path.isdir(os.path.join(req, 'reference')) else []
         out = [mark, '',
                '**每一張分開交給生圖工具**：它那一段話（一字不改），加上那一段列的圖（最多 3 張，照列的順序），不多不少。'
-               '整份修圖單是給你（執行者）看的，不要整份交給生圖工具。第 1、2 張和第一次畫這一張時一樣，第 3 張是要改善的圖（上一次畫的這一張）；正面、背面三張都和第一次畫時一樣，不交要改善的圖。', '']
+               '整份修圖單是給你（執行者）看的，不要整份交給生圖工具。三張都是第一次畫這一張時的圖：上一次畫的那張不交給生圖工具（重畫就是照底圖重新畫一張）。', '']
         for n in names:
             sec = re.search(rf'^## \d+\. {re.escape(n)}\.jpg\n(.*?)(?=^## |\Z)', text, re.M | re.S)
             whats = re.findall(r'\*\*問題\*\*：(.*)', sec.group(1)) if sec else []
@@ -1955,16 +1955,15 @@ def sheet_words(req):
                     en.append((f'`reference/{front_}`', 'the front photo: the same person; face, hair style, skin, the cut and colour of the '
                                'clothes exactly as in it. It is seen from the front: not its angle, pose, place or size, those follow the base image.'))
             else:
-                # its colours, not its shapes: the lines are image 1's (the person, 2026-12-06: 「input 2 / input 3 並沒有這樣的要求」;
-                # 「頭髮…照它」 kept the small bun of the drawing before, Gemini avatar_001 v181 06_225deg_back_right)
-                imgs.append((f'要改善的圖 `photos/{n}.jpg`', '上一次畫的這一張，現在的樣子：這個人的臉、膚色、髮色和髮絲、衣服的顏色和布料照它（同一個人），'
-                             + ('頭和臉轉的角度、頭髮、髮髻、身體和衣服的形狀不照它，照底圖；' if (base or head_model) else '') +
-                             '它錯的地方照下面「要修的」改；它的光不要照，光照場景第 2 條。' + ('' if (base or head_model) else '人物的位置、大小和姿勢照它，只改「要修的」那幾處。')))
-                en.append((f'The photo to improve `photos/{n}.jpg`', "the last drawing of this photo, as it is now: this person's face, skin, "
-                           'hair colour and strands, the colour and fabric of the clothes as in it (the same person)'
-                           + ('; not the turn of its head and face, nor the shape of its hair, bun, body or clothes: those follow the base image' if (base or head_model) else '')
-                           + '; mend what it got wrong as said under "What to fix"; do not take its '
-                           "light: the light is the scene's." + ('' if (base or head_model) else ' Place, size and pose as in it; change only what "What to fix" says.')))
+                # a photo drawn before it, never the drawing to improve (the person, 2026-12-06: 「重畫改成真的完全重畫，不要給上次
+                # 錯誤的」: the image tool handed that drawing back unchanged, Gemini avatar_001 v182)
+                third_ = next((r for r in mine if r.startswith(f'{n}_參考_')), None)
+                if third_:
+                    imgs.append((f'`reference/{third_}`', '之前畫好的照片：這是同一個人，臉、膚色、髮色和髮絲、衣服的顏色和布料照它；'
+                                 '它是從別的角度拍的：人朝的方向、頭的角度、構圖、頭髮和身體的形狀不照它，照底圖。'))
+                    en.append((f'`reference/{third_}`', "a photo drawn before: the same person; face, skin, hair colour and strands, the "
+                               'colour and fabric of the clothes as in it. It is taken from another angle: not the way the person faces, '
+                               'the angle of the head, the framing, nor the shape of the hair or body: those follow the base image.'))
             # the mark images (the hull's green line, the arms, the feet) are for review, not for the tool (2026-12-05:
             # 「不需要再給它點點的這些圖」)
             key = {'模型底圖': 'whole_prompt', '貼圖底圖': 'pasted_prompt'}.get(base[1]) if base else None
@@ -2036,6 +2035,10 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None, look=None):
                     shutil.copy2(look, os.path.join(req, 'reference', f'{n}_長相表.jpg'))
                 if n == guides.FULL[180] and os.path.isfile(os.path.join(photos, guides.FULL[0] + '.jpg')):
                     shutil.copy2(os.path.join(photos, guides.FULL[0] + '.jpg'), os.path.join(req, 'reference', f'{n}_正面照.jpg'))
+                third = guides.retouch_third(n)    # never the drawing to improve (2026-12-06: 「不要給上次錯誤的」)
+                if third and os.path.isfile(os.path.join(photos, third + '.jpg')):
+                    os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
+                    shutil.copy2(os.path.join(photos, third + '.jpg'), os.path.join(req, 'reference', f'{n}_參考_{third}.jpg'))
             except Exception:
                 pass
         for f in sorted(os.listdir(os.path.join(req, 'photos'))):
