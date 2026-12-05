@@ -35,6 +35,7 @@
 """
 import argparse
 import hashlib
+import contextlib
 import json
 import os
 import sys
@@ -291,7 +292,26 @@ def head_reference(P, angle):
     return im, mm
 
 
-_MODEL_HEAD = {}
+@contextlib.contextmanager
+def plain():
+    """while it lasts, a guide is drawn without its points and lines (the model's outline, the garments' edges, the hair,
+    the face): the picture handed to the image tool. The person, 2026-12-05: 「那些點點比較像是後面製作的時候給人 review 的
+    一個工程，在給AI 生圖的時候，只要給它模型圖這些的圖相關的這些圖應該就夠了」. The guide with them is kept for review"""
+    import figure_garments, shape_guide
+    g = globals(); names = ('worn_dots', 'hair_dots', 'face_dots', 'head_hair_dots')
+    kept = ({k: g[k] for k in names}, figure_garments.outline_dots, figure_garments.on_model, shape_guide.Shape.draw)
+    nothing = lambda *a, **k: True
+    try:
+        for k in names:
+            g[k] = nothing
+        figure_garments.outline_dots = nothing; figure_garments.on_model = nothing
+        shape_guide.Shape.draw = lambda self, *a, **k: None
+        yield
+    finally:
+        g.update(kept[0]); figure_garments.outline_dots, figure_garments.on_model, shape_guide.Shape.draw = kept[1:]
+
+
+_MODEL_HEAD_PIC = {}
 
 
 def model_head(P, angle, L=None):
@@ -306,15 +326,15 @@ def model_head(P, angle, L=None):
     H, W = P.image(FULL[angle]).shape[:2]
     key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), str(sorted(shape_guide.WEAR.items())), angle, H, W,
            None if L is None else str(sorted((k, v) for k, v in L.items() if not hasattr(v, 'shape'))), M.tobytes())
-    if key not in _MODEL_HEAD:
+    if key not in _MODEL_HEAD_PIC:
         k = int(round(ct.HEAD_ZOOM))                 # drawn this much larger, so the crop is at full detail
         a_, th_ = model_camera(FULL[angle])
         big = shape_guide.model_picture(H * k, FRONT_HEIGHT[0], a_, th_,
                                         L=None if L is None else {**L, **{q: v * k for q, v in L.items() if q in ('top', 'floor', 'cx', 's')}})
         big = big[0] if isinstance(big, tuple) else big
         M2 = M.copy(); M2[:, :2] /= k
-        _MODEL_HEAD[key] = cv2.warpAffine(big, M2, (W, H), flags=cv2.INTER_AREA, borderValue=(255, 255, 255))
-    return _MODEL_HEAD[key]
+        _MODEL_HEAD_PIC[key] = cv2.warpAffine(big, M2, (W, H), flags=cv2.INTER_AREA, borderValue=(255, 255, 255))
+    return _MODEL_HEAD_PIC[key]
 
 
 def opposite_head(P, name, L, figure):
@@ -1399,8 +1419,7 @@ SAY = {
                     '- 在底圖上原地畫：底圖四周的留白要留著，手臂照底圖的長度（斜著看的手臂比正面照短），不要畫成正面照那麼寬。\n'
                     '- 灰色的皮膚和臉是沒有上色的地方：換成一起交給你的照片裡這個人的臉和膚色。臉的位置、大小、朝向照灰色的頭。\n'
                     '- 有顏色的三塊是頭髮、上衣、褲子：外形和邊的位置照底圖，顏色、髮絲和布料照一起交給你的照片。\n'
-                    '- 人物的外輪廓要和底圖一模一樣：身體（胸、背、臀、腿、腳）貼著青色的點畫，頭髮貼著紫色的點畫；不可以畫在點的裡面（畫扁、畫瘦），也不可以畫到點的外面（畫胖、畫大）。胸和臀的形狀照底圖，不照一起交給你的照片。\n'
-                    '- 青色、紅色、紫色的小點是輪廓和衣服的邊的位置（身體的輪廓、衣服的邊、頭髮的輪廓）：照著它們畫，成品上不可以留下任何點。\n'
+                    '- 人物的外輪廓要和底圖上的模型一模一樣：身體（胸、背、臀、腿、腳）和頭髮都貼著模型的邊畫；不可以畫在模型的裡面（畫扁、畫瘦），也不可以畫到模型的外面（畫胖、畫大）。胸和臀的形狀照底圖，不照一起交給你的照片。\n'
                     '- 成品上不可以留下任何灰色或模型的表面。\n'
                     '- 光線照底圖（模型圖）的光：從四周每個方向均勻地照、固定在人身上、不跟著相機轉；左右一樣亮，沒有高光、沒有投下來的影子，只有凹進去的地方（下巴下面、腋下）稍微暗一點。亮度和膚色照一起交給你的照片，不要畫暗、不要畫亮。\n'
                     '- 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾。\n'
@@ -1415,11 +1434,9 @@ SAY = {
                     'The face keeps the place, size and direction of the grey head.\n'
                     '- The three coloured areas are the hair, the top and the trousers: keep their shape and their edges where the base image has them; '
                     'take their colour, the strands of hair and the fabric from the photos given with it.\n'
-                    '- The outline of the person must be exactly the base image\'s: the body (chest, back, hips, legs, feet) right on the teal points, '
-                    'the hair right on the violet points; never inside them (flatter, thinner) and never outside them (fatter, larger). '
+                    '- The outline of the person must be exactly the model\'s in the base image: the body (chest, back, hips, legs, feet) '
+                    'and the hair right on the model\'s edges; never inside them (flatter, thinner) and never outside them (fatter, larger). '
                     'The shape of the chest and the hips is the base image\'s, not that of the photos given with it.\n'
-                    '- The small teal, red and violet points are where the outline and the edges are (the outline of the body, the edges of the clothes, '
-                    'the outline of the hair): follow them, and leave no point in the result.\n'
                     '- No grey and no model surface may remain.\n'
                     '- Light as in the base image (the model picture): even soft light from every direction, fixed to the person, not following '
                     'the camera; both sides equally bright, no highlights, no cast shadows, only recesses (under the chin, the armpits) a little darker. '
@@ -1527,21 +1544,21 @@ FIX_WORDS = [
     (('耳朵',), '耳朵的位置和大小照底圖。', 'The place and size of the ears as in the base image.'),
     (('五官', '臉部位置', '臉的輪廓', '臉的位置'), '臉的位置、大小和朝向照底圖；眼睛、鼻子、嘴巴、下巴的位置照底圖。',
      'The place, size and direction of the face as in the base image; the eyes, nose, mouth and chin where the base image has them.'),
-    (('鏡像', '頭的輪廓（對正對面'), '頭和頭髮的外形照底圖的點畫（和正對面那一張左右對稱），髮髻的高度和大小照底圖。',
-     'The outline of the head and hair on the points of the base image (the mirror image of the photo from the opposite side); '
+    (('鏡像', '頭的輪廓（對正對面'), '頭和頭髮的外形照底圖（和正對面那一張左右對稱），髮髻的高度和大小照底圖。',
+     'The outline of the head and hair as in the base image (the mirror image of the photo from the opposite side); '
      'the height and size of the bun as in the base image.'),
     (('腳踝', '腳底', '腳的位置', '腳形'), '腳和腳踝照底圖畫：兩隻腳踝的寬度、兩腳站開的距離、腳的方向和腳底的高度都照底圖。',
      'Feet and ankles as in the base image: the width of both ankles, how far apart the feet stand, which way they point and '
      'the height of the soles.'),
     (('置中', '旋轉軸', '左右的位置'), '人物的身體中心在畫面正中央，位置照底圖，不要往左或往右移。',
      'The middle of the body at the middle of the frame, where the base image has it; not moved left or right.'),
-    (('頭髮',), '頭髮的外形照底圖的紫色點。', 'The outline of the hair on the violet points of the base image.'),
+    (('頭髮',), '頭髮的外形照底圖上模型的頭髮。', "The outline of the hair as the model's hair in the base image."),
     (('外殼切割', '在模型的輪廓裡面', '在綠線裡面', '外形', '厚度', '寬度', '胸'),
-     '人物的外輪廓貼著底圖的點畫：胸、背、臀、腿、手臂不可以畫在點的裡面（畫扁、畫瘦），也不可以畫到點的外面（畫胖、畫大）。',
-     'The outline of the person right on the points of the base image: chest, back, hips, legs and arms never inside them '
-     '(flatter, thinner) and never outside them (fatter, larger).'),
-    (('手臂', '指尖'), '手臂的方向、長度和指尖的位置照底圖（有標記圖時照它的橘色）。',
-     'Which way the arms point, how long they are and where the fingertips are, as in the base image (and the orange of a mark image).'),
+     '人物的外輪廓貼著底圖上模型的邊畫：胸、背、臀、腿、手臂不可以畫在模型的裡面（畫扁、畫瘦），也不可以畫到模型的外面（畫胖、畫大）。',
+     "The outline of the person right on the model's edges in the base image: chest, back, hips, legs and arms never inside "
+     'the model (flatter, thinner) and never outside it (fatter, larger).'),
+    (('手臂', '指尖'), '手臂的方向、長度和指尖的位置照底圖。',
+     'Which way the arms point, how long they are and where the fingertips are, as in the base image.'),
     (('頭頂', '最低點', '高度'), '頭頂和腳底的高度照底圖。', 'The height of the head top and the soles as in the base image.'),
 ]
 FIX_DEFAULT = ('人物的外形、位置和大小照底圖畫。', 'The shape, place and size of the person as in the base image.')
@@ -2345,7 +2362,16 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
         for n in st['draw']:
             im, kind, extra = guide_image(P, n, st['key'], ctx, stance, st.get('follow'), st.get('fitted'))
             if im is not None:
-                f = f'{n}_guide.png'; cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas)); files[n] = f
+                f = f'{n}_guide.png'; files[n] = f
+                if kind in ('whole', 'pasted', 'head', 'first'):
+                    # the image tool gets the model's picture alone; the points are for review (2026-12-05)
+                    cv2.imwrite(os.path.join(out, f'{n}_review.png'), on_canvas(im, canvas))
+                    with plain():
+                        clean = guide_image(P, n, st['key'], ctx, stance, st.get('follow'), st.get('fitted'))[0]
+                    cv2.imwrite(os.path.join(out, f), on_canvas(clean if clean is not None else im, canvas))
+                    extra = extra + [f'（交給生圖 AI 的是沒有點的 `{f}`；有點的 `{n}_review.png` 是給你和 Claude 對照、檢查用的，不要交出去。）']
+                else:
+                    cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas))
                 if canvas and canvas > im.shape[0]:
                     extra = extra + [SAY['canvas'].format(c=canvas, f=im.shape[0], m=(canvas - im.shape[0]) // 2)]
                 prompt = next((k for k in ('whole_prompt', 'pasted_prompt') if SAY[k] in extra), None)
@@ -2431,14 +2457,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # the one text that goes with them (the person, 2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖怎麼用」)
                 shown = [(('底圖 ' if i == 0 else '') + f'`{os.path.basename(path)}`', hair_words(worn_words(what.split('：', 1)[1] if i == 0 and '：' in what else what)))
                          for i, (path, what) in enumerate(hand[n])]
-                if SAY['face_outline'] in extra and shown:
-                    shown[0] = (shown[0][0], shown[0][1] + '。底圖上青色的一排小點是模型臉的輪廓（正面：兩邊的下顎和下巴；側面和斜角：額頭、鼻子、嘴、下巴的側影）：臉的外形照這排點畫，點不可以留在照片上')
                 shown_en = [(('Base image ' if i == 0 else 'Image ') + f'`{os.path.basename(path)}`', use_en(hair_words(worn_words(what))))
                             for i, (path, what) in enumerate(hand[n])]
-                if SAY['face_outline'] in extra and shown_en:
-                    shown_en[0] = (shown_en[0][0], shown_en[0][1] + ". The row of small teal points on the base image is the outline of the model's face "
-                                   '(the front: both jaws and the chin; a side or a diagonal: the profile of the forehead, nose, mouth and chin): '
-                                   'draw the face on them, and leave no point in the photo')
                 lines += ['（連同上面這幾張圖交出去；上面的說明是給你看的。）', '',
                           tool_words(n, ('重畫' if n in fails else '畫') + f'一張照片（{n}）。', shown,
                                      prompt_body(prompt) if prompt else None, fix_words(fails.get(n, [])),

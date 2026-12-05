@@ -1361,6 +1361,6 @@ def test_the_words_for_the_image_tool_ask_for_the_model_outline_itself():
     add it. The words handed to the image tool on a model's picture said "same place, same size" and called the
     teal points "only marks"; they now ask for the outline itself, in both languages"""
     t = g.SAY['whole_prompt']
-    assert '人物的外輪廓要和底圖一模一樣' in t and '不可以畫在點的裡面（畫扁、畫瘦）' in t and '胸和臀的形狀照底圖' in t
-    assert 'The outline of the person must be exactly' in t and 'never inside them (flatter, thinner)' in t
-    assert '只是標記' not in t and 'only marks' not in t
+    assert '人物的外輪廓要和底圖上的模型一模一樣' in t and '不可以畫在模型的裡面（畫扁、畫瘦）' in t and '胸和臀的形狀照底圖' in t
+    assert 'The outline of the person must be exactly' in t and 'never inside them (flatter, thinner)' in t and 'teal points' not in t
+    assert '只是標記' not in t and 'only marks' not in t and '青色' not in t

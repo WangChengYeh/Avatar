@@ -1639,8 +1639,8 @@ BASES_EN = {'應該的樣子': ('the full-body photo of the same angle with its 
                        'draw on it in place: the size, place and direction of the head, the outline of the hair, and where the '
                        'eyes, nose, mouth and ears are stay as they are; only make the details sharp'),
             '模型底圖': ("the body model wearing its hair and clothes, as this photo's camera sees it; its skin and face are grey",
-                     'draw on it in place: the outline of the person on the teal points, the hair on the violet points, the edges '
-                     "of the clothes on the red points; place, size and pose unchanged. Replace the grey skin and face with this "
+                     "draw on it in place: the outline of the person, the shape of the hair and the edges of the clothes as the model's; "
+                     "place, size and pose unchanged. Replace the grey skin and face with this "
                      "person's face and skin; leave no point, no grey and no model surface"),
             '貼圖底圖': ("the photos already drawn, laid on the model and seen from this photo's camera; grey is where no photo gave colour",
                      'draw on it in place: place, size, pose and the edges of the clothes unchanged; replace the grey, the seams '
@@ -1653,7 +1653,7 @@ MARKS_EN = {'輪廓上限': 'the green line is the hull carved from the level ph
 BASES = {'應該的樣子': ('同一個角度的全身照，頭的部分放大 4 倍（所以模糊）',
                     '在它上面原地畫：頭的大小、位置、朝向、頭髮的外形，眼睛、鼻子、嘴巴、耳朵的位置都不動，只把細節畫清楚'),
          '模型底圖': ('人體模型戴著頭髮、穿著衣服，從這張照片的相機看到的樣子；皮膚和臉是灰色',
-                  '在它上面原地畫：人物的外輪廓貼著青色的點，頭髮貼著紫色的點，衣服的邊照紅色的點；位置、大小、姿勢都不變。'
+                  '在它上面原地畫：人物的外輪廓、頭髮的外形、衣服的邊都照模型；位置、大小、姿勢都不變。'
                   '灰色的皮膚和臉換成這個人的臉和膚色，成品上不留任何點、灰色或模型的表面'),
          '貼圖底圖': ('已經畫好的照片貼到模型上，從這張照片的相機看到的樣子；灰色是沒有顏色的地方',
                   '在它上面原地畫：位置、大小、姿勢、衣服的邊都不變；灰色、接縫和雜點換成乾淨的皮膚或衣服')}
@@ -1722,9 +1722,8 @@ def sheet_words(req):
                 else:
                     imgs.append(('正面照 `01_000deg_front.jpg`', '膚色、亮度和臉的樣子照它；它的大小和角度不要照。'))
                     en.append(('The front photo `01_000deg_front.jpg`', 'skin, brightness and the look of the face as in it; not its size or angle.'))
-            for r, k in marks[:3 - len(imgs)]:
-                imgs.append((f'標記圖 `reference/{r}`', MARKS[k] + '。'))
-                en.append((f'Mark image `reference/{r}`', MARKS_EN[k] + '.'))
+            # the mark images (the hull's green line, the arms, the feet) are for review, not for the tool (2026-12-05:
+            # 「不需要再給它點點的這些圖」)
             key = {'模型底圖': 'whole_prompt', '貼圖底圖': 'pasted_prompt'}.get(base[1]) if base else None
             items = [re.sub(r'（[^（）]*信心[^（）]*）$', '', w.strip()) for w in whats]
             problem = '；'.join(dict.fromkeys(items))
@@ -1762,7 +1761,8 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None):
             n = os.path.splitext(f)[0]
             if not (n == 'top' or n.split('_')[0] in ('el30', 'low20') or (n in guides.FULL.values() and (int(n[3:6]) % 90 or guides.model_only()))):
                 continue
-            pic, share = guides.pasted_guide(photos, n, stance, os.path.join(req, 'shape_cache'))
+            with guides.plain():                       # the model's picture alone: the points are for review
+                pic, share = guides.pasted_guide(photos, n, stance, os.path.join(req, 'shape_cache'))
             if pic is None:
                 continue
             os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
