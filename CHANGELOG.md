@@ -4,6 +4,16 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 背面、側面的底圖也交乾淨的模型圖（body3d 2.66.46，2026-12-05）
+
+- **問題**：Gemini avatar_001 v179 拉到 2.66.45 後重畫左側面，guides.md 交出去的第 1 張還是有點的 `03_090deg_left_guide.png`。上面有藍綠色的點、紅色的衣服邊、紫色的頭髮線，還有 head top、floor、axis 三條規格線。乾淨的 `_tool.png` 只給模型底圖、貼圖底圖、放大圖、正面那幾種底圖做，側面（`lines`）和背面（`exact`）沒有做。人說「第一張就是可以100% match 的模型圖」「不需要再給它點點」。
+- **修正**：
+  - `guides.make`：`lines`、`exact` 兩種底圖也另存 `<照片>_tool.png`，交出去的是它。
+  - `guides.plain()`：連規格線（`_hline`、`_vline`）也不畫。
+  - 那一張的話改成「底圖：模型圖，這個人物的模型從這張照片的相機看到的樣子，身體的外形、位置、大小、姿勢、頭髮和衣服的邊都照它」，英文同步。
+- **驗證**：在 Gemini v178 的複本上重做左側面的底圖：`_tool.png` 只剩模型（沒有點、沒有線），guides.md 交的是它。
+- **測試**：`test_three_images_for_a_photo_and_the_front_photo_is_never_let_through`（背面、側面的第 1 張是 `_tool.png`）、`test_every_drawing_sent_back_is_kept_with_what_it_was_drawn_from`（打包的輸入是 `_tool.png`）。
+
 ## 依賴：跑過的版本也先照階段量，前面改了後面就先重畫（body3d 2.66.45，2026-12-05）
 
 - **問題**：Gemini avatar_001 v177：next_step 叫它重畫左側面（它照的背面在 v171 重畫過，依賴），它直接跑了 `run_all`；下一步只看關卡的結果，叫它重畫 4 張放大圖（v178），左側面一直沒有重畫。修圖單那一輪本來就是直接跑 `run_all`，不經過分段量，所以依賴在跑過之後就不會再被量到。人選了決定 29 A：「照現在的規則：前面改了，後面全部跟著重畫」。
