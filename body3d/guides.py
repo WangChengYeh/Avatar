@@ -1892,6 +1892,32 @@ def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
             '**中文翻譯（給人 review，不要交給生圖工具）：**\n\n```text\n' + '\n'.join(zh + ['', TOOL_DONT]) + '\n```')
 
 
+def camera_of(name):
+    """(zh, en) where the camera of the photo `name` stood, as scene_words says it, or None for a picture that is not a
+    photo of the set (the person, 2026-12-06: 「要寫給生圖的文字：描述這張圖的相機位置，讓他做為要生成新相機位置的參考圖」)"""
+    b = os.path.splitext(os.path.basename(name))[0]
+    for pre in ('ref_',):
+        b = b[len(pre):] if b.startswith(pre) else b
+    for suf in ('_to_improve',):
+        b = b[:-len(suf)] if b.endswith(suf) else b
+    if b == 'top':
+        return '相機在她的正上方，垂直往下拍', 'the camera directly above her, looking straight down'
+    try:
+        angle = int(b.split('_')[1][:3]) if b.startswith(('head_', 'el30_', 'low20_')) else int(b[3:6])
+    except (ValueError, IndexError):
+        return None
+    if angle not in SIDE_WORD or not (b in FULL.values() or b.startswith(('head_', 'el30_', 'low20_'))):
+        return None
+    side, side_en = SIDE_WORD[angle]
+    if b.startswith('head_'):
+        return f'相機在她的{side} {angle}°，和頭同高，平視，拉近到頭佔滿畫面', f'the camera {side_en} her, at head height, level, moved in until the head fills the frame'
+    if b.startswith('el30_'):
+        return f'相機在她的{side} {angle}°，升高到比頭還高，往下 30° 看', f'the camera {side_en} her, raised above the head, looking 30 degrees down'
+    if b.startswith('low20_'):
+        return f'相機在她的{side} {angle}°，降到接近地面，往上 20° 看', f'the camera {side_en} her, lowered near the floor, looking 20 degrees up'
+    return f'相機在她的{side} {angle}°，和身體的一半同高，平視', f'the camera {side_en} her, at half her height, level'
+
+
 def scene_words(n):
     """the words that go to the image tool with photo `n`: the one studio (person, light, camera, where each is and
     which of them moves) and where this photo's camera stands in it"""
@@ -2909,6 +2935,16 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                          for i, (path, what) in enumerate(hand[n])]
                 shown_en = [(('Base image ' if i == 0 else 'Image ') + f'`{os.path.basename(path)}`', use_en(hair_words(worn_words(what))))
                             for i, (path, what) in enumerate(hand[n])]
+                # each photo handed with it says where its camera stood, so the tool takes it as the reference for this
+                # photo's camera (the person, 2026-12-06: 「描述這張圖的相機位置，讓他做為要生成新相機位置的參考圖」: the
+                # tilted photos of both executors were drawn as their level photo, Gemini avatar_001 v182, ChatGPT v160)
+                here = camera_of(n)
+                for i_ in range(1, len(shown)):
+                    cam = camera_of(hand[n][i_][0])
+                    if cam and here:
+                        shown[i_] = (shown[i_][0], f'（這張的{cam[0]}；這一張要畫的是{here[0]}：照它的樣子，畫成這一張相機看到的）' + shown[i_][1])
+                        shown_en[i_] = (shown_en[i_][0], f'(photographed with {cam[1]}; this photo is taken with {here[1]}: '
+                                        'the reference for the person as seen from that camera, to be drawn as this camera sees her) ' + shown_en[i_][1])
                 if canvas and shown:
                     # the match is in pixels on the canvas the tool draws on (the person, 2026-12-06: 「ChatGPT 會有畫布大小不
                     # 一樣的問題，所以我們是以pixel 為單位定義match 模型圖，text input 要把這個描述清楚」)

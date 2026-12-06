@@ -4,6 +4,12 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 參考照片寫明它的相機位置（body3d 2.66.71，2026-12-06）
+
+- **找到的**：兩個執行者的俯仰角都照第 2 張（同角度的平視照）畫：人物大小、手臂都是平視的，沒照底圖的低／高角度（Gemini 在模型的輪廓外 12–18 %；ChatGPT 沒過 70 次）。
+- **人說**：「要寫給生圖的文字：描述這張圖的相機位置，讓他做為要生成新相機位置的參考圖」（決定 36）。
+- **做法**：交給生圖工具的每一張參考照片（不是底圖）前面加一句：這張是用什麼相機拍的（`guides.camera_of`：方位角度、高度、平視／往上 20°／往下 30°），這一張要畫的相機在哪裡；照它的樣子，畫成這一張的相機看到的。例：「photographed with the camera directly in front of her, at half her height, level; this photo is taken with the camera directly in front of her, lowered near the floor, looking 20 degrees up」。
+
 ## 畫布大的生圖工具：交給它的話寫明像素對像素（body3d 2.66.70，2026-12-06）
 
 - **人說**：「ChatGPT 會有畫布大小不一樣的問題，所以我們是以pixel 為單位定義match 模型圖，text input 要把這個描述清楚？」
