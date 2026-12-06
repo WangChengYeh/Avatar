@@ -22,21 +22,23 @@
 - 人在對話裡的指令先做，再做例行的事。
 - 指令 `redraw-all-2026-12-06`（兩個執行者都是）：33 張從 1.1 正面照開始全部重畫，係數直接用 1。
 - 一輪一次複核（2.66.57–2.66.65）：正面照 → 背面照 → 兩張側面照，畫好之後模型的頭髮照它們微調（`follow`），Claude 看照片和微調後的模型，一次放行（`round_ok`）或退回（`round_redo`）；放行後這四張和模型一起鎖住，一輪中間不調模型。
+- 微整型（模型小改、照片不重畫）用 `orders.json` 的 `relink`：照片的依賴改連到新模型，凍結的也一起改（2.66.100、2.66.102）。
+- 每個 avatar 最新的模型在 `body3d/model_locks/`，Claude 每次例行檢查同步。
 - 臉是模型的臉（`body3d/model_face.py`，上限 0.6，有耳朵）；頭髮是模型的，照照片調（build 的 `hair_fit`）。Claude 看五個角度的對照圖、模型本身、上色後的成品，三樣都過才鎖。
 - 交給生圖工具的話：線條只照模型圖、100% 一樣；每張圖寫明是第幾張、長什麼樣、相機在哪裡；重畫就是完全重畫，不交上一次畫的那張（2.66.67）。俯仰角照片的第 1 張寫「相機位置和角度是對的」，第 2、3 張寫「是錯的，要用第一張的」（2.66.82）。
 - ChatGPT 的生圖工具只出 1254 × 1254：指令寫 `tool_size: 1254`，交出去的圖由程式整張放大成 1254，畫好用 `photo_size.py --scale` 整張縮回 1024，話裡不寫像素大小（2.66.81，決定 38）。Gemini 直接出 1024。
 - 沒過檢查的照片打包上雲端硬碟（`vNNN/fails/`：話、輸入的圖、畫出來的圖、原因），Claude 每次看；同一種失敗很多次就在 `orders.json` 寫 `hold` 先停那個執行者，看過再拿掉。
 - **兩個執行者會自己停**。每次看訊息順便看機器上有沒有 `next_step` 在跑、`message/` 有沒有進度。超過 40 分鐘沒有訊息、程式也沒在跑：ChatGPT 由 Claude 用 computer use 叫醒；Gemini 用 Chrome 看 Antigravity Remote Control，叫不醒就告訴人去哪個工具、貼哪一句 `/goal`（[runbook](Agent-Runbook.md)，`CLAUDE.md` 第 10 節）。
 
-- **Gemini avatar_001**（Antigravity，工作區 `~/Documents/Claude/avatar-run/gemini/avatar_001`，Claude 只讀，`model_lock.json` 例外，舊的都留著 `model_lock_before_*.json`）：v183，正面、背面、側面放行了，畫到 1.7 俯仰角。2.66.82 之後俯仰角不再照抄同角度的水平照（之前 13 次都是），輪廓外從 12–18 % 降到 4 % 左右。Release 0.5（係數 2）是最新的發行版。
-- **ChatGPT avatar_001**（ChatGPT 的「工作」，工作區 `~/Documents/ChatGPT/avatar-run/chatgpt/avatar_001`）：v160 畫完 33 張、跑完四道關卡（第 1 關 FAIL 26），v161 照修圖單重畫。用 1254 流程畫的 el30_270 大小對了；之前畫的 low20_270（寬 +21 %）、low20_090（+15 %）是放寬門檻才過的，要照新流程重畫。
+- **Gemini avatar_001**（Antigravity，工作區 `~/Documents/Claude/avatar-run/gemini/avatar_001`，Claude 只讀，`model_lock.json` 例外，舊的都留著 `model_lock_before_*.json`）：v195 跑完（第 1 關 0 FAIL、第 2 關 7 FAIL），照修圖單重畫 head_000deg、head_045deg 放進 v196（2026-12-07 生圖額度用完，約 06:50 回來）。模型的嘴調成微笑（決定 48 A，`relink`），照片不重畫。Release 0.7 是最新的發行版；人要 v196 跑完再做一版（Release 0.8），過不過都做。
+- **ChatGPT avatar_001**（ChatGPT 的「工作」，工作區 `~/Documents/ChatGPT/avatar-run/chatgpt/avatar_001`）：v173 一輪第一次退回（長相不是她：那一版沒有長相表，2.66.101 修了），重畫的一輪 2026-12-07 放行（`round_ok`），模型照新正面照配合過、頭髮照四張調過；接著畫斜角。臉還是 c7＋耳朵，要等這一版五張頭部放大圖畫好再照它們調。
 
 ### 下一步（照這個順序）
 
-1. **俯仰角照片**：看兩個執行者照 2.66.81–82 畫的俯仰角收不收斂。同一種失敗一直出現就 `hold`，看 fail 包再決定。ChatGPT 的 low20_270、low20_090 要重畫（等它回 0388：那兩張有沒有用到 1254 的圖）。
+1. **Gemini v196 跑完就做 Release 0.8**（人：「Gemini 跑完，再release 一次」），寫 REVIEW.md、告訴人。第 2 關「全身／頭部一致性」三個角度都偏同一個方向（上下約 -4 到 -5 px），可能是檢查本身的偏差：v196 還一樣，就在凍結的照片上修檢查（扣掉共同的偏移），小測試過了合併，前後對照圖給人看。
 2. **四道關卡過了**：Claude 看成品（五個角度的對照圖、模型、上色後的成品），做發行版、寫 REVIEW.md、告訴人，不等人。
 3. **側臉偏白、五官淡**（兩個人物都有）：主因是形狀對不上（照片的側臉在模型前面約 2 公分，眼睛和嘴被貼到臉頰上）。整組重畫完重建後再看；還偏白，再查 `whopaints.py`、`bake33.py`。
-4. **頭髮和耳朵的配法不在 repo**：本機 `~/Documents/Claude/runs/hairfit/`、`runs/facefit/chatgpt/ears.json`。要給別的人物用，先搬進 repo。
+4. **頭髮和耳朵的配法、模型同步工具不在 repo**：本機 `~/Documents/Claude/runs/hairfit/`、`runs/facefit/chatgpt/ears.json`、`~/Documents/Claude/tools/lock_sync.py`（同步 `body3d/model_locks/`）。要給別的人物用，先搬進 repo。
 5. **鎖模型的把關還沒接上程式**：`face_points.review_gaps` 寫好了，`next_step` 鎖模型時還不會要那張對照圖和 Claude 的 review；每一輪的擬合由 Claude 手動跑 `python body3d/model_face.py <work> <out.json> [起點.json] [輪數] [photos]`。
 6. **技術報告**：第 4 篇加一顆雷：頭髮放大後離開頭皮會被重建丟掉（2.66.16）；第 9 或 13 篇加：生圖工具照抄參考圖（俯仰角交回水平照的原樣，2.66.71–2.66.82）、生圖工具把圖整張放大（1254，2.66.75–2.66.81）。
 7. **交給生圖工具的話**：英文和中文是兩份各自寫的，改其中一份要記得改另一份（`USES_EN`、`FIX_WORDS`、`BASES_EN`、`MARKS_EN`）。
