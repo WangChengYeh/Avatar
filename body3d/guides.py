@@ -2719,14 +2719,16 @@ def stale_photos(P, deps, model_key, depend=True, guide=None, also=(), frozen=()
     every photo drawn from one of those (the person, 2026-12-05: 「depend 的 depend 也要自動加入」). A record from
     before the model counted gets it filled in, not sent back. relink: a small tweak of the model (微整型) that keeps
     the photos: the photo is taken as drawn on the model and the guide of now, its record re-linked to them, nothing
-    sent back for the model or the guide (the person, 2026-12-07: 「微整型的時候，不重畫照片，只修正照片的依賴」); a
-    source photo drawn again still sends it back"""
+    sent back for the model or the guide (the person, 2026-12-07: 「微整型的時候，不重畫照片，只修正照片的依賴」), the
+    frozen photos re-linked too; a source photo drawn again still sends it back"""
     out = {}; mine = tracked(depend, P); code = code_key() if guide else None
     # a photo Claude released with the model (frozen) is never drawn again, so it sends nothing down either: ChatGPT
     # avatar_001 v160 (2026-12-06) redrew its back diagonals every round "drawn from the back and the side, changed
     # since", the released back and sides marked stale by the model tuned after the round and dropped only afterwards
     for n in ALL:
-        if n not in mine or n in frozen:
+        # relink re-links the frozen photos too: they may be unfrozen later (the person, 2026-12-07: 「7 張是已凍結的照片，
+        # relink 也要改依賴，因為之後可能凍結會改變」); they are still never sent back
+        if n not in mine or (n in frozen and not relink):
             continue
         rec = deps.get(n)
         if not rec or not P.has(n) or rec.get('self') != P.digest(n):
@@ -2748,7 +2750,7 @@ def stale_photos(P, deps, model_key, depend=True, guide=None, also=(), frozen=()
                     rec['model'] = model_key
                 else:
                     moved.append('模型')
-        if moved:
+        if moved and n not in frozen:
             out[n] = moved
     grew = True
     while grew:                                        # what was drawn from a photo to draw again is drawn again too,
