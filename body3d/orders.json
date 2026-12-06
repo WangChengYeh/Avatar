@@ -111,7 +111,7 @@
         "expression/units/asian/mouth-retraction": 0.35,
         "head/head-invertedtriangular": 0.332,
         "chin/chin-triangle": 0.6,
-        "expression/units/asian/mouth-corner-puller": 0.45,
+        "expression/units/asian/mouth-corner-puller": 0.7,
         "ears/l-ear-scale-incr": 0.79,
         "ears/r-ear-scale-incr": 0.79,
         "ears/l-ear-scale-vert-decr": 0.723,
@@ -123,7 +123,8 @@
         "ears/l-ear-wing-decr": 0.183,
         "ears/r-ear-wing-decr": 0.183,
         "ears/l-ear-lobe-incr": 0.094,
-        "ears/r-ear-lobe-incr": 0.094
+        "ears/r-ear-lobe-incr": 0.094,
+        "expression/units/asian/mouth-upward-retraction": 0.2
       },
       "ears_why": "決定 24 A（人在控制台選的）：r1 的臉不動，只調耳朵（正面頭部放大圖裡耳朵的外緣，5.0 → 4.1 mm）。Claude 看過五個角度的對照圖、模型本身、上色後的成品（v163 在本機重建，第 4 關 8 FAIL 和原本一樣）。"
     },
@@ -146,7 +147,9 @@
     "redraw_why": "人（2026-12-06）：「全身有露牙嗎？」「所以就是修45 / 315 全身要露牙，還有放大4倍照」。45°、315° 全身照和它們的頭部放大圖重畫成和正面照一樣露齒的微笑（PR 434，2.66.96：交給生圖工具的話第 7 條）；照它們畫的照 depend 跟著重畫。放行的正面、背面、兩張側面（round_ok）不動。",
     "low20_180_why": "決定 46 A（人 2026-12-06 在對話裡說「Go」）：PR 429（2.66.93）low20_180deg 的第 2 張改交 head_180deg，不再交平視的背面照。",
     "expression_why": "人（2026-12-06）：決定 43 取消（不全部改成閉嘴）；之後說「45 / 315 全身要露牙，還有放大4倍照」：表情統一成正面照的露齒笑，只重畫沒有放行的照片。",
-    "settled_why": "Claude（2026-12-07）：0674 回報的 head_000deg：PR 437（2.66.99）分段跑的第 1 關過了不再鎖住照片，暫停拿掉；next_step 會照分段的檢查列出要重畫的（head_000deg 在裡面）。"
+    "settled_why": "Claude（2026-12-07）：0674 回報的 head_000deg：PR 437（2.66.99）分段跑的第 1 關過了不再鎖住照片，暫停拿掉；next_step 會照分段的檢查列出要重畫的（head_000deg 在裡面）。",
+    "relink": "smile-2026-12-07",
+    "relink_why": "決定 48 A（人在控制台選的）：模型的嘴調成微笑（嘴角上揚 0.45 → 0.7、上唇微抬 0.2），照片不重畫，只修正照片的依賴（人 2026-12-07：「微整型的時候，不重畫照片，只修正照片的依賴」；PR 2.66.100）。"
   },
   "chatgpt/avatar_001": {
     "do": "staged",

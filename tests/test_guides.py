@@ -1309,6 +1309,23 @@ def test_a_front_photo_on_a_dressed_model_is_as_tall_as_the_model(synth_set, tmp
     assert '規格' in height()['msg']
 
 
+def test_relink_keeps_the_photos_of_a_small_model_tweak(synth_set, tmp_path):
+    """the person, 2026-12-07: 「微整型的時候，不重畫照片，只修正照片的依賴」: the model changed a little (the mouth made a
+    smile) and the photos are kept: with relink their records are re-linked to the model of now, nothing is sent back,
+    and the next look without relink finds nothing either; a photo drawn again still sends its dependents back"""
+    photos = some(synth_set, tmp_path / 'p')
+    log = {}
+    assert g.status(photos, log, depend=True)['stage'] is None
+    P = g.Photos(photos); deps = log[g.DEPENDS]
+    assert g.FULL[90] in g.stale_photos(P, g.json.loads(g.json.dumps(deps)), 'smile model')     # without relink: sent back
+    assert g.stale_photos(P, deps, 'smile model', relink=True) == {}
+    assert all(r['model'] == 'smile model' for n, r in deps.items() if 'model' in r and n != g.FULL[0])
+    assert g.stale_photos(P, deps, 'smile model') == {}                        # re-linked: stays put afterwards
+    p = os.path.join(photos, g.FULL[90] + '.jpg')
+    cv2.imwrite(p, cv2.imread(p), [cv2.IMWRITE_JPEG_QUALITY, 90])           # a source drawn again
+    assert g.FULL[270] in g.stale_photos(P, deps, 'smile model', relink=True)
+
+
 def test_depend_draws_again_what_was_drawn_from_a_photo_drawn_again(synth_set, tmp_path):
     """the person, 2026-12-05: 「再加一個 depend，就是前面的有改就要更新」: once every stage passed, the left side photo is
     drawn again (here: the same picture saved again, other bytes); the photos drawn from it are drawn again too"""
