@@ -146,7 +146,7 @@
  },
  "chatgpt/avatar_001": {
   "do": "staged",
-  "go": "2026-12-06-front-words",
+  "go": "2026-12-06-v169-through",
   "go_why": "Claude 看了 STOP（v160 正面照 5 張）：後 4 張身體都對上模型，五官差 11.8–15.0 mm（門檻 9），5 張都畫了模型沒有的瀏海。是交給生圖工具的話不夠清楚（只說 make the front photo from it，瀏海只在括號裡），已改成「在模型圖上原地畫、沒有瀏海」（2.66.54）。照新的話再畫。",
   "id": "redraw-all-2026-12-06",
   "stance": true,
