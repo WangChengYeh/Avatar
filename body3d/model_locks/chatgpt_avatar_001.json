@@ -11,34 +11,34 @@
    "cupsize": 0.8525
   },
   "targets": {
-   "torso/measure-bust-circ-incr": 0.187,
-   "torso/measure-underbust-circ-decr": 0.172,
+   "torso/measure-bust-circ-incr": 0.496,
+   "torso/measure-underbust-circ-decr": 0.049,
    "torso/measure-waist-circ-incr": 1.0,
-   "torso/measure-hips-circ-incr": 0.318,
-   "hip/hip-scale-horiz-incr": 0.132,
-   "legs/l-upperleg-scale-horiz-incr": 0.222,
-   "legs/r-upperleg-scale-horiz-incr": 0.222,
-   "legs/l-upperleg-fat-incr": 0.359,
-   "legs/r-upperleg-fat-incr": 0.359,
-   "legs/l-lowerleg-scale-horiz-incr": 0.403,
-   "legs/r-lowerleg-scale-horiz-incr": 0.403,
-   "legs/l-lowerleg-fat-incr": 0.122,
-   "legs/r-lowerleg-fat-incr": 0.122,
-   "eyes/l-eye-trans-up": 0.052,
-   "eyes/r-eye-trans-up": 0.052,
+   "torso/measure-hips-circ-incr": 0.154,
+   "hip/hip-scale-horiz-incr": 0.512,
+   "torso/measure-waisttohip-dist-decr": 0.031,
+   "legs/l-upperleg-scale-horiz-incr": 0.517,
+   "legs/r-upperleg-scale-horiz-incr": 0.517,
+   "legs/l-upperleg-fat-incr": 0.593,
+   "legs/r-upperleg-fat-incr": 0.593,
+   "legs/l-lowerleg-scale-horiz-incr": 1.0,
+   "legs/r-lowerleg-scale-horiz-incr": 1.0,
+   "legs/l-lowerleg-fat-incr": 0.154,
+   "legs/r-lowerleg-fat-incr": 0.154,
+   "eyes/l-eye-trans-down": 1.0,
+   "eyes/r-eye-trans-down": 1.0,
    "eyes/l-eye-trans-out": 0.6,
    "eyes/r-eye-trans-out": 0.6,
-   "eyes/l-eye-scale-incr": 1.0,
-   "eyes/r-eye-scale-incr": 1.0,
+   "eyes/l-eye-scale-decr": 0.29,
+   "eyes/r-eye-scale-decr": 0.29,
    "eyebrows/eyebrows-trans-up": 0.94,
-   "nose/nose-trans-up": 1.0,
-   "nose/nose-scale-vert-incr": 0.692,
-   "mouth/mouth-trans-up": 1.0,
-   "mouth/mouth-scale-horiz-incr": 0.191,
-   "chin/chin-height-decr": 1.0,
-   "head/head-scale-vert-incr": 1.0,
-   "head/head-scale-horiz-incr": 0.86,
-   "head/head-trans-down": 0.084,
+   "nose/nose-trans-down": 0.176,
+   "nose/nose-scale-vert-incr": 1.0,
+   "mouth/mouth-scale-horiz-incr": 0.254,
+   "chin/chin-height-incr": 0.145,
+   "head/head-scale-vert-incr": 0.833,
+   "head/head-scale-horiz-incr": 1.0,
+   "head/head-trans-up": 0.393,
    "chin/chin-width-incr": 0.082,
    "chin/chin-jaw-drop-incr": 0.104,
    "chin/chin-bones-incr": 0.024,
@@ -111,18 +111,18 @@
     "bottom": "#454449"
    },
    "hair_fit": {
-    "scale": 1.05,
+    "scale": 1.0875,
     "shift_mm": [
      0.0,
-     -7.5,
-     3.0
+     -6.75,
+     -1.5
     ],
     "bun_mm": [
      0.0,
-     -10.5,
-     0.0
+     -13.5,
+     10.5
     ],
-    "bun_scale": 0.825,
+    "bun_scale": 0.865,
     "hold_mm": [
      40,
      90
@@ -131,22 +131,22 @@
     "bun_depth": 1.4
    }
   },
-  "fitted_to": "3e399f496466",
+  "fitted_to": "176b52f97b5a",
   "face": "c7+ears"
  },
  "hair_fit": {
-  "scale": 1.05,
+  "scale": 1.0875,
   "shift_mm": [
    0.0,
-   -7.5,
-   3.0
+   -6.75,
+   -1.5
   ],
   "bun_mm": [
    0.0,
-   -10.5,
-   0.0
+   -13.5,
+   10.5
   ],
-  "bun_scale": 0.825,
+  "bun_scale": 0.865,
   "hold_mm": [
    40,
    90
@@ -322,11 +322,68 @@
     "bun_depth": 1.4
    },
    "at": "2026-12-06T06:17:28+08:00"
+  },
+  {
+   "key": "round",
+   "version": 173,
+   "digest": "2e0248f887ab,b83cab042cf4,fb9403def6bb,44e2de44e8eb",
+   "before": 0.9338,
+   "after": 0.9441,
+   "fit": {
+    "scale": 1.0575,
+    "shift_mm": [
+     0.0,
+     -6.75,
+     1.5
+    ],
+    "bun_mm": [
+     0.0,
+     -15.0,
+     3.0
+    ],
+    "bun_scale": 0.905,
+    "hold_mm": [
+     40,
+     90
+    ],
+    "bun_turn_deg": 0.0,
+    "bun_depth": 1.4
+   },
+   "at": "2026-12-06T17:41:36+08:00"
+  },
+  {
+   "key": "round",
+   "version": 173,
+   "digest": "176b52f97b5a,a25a1174cbfe,472ccd01d4cf,49263e58478f",
+   "before": 0.9402,
+   "after": 0.9477,
+   "fit": {
+    "scale": 1.0875,
+    "shift_mm": [
+     0.0,
+     -6.75,
+     -1.5
+    ],
+    "bun_mm": [
+     0.0,
+     -13.5,
+     10.5
+    ],
+    "bun_scale": 0.865,
+    "hold_mm": [
+     40,
+     90
+    ],
+    "bun_turn_deg": 0.0,
+    "bun_depth": 1.4
+   },
+   "at": "2026-12-07T05:11:33+08:00"
   }
  ],
  "released": {
-  "front_ok": "3e399f496466",
-  "back_ok": "1193fd59df56"
+  "front_ok": "176b52f97b5a",
+  "back_ok": "1193fd59df56",
+  "round_ok": "176b52f97b5a,a25a1174cbfe,472ccd01d4cf,49263e58478f"
  },
- "version": 160
+ "version": 173
 }
