@@ -4,6 +4,11 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 模型五個方向那張：話裡寫明它是縮小的，不能像素對齊（body3d 2.66.79，2026-12-06）
+
+- **人說**：「這一張reference text input 寫是有縮放, 不能pixel match」。
+- **做法**：交給生圖工具的話裡，這一張的說明加上「這張是縮小後五個方向排在一起，比例和底圖不一樣：不可以一個像素對一個像素地照它」（英文 "It is scaled down to fit five views in one picture, not at the base image's scale: do not match it pixel for pixel"）；guides.md 對這張的說明也改掉「每一格和照片一樣大（1:1）」。
+
 ## 模型五個方向那張不留外圍（body3d 2.66.78，2026-12-06）
 
 - **人說**：「不需要留外環」。
