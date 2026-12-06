@@ -4,6 +4,14 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 文件：Claude 怎麼看、怎麼叫醒執行者（body3d 2.66.80，2026-12-06）
+
+- **人說**：「文件要更新，包含如何管理其他agent」。
+- **CLAUDE.md 第 10 節**加「看執行者、叫醒執行者」：ChatGPT 由 Claude 用 computer use 在它的對話送一句叫醒（computer use 只做這件事）；Gemini 用 Claude in Chrome 開 Antigravity Remote Control 看它；叫不醒才請人貼 `/goal`。給執行者做事還是只用 `orders.json`。
+- `docs/Communication.md` 加一條線「Claude → 執行者（只看、只叫醒）」；`Handoff.md`、`Agent-Setup.md`（人要先做的一次設定）跟著改。
+- 規則第 8 條（Agent-Runbook、AGENTS.md、GEMINI.md、next_step）：拿掉「重畫時第 3 張是要改善的那一張」（2.66.67 起重畫不交上一次畫的），加上「每張圖的像素和要畫的大小都寫在英文那段裡」（2.66.76）。
+- `glossary.md`：模型的五個方向是一張 1024 × 1024、縮小排在一起，不能像素對齊（2.66.77–2.66.79）。
+
 ## 模型五個方向那張：話裡寫明它是縮小的，不能像素對齊（body3d 2.66.79，2026-12-06）
 
 - **人說**：「這一張reference text input 寫是有縮放, 不能pixel match」。

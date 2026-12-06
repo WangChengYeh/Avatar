@@ -265,6 +265,10 @@
 - **需要人動手的事，你先講，給步驟**（2026-12-02）。回覆裡寫「要你做的事」：編號的步驟、確切的資料夾、要貼的那一句 `/goal`（[docs/Agent-Runbook.md](docs/Agent-Runbook.md#啟動一句-goal第一次交給-agent-時)）。沒有就說「不用動」。
   - 每次看完訊息，看執行者還在不在跑：機器上有沒有 `next_step`、`message/` 超過半小時有沒有進度訊息。停了就馬上講。
   - Gemini 在 Antigravity（程式資料夾 `gemini/Avatar`），ChatGPT 在 ChatGPT 的「工作」（程式資料夾 `avatar`）。
+- **看執行者、叫醒執行者**（2026-12-06）。給執行者做事還是只用 `orders.json`（第 4 節）；對它的對話框說話只為了兩件事：看它在做什麼、它停了叫它繼續。
+  - **ChatGPT：Claude 自己用 computer use 叫醒**（人：「Computer use is only used to wake up ChatGPT agent」：computer use 只做這件事）。App 是「ChatGPT」（bundle `com.openai.codex`），用背景的 `app_*` 工具，不搶人的螢幕。在它那個 avatar 的對話（avatar_001 是「avatar agent 2」）的輸入框打「git pull，然後繼續照 Agent-Runbook 反覆跑 next_step，照它印的做」，按 Return 送出，再截一張圖確定它在跑。輸入框回報「Not confirmed」時先截圖看字有沒有進去，不要重打。送完 `app_release`。
+  - **Gemini：用 Claude in Chrome 看 Antigravity Remote Control**（人：「你可以使用chrome 看到Gemini agent」）。網址 `https://antigravity.google.com`，點左邊釘選的那個 avatar 的對話（avatar_001 是「avatar agent 3」），看它最後在做什麼。要先由人在 Antigravity 開 Remote Control（`Cmd+,` → Application → Enable Remote Control），用同一個 Google 帳號登入。從網頁送一句給它還沒試過：Gemini 停了照下一條告訴人。
+  - 叫不醒（app 打不開、Remote Control 沒開、額度用完）：告訴人去哪個工具、哪個資料夾、貼哪一句 `/goal`，在控制台加一則 `todo`。
   - 不要等人來問，也不要回一段「什麼情況要做」的分析。
 - **自己決定、事後告訴人的**：合併 PR（第 7 節）、放寬修不出來的門檻（第 6 節）、STOP 之後的 go（3.2）、正面照放行（3.1）、往下一級（3.3）。
 - **要先問人的**：產品上的決定、要動規格、加檢查或規矩或步驟、刪除東西、動到 repo 以外的事、把只在本機的東西放進公開 repo。

@@ -10,6 +10,7 @@
 | 執行者 → Claude | **訊息** | 執行者 | Claude，每 10 分鐘 | 雲端硬碟 `avatar/<執行者>/<avatar>/message/` |
 | 人 ↔ Claude | **控制台** | 兩邊 | 兩邊 | claude.ai 的成品頁「Avatar 控制台」 |
 | 人 → 執行者 | 對話框 | 人 | 執行者 | 執行者自己的工具（Antigravity、ChatGPT 的工作） |
+| Claude → 執行者（只看、只叫醒） | 對話框 | Claude | 執行者 | ChatGPT 的 app（computer use）；Antigravity Remote Control（Chrome） |
 
 ## 一、Claude → 執行者：指令檔
 
@@ -60,6 +61,13 @@
 - 不彈視窗，不等人：問了之後繼續做別的。
 
 **程式**：`dashboard/decisions/index.html`。資料在頁面自己的三組：`avatars`、`decisions`、`releases`。
+
+## 三之一、Claude 看執行者、叫醒執行者
+
+- 只做兩件事：看它在做什麼、它停了叫它繼續（「git pull，然後繼續照 Agent-Runbook 反覆跑 next_step」）。要它做別的事還是寫 `orders.json`。
+- ChatGPT：Claude 用 computer use 在 ChatGPT 的 app 那個 avatar 的對話送一句（computer use 只做這件事）。
+- Gemini：Claude 用 Chrome 開 Antigravity Remote Control（`https://antigravity.google.com`）看它的對話。
+- 細節在 `CLAUDE.md` 第 10 節。
 
 ## 四、人 → 執行者
 

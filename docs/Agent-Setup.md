@@ -98,7 +98,8 @@ Claude Code 進到 repo 會讀 [`CLAUDE.md`](../CLAUDE.md)，裡面有一條：�
 
 人定的（2026-12-02：「Claude 要給人指令，人 setup」）：**需要人動手的事，由負責人先講，給編號的步驟、確切的資料夾和要貼的那一句；人不用自己去問。** 例如：
 
-- 一個執行者超過半小時沒有進度訊息、機器上也沒有 `next_step` 在跑：它那一輪結束了。負責人告訴人「到哪個工具、哪個資料夾、貼哪一句 `/goal`」。
+- 一個執行者超過半小時沒有進度訊息、機器上也沒有 `next_step` 在跑：它那一輪結束了。負責人先自己叫醒（ChatGPT 用 computer use 在它的對話送一句；Gemini 用 Chrome 開 Antigravity Remote Control 看它，見 `CLAUDE.md` 第 10 節），叫不醒才告訴人「到哪個工具、哪個資料夾、貼哪一句 `/goal`」。
+- 要讓負責人看得到、叫得醒執行者，人先做一次：在 Claude 的桌面 app 允許 computer use 控制「ChatGPT」這個 app；在 Antigravity 開 Remote Control（`Cmd+,` → Application → Enable Remote Control）並在 Chrome 的 Claude 擴充功能登入。
 - 合併的東西要在人的機器上做一件事（改一個環境變數、登入一個連結器）。
 - 沒有要人做的事，也照實說「不用動」。
 

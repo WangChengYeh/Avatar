@@ -33,7 +33,7 @@
 - **ChatGPT avatar_001**（ChatGPT 的「工作」，工作區 `~/Documents/ChatGPT/avatar-run/chatgpt/avatar_001`）：
   - 臉 c7＋耳朵，頭髮 `hair_fit`＋`bun_depth` 1.4（PR 362）。v151–v155 在係數 1 跑完 5 輪，go 已給，模型換了要它 git pull。
   - 指令還是 `face-c7-stages-1-5-2026-12-04`：俯視和 16 張俯仰角是 keep（舊模型畫的，只量不重畫）。要不要和 Gemini 一樣只留正面照，問人（控制台）。
-- **兩個執行者會自己停**。每次看訊息順便看機器上有沒有 `next_step` 在跑、`message/` 有沒有進度。超過 40 分鐘沒有訊息、程式也沒在跑，就告訴人去哪個工具、貼哪一句 `/goal`（[runbook](Agent-Runbook.md)）。
+- **兩個執行者會自己停**。每次看訊息順便看機器上有沒有 `next_step` 在跑、`message/` 有沒有進度。超過 40 分鐘沒有訊息、程式也沒在跑：ChatGPT 由 Claude 用 computer use 叫醒；Gemini 用 Chrome 看 Antigravity Remote Control，叫不醒就告訴人去哪個工具、貼哪一句 `/goal`（[runbook](Agent-Runbook.md)）。做法在 `CLAUDE.md` 第 10 節「看執行者、叫醒執行者」。
 
 ### 下一步（照這個順序）
 
