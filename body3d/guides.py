@@ -1739,8 +1739,9 @@ USES_EN = [
     ('同角度的全身照（最接近的、之前畫好的圖）', 'the full-body photo of the same angle (the nearest drawing made before): '
      "this person's face, skin, hair colour and strands at this angle as in it; it is a full-body photo: not its framing or "
      'size, those follow the base image (draw the head only)'),
-    ('第 2 張疊上這一張的輪廓點', "Image 2 with the outline points of the base image laid on it: the coloured points are the base image's "
-     'outline, the person as the camera of this photo sees her. How to change it: take the person of Image 2 and move her outline '
+    ('第 2 張疊上這一張的輪廓點', "Image 2 with the base image laid over it half transparent, and the base image's outline points on top: "
+     "the coloured points and the see-through model are the base image's outline, the person as the camera of this photo sees "
+     'her. How to change it: take the person of Image 2 and move her outline '
      'from her own to the points. Go part by part (head, neck, shoulders, arms, chest, waist, hips, legs, feet): wherever her edge '
      'and the cyan points disagree, move that part onto the points (draw it in where the points lie inside, out where they lie '
      'outside, up or down where they are higher or lower); move the neckline, hem, waistband and trouser ends onto the red points; '
@@ -1923,8 +1924,9 @@ def looks_of(label, i):
     if '長相表' in f or 'look' in f:
         return '她的三塊照片拼在一起：放大的頭、上衣、褲子', 'three crops of her photo in one picture: the enlarged head, the top, the trousers'
     if f.endswith('_overlay.jpg'):
-        return ('她的真人全身照片，上面疊著一排排彩色的點（青色、紅色、紫色）',
-                'a real full-body photo of her with rows of coloured points (cyan, red, purple) laid on it')
+        return ('她的真人全身照片和灰色的模型半透明地疊在一起，上面有一排排彩色的點（青色、紅色、紫色）',
+                'a real full-body photo of her and the grey model laid over each other half transparent, with rows of coloured '
+                'points (cyan, red, purple) on top')
     if f.startswith('head_') or '_head_' in f:
         return '她的頭的真人照片，頭佔滿畫面', 'a real photo of her head, filling the frame'
     return '她的真人全身照片', 'a real full-body photo of her'
@@ -2927,10 +2929,13 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             if lv_ is not None and clean is not None and clean.shape == im.shape:
                                 lv_ = cv2.resize(lv_, (im.shape[1], im.shape[0]), interpolation=cv2.INTER_AREA) if lv_.shape[:2] != im.shape[:2] else lv_.copy()
                                 dots_ = np.abs(im.astype(int) - clean.astype(int)).max(axis=2) > 30
+                                # the base image laid over it, half transparent (the person, 2026-12-06: 「Input3 還要把input 1
+                                # 的圖透明疊在input2的上面」), then the points on top
+                                lv_ = cv2.addWeighted(lv_, 0.5, clean, 0.5, 0)
                                 lv_[dots_] = im[dots_]
                                 ov_ = os.path.join(os.path.abspath(out), f'{n}_overlay.jpg')
                                 cv2.imwrite(ov_, on_canvas(lv_, canvas), [cv2.IMWRITE_JPEG_QUALITY, 95])
-                                more.append((ov_, '第 2 張疊上這一張的輪廓點：彩色的點是第 1 張（底圖）的輪廓，就是從這一張的相機看到的樣子。'
+                                more.append((ov_, '第 2 張疊上這一張的輪廓點：第 2 張上面半透明地疊著第 1 張（底圖），再加上第 1 張的輪廓點；彩色的點和半透明的模型是第 1 張的輪廓，就是從這一張的相機看到的樣子。'
                                              '怎麼改：把第 2 張裡的人，從它自己的輪廓改成點的輪廓。頭、脖子、肩膀、手臂、胸、腰、臀、腿、腳一段一段看，'
                                              '人的邊和青色的點對不上的地方，就把那一段移到點上（點在裡面就收進來，點在外面就補出去，點比較高或比較低就跟著移）；'
                                              '衣服的領口、下襬、褲頭、褲腳移到紅色的點上；頭髮的外緣和髮髻移到紫色的點上。'
