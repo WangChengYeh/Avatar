@@ -822,6 +822,25 @@ def test_photos_gate_1_passed_are_not_sent_back_by_a_stage_check(tmp_path):
     assert ns.settled_photos(str(ws), 1, str(ws / 'v001' / 'photos')) == []     # nothing before it
 
 
+def test_a_staged_gate_1_settles_no_photo(tmp_path):
+    """Gemini avatar_001 v194 (2026-12-06): v193 passed gate 1 run with --staged (only what needs the whole set), and its
+    head_000deg, failing three stage items, was copied on as settled and never sent back"""
+    import json
+    ws = avatar(tmp_path)
+    ok = {'1 照片檢查': dict(FAIL=0, WARN=3, PASS=9)}
+    v1 = version(ws, 1, ok); version(ws, 2)
+    g = v1 / 'output' / 'gates.json'
+    d = json.loads(g.read_text()); ns.EASE = 1.0
+    for staged, settled in ((True, False), (False, True)):          # said by run_all since 2.66.99
+        g.write_text(json.dumps(dict(d, staged=staged)))
+        assert bool(ns.settled_photos(str(ws), 2, str(ws / 'v002' / 'photos'))) == settled
+    # older ones: staged from 2.66.92 on, when the version was drawn stage by stage
+    (v1 / 'guides').mkdir(exist_ok=True); (v1 / 'guides' / 'stage.json').write_text('{}')
+    for body3d, settled in (('2.66.95', False), ('2.66.91', True)):
+        g.write_text(json.dumps(dict(d, code=dict(body3d=body3d))))
+        assert bool(ns.settled_photos(str(ws), 2, str(ws / 'v002' / 'photos'))) == settled
+
+
 def test_a_retouch_sheet_hands_the_pasted_guide_of_a_diagonal(tmp_path, monkeypatch):
     """Gemini avatar_001 v093-v096 (2026-12-02): a diagonal was to be redrawn from a sentence about the back of the top;
     what came back was worse and four more photos failed. The sheet now carries the photo's pasted guide (the level
