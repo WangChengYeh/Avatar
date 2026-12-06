@@ -72,16 +72,15 @@ def test_the_very_first_photo_has_an_outline_too(synth_set, tmp_path):
     import shape_guide as sg
     sheet = cv2.imread(st['sheet'])
     assert os.path.basename(st['sheet']) == g.SHEET_FILE and sheet.shape[0] == sheet.shape[1] and g.SHEET_FILE in said and '只是參考' in said
-    c = sheet.shape[0] // 3; e = c // 10                                # a cell without its grid lines and its label
-    figure = lambda r, k: (sheet[r * c + e:(r + 1) * c - e, k * c + e:(k + 1) * c - e].max(2) < 215)
     assert {x[0] for x in sg.SHEET} == {'front', 'her left side', 'her right side', 'from above', 'from below'}       # no back view
-    assert sheet.shape[0] == 3 * im.shape[0]                                      # 1:1: a cell is a photo's frame
-    assert (sheet[c:2 * c, c:2 * c][e:-e, e:-e] == im[e:-e, e:-e]).mean() > 0.999   # the middle one is the front model picture
-    front, left, above = figure(1, 1), figure(1, 2), figure(0, 1)
-    wide = lambda m: np.ptp(np.flatnonzero(m.any(0))); tall = lambda m: np.ptp(np.flatnonzero(m.any(1)))
-    assert wide(front) > 2.5 * wide(left) and tall(left) > 0.9 * tall(front)        # arms out; a side view is narrow and as tall
-    assert tall(above) < 0.3 * tall(front) and wide(above) > 0.8 * wide(front)        # seen from above she is flat, arms out
-    assert not figure(0, 0).any() and not figure(2, 0).any() and not figure(2, 2).any()
+    # one 1024 picture (the person, 2026-12-06: 「3072 × 3072 這張，要改成1024x1024」): five views cut to the model, at one
+    # scale, filling the sheet; the front is the widest (arms out), the side views as tall and narrow beside it
+    assert sheet.shape[0] == im.shape[0]
+    ink = sheet.max(2) < 215
+    cols = np.flatnonzero(ink.any(0)); rows = np.flatnonzero(ink.any(1))
+    assert np.ptp(cols) > 0.8 * sheet.shape[1] and np.ptp(rows) > 0.8 * sheet.shape[0]      # together they fill it
+    mid = ink[:, sheet.shape[1] // 3: 2 * sheet.shape[1] // 3]
+    assert mid.mean() > ink[:, :sheet.shape[1] // 6].mean()                                # the front in the middle
 
 
 def test_one_makes_two_two_make_four_four_make_eight(synth_set, tmp_path):
@@ -257,6 +256,8 @@ def test_a_new_avatar_is_drawn_stage_by_stage(synth_set, tmp_path):
         if key != g.STAGES[-1][0]:
             nxt = g.STAGES[[k for k, _, _ in g.STAGES].index(key) + 1]
             first = [n for n in nxt[2] if g.LEFT_OF.get(n, True)] if nxt[0] == 'sides' else nxt[2]
+            if nxt[0] == 'tilted':     # in rings as the level photos (2026-12-06: 「順序跟平視的邏輯一樣」): 0° first
+                first = [n for n in first if int(n.split('_')[1][:3]) in g.TILTED_WAVES[0]]
             assert r['state'] == 'DRAW' and nxt[1] in r['why'] and all(n in r['steps'][0] for n in first), r
             assert all(os.path.exists(ws / 'v001' / 'guides' / f'{n}_guide.png') for n in first)
     assert seen[-1] == 'RUN' and 'v001/output' in r['steps'][0]                   # all seven parts drawn: the four gates

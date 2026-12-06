@@ -1076,6 +1076,14 @@
    "where": "畫照片 1.2–1.4",
    "what": "水平照的頭頂、腳底高度，對正面照"
   },
+  "stage.ROUND_CENTRE_FAIL": {
+   "limit": 10.0,
+   "unit": "mm",
+   "kind": "最多",
+   "factor": 1,
+   "where": "畫照片 1.2–1.3",
+   "what": "背面、兩張側面上下置中（頭頂含頭髮和腳底到上下邊緣一樣遠，和正面照一樣）"
+  },
   "stage.SPAN_FAIL": {
    "limit": 8.0,
    "unit": "%",
