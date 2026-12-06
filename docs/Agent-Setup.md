@@ -64,7 +64,7 @@ Claude Code 進到 repo 會讀 [`CLAUDE.md`](../CLAUDE.md)，裡面有一條：�
    uv run python -m pytest tests/test_guides.py tests/test_next_step.py tests/test_papers.py -q
    ```
 
-5. 設一個每 10 分鐘的定時檢查：看每個 avatar 的 `message/` 有沒有執行者的新訊息，沒有就什麼都不做。執行者放了訊息沒有人會被通知，全靠這個。
+5. 設一個每 10 分鐘的定時檢查：看每個 avatar 的 `message/` 有沒有執行者的新訊息，沒有就什麼都不做，也不回覆任何字。執行者放了訊息沒有人會被通知，全靠這個。
 6. 給它目標（Claude Code 的 `/goal`，或直接貼這一段）。最後一句讓它在等執行者或人時停下來：沒有它，`/goal` 的檢查每回覆一次就把它叫醒一次，對話裡會一直重複同樣的話（人，2026-12-04：「相同的事不用一直在提」「這個goal 也是文件寫的，修正他」）：
 
    ```text
