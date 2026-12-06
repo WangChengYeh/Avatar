@@ -226,11 +226,13 @@ def test_after_three_tries_the_item_grows_easier_and_no_photo_goes_through_unmet
         st = g.make(photos, out)
         res = st['results'] if st['stage'] == 4 else st['before'][3]['results']    # met: the part is behind it
         return st, {r['item']: r for r in res if r['photo'] == g.FULL[225]}
-    for dy in (45, 50, 55):
+    # each try 15 px from the last: 5 px apart they are the same picture to `unchanged` (grey difference 0.6 < 1.5),
+    # handed back undrawn and not a try
+    for dy in (45, 60, 75):
         st, rows = drawn(dy)
         assert st['stage'] == 4 and st['redo'] == [g.FULL[225]] and not st['waived'] and rows['頭頂的高度']['limit'] == g.ROW_FAIL
         assert g.make(photos, out)['stage'] == 4                                    # asking again is not another try
-    st, rows = drawn(60)                                                            # the fourth try: 1.2 times, still far off
+    st, rows = drawn(90)                                                            # the fourth try: 1.2 times, still far off
     assert st['stage'] == 4 and rows['頭頂的高度']['limit'] == round(g.ROW_FAIL * 1.2, 2) and rows['頭頂的高度']['grown'] == 1.2
     assert '放寬到 1.2 倍' in rows['頭頂的高度']['msg']
     px = g.front_lines(g.Photos(photos).mask(g.FULL[0]))['s'] / 1000                # px in a mm of these photos
@@ -307,11 +309,11 @@ def test_what_was_tried_on_a_photo_carries_into_the_next_version(synth_set, tmp_
     monkeypatch.setattr(g, 'shift_offset', lambda *a: None)   # no shift: the tries are what is tested
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'
     p1 = some(synth_set, str(ws / 'v001' / 'photos')); bad = os.path.join(p1, g.FULL[225] + '.jpg')
-    for dy in (45, 50, 55):
+    for dy in (45, 60, 75):                     # 15 px apart: closer, `unchanged` takes it for the same picture
         shutil.copyfile(os.path.join(str(synth_set), g.FULL[225] + '.jpg'), bad); moved(bad, dy=dy)
         ns.draw_step(str(ws), 1, p1, 'me')
     p2 = some(p1, str(ws / 'v002' / 'photos')); again = os.path.join(p2, g.FULL[225] + '.jpg')
-    shutil.copyfile(os.path.join(str(synth_set), g.FULL[225] + '.jpg'), again); moved(again, dy=60)
+    shutil.copyfile(os.path.join(str(synth_set), g.FULL[225] + '.jpg'), again); moved(again, dy=90)
     r = ns.draw_step(str(ws), 2, p2, 'me')
     st = json.load(open(ws / 'v002' / 'guides' / 'stage.json'))
     row = [x for x in st['results'] if x['photo'] == g.FULL[225] and x['item'] == '頭頂的高度'][0]
@@ -650,7 +652,8 @@ def test_every_photo_is_handed_over_with_the_photos_it_is_drawn_from(synth_set, 
     assert g.references(F[45], P) == [F[0], F[90], F[180]] and g.references(F[315], P)[0] == F[45]
     assert g.references('head_045deg', P)[0] == F[45] and 'head_000deg' in g.references('head_045deg', P)
     assert g.references('head_000deg', P) == [F[0]]
-    assert g.references('el30_135deg', P) == [F[135], F[0]] and set(g.references('top', P)) == {F[0], F[180], F[90], F[270]}
+    # a tilted photo's third image is its ring's photo of the level photo's main reference (decision 41, PR 420)
+    assert g.references('el30_135deg', P) == [F[135], 'el30_180deg'] and set(g.references('top', P)) == {F[0], F[180], F[90], F[270]}
     # only photos that are there: with the front photo alone the back photo has one reference
     photos = some(synth_set, tmp_path / 'p', [F[0]])
     assert g.references(F[90], g.Photos(photos)) == [F[0]]
