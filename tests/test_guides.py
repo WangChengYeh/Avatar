@@ -1624,5 +1624,7 @@ def test_the_tilted_rings_are_drawn_in_the_level_order_and_take_the_level_photos
         for a, b in main_ref.items():
             n = f'{r}_{a:03d}deg'
             assert g.tilted_source(n) == f'{r}_{b:03d}deg' == g.retouch_third(n), n
-            assert g.retouch_second(n) == g.FULL[a] and g.references(n, type('P', (), {'has': lambda s, x: True, 'image': lambda s, x: 1})())[:2] == [g.FULL[a], f'{r}_{b:03d}deg']
+            second = f'head_{a:03d}deg' if n in g.LEVEL_COPIED else g.FULL[a]     # decision 46 A: low20_180deg
+            assert g.retouch_second(n) == second and g.references(n, type('P', (), {'has': lambda s, x: True, 'image': lambda s, x: 1})())[:2] == [second, f'{r}_{b:03d}deg']
     assert g.TILTED_WAVES == ((0,), (180,), (90,), (270,), (45, 135, 225, 315))
+    assert g.LEVEL_COPIED == ('low20_180deg',)
