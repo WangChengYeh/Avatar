@@ -142,7 +142,7 @@
     "round_ok": "31c42137783d,ddf8036f667a,493fea28385c,9200f166992c",
     "round_ok_why": "Claude 複核 v182 一輪（正面、背面、兩張側面，四張畫好後模型照它們調過）：身體、上衣（高領口、背後的開孔、下緣）、褲頭都和模型重疊；沒有瀏海、頭髮往後梳成髮髻，四張的髮髻大小和位置照模型；兩張側面是側臉；髮色四張一致；臉漂亮，像 IMG_4852。放行，四張和模型一起鎖。",
     "keep_why": "人（2026-12-06）：「怎樣才叫鎖住，我以為是orders.json 的keep?」：這一輪放行（round_ok）的正面、背面、兩張側面也寫進 keep，之後換新指令（新的 id、開新版本）時只複製這四張、其他照片照它們重畫，不會被丟掉。",
-    "through_why": "人（2026-12-06）：「Gemini 不是跑那種放寬release」：Gemini 不跑「跑到最後」的放寬發行版，照正常的修圖單一級一級過關；只有 ChatGPT 跑 through。"
+    "through_why": "人（2026-12-06）：「準備跑完全部， release 一版」「所以沒辦法改變讓Gemini 改成release as ChatGPT」：Gemini 的放寬發行版由 Claude 在本機用 v186 的照片跑到最後（--force），Gemini 自己照正常的修圖單繼續，不用停下來。"
   },
   "chatgpt/avatar_001": {
     "do": "staged",
