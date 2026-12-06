@@ -2971,6 +2971,18 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         shutil.copyfile(own_, snap_)
                     hand[n] = [h for h in hand[n] if h[0] not in (own_, snap_)]
                 hand[n] = hand[n][:MAX_IMAGES]
+                if canvas:
+                    # every image handed with the base lies on the same canvas, at the same scale: ChatGPT avatar_001 v160
+                    # (2026-12-06) was handed its tilted photos' level photo and neighbour at 1024 beside a 1254 base, the
+                    # person 22 % larger than on the base, and drew them 20-31 % too wide (the person: 「ChatGPT input 2 /
+                    # input 3 為什麼比較大」). Only the references of the full-body stages were put on the canvas
+                    for k_, (path_, what_) in enumerate(hand[n][1:], 1):
+                        pic_ = cv2.imread(path_) if path_.lower().endswith(('.jpg', '.jpeg', '.png')) and os.path.isfile(path_) else None
+                        if pic_ is None or pic_.shape[0] >= canvas:
+                            continue
+                        ref_ = os.path.join(os.path.abspath(out), 'ref_' + os.path.splitext(os.path.basename(path_))[0] + '.jpg')
+                        cv2.imwrite(ref_, on_canvas(pic_, canvas), [cv2.IMWRITE_JPEG_QUALITY, 95])
+                        hand[n][k_] = (ref_, what_ + ('' if '畫布' in what_ else '（放在和底圖一樣大的畫布上：人物的大小和位置也和底圖一致）'))
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
                 # the one text that goes with them (the person, 2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖怎麼用」)
