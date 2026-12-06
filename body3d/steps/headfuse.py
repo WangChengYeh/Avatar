@@ -39,6 +39,7 @@ HAIR_VOTE = 120        # neighbours on the carved surface that vote on hair or s
 CORE_BLEND = 0.012     # the carved middle of the face gives way to the template over this width (m)
 BEHIND_EAR = 0.005     # from this far behind the ears' middle backward the carved head is kept whole (m)
 NECK_KEEP = 0.006      # the carved cross-section is kept this far above the neck cut (m)
+SMOOTH_MOVE = 0.004    # the smoothing moves a vertex this far at most (m); 99.9 % of them move under 2 mm (Gemini avatar_001, Release 0.7 photos)
 SIDE_MAX = 0.012       # the line of the face from the side moves the template's face by this much at most (m)
 SIDE_WIDE = 0.035      # ... whole on the middle line of the face, nothing this far to either side (m)
 SIDE_DEEP = 0.045      # ... and only this far back from the tip of the nose (m)
@@ -336,6 +337,19 @@ def model_hair_fit(work):
         return None
 
 
+def smoothed(M, ycut):
+    """Taubin-smooth the fused head in place with each vertex moved at most SMOOTH_MOVE and none below the cut again:
+    on a few vertices that marching cubes leaves on one point, Taubin's steps grow instead of settling. Gemini
+    avatar_001 (Release 0.7's photos, the model's mouth smiling, 2026-12-06) had two thrown 7 and 20 cm down the back
+    of the neck: a strand of skin from the bun to the shoulders. {how many were capped, 99.9th percentile of the move}"""
+    V0 = np.asarray(M.vertices).copy()
+    trimesh.smoothing.filter_taubin(M, iterations=20)
+    step = np.asarray(M.vertices) - V0; far = np.linalg.norm(step, axis=1)
+    V = V0 + step * np.minimum(1.0, SMOOTH_MOVE / np.maximum(far, 1e-12))[:, None]
+    V[:, 1] = np.maximum(V[:, 1], ycut); M.vertices = V
+    return dict(smooth_capped=int((far > SMOOTH_MOVE).sum()), smooth_p999_mm=round(1000 * float(np.percentile(far, 99.9)), 2))
+
+
 def fuse(work, photos, say=print, hair_fit=True):
     need = [os.path.join(work, f) for f in ('face_lm33.npy', 'mh_prep.npz', 'hull_head.npz', 'cams33.json')]
     if not all(os.path.exists(f) for f in need):
@@ -495,7 +509,7 @@ def fuse(work, photos, say=print, hair_fit=True):
     M = trimesh.Trimesh((mv - 1) * VS + lo, mf[:, ::-1], process=True)
     M.update_faces(~(M.vertices[M.faces][:, :, 1] < ycut + VS * 0.6).all(1)); M.remove_unreferenced_vertices()
     M.vertices[:, 1] = np.maximum(M.vertices[:, 1], ycut)
-    trimesh.smoothing.filter_taubin(M, iterations=20)
+    how.update(smoothed(M, ycut))
     litre = lambda o: float(o.sum() * VS ** 3 * 1000)
     how['ear_z_mm'] = round(1000 * zear, 1)
     how.update(carved_l=round(litre(OH), 2), template_l=round(litre(OT), 2), new_l=round(litre(new), 2),
