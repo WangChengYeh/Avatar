@@ -1739,6 +1739,9 @@ USES_EN = [
     ('同角度的全身照（最接近的、之前畫好的圖）', 'the full-body photo of the same angle (the nearest drawing made before): '
      "this person's face, skin, hair colour and strands at this angle as in it; it is a full-body photo: not its framing or "
      'size, those follow the base image (draw the head only)'),
+    ('第 2 張疊上這一張的輪廓點', 'Image 2 with the outline points of this photo laid on it: the coloured points are the outline of the '
+     'person, the edges of the clothes and the outline of the hair as seen from the camera of this photo. Where the person in it '
+     'and the points disagree is what changes with the camera: the shape follows the points, not the shape of Image 2'),
     ('同一個俯仰角、最接近的角度', 'a photo from the same tilt, the nearest angle already drawn: how she looks from this height, the skin, '
      'the colour and fabric of the clothes as in it; not its turn, place or size: those follow the base image'),
     ('原圖：這個人原本的樣子', "this person's original picture (the input she was made from): face, expression, skin, hair colour, the "
@@ -1946,6 +1949,8 @@ def camera_of(name):
     b = os.path.splitext(os.path.basename(name))[0]
     for pre in ('ref_',):
         b = b[len(pre):] if b.startswith(pre) else b
+    if b.endswith('_overlay'):                     # the level photo with this photo's points on it: no one camera
+        return None
     for suf in ('_to_improve',):
         b = b[:-len(suf)] if b.endswith(suf) else b
     if b == 'top':
@@ -2824,6 +2829,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                       '人物高佔畫面 84.6%、上下左右置中、白色背景、沒有方向性的光。', '']
         for n in st['draw']:
             im, kind, extra = guide_image(P, n, st['key'], ctx, stance, st.get('follow'), st.get('fitted'))
+            clean = None
             if im is not None:
                 f = f'{n}_guide.png'; files[n] = f; tool = f
                 cv2.imwrite(os.path.join(out, f), on_canvas(im, canvas))
@@ -2895,22 +2901,19 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                 more.append((os.path.join(os.path.abspath(photos), level_ + '.jpg'),
                                              '同角度的水平全身照（最接近的、之前畫好的圖）：這個人、膚色、髮色、衣服的顏色和布料照它；它是平視的：'
                                              '相機的俯仰角、構圖和大小不要照它，照底圖，不要把這一張交回來'))
-                            same = [f'{ring_}_{b:03d}deg' for b in sorted(ANGLES, key=lambda b: (min(abs(b - a_), 360 - abs(b - a_)), b)) if b != a_]
-                            same = next((r for r in same if P.has(r) and P.image(r) is not None), None)
-                            if same:
-                                more.append((os.path.join(os.path.abspath(photos), same + '.jpg'),
-                                             '同一個俯仰角、最接近的角度、已經畫好的照片：從這個高度看的樣子、膚色、衣服的顏色和布料照它；'
-                                             '相機的水平角度、人物的位置和大小不要照它，照底圖'))
-                            else:
-                                # none of its ring drawn yet: the other ring at this angle, else the nearest level photo;
-                                # never a close-up (the person, 2026-12-06: 「Gemini input 3的圖不應該是放大圖」)
-                                other_ = [f'{r_}_{a_:03d}deg' for r_ in ct.RING_TILT if r_ != ring_]
-                                near_ = [FULL[b] for b in sorted(ANGLES, key=lambda b: (min(abs(b - a_), 360 - abs(b - a_)), b)) if b != a_]
-                                alt_ = next((r for r in other_ + near_ if P.has(r) and P.image(r) is not None), None)
-                                if alt_:
-                                    more.append((os.path.join(os.path.abspath(photos), alt_ + '.jpg'),
-                                                 '已經畫好的另一張照片（最接近的）：這個人、膚色、髮色、衣服的顏色和布料照它；'
-                                                 '相機的角度、人物的位置和大小不要照它，照底圖'))
+                            # the third: the outline points of this photo laid on the second (the person, 2026-12-06:
+                            # 「這種仰俯視的部分第三張是：需要第一張的輪廓點圖+第二張 疊在一起」): where the level photo and
+                            # the points disagree is what this camera changes. Gemini avatar_001 v182 drew 13 times the level
+                            # photo back, the same-tilt neighbour beside it
+                            lv_ = P.image(level_) if level_ and P.has(level_) else None
+                            if lv_ is not None and clean is not None and clean.shape == im.shape:
+                                lv_ = cv2.resize(lv_, (im.shape[1], im.shape[0]), interpolation=cv2.INTER_AREA) if lv_.shape[:2] != im.shape[:2] else lv_.copy()
+                                dots_ = np.abs(im.astype(int) - clean.astype(int)).max(axis=2) > 30
+                                lv_[dots_] = im[dots_]
+                                ov_ = os.path.join(os.path.abspath(out), f'{n}_overlay.jpg')
+                                cv2.imwrite(ov_, on_canvas(lv_, canvas), [cv2.IMWRITE_JPEG_QUALITY, 95])
+                                more.append((ov_, '第 2 張疊上這一張的輪廓點：彩色的點是從這一張的相機看到的人物外形、衣服的邊和頭髮的輪廓；'
+                                             '照片裡的人和點對不上的地方，就是相機換了以後要變的：外形照點畫，不要照第 2 張的外形'))
                         elif P.has(head_) and P.image(head_) is not None:
                             more.append((os.path.join(os.path.abspath(photos), head_ + '.jpg'),
                                          '這個人同一個角度的頭部放大圖：**只用它補底圖上灰色的頭**（臉、頭髮、髮型）。'
