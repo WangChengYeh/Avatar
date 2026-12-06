@@ -414,6 +414,30 @@ def reviewed_photos(photos, state):
     return out
 
 
+def restore_round(vs, photos, state, order=None):
+    """the photos of a released round (round_ok) that were replaced in the newest version, with the released file to
+    put back: [(name, path)]. A round Claude released is locked with the model (the person, 2026-12-06: 「側面review放行之後
+    正面背面側面模型都要鎖定」), but ChatGPT avatar_001 v161's retouch sheet had the back and the left side drawn again
+    for a gate-1 item, the round no longer matched, and the stage checks sent the released right side back too. Only
+    Claude's round_redo opens a released round (it drops round_ok)"""
+    state = state or {}
+    rel = str(state.get('round_ok') or '')
+    if not ROUND_REVIEW or not rel or not photos or str(((order or {}).get('round_redo') or {}).get('digest') or '') == rel:
+        return []
+    names = REVIEWS['round'][0]
+    want = dict(zip(names, rel.split(',')))
+    out = []
+    for x in names:
+        if not want.get(x) or front_digest(photos, x) == want[x]:
+            continue
+        src = next((os.path.join(d, 'photos', x + '.jpg') for _, d in reversed(vs)
+                    if os.path.join(d, 'photos') != photos and front_digest(os.path.join(d, 'photos'), x) == want[x]), None)
+        if src is None:
+            return []                              # the released file is nowhere: nothing to put back, Claude decides
+        out.append((x, src))
+    return out
+
+
 def locked_photos(ws, n, photos, state, order=None):
     """the photos of version n that the stage checks measure but never send back: the released front photo, the
     photos an earlier version passed gate 1 with (settled_photos), and the photos the order keeps. The person,
@@ -1424,6 +1448,11 @@ def decide(ws, avatar, agent, name, template, state):
                                 + passed_words(load(os.path.join(vdir(ws, n_), 'output', 'gates.json'), {}) or {}, rungs),
                                 f'結果在雲端硬碟 `{where}/`。'], [], '照 next_step 的下一步做') + fail_uploads(ws, n_) + [
                            f'{me} --uploaded v{n_:03d}   # 放好了才登記：登記之後才會給下一步'])
+    back_ = restore_round(vs, photos, state, order_)
+    if back_:
+        return dict(state='DRAW', why='Claude 一輪放行（round_ok）的照片被換掉了：' + '、'.join(x for x, _ in back_)
+                                      + '。放行的正面、背面、兩張側面和模型一起鎖住，修圖單和檢查都不可以換它們；先把放行的那一張放回來',
+                    steps=[f'cp {q(src)} {q(os.path.join(photos, x + ".jpg"))}   # 放行的那一張（換掉的不用留）' for x, src in back_] + [me])
     if photos:
         # the size of the photos: the flow is 1024 square. A tool that cannot give it (ChatGPT's gives 1254 and nothing
         # else) has its photos reduced by the program (photo_size.py), nobody else does (the user, 2026-11-30)
@@ -1718,6 +1747,8 @@ def decide(ws, avatar, agent, name, template, state):
     # tries (R48: the same photos rerun on new code, with a new arm reference, escalated before anyone redrew with it)
     import escalate
     kept = [ALL33[0]] if front_released(ws, cn, photos, state) else []      # rule 4: the released front photo stays
+    # ... and so do the back and the two sides of a released round (ChatGPT avatar_001 v161: the sheet had them drawn again)
+    kept += [x for x in reviewed_photos(photos, state) if x not in kept]
     history = state.setdefault('runs', [])
     items = fail_items(out)
     code = made_by.get('hash') or made_by.get('commit')
@@ -1738,7 +1769,7 @@ def decide(ws, avatar, agent, name, template, state):
         sys.path.insert(0, HERE)
         import ai_request
         if ai_request.make(photos, out, diagnosis, released=kept) is None:
-            reason = reason or '沒過的只剩放行的正面照：它不可以改（一定要遵守的第 4 條），要 Claude 看是檢查的問題還是要重新複核'
+            reason = reason or '沒過的只剩放行的照片（正面照，或一輪放行的正面、背面、兩張側面）：它們不可以改，要 Claude 看是檢查的問題還是要重新複核'
     if not reason and first and first['owner'] == '照片' and stale_reversed(photos, sheet):
         # a sheet written before 2.66.13 hands a close-up drawn the wrong way round back as its base (ChatGPT
         # avatar_001 v121-v125): write it again, so the base is the spec head and the sheet says so
