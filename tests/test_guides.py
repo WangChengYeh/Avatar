@@ -1455,10 +1455,13 @@ def test_the_words_hold_the_lines_to_the_model_picture_alone():
     fail whose cause reads 「鏡像的兩張」, to draw the head like the photo opposite"""
     w = g.tool_words('06_225deg_back_right', '重畫。', [('底圖 a', '模型（戴著頭髮）'), ('b', 'c')],
                      en=dict(images=[('Base a', 'the model'), ('b', 'c')]))
-    assert g.LINES_EN in w and g.LINES_ZH in w and '100 %' in g.LINES_EN and '100%' in g.LINES_ZH
-    assert w.index('The images you are given') < w.index(g.LINES_EN)
+    # in each image's own description, not a line of its own (2026-12-06: 「直接寫在image 描述, 不要寫成獨立一行」)
+    assert g.LINES_FIRST[1] in w and g.LINES_OTHER[1] in w and g.LINES_FIRST[0] in w and g.LINES_OTHER[0] in w
+    assert '100 %' in g.LINES_FIRST[1] and '100%' in g.LINES_FIRST[0] and g.LINES_EN not in w and g.LINES_ZH not in w
+    first = next(l for l in w.split('\n') if l.startswith('1. The first image'))
+    assert g.LINES_FIRST[1] in first and g.LINES_OTHER[1] not in first
     frame = g.tool_words('06_225deg_back_right', '畫。', [('底圖 a', '只有規格的線（頭頂、腳底、中線）'), ('b', 'c')])
-    assert g.LINES_EN not in frame and g.LINES_ZH not in frame
+    assert g.LINES_FIRST[0] not in frame and g.LINES_OTHER[0] not in frame
     ankle = ['不同角度看到的身體形狀不一致（鏡像的兩張、左右厚度或腳踝對不上）（腳踝 45° vs 225°）']
     assert g.fix_words(ankle) == [next(z for k, z, e in g.FIX_WORDS if '腳踝' in k)]
     assert all('opposite' not in e and '對稱' not in z for k, z, e in g.FIX_WORDS if '頭部放大圖鏡像' in k)
