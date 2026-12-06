@@ -70,7 +70,7 @@ def test_the_first_guide_is_the_dressed_model_and_says_so(dressed, tmp_path):
     said = open(st['guides'], encoding='utf-8').read()
     assert '模型有頭髮（頭上有顏色的那一塊）：頭髮照它畫' in said and '身上有顏色的兩塊是上衣和褲子' in said and '光頭' not in said
     # her old look says who she is, not how her hair and clothes are cut: those are the model's
-    old = '臉、表情、眉毛、髮型髮色、膚色、衣服的款式和顏色照它'
+    old = '臉、眉毛、髮型髮色、膚色、衣服的款式和顏色照它（表情不照它：閉著嘴的微笑）'
     assert g.hair_words('x ' + old + '；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖** y').count('髮型、衣服的款式、身材') == 1
     guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), st['files'][g.FULL[0]]))
     pink = np.abs(guide.astype(int) - np.array(sg.WORN['top'])[None, None]).sum(2) < 90
