@@ -1321,6 +1321,10 @@ def test_relink_keeps_the_photos_of_a_small_model_tweak(synth_set, tmp_path):
     assert g.stale_photos(P, deps, 'smile model', relink=True) == {}
     assert all(r['model'] == 'smile model' for n, r in deps.items() if 'model' in r and n != g.FULL[0])
     assert g.stale_photos(P, deps, 'smile model') == {}                        # re-linked: stays put afterwards
+    # the frozen photos are re-linked too (「之後可能凍結會改變」): unfrozen later, they are not sent back for the tweak
+    held = (g.FULL[90], g.FULL[180])
+    assert g.stale_photos(P, deps, 'smile 2', frozen=held, relink=True) == {}
+    assert deps[g.FULL[90]]['model'] == 'smile 2' and g.stale_photos(P, deps, 'smile 2') == {}
     p = os.path.join(photos, g.FULL[90] + '.jpg')
     cv2.imwrite(p, cv2.imread(p), [cv2.IMWRITE_JPEG_QUALITY, 90])           # a source drawn again
     assert g.FULL[270] in g.stale_photos(P, deps, 'smile model', relink=True)
