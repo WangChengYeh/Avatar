@@ -3038,11 +3038,12 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     # (Gemini avatar_001 v182 drew its low20 photos 42 times as their level photo, the second image)
                     shown[0] = (shown[0][0], f'（這一張的相機位置和角度是對的：{here[0]}。）' + shown[0][1])
                     shown_en[0] = (shown_en[0][0], f'(This image has the right camera place and angle: {here[1]}.) ' + shown_en[0][1])
-                    cam2 = camera_of(hand[n][1][0]) if len(hand[n]) > 1 else None
-                    if cam2 and cam2 != here:
-                        shown[1] = (shown[1][0], f'（這一張的相機位置和角度是錯的：{cam2[0]}；不要照它的相機，要畫成第一張的相機看到的）' + shown[1][1])
-                        shown_en[1] = (shown_en[1][0], f'(This image has the wrong camera place and angle: {cam2[1]}; do not keep its '
-                                       'camera, draw her as the camera of the first image sees her) ' + shown_en[1][1])
+                    for k_ in range(1, len(shown)):              # 「第 3張前面也要寫跟第2張一樣的」
+                        cam2 = camera_of(hand[n][k_][0])
+                        if cam2 and cam2 != here:
+                            shown[k_] = (shown[k_][0], f'（這一張的相機位置和角度是錯的：{cam2[0]}；不要照它的相機，要畫成第一張的相機看到的）' + shown[k_][1])
+                            shown_en[k_] = (shown_en[k_][0], f'(This image has the wrong camera place and angle: {cam2[1]}; do not keep its '
+                                            'camera, draw her as the camera of the first image sees her) ' + shown_en[k_][1])
                 for i_ in range(1, len(shown)):
                     cam = camera_of(hand[n][i_][0])
                     if cam and here:
