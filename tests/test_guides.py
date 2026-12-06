@@ -1599,20 +1599,26 @@ def test_a_tilted_photos_words_say_which_camera_is_right_and_which_is_wrong():
     assert g.camera_of('low20_315deg') != g.camera_of('08_315deg_front_right')
 
 
-def test_the_tilted_rings_are_drawn_in_the_level_order_and_take_a_photo_drawn_before():
+def test_the_tilted_rings_are_drawn_in_the_level_order_and_take_their_images_as_the_level_photos():
     """the person, 2026-12-06: 「應該要跟平視的8張順序一樣」. Gemini avatar_001 v183: low20_135deg was handed
     low20_090deg (the side) as its third image, the nearer of two as near by the smaller angle; the level 135° is
-    drawn from the back first. Each ring is drawn 0, 180, 90, 270, 45, 135, 225, 315, and its third image is the
-    nearest photo of the ring drawn before it, of two as near the one drawn first"""
+    drawn from the back first. Each ring is drawn 0, 180, 90, 270, 45, 135, 225, 315, and takes the images of the
+    level photo of its angle from its own ring"""
     tilted = next(names for k, _, names in g.STAGES if k == 'tilted')
     order = [g.FULL[0], g.FULL[180]] + [g.FULL[a] for a in (90, 270)] + [g.FULL[a] for a in (45, 135, 225, 315)]
     assert [a for _, _, names in g.STAGES[:4] for a in names] == order
     assert tilted == [f'{r}_{a:03d}deg' for r in ('el30', 'low20') for a in g.LEVEL_ORDER]
     assert [int(n[-6:-3]) for n in tilted[:8]] == [next(a for a, f in g.FULL.items() if f == n) for n in order]
-    src = open(os.path.join(os.path.dirname(g.__file__), 'guides.py'), encoding='utf-8').read()
-    assert 'before_ = LEVEL_ORDER[:LEVEL_ORDER.index(a_)]' in src and 'LEVEL_ORDER.index(b)))]' in src
-
-    def third(a):                                          # the rule as written in guide_image
-        before = g.LEVEL_ORDER[:g.LEVEL_ORDER.index(a)]
-        return sorted(before, key=lambda b: (min(abs(b - a), 360 - abs(b - a)), g.LEVEL_ORDER.index(b)))[:1]
-    assert third(135) == [180] and third(225) == [180] and third(315) == [0] and third(45) == [0] and third(0) == []
+    # the person, 2026-12-06: 「el30、low20 用一樣的邏輯」: the second and the third as for the level photo of the angle,
+    # from the photo's own ring; never the level photo of its angle (handed back by the image tool, v183)
+    level = {a: (g.retouch_second(g.FULL[a]), g.retouch_third(g.FULL[a])) for a in (90, 270, 45, 135, 225, 315)}
+    for r in ('el30', 'low20'):
+        for a, (two, three) in level.items():
+            n = f'{r}_{a:03d}deg'
+            ang = {f: b for b, f in g.FULL.items()}
+            want = [f'{r}_{ang[two]:03d}deg', f'{r}_{ang[three]:03d}deg']      # the level photo's two, from this ring
+            assert [g.retouch_second(n), g.retouch_third(n)] == want, (n, want)
+            assert not any(x in g.FULL.values() for x in want)
+        assert g.retouch_second(f'{r}_000deg') == g.SHEET_FILE and g.retouch_third(f'{r}_000deg') is None   # + her look sheet
+        assert g.retouch_second(f'{r}_180deg') == g.SHEET_FILE and g.retouch_third(f'{r}_180deg') == f'{r}_000deg'
+    assert g.LIKE_LEVEL[135] == (180, 90) and g.LIKE_LEVEL[315] == (0, 270)

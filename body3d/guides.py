@@ -83,6 +83,12 @@ def stage_name(i):
 
 
 LEFT_OF = {FULL[a]: a < 180 for a in ANGLES}          # the photos of her left side: drawn before their flips
+# the second and the third image of a level photo by its angle (references, retouch_second/third): the model from five
+# sides and her look sheet for the front, the model from five sides and the front for the back, the two drawn before it
+# for the others. A tilted photo takes the same, from its own ring (the person, 2026-12-06: 「el30、low20 用一樣的邏輯」):
+# never the level photo of its angle, which the image tool gave back (Gemini avatar_001 v182-v183, low20_135deg)
+LIKE_LEVEL = {0: ('sheet', 'look'), 180: ('sheet', 0), 90: (0, 180), 270: (0, 90),
+              45: (0, 90), 135: (180, 90), 225: (180, 270), 315: (0, 270)}
 # the photos drawn on the flipped outline of the one opposite: the back and the right side. Not the right diagonals
 # (the user, 2026-12-01: "改！"): the image tool does not follow a flipped diagonal outline (3.5-14 % measured
 # against a limit of 3 %; ChatGPT avatar_001 v100: 7.4 % and 27.4 %, let through after three tries, and the 315 deg
@@ -1227,8 +1233,9 @@ def references(name, P):
         a = int(name[5:8]); want = [F[a]] + (['head_000deg'] if a else []) + [F[0]]
     elif name == 'top':
         want = [F[0], F[180], F[90], F[270]]
-    else:                                              # a tilted ring: the level photo of its angle, and the front photo
-        a = int(name.split('_')[1][:3]); want = [F[a], F[0]] if a in F else [F[0]]
+    else:                                              # a tilted ring: as the level photo of its angle, from its own ring
+        a = int(name.split('_')[1][:3]); r = name.split('_')[0]
+        want = [f'{r}_{s:03d}deg' for s in LIKE_LEVEL.get(a, ()) if isinstance(s, int)] or [F[0]]
     out = []
     for n in want:
         if n not in out and n != name and P.has(n) and P.image(n) is not None:
@@ -1349,8 +1356,11 @@ def retouch_second(n):
         return {90: FULL[0], 270: FULL[0], 45: FULL[0], 135: FULL[180], 225: FULL[180], 315: FULL[0]}.get(a[n])
     if n == 'top':
         return FULL[0]
-    try:                                         # a close-up or a tilted photo: the level full-body photo of its angle
-        return FULL.get(int((n[5:8] if n.startswith('head_') else n.split('_')[1][:3])))
+    if n.split('_')[0] in ('el30', 'low20'):     # as the level photo of its angle, from its own ring (LIKE_LEVEL)
+        s_ = LIKE_LEVEL.get(int(n.split('_')[1][:3]), (None,))[0]
+        return SHEET_FILE if s_ == 'sheet' else f'{n.split("_")[0]}_{s_:03d}deg' if isinstance(s_, int) else None
+    try:                                         # a close-up: the level full-body photo of its angle
+        return FULL.get(int(n[5:8]))
     except (ValueError, IndexError):
         return None
 
@@ -1366,6 +1376,9 @@ def retouch_third(n):
         return {90: FULL[180], 270: FULL[90], 45: FULL[90], 135: FULL[90], 225: FULL[270], 315: FULL[270]}.get(a[n])
     if n.startswith('head_'):
         return None if n == 'head_000deg' else 'head_000deg'
+    if n.split('_')[0] in ('el30', 'low20'):     # the look sheet for a ring's 0° is added where the front's is (next_step)
+        s_ = LIKE_LEVEL.get(int(n.split('_')[1][:3]), (None, None))[1]
+        return f'{n.split("_")[0]}_{s_:03d}deg' if isinstance(s_, int) else None
     return FULL[0] if retouch_second(n) != FULL[0] else None
 
 
@@ -2489,6 +2502,14 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
                 left = [n for n in draw if LEFT_OF[n]]
                 if left:
                     draw = left; redo = [n for n in redo if n in left]; missing = [n for n in missing if n in left]
+            if key == 'tilted' and model_only():
+                # as the level photos: a photo once the ring's photos it takes (LIKE_LEVEL) are drawn and measured, so a
+                # ring goes 0, then 180, then 90, then 270, then the four diagonals (the person, 2026-12-06: 「el30、low20 用
+                # 一樣的邏輯」); both rings together
+                ready = [n for n in draw if not any(f'{n.split("_")[0]}_{s_:03d}deg' in draw for s_ in LIKE_LEVEL[int(n.split('_')[1][:3])]
+                                                    if isinstance(s_, int))]
+                if ready:
+                    draw = ready; redo = [n for n in redo if n in ready]; missing = [n for n in missing if n in ready]
             return dict(stage=i + 1, key=key, title=title, draw=draw, redo=redo, results=res, waived=waived, P=P,
                         misnamed=misnamed(photos, missing), model=record, before=before, follow=follow, fitted=fitted)
         for n in names if depend else []:              # passed: what it was drawn from, as it is now
@@ -2888,34 +2909,22 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         ring_, a_ = n.split('_')[0], int(n.split('_')[1][:3])
                         level_ = FULL.get(a_)
                         if kind == 'whole':
-                            # on the model's picture: the second is the level photo of the same angle, the third a photo of
-                            # the same tilt, the nearest angle already drawn (the person, 2026-12-05: 「仰角：2nd 同角度，3rd
-                            # 同仰角」). On a pasted guide the tool gave the level photo back (v069); the base is the
-                            # model's picture now, and the words say what to take from it and what not
+                            # on the model's picture: the second and the third as for the level photo of its angle, from
+                            # its own ring (LIKE_LEVEL; the person, 2026-12-06: 「應該要跟平視的8張順序一樣」「el30、low20 用一樣的
+                            # 邏輯」). The level photo of the same angle is not handed: the image tool gave it back, the
+                            # camera words fixed or not (Gemini avatar_001 v183, low20_135deg)
                             src = []
-                            if level_ and P.has(level_) and P.image(level_) is not None:
-                                more.append((os.path.join(os.path.abspath(photos), level_ + '.jpg'),
-                                             '同角度的水平全身照（最接近的、之前畫好的圖）：這個人、膚色、髮色、衣服的顏色和布料照它；它是平視的：'
-                                             '相機的俯仰角、構圖和大小不要照它，照底圖，不要把這一張交回來'))
-                            # drawn before it in the ring's order (the level order), the nearest angle; of two as near,
-                            # the one drawn first, as the level 135° takes the back before the side (references)
-                            before_ = LEVEL_ORDER[:LEVEL_ORDER.index(a_)]
-                            same = [f'{ring_}_{b:03d}deg' for b in sorted(before_, key=lambda b: (min(abs(b - a_), 360 - abs(b - a_)), LEVEL_ORDER.index(b)))]
-                            same = next((r for r in same if P.has(r) and P.image(r) is not None), None)
-                            if same:
-                                more.append((os.path.join(os.path.abspath(photos), same + '.jpg'),
-                                             '同一個俯仰角、最接近的角度、已經畫好的照片：從這個高度看的樣子、膚色、衣服的顏色和布料照它；'
-                                             '相機的水平角度、人物的位置和大小不要照它，照底圖'))
-                            else:
-                                # none of its ring drawn yet: the other ring at this angle, else the nearest level photo;
-                                # never a close-up (the person, 2026-12-06: 「Gemini input 3的圖不應該是放大圖」)
-                                other_ = [f'{r_}_{a_:03d}deg' for r_ in ct.RING_TILT if r_ != ring_]
-                                near_ = [FULL[b] for b in sorted(ANGLES, key=lambda b: (min(abs(b - a_), 360 - abs(b - a_)), b)) if b != a_]
-                                alt_ = next((r for r in other_ + near_ if P.has(r) and P.image(r) is not None), None)
-                                if alt_:
-                                    more.append((os.path.join(os.path.abspath(photos), alt_ + '.jpg'),
-                                                 '已經畫好的另一張照片（最接近的）：這個人、膚色、髮色、衣服的顏色和布料照它；'
-                                                 '相機的角度、人物的位置和大小不要照它，照底圖'))
+                            for s_ in LIKE_LEVEL[a_]:
+                                if s_ == 'sheet':
+                                    more.append((os.path.join(os.path.abspath(out), SHEET_FILE), '模型的五個方向：只當參考，讓它知道身體有多厚。這張是縮小後五個方向排在一起，比例和底圖不一樣：不可以一個像素對一個像素地照它'))
+                                elif s_ == 'look':
+                                    if look.get('sheet'):
+                                        more.append((look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情、髮色、膚色、'
+                                                                    '衣服的顏色和布料照它；**身材、姿勢、頭的大小、相機的角度不要照它，照底圖**'))
+                                elif P.has(f'{ring_}_{s_:03d}deg') and P.image(f'{ring_}_{s_:03d}deg') is not None:
+                                    more.append((os.path.join(os.path.abspath(photos), f'{ring_}_{s_:03d}deg.jpg'),
+                                                 '同一個俯仰角、已經畫好的照片（從另一個水平角度拍的）：從這個高度看的樣子、這個人、膚色、髮色、衣服的顏色和布料照它；'
+                                                 '相機的水平角度、人物的位置和大小不要照它，照底圖'))
                         elif P.has(head_) and P.image(head_) is not None:
                             more.append((os.path.join(os.path.abspath(photos), head_ + '.jpg'),
                                          '這個人同一個角度的頭部放大圖：**只用它補底圖上灰色的頭**（臉、頭髮、髮型）。'
@@ -3102,7 +3111,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
         # the model from every side, on one sheet beside the guides (the user, 2026-11-29: then the information is
         # complete; a front view alone does not show how deep the chest is); 2026-11-30: with the front photo only
         try:
-            if st['key'] not in ('front', 'back'):      # the back as the front (the person, 2026-12-05)
+            if st['key'] not in ('front', 'back', 'tilted'):   # the back as the front (the person, 2026-12-05); a tilted 0° / 180° as they (LIKE_LEVEL)
                 raise LookupError
             import shape_guide
             sheet = os.path.join(out, SHEET_FILE)

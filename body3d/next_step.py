@@ -2069,7 +2069,7 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None, look=None):
                     shutil.copy2(os.path.join(photos, second + '.jpg'), os.path.join(req, 'reference', f'{n}_來源_{second}.jpg'))
                 # the front and the back photo are drawn again with all three as at first, not the photo to improve (the
                 # person, 2026-12-05: 「正面背面，不能套用要改善的圖」): the front with her look sheet, the back with the front photo
-                if n == guides.FULL[0] and look and os.path.isfile(look):
+                if (n == guides.FULL[0] or n in ('el30_000deg', 'low20_000deg')) and look and os.path.isfile(look):
                     shutil.copy2(look, os.path.join(req, 'reference', f'{n}_長相表.jpg'))
                 if n == guides.FULL[180] and os.path.isfile(os.path.join(photos, guides.FULL[0] + '.jpg')):
                     shutil.copy2(os.path.join(photos, guides.FULL[0] + '.jpg'), os.path.join(req, 'reference', f'{n}_正面照.jpg'))
