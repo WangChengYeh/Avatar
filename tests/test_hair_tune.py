@@ -39,3 +39,26 @@ def test_tuned_hair_does_not_make_the_photos_it_was_tuned_to_stale():
     deps = {guides.FULL[180]: {'self': 'b', 'refs': {}, 'model': 'k_tuned'}}
     assert guides.FULL[180] not in guides.stale_photos(P(), deps, 'k_base', True, None, also={'k_base', 'k_tuned'})
     assert guides.FULL[180] in guides.stale_photos(P(), deps, 'k_other', True, None, also={'k_other'})
+
+
+def test_the_width_is_tuned_apart_from_the_height():
+    """ChatGPT avatar_001 v173, 2026-12-07 「頭髮有對嗎？」: scaled as one, the hair grown to her height stood out over the
+    temples and the ears. scale_x is the width; scale the height and depth"""
+    f = h.put({'scale': 1.0875}, 'scale_x', 1.0)
+    assert f['scale'] == [1.0, 1.0875, 1.0875] and h.get(f, 'scale') == 1.0875 and h.get(f, 'scale_x') == 1.0
+    f = h.put(f, 'scale', 1.05)
+    assert f['scale'] == [1.0, 1.05, 1.05]
+    assert h.put({'scale': 1.1}, 'scale', 1.0) == {'scale': 1.0}
+    assert 'bun_y' not in h.STAGES['heads'][1] and 'bun_scale' not in h.STAGES['heads'][1]
+
+
+def test_a_moved_bun_takes_the_hair_under_it_along():
+    """ChatGPT avatar_001 v173: the bun (hair farther than 25 mm off the skin) was moved 13.5 mm down while the hair
+    nearer the skin stayed, and its edge hung below it as a tail. With bun_soft_mm the move fades in with the distance"""
+    import model_wear as mw
+    V = np.c_[np.zeros(50), np.linspace(1.4, 1.7, 50), np.zeros(50)]               # a line of skin
+    v = np.array([[0, 1.6, 0.040], [0, 1.6, 0.030], [0, 1.6, 0.020], [0, 1.6, 0.012]])  # a bun and the hair under it
+    fit = {'bun_mm': [0, -10, 0]}
+    hard = mw.adjust(v, V, fit); soft = mw.adjust(v, V, dict(fit, bun_soft_mm=[0, 25], bun_near_mm=60))
+    assert np.allclose(hard[2:, 1], 1.6) and np.allclose(hard[:2, 1], 1.59)          # cut at 25 mm: the hair under it stays
+    assert np.allclose(soft[:2, 1], 1.59) and 1.59 < soft[2, 1] < 1.6 and soft[3, 1] < 1.6 and soft[3, 1] > soft[2, 1]

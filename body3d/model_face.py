@@ -342,7 +342,7 @@ def turn_res(W, n, mm=None):
 # says how far forward a part stands and almost nothing of how high it is (along a profile the nearest point slides up
 # and down the line). Here each one is found on both lines (face_points.named) and only its height is compared, in mm,
 # + when the model's lies lower. FACE_SIDE_UP: how much these count (3; 0: not at all, as before 2026-12-07)
-SIDE_UP = float(os.environ.get('FACE_SIDE_UP', 3)); HEIGHTS = ('eye-hollow', 'nose-tip', 'under-nose', 'mouth', 'chin-tip', 'chin-under', 'neck-turn')   # + the line under the jaw (「側臉下巴曲線整個偏掉？」)
+SIDE_UP = float(os.environ.get('FACE_SIDE_UP', 3)); HEIGHTS = ('eye-hollow', 'nose-tip', 'under-nose', 'mouth', 'chin-tip')
 def side_heights(W):
     out, said = [], {}
     for n in USE:
@@ -395,6 +395,19 @@ if os.environ.get('FACE_SHIFT', '1') != '0':
         cams[_n] = dict(cams[_n], cu=cams[_n]['cu'] + _dx); SHIFTED[_n] = _dx / cams[_n]['s'] * 1000
     side = {n_: (cams[n_], m_) for n_, (c_, m_) in side.items()}
     print('each close-up set sideways by ' + ', '.join(f'{k[5:8]}: {v:+.1f} mm' for k, v in SHIFTED.items()), flush=True)
+if os.environ.get('FACE_ROLL_SCAN'):
+    # is a side close-up's head nodded against the model's? the side photo's outline turned in its own plane about the
+    # head's middle, -6..+6 deg, its named points' heights against the locked model's at each turn (+ model lower)
+    _W0 = place(fr.mesh({k: 0.0 for k in names}, S), dz_of({k: 0.0 for k in names}))
+    for n in USE:
+        c = cams[n]; d, r0, r1, _ = NP[n]; mm0 = model_mask(_W0, c, PH[n].shape); tm = named(contour(mm0, n, d, r0, r1), c['s'], d, n[5:8] in ('090', '270'))
+        col, row = camera.project(_W0[face].mean(0)[None], c); piv = (float(col[0]), float(row[0]))
+        for ang in range(-6, 7):
+            R = cv2.getRotationMatrix2D(piv, ang, 1.0); m2 = cv2.warpAffine(PH[n].astype(np.uint8), R, PH[n].shape[::-1], flags=cv2.INTER_NEAREST) > 0
+            tp = named(contour(m2, n, d, r0, r1), c['s'], d, n[5:8] in ('090', '270'))
+            hs = {k: (tm[k][1] - tp[k][1])/c['s']*1000 for k in HEIGHTS + ('forehead', 'brow', 'cheek') if k in tm and k in tp}
+            print(f'ROLL {n[5:8]} {ang:+d}: ' + ' '.join(f'{k.split("-")[0]}{"_" + k.split("-")[1] if "-" in k else ""} {v:+.1f}' for k, v in hs.items()) + f' | mean|h| {np.mean(np.abs(list(hs.values()))):.1f}', flush=True)
+    sys.exit(0)
 W_START = dict(w); dz = dz_of(w); lb = np.array([0.0 if k in ONE else -1.0 for k in names]); print('median/90% mm; outlines used: 000 045 090 270 315')
 if SEEN:
     OVB[:] = seen_oval(place(fr.mesh({k: 0.0 for k in names}, S), dz_of({k: 0.0 for k in names})))

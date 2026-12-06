@@ -16,9 +16,11 @@ STAGES = {'round': ((0, 90, 180, 270), ('scale', 'shift_y', 'bun_y', 'bun_z', 'b
           # 2026-12-07: 「頭部放大圖畫完之後：整個頭，用微整型，包含頭髮」)
           # The bun is not moved here: moved, the hair under it stayed and tore off into a tail on the side views, and
           # the hair was made wider with its height, over the temples and the ears (ChatGPT avatar_001 v173,
-          # 2026-12-07 「頭髮有對嗎？」). HEADS_START: the bun as the asset has it, changed softly; its width tuned apart
-          'heads': ((0, 45, 90, 135, 180, 225, 270, 315), ('scale', 'scale_x', 'shift_y', 'shift_z', 'bun_scale'))}
-HEADS_START = {'bun_mm': [0.0, 0.0, 0.0], 'bun_depth': 1.0, 'bun_turn_deg': 0.0, 'bun_soft_mm': [0, 25], 'bun_near_mm': 60}
+          # 2026-12-07 「頭髮有對嗎？」). HEADS_START: the bun as the asset has it; its width tuned apart from its height.
+          # Not its size either: on the full-body photos (a head a few dozen pixels) and on the close-ups (heads scaled
+          # onto hers, guides.fit_head) a smaller bun scored higher than one as large as hers (bun_scale 0.825, 0.785)
+          'heads': ((0, 45, 90, 135, 180, 225, 270, 315), ('scale', 'scale_x', 'shift_y', 'shift_z'))}
+HEADS_START = {'bun_mm': [0.0, 0.0, 0.0], 'bun_depth': 1.0, 'bun_turn_deg': 0.0, 'bun_scale': 1.0, 'bun_soft_mm': [0, 25], 'bun_near_mm': 60}
 STEP = {'scale': 0.03, 'scale_x': 0.03, 'shift_y': 3.0, 'shift_z': 3.0, 'bun_y': 6.0, 'bun_z': 6.0, 'bun_scale': 0.08}
 LIMIT = {'scale': (0.85, 1.2), 'scale_x': (0.85, 1.2), 'shift_y': (-25, 25), 'shift_z': (-25, 25), 'bun_y': (-70, 40), 'bun_z': (-40, 40), 'bun_scale': (0.5, 1.6)}
 
@@ -67,32 +69,19 @@ def head_band(mask, L):
     return out
 
 
-def fit(P, angles, keys, start, render=None, rounds=3, say=lambda *a: None, close=False):
+def fit(P, angles, keys, start, render=None, rounds=3, say=lambda *a: None):
     """(the tuned hair_fit, its mean head-band IoU, the IoU it started from). render(angle, hair_fit) -> a mask the size
-    of the photos (default: the model picture of guides/shape_guide with that hair_fit). close: measured on the head
-    close-ups (head_<angle>deg) against the model drawn in their frame (close_mask), not on the full-body photos, whose
-    head is a few dozen pixels: there a smaller bun scored higher than her own (ChatGPT avatar_001 v173, bun_scale
-    0.825 against a bun as large as the asset's)"""
+    of the photos (default: the model picture of guides/shape_guide with that hair_fit)"""
     import guides
-    if close:
-        names = {a: f'head_{a:03d}deg' for a in angles}
-        masks = {a: P.mask(names[a]) > 0 for a in angles if P.has(names[a]) and P.has(guides.FULL[a]) and P.mask(names[a]) is not None}
-        band = {a: guides.head_rows(m) for a, m in masks.items()}
-        want = {a: m[band[a]] for a, m in masks.items()}
-        cut = lambda a, m: m[band[a]]
-        if render is None:
-            render = lambda a, f, shape: close_mask(P, a, f, shape)
-    else:
-        L = guides.front_lines(P.mask(guides.FULL[0]))
-        masks = {a: P.mask(guides.FULL[a]) > 0 for a in angles if P.has(guides.FULL[a])}
-        want = {a: head_band(m, L) for a, m in masks.items()}
-        cut = lambda a, m: head_band(m, L)
-        if render is None:
-            render = model_mask
+    L = guides.front_lines(P.mask(guides.FULL[0]))
+    masks = {a: P.mask(guides.FULL[a]) > 0 for a in angles if P.has(guides.FULL[a])}
+    want = {a: head_band(m, L) for a, m in masks.items()}
+    if render is None:
+        render = model_mask
     def score(fit_):
         s = []
         for a in masks:
-            got = cut(a, render(a, fit_, masks[a].shape))
+            got = head_band(render(a, fit_, masks[a].shape), L)
             u = (got | want[a]).sum()
             s.append((got & want[a]).sum() / u if u else 0.0)
         return float(np.mean(s)) if s else 0.0
@@ -113,27 +102,6 @@ def fit(P, angles, keys, start, render=None, rounds=3, say=lambda *a: None, clos
                     break
         steps = {k: v / 2 for k, v in steps.items()}
     return cur, best, s0
-
-
-def close_mask(P, angle, hair_fit, shape, k=2):
-    """the outline of the loaded model wearing `hair_fit` in the frame of the head close-up at `angle` (guides.head_warp:
-    the full-body photo's head enlarged 4x), drawn `k` times the full-body photo's size. Not scaled onto her head as the
-    close-ups' base is (guides.fit_head): its size is what is tuned"""
-    import cv2, guides, shape_guide
-    kept = shape_guide.HAIR_FIT
-    try:
-        shape_guide.use_model(shape_guide.TEMPLATE, place=shape_guide.PLACE, wear=shape_guide.WEAR, colours=shape_guide.TINT, hair_fit=hair_fit)
-        M = guides.head_warp(P, angle); H, W = P.image(guides.FULL[angle]).shape[:2]
-        a_, th_ = guides.model_camera(guides.FULL[angle])
-        big = shape_guide.model_picture(H * k, guides.FRONT_HEIGHT[0], a_, th_)
-        big = big[0] if isinstance(big, tuple) else big
-        M2 = M.copy(); M2[:, :2] /= k
-        pic = cv2.warpAffine(big, M2, (W, H), flags=cv2.INTER_AREA, borderValue=(255, 255, 255))
-        if pic.shape[:2] != tuple(shape):
-            pic = cv2.resize(pic, (shape[1], shape[0]))
-        return cv2.cvtColor(pic, cv2.COLOR_BGR2GRAY) < 245
-    finally:
-        shape_guide.use_model(shape_guide.TEMPLATE, place=shape_guide.PLACE, wear=shape_guide.WEAR, colours=shape_guide.TINT, hair_fit=kept)
 
 
 def model_mask(angle, hair_fit, shape):
