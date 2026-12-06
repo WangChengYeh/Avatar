@@ -857,7 +857,8 @@ def test_a_tilted_photo_off_the_green_line_is_sent_back(synth_set, tmp_path):
     M = cv2.getRotationMatrix2D((w / 2, h / 2), 0, 1.12)                  # the camera nearer: the figure 12 % larger
     cv2.imwrite(f, cv2.warpAffine(im, M, (w, h), borderValue=(255, 255, 255)), [cv2.IMWRITE_JPEG_QUALITY, 95])
     st = g.status(d)
-    assert st['stage'] == 7 and st['redo'] == ['el30_090deg', 'el30_315deg', 'low20_225deg']
+    # a ring is drawn in the level photos' waves (2.66.86): the 90° wave first, 315° and 225° when theirs comes
+    assert st['stage'] == 7 and st['redo'] == ['el30_090deg']
     why = {r['photo']: [x['item'] for x in st['results'] if x['photo'] == r['photo'] and x['level'] == 'FAIL'] for r in st['results']}
     assert '頭頂的高度' in why['el30_090deg'] and '左右置中' in why['low20_225deg'] and '寬度' in why['el30_315deg']
     assert not why['el30_000deg'] and not why['low20_090deg']             # the others stand
@@ -1029,8 +1030,9 @@ def test_a_tilted_photo_is_handed_its_guide_and_the_enlarged_head_not_the_level_
     assert st['stage'] == 7
     said = open(st['guides'], encoding='utf-8').read()
     if '貼出來的' in said:                                 # the pasted guide could be made here
-        hand = st['hand']['el30_045deg']
-        assert [os.path.basename(h) for h in hand] == ['el30_045deg_tool.png', 'head_045deg.jpg'], hand   # the guide without points
+        assert 'el30_045deg' not in st['hand']                     # a ring is drawn in the level waves (2.66.86): 0° first
+        hand = st['hand']['el30_000deg']
+        assert [os.path.basename(h) for h in hand] == ['el30_000deg_tool.png', 'head_000deg.jpg'], hand   # the guide without points
         assert '只用它補底圖上灰色的頭' in said and g.FULL[45] + '.jpg`　已經畫好的照片' not in said
     else:
         pytest.skip('no pasted guide here')

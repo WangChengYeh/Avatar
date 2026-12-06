@@ -528,6 +528,26 @@ def test_closeup_face_position(broken):
     assert len(fails) == 1 and 'head 45°' in fails[0], fails
 
 
+def test_closeup_face_position_against_the_model(tmp_path, monkeypatch):
+    """decision 42 A (the person, 2026-12-06: 「放大圖照模型準就好：臉部位置改成對模型的頭量（不對全身照）」): with the
+    figure's model at hand, 11c measures the close-up's face against the model's own landmarks on its base, not against
+    the full-body photo; the retouch says which way to move the face. Photos with no model above them: {} (as before)"""
+    import check_turnaround as checker
+    assert checker.model_faces(str(tmp_path)) == {}
+    m = np.zeros((1024, 1024), bool); m[100:900, 500:520] = True
+    s = 800 / checker.SPEC_HEIGHT * checker.HEAD_ZOOM / 1000                    # close-up px per mm
+    rng = np.random.default_rng(1); pts = rng.uniform(300, 700, (468, 2)); near = np.ones(468, bool)
+    close = np.zeros((1024, 1024, 3), np.uint8)
+    views = {a: dict(m=m) for a in (0, 45, 315)}; extra = dict(head={a: dict(im=close) for a in (0, 45, 315)})
+    up = {45: checker.FACEPOS_FAIL + 1.0, 315: checker.FACEPOS_PASS / 2}          # mm the drawn face sits above the model's
+    calls = iter([pts - [0, up[45] * s], pts - [0, up[315] * s]])
+    monkeypatch.setattr(checker, 'detect_face_landmarks', lambda im: next(calls))
+    monkeypatch.setattr(checker, 'MODEL_FACES', {45: (pts, near), 315: (pts, near)})
+    res = {lab: (lvl, msg) for lvl, lab, msg in checker.face_position_check(views, extra)}
+    assert res['head 45° 臉部位置'][0] == 'FAIL' and '往下' in res['head 45° 臉部位置'][1] and '模型' in res['head 45° 臉部位置'][1]
+    assert res['head 315° 臉部位置'][0] == 'PASS'
+
+
 def test_all_view_hull_coverage(broken):
     """10i: the perfect set passes; the +30° side views drawn 60 px forward (each still within its own checks:
     the 90° / 270° mirror pair keeps the axis centred) carve the body thin, and the culprits are named"""

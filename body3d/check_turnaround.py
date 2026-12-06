@@ -46,6 +46,8 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
          < 93% FAIL；完美照片 ≥ 97.2%）。R17 各項都只到 WARN，一起雕卻把身體切瘦（側面 73%，成品比照片小 25–32%）。
   1.40.0 烘焙前檢查新增「頭部放大圖環對準點」：重建的放大圖相機對準點離旋轉軸 ≤ 3 mm 通過、> 5 mm FAIL（完美照片 ≤ 1 mm；
          R14 21.5 mm，3/4 放大圖左右貼錯位置）。headreg 同時修正：照片通過時對準點固定在旋轉軸上。
+  1.54.0 第 11c 項放大圖臉部位置改成對模型的頭量：放大圖的臉對它的底圖（模型的頭）上模型自己的五官，不再對全身照（決定 42 A）；
+         找不到這個人物的模型時照舊對全身照。
   1.39.0 新增第 11c 項放大圖臉部位置：規格相機下，45° / 315° 放大圖的臉放回同角度全身圖，和全身圖的臉比（以 0° 為準）。
          ≤ 3 mm 通過、> 6 mm FAIL；完美照片 ≤ 0.6 mm。R13 照片檢查 0 FAIL 卻在烘焙前檢查 FAIL 11 項，原因就是這個（8–9 mm）。
   1.38.0 移除 --mode ai / photo：照片一律要先經 AI 修正才能進來，只有一套門檻（原 ai 模式：完美照片 + 小餘裕，
@@ -320,7 +322,7 @@ import argparse, csv, hashlib, json, os, re, sys
 from itertools import combinations
 from pathlib import Path
 
-__version__ = '1.53.0'
+__version__ = '1.54.0'
 import numpy as np
 import cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1559,9 +1561,85 @@ def face_offset(full, m, close):
     return 1000 * np.median((Lcm - Lf)[FACEPOS_IDX], 0) / s
 
 
+# The person, 2026-12-06, decision 42 A: 「放大圖照模型準就好：臉部位置改成對模型的頭量（不對全身照）」. A close-up is drawn
+# on the model's head (guides.model_head, fitted onto the full-body photo's head); measured against the full-body photo's
+# face it could not pass when that photo's head was itself off the model (ChatGPT avatar_001 v162-v167, head_045deg six
+# rounds at 6.5-9.6 mm). With the figure's model at hand, the close-up's face is measured against the model's own
+# landmarks projected onto that base (guides.model_face; the detector finds no face it can trust on the grey model).
+MODEL_FACES = {}     # angle: (468 x 2 model landmarks in the close-up's frame, which face the camera); model_faces()
+
+
+def model_faces(folder):
+    """{angle: (points, near)} for the 45° / 315° close-ups of the photos in `folder`, on the model of the figure whose
+    workspace holds them (model_lock.json in a folder above, its order and state as next_step has them); {} when there
+    is none (photos checked on their own)"""
+    try:
+        import guides, next_step
+        d = os.path.abspath(folder); ws = None
+        for _ in range(5):
+            if os.path.isfile(os.path.join(d, 'model_lock.json')):
+                ws = d; break
+            d = os.path.dirname(d)
+        if ws is None:
+            return {}
+        lock = json.load(open(os.path.join(ws, 'model_lock.json'), encoding='utf-8'))
+        sp = os.path.join(ws, 'avatar_state.json')
+        state = json.load(open(sp, encoding='utf-8')) if os.path.isfile(sp) else {}
+        order = next_step.orders().get(f'{os.path.basename(os.path.dirname(ws)).lower()}/{os.path.basename(ws)}')
+        model = next_step.figure_model(order, state) if order else \
+            dict(lock.get('build') or {}, follow=bool(lock.get('fitted_to')), fitted=lock.get('fitted_to'))
+        if guides.the_model(model, os.path.join(ws, 'model')) is None:
+            return {}
+        P = guides.Photos(folder); out = {}
+        for a in (45, 315):
+            pts, near = guides.model_face(P, a)
+            if pts is not None:
+                out[a] = (pts, near)
+        return out
+    except Exception:
+        return {}
+
+
+def face_offset_model(m, close, model):
+    """offset (mm, image x right / y down) of the close-up's face against the model's face on its base (`model`:
+    model_faces()[angle]); `m` the full-body mask of that angle (its scale). None without a face, 'nomp' without mediapipe"""
+    rows = np.flatnonzero(m.any(1))
+    if not rows.size:
+        return None
+    s = (rows[-1] - rows[0]) / SPEC_HEIGHT * HEAD_ZOOM / 1000           # close-up px per mm
+    Lc = detect_face_landmarks(close)
+    if Lc is None or isinstance(Lc, str):
+        return Lc
+    Lc = Lc * (m.shape[1] / close.shape[1])                              # the base's frame is the full-body photo's size
+    pts, near = model
+    idx = [i for i in FACEPOS_IDX if near[i]] or FACEPOS_IDX
+    return np.median((Lc - pts)[idx], 0) / s
+
+
 def face_position_check(views, extra):
     """11c. [(level, label, message)]"""
     heads = extra.get('head', {})
+    if MODEL_FACES:
+        out = []
+        for a in (45, 315):
+            o = None
+            if a in MODEL_FACES and a in views and a in heads and views[a].get('m') is not None and heads[a].get('im') is not None:
+                o = face_offset_model(views[a]['m'], heads[a]['im'], MODEL_FACES[a])
+            if isinstance(o, str):
+                return [(FAIL, '放大圖臉部位置', f'找不了臉，第 11c 項無法檢查（{facemesh.available()}）')]
+            if o is None:
+                out.append((WARN, f'head {a}° 臉部位置', '放大圖找不到臉，或模型的頭量不到，無法比較'))
+                continue
+            e = float(np.hypot(*o))
+            lvl = PASS if e <= FACEPOS_PASS else WARN if e <= FACEPOS_FAIL else FAIL
+            msg = (f'放大圖的臉和底圖（模型的頭）上模型的臉差 {e:.1f} mm（左右 {o[0]:+.1f}、上下 {o[1]:+.1f}；'
+                   f'應 ≤ {FACEPOS_PASS:g} mm，> {FACEPOS_FAIL:g} mm 判 FAIL）')
+            if lvl != PASS:
+                msg += (' → 眼睛、鼻子、嘴、下巴照模型圖（底圖）的位置畫：' +
+                        ('、'.join(w for w, v in (('往下' if o[1] < 0 else '往上', abs(o[1])), ('往右' if o[0] < 0 else '往左', abs(o[0]))) if v >= 1.5) or '對齊') +
+                        '，臉的大小和底圖一樣')
+            out.append((lvl, f'head {a}° 臉部位置', msg))
+        return out
     off = {}
     for a in YAW_VIEWS:
         if a in views and a in heads and views[a].get('m') is not None and heads[a].get('im') is not None:
@@ -4277,7 +4355,8 @@ def main():
         print('\n11b. 頭部朝向（0° / 45° / 315°：臉的轉向要等於檔名角度，放大圖和同角度全身圖一致；需要 mediapipe）')
         for lvl, lab, msg in head_yaw_check(good, extra):
             report(lvl, lab, msg)
-        print('\n11c. 放大圖臉部位置（45° / 315° 放大圖的臉放回同角度全身圖，以 0° 為準；需要 mediapipe）')
+        MODEL_FACES.clear(); MODEL_FACES.update(model_faces(args.folder))
+        print('\n11c. 放大圖臉部位置（45° / 315° 放大圖的臉' + ('對底圖（模型的頭）上模型的臉' if MODEL_FACES else '放回同角度全身圖，以 0° 為準') + '；需要 mediapipe）')
         for lvl, lab, msg in face_position_check(good, extra):
             report(lvl, lab, msg)
 
