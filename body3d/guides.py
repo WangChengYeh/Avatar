@@ -1863,6 +1863,30 @@ def model_first(images):
     return '模型' in f'{a}{b}' and '只有規格的線' not in f'{a}{b}'
 
 
+ORDINAL = (('第一張', 'first'), ('第二張', 'second'), ('第三張', 'third'), ('第四張', 'fourth'))
+
+
+def looks_of(label, i):
+    """(zh, en) what image i looks like, so the image tool can tell the images apart without their file names (it
+    sees the pictures in the order they are attached, not their names; the person, 2026-12-06: 「這些生圖工具如何知道誰是
+    圖1，誰是圖2？」)"""
+    import re as re_
+    m = re_.search(r'`([^`]+)`', label)
+    f = os.path.basename(m.group(1)) if m else label
+    for k_ in ('_來源_', '_參考_'):         # a retouch sheet's reference: named after the photo it is a copy of
+        f = f.split(k_, 1)[1] if k_ in f else f
+    if i == 0 or f.endswith('_tool.png') or '模型底圖' in f or '模型的頭' in f or 'model_head' in f or '底圖' in label:
+        return ('灰色皮膚的人體模型，戴著有顏色的頭髮、穿著有顏色的上衣和褲子，白色背景',
+                'a grey-skinned body model with coloured hair, top and trousers, on white')
+    if f == SHEET_FILE or '模型的五個方向' in f:
+        return '同一個灰色模型從五個方向看，排在一張圖裡', 'the same grey model seen from five sides, side by side in one picture'
+    if '長相表' in f or 'look' in f:
+        return '她的三塊照片拼在一起：放大的頭、上衣、褲子', 'three crops of her photo in one picture: the enlarged head, the top, the trousers'
+    if f.startswith('head_') or '_head_' in f:
+        return '她的頭的真人照片，頭佔滿畫面', 'a real photo of her head, filling the frame'
+    return '她的真人全身照片', 'a real full-body photo of her'
+
+
 def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
     """the text handed to the image tool with photo n, in English, and its Chinese translation for the person (the person,
     2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖怎麼用」, 「給AI 生圖的是英文，給我review 補上中文翻譯」): what to do,
@@ -1872,7 +1896,8 @@ def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
     scene = scene_words(n).split('\n\n', 1)[1].split('\n\n（', 1)[0]
     clean = lambda x: x.replace('**', '').strip()
     zh = [f'要做的事：{task}' + (f'上一次畫的問題：{clean(problem)}。' if problem else ''), '', '場景：' + scene, '',
-          '交給你的圖：'] + [f'{i}. {clean(a)}：{clean(b)}' for i, (a, b) in enumerate(images, 1)]
+          '交給你的圖（照這個順序附上；用看起來的樣子分辨，不是用檔名）：'] + [
+        f'{i + 1}. {ORDINAL[i][0] if i < len(ORDINAL) else i + 1}（{looks_of(a, i)[0]}）{clean(a)}：{clean(b)}' for i, (a, b) in enumerate(images)]
     if model_first(images):
         zh += ['', LINES_ZH]
     if how:
@@ -1880,8 +1905,10 @@ def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
     if fixes:
         zh += ['', '要修的：'] + [f'- {clean(x)}' for x in fixes]
     en = en or {}
-    e = [f'Task: {en.get("task", task)}', '', 'Scene: ' + scene_en(n), '', 'The images you are given:'] + [
-        f'{i}. {clean(a)}: {clean(b)}' for i, (a, b) in enumerate(en.get('images', images), 1)]
+    e = [f'Task: {en.get("task", task)}', '', 'Scene: ' + scene_en(n), '',
+         'The images you are given, attached in this order; tell them apart by how they look, not by their file names:'] + [
+        f'{i + 1}. The {ORDINAL[i][1] if i < len(ORDINAL) else str(i + 1)} image ({looks_of(a, i)[1]}), {clean(a)}: {clean(b)}'
+        for i, (a, b) in enumerate(en.get('images', images))]
     if model_first(images):
         e += ['', LINES_EN]
     if en.get('how'):
