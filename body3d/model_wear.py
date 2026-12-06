@@ -171,6 +171,7 @@ def adjust(v, V, fit):
         out = v + (out - v) * w
     d = cKDTree(V).query(v)[0]
     bun = d > float(fit.get('bun_from_mm', BUN_FROM)) / 1000
+    soft = fit.get('bun_soft_mm')
     turn = float(fit.get('bun_turn_deg', 0.0))
     if turn:
         # the bun carried down the back of her head (turned about the head's left-right axis through the middle of
@@ -193,8 +194,25 @@ def adjust(v, V, fit):
             # side, where her photos have a ball (Gemini avatar_001 v163). Along the line from the middle of the head
             # to the bun, the bun is made `depth` times as deep about its own middle
             ax = (b - c) / max(np.linalg.norm(b - c), 1e-9); q = out[bun] - b; along = q @ ax
-            out[bun] = b + q + np.outer(along * (depth - 1.0), ax)
-        out[bun] = (out[bun] - b) * float(fit.get('bun_scale', 1.0)) + b + np.asarray(fit.get('bun_mm', (0, 0, 0)), float) / 1000
+            moved = out.copy(); moved[bun] = b + q + np.outer(along * (depth - 1.0), ax)
+        else:
+            moved = out.copy()
+        moved[bun] = (moved[bun] - b) * float(fit.get('bun_scale', 1.0)) + b + np.asarray(fit.get('bun_mm', (0, 0, 0)), float) / 1000
+        if soft:
+            # the bun's change faded in from soft[0] to soft[1] mm off the skin, all of it beyond: cut at BUN_FROM, the
+            # hair nearer the skin stayed where it was while the bun moved, and its edge tore off into a hanging tail on
+            # the side views (ChatGPT avatar_001 v173: bun_mm 13.5 mm down)
+            lo_, hi_ = float(soft[0]) / 1000, max(float(soft[1]), float(soft[0]) + 1) / 1000
+            if depth != 1.0:
+                q_ = out - b; moved_all = b + q_ + np.outer((q_ @ ax) * (depth - 1.0), ax)
+            else:
+                moved_all = out.copy()
+            moved_all = (moved_all - b) * float(fit.get('bun_scale', 1.0)) + b + np.asarray(fit.get('bun_mm', (0, 0, 0)), float) / 1000
+            # only the bun and the hair within 2 cm of it: farther out, the crown's outer layer is as far off the skin,
+            # and pulled with the bun it stood up in spikes
+            w = (np.clip((d - lo_) / (hi_ - lo_), 0, 1) * np.clip(1 - cKDTree(out[bun]).query(out)[0] / (float(fit.get('bun_near_mm', 20)) / 1000), 0, 1))[:, None]
+            return out + (moved_all - out) * w
+        return moved
     return out
 
 
