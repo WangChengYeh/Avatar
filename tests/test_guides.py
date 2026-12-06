@@ -1181,6 +1181,9 @@ def test_from_four_photos_on_the_diagonals_are_drawn_on_the_photos_laid_on_the_m
     assert '交給生圖工具的話（一字不改' in said and '成品上不可以留下任何灰色、接縫或模型的表面' in said and '怎麼照底圖畫：' in said
     # the tool drew the tilted photos darker than the level ones and put an earbud on her (2026-12-01)
     assert '不要畫暗' in said and 'do not darken' in said and '不要加任何配件' in said and 'Do not add any accessory' in said
+    # the person, 2026-12-06: 「所以就是修45 / 315 全身要露牙，還有放大4倍照」: the front photos smile with their teeth,
+    # 45° and 315° were drawn with a closed mouth, and the one face of the GLB is painted from both
+    assert '露齒的微笑' in said and 'a smile showing the upper teeth' in said
     guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), g.FULL[45] + '_guide.png'))
     hers = np.abs(guide.astype(int) - (90, 110, 150)).sum(2) < 40          # the colour the four 'photos' were painted in
     assert hers.sum() > 20000                                             # a figure in her colours, not lines on white
