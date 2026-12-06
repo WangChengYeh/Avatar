@@ -49,7 +49,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.15.5'
+__version__ = '1.15.6'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -1995,7 +1995,8 @@ SAY = {
              '3. 亮度：{bright}\n'
              '4. 相機：在離人固定距離的圓上繞著人走，遠到沒有透視變形（正交投影）。動的只有相機，光不跟著相機轉。\n'
              '5. 這一張：{camera}\n'
-             '6. 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾；耳朵上什麼都沒有。\n\n'
+             '6. 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾；耳朵上什麼都沒有。\n'
+             '7. 表情：每一張都是同一個表情：閉著嘴的微笑，嘴唇合起來，看不到牙齒（長相表上露齒的笑不要照）。\n\n'
              '（One of 33 photos of the same studio shoot. Nothing in the studio moves except the camera. The person stands '
              'still in a T-pose on the turntable axis at the centre. The studio walls, ceiling and floor are fixed soft '
              'lights, lighting evenly from every direction: no side brighter than the other, no highlights, no cast '
@@ -2003,7 +2004,8 @@ SAY = {
              'clothing brightness from every direction; no lamp in the picture. Brightness: {bright_en} The camera '
              'circles the person at a fixed distance, orthographic, no perspective; the light does not follow the '
              'camera. This photo: {camera_en} Do not add any accessory: no earbuds, earrings, necklace, watch or hair '
-             'ornament; nothing on the ears.）',
+             'ornament; nothing on the ears. Expression: the same in every photo: a closed-mouth smile, lips together, no teeth '
+             'showing (not the open smile of the look sheet).）',
     # the brightness as numbers (the user, 2026-12-02: "亮度要定義！"): "medium, soft" is not a definition. The front
     # photo has nothing to be compared with, so it is told the ends of the scale and the two halves; every later photo
     # is told the front photo is the measure, by the number the program checks it with (gate1.BALANCE_FAIL, 25 / 255)
@@ -2144,8 +2146,8 @@ USES_EN = [
     ('身材、姿勢、頭的大小、五官的位置不要照它', 'a look sheet: this person as she was, cut in three (the enlarged head, the top, '
      'the trousers). Face, expression, brows, hair style and colour, skin, the cut and colour of the clothes as in it; not her '
      'build, pose, head size or where the features are: those follow the model picture'),
-    ('長相表', 'a look sheet: this person as she was, cut in three (the enlarged head, the top, the trousers). Face, expression, '
-     'brows, hair style and colour, skin, the cut and colour of the clothes as in it; the pose and place in the frame as the base image'),
+    ('長相表', 'a look sheet: this person as she was, cut in three (the enlarged head, the top, the trousers). Face, '
+     'brows, hair style and colour, skin, the cut and colour of the clothes as in it (not its expression: a closed-mouth smile, no teeth); the pose and place in the frame as the base image'),
     ('模型的五個方向', 'the model from five sides: a reference only, so you know how deep the body is. It is scaled down to '
      "fit five views in one picture, not at the base image's scale: do not match it pixel for pixel"),
     ('原本同一個角度的頭部放大圖', "this person's own enlarged head from the same angle: the look, hair style, skin texture, light "
@@ -2204,7 +2206,7 @@ def scene_en(n):
     w = scene_words(n)
     w = w[w.rfind('（') + 1:w.rfind('）')].strip()
     for i, k in enumerate(('The person stands', 'The studio walls', 'Brightness:', 'The camera circles', 'This photo:',
-                           'Do not add any accessory'), 1):
+                           'Do not add any accessory', 'Expression:'), 1):
         w = w.replace(' ' + k, f'\n\n{i}. ' + k if i == 1 else f'\n{i}. ' + k, 1)
     return w
 
@@ -2438,8 +2440,8 @@ HAIR_WORDS = (
      '- The grey face has no data: replace it with her face from the reference photo, at the size and place of the grey head.'),
     ('頭和頭髮沒有青色線：照淡灰色的模型和前面的照片畫。', '頭和頭髮照模型：模型戴著頭髮。'),
     # the look of a figure drawn again (look_sheet): her old hairstyle and the cut of her old clothes are not the model's
-    ('臉、表情、眉毛、髮型髮色、膚色、衣服的款式和顏色照它；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**',
-     '臉、表情、眉毛、髮色、膚色、衣服的顏色和布料照它；**髮型、衣服的款式、身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**'
+    ('臉、眉毛、髮型髮色、膚色、衣服的款式和顏色照它（表情不照它：閉著嘴的微笑）；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**',
+     '臉、眉毛、髮色、膚色、衣服的顏色和布料照它（表情不照它：閉著嘴的微笑）；**髮型、衣服的款式、身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**'
      '（模型的頭髮和衣服是這個人物現在的樣子：原本的瀏海、髮髻的位置、領口和褲腳和模型不一樣的地方，照模型）'),
     ('**頭部那一圈青色的點不是模型的光頭，是', '**頭部那一圈青色的點是'),
 )
@@ -3231,13 +3233,13 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 more = []
                 if st['key'] == 'front' and st.get('follow') and not st.get('fitted') and not wears():
                     if look.get('sheet'):
-                        more = [(look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情、眉毛、髮型髮色、膚色、'
-                                                 '衣服的款式和顏色照它；姿勢和在畫面裡的位置照底圖的線')]
+                        more = [(look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、眉毛、髮型髮色、膚色、'
+                                                 '衣服的款式和顏色照它（表情不照它：閉著嘴的微笑）；姿勢和在畫面裡的位置照底圖的線')]
                 elif st['key'] == 'front':
                     more = [(os.path.join(os.path.abspath(out), SHEET_FILE), '模型的五個方向：只當參考，讓它知道身體有多厚。這張是縮小後五個方向排在一起，比例和底圖不一樣：不可以一個像素對一個像素地照它')]
                     if look.get('sheet'):
-                        more += [(look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情、眉毛、髮型髮色、膚色、'
-                                                 '衣服的款式和顏色照它；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**')]
+                        more += [(look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、眉毛、髮型髮色、膚色、'
+                                                 '衣服的款式和顏色照它（表情不照它：閉著嘴的微笑）；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**')]
                 else:
                     src = list(refs[n])
                     # the person, 2026-12-05: 「背面需要原圖，之後的就不要了」「側面背面的第三張，就是正面圖」「45度就是第一張是0度跟
