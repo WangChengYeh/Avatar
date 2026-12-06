@@ -3033,6 +3033,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # photo's camera (the person, 2026-12-06: 「描述這張圖的相機位置，讓他做為要生成新相機位置的參考圖」: the
                 # tilted photos of both executors were drawn as their level photo, Gemini avatar_001 v182, ChatGPT v160)
                 here = camera_of(n)
+                told_wrong = set()                                # images whose camera is said to be wrong (tilted photos)
                 if here and st['key'] == 'tilted' and shown:
                     # the person, 2026-12-06: 「第一張圖補寫：是正確的交代相機位置、角度，第二張圖補寫：錯誤的相機位置、角度」
                     # (Gemini avatar_001 v182 drew its low20 photos 42 times as their level photo, the second image)
@@ -3041,12 +3042,16 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     for k_ in range(1, len(shown)):              # 「第 3張前面也要寫跟第2張一樣的」
                         cam2 = camera_of(hand[n][k_][0])
                         if cam2 and cam2 != here:
+                            told_wrong.add(k_)
                             shown[k_] = (shown[k_][0], f'（這一張的相機位置和角度是錯的：{cam2[0]}。要用第一張的相機位置和角度：{here[0]}）' + shown[k_][1])
                             shown_en[k_] = (shown_en[k_][0], f'(This image has the wrong camera place and angle: {cam2[1]}. Use the camera place '
                                             f'and angle of the first image: {here[1]}) ' + shown_en[k_][1])
                 for i_ in range(1, len(shown)):
+                    # ... and only that: 「照它的樣子，畫成這一張相機看到的」 read as "draw it as this one" beside "its camera
+                    # is wrong" (Gemini avatar_001 v183, low20_135deg handed back its level photo twice in four; the
+                    # person, 2026-12-06: 「沒有錯才是retry」)
                     cam = camera_of(hand[n][i_][0])
-                    if cam and here:
+                    if cam and here and i_ not in told_wrong:
                         shown[i_] = (shown[i_][0], f'（這張的{cam[0]}；這一張要畫的是{here[0]}：照它的樣子，畫成這一張相機看到的）' + shown[i_][1])
                         shown_en[i_] = (shown_en[i_][0], f'(photographed with {cam[1]}; this photo is taken with {here[1]}: '
                                         'the reference for the person as seen from that camera, to be drawn as this camera sees her) ' + shown_en[i_][1])

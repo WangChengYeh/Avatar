@@ -1594,4 +1594,6 @@ def test_a_tilted_photos_words_say_which_camera_is_right_and_which_is_wrong():
     src = open(os.path.join(os.path.dirname(g.__file__), 'guides.py'), encoding='utf-8').read()
     assert '相機位置和角度是對的' in src and '相機位置和角度是錯的' in src
     assert 'right camera place and angle' in src and 'wrong camera place and angle' in src
+    # ... and the older clause 「照它的樣子，畫成這一張相機看到的」 is not written beside "its camera is wrong" (2.66.84)
+    assert 'i_ not in told_wrong' in src
     assert g.camera_of('low20_315deg') != g.camera_of('08_315deg_front_right')
