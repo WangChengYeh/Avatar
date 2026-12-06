@@ -49,7 +49,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.15.5'
+__version__ = '1.15.6'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -1995,7 +1995,8 @@ SAY = {
              '3. 亮度：{bright}\n'
              '4. 相機：在離人固定距離的圓上繞著人走，遠到沒有透視變形（正交投影）。動的只有相機，光不跟著相機轉。\n'
              '5. 這一張：{camera}\n'
-             '6. 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾；耳朵上什麼都沒有。\n\n'
+             '6. 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾；耳朵上什麼都沒有。\n'
+             '7. 表情：和正面照一樣，露齒的微笑，看得到上排牙齒。\n\n'
              '（One of 33 photos of the same studio shoot. Nothing in the studio moves except the camera. The person stands '
              'still in a T-pose on the turntable axis at the centre. The studio walls, ceiling and floor are fixed soft '
              'lights, lighting evenly from every direction: no side brighter than the other, no highlights, no cast '
@@ -2003,7 +2004,7 @@ SAY = {
              'clothing brightness from every direction; no lamp in the picture. Brightness: {bright_en} The camera '
              'circles the person at a fixed distance, orthographic, no perspective; the light does not follow the '
              'camera. This photo: {camera_en} Do not add any accessory: no earbuds, earrings, necklace, watch or hair '
-             'ornament; nothing on the ears.）',
+             'ornament; nothing on the ears. Expression: as in the front photo, a smile showing the upper teeth.）',
     # the brightness as numbers (the user, 2026-12-02: "亮度要定義！"): "medium, soft" is not a definition. The front
     # photo has nothing to be compared with, so it is told the ends of the scale and the two halves; every later photo
     # is told the front photo is the measure, by the number the program checks it with (gate1.BALANCE_FAIL, 25 / 255)
@@ -2204,7 +2205,7 @@ def scene_en(n):
     w = scene_words(n)
     w = w[w.rfind('（') + 1:w.rfind('）')].strip()
     for i, k in enumerate(('The person stands', 'The studio walls', 'Brightness:', 'The camera circles', 'This photo:',
-                           'Do not add any accessory'), 1):
+                           'Do not add any accessory', 'Expression:'), 1):
         w = w.replace(' ' + k, f'\n\n{i}. ' + k if i == 1 else f'\n{i}. ' + k, 1)
     return w
 
