@@ -283,6 +283,9 @@ def orders():
     are not touched. Once both are there and pass their check, this asks for nothing more
     "align": false: the program does not calibrate the photos handed in (guides.align_stage; on by default, the person,
         2026-12-06: 「最後要用程式把細微的誤差校準回來」)
+    "relink": "<any word>": once per word, a small tweak of the model (微整型: an expression, a few targets) keeps the
+        photos: the dependency records of the photos are re-linked to the model and the guides of now, and nothing is
+        drawn again for that change (guides.stale_photos; the person, 2026-12-07: 「微整型的時候，不重畫照片，只修正照片的依賴」)
     "hold": "<why>": the avatar waits (WAITING, asking again every few minutes) until Claude takes this away
     "through": "<any word>": once per word, a run that stopped at a gate is run again with --force to the end, into
     <version>/output_through, and its four gates are sent to Claude (the whole picture); then the work goes on"""
@@ -826,6 +829,8 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         # 就把這個位置自動調回0，已經match 的都不能動」). A released round keeps its place, and what was drawn on it
         import shape_guide
         shape_guide.ZERO = ALL33[0] not in reviewed_photos(photos, state)
+        relink_ = (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('relink')
+        relink_now = bool(relink_) and state is not None and state.get('relink') != relink_
         st = guides.make(photos, gdir, log_path=os.path.join(ws, 'stage_log.json'), stance=stance,    # one log for the avatar
                          model=model, cache=os.path.join(ws, 'model'),
                          look=dict(sheet=sheet if os.path.isfile(sheet) else None,
@@ -835,7 +840,10 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                          frozen=reviewed_photos(photos, state),
                          canvas=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'),
                          scale_to=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('tool_size'),
-                         depend=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('depend'))
+                         depend=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('depend'),
+                         relink=relink_now)
+        if relink_now:
+            state['relink'] = relink_                  # once per word: the next model change counts again
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
         import traceback
         agent = {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(os.path.basename(os.path.dirname(ws)).lower(), 'executor')
