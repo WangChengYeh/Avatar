@@ -47,7 +47,7 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
 """
 import argparse, json, os, shutil, subprocess, sys, time
 
-__version__ = '2.66.97'
+__version__ = '2.66.99'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUTOFIX_ROUNDS = 3                 # photo-stage fix-and-check rounds (autofix.py)
 STEPS_DIR = os.path.join(HERE, 'steps')
@@ -605,7 +605,7 @@ def main(argv=None):
         print(f'  可交付: {"是" if deliverable else "否"}' + ('' if deliverable else
               '（有 FAIL）' if any(f for f, _, _ in gates.values()) else '（沒有從頭跑完四道關卡）'))
         json.dump(dict(gates={g: dict(FAIL=f, WARN=w, PASS=p_, TOTAL=f + w + p_) for g, (f, w, p_) in gates.items()},
-                       deliverable=deliverable, code=code, ease=EASE, **made_with),
+                       deliverable=deliverable, code=code, ease=EASE, staged=staged, **made_with),
                   open(os.path.join(out, 'gates.json'), 'w'), ensure_ascii=False, indent=1)
 
     def client_report(quick=False):

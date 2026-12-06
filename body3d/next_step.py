@@ -359,6 +359,24 @@ def front_digest(photos, name=None):
     return hashlib.sha1(open(f, 'rb').read()).hexdigest()[:12] if os.path.isfile(f) else None
 
 
+def gate1_whole(ws, d, g):
+    """did gate 1 of version d measure every photo in full? Since body3d 2.66.92 (PR 427) a version drawn stage by stage
+    runs gate 1 with --staged: it measures only what needs the whole set, and each photo's own items are left to the
+    stage checks. Such a pass does not settle a photo. Gemini avatar_001 v194, 2026-12-06: head_000deg, redrawn in v193 on a
+    retouch sheet, failed three stage items (its head 51 mm too high, 10 % off the level photo's head, the face 7.9 mm off
+    the model), and was copied on unmeasured as "settled" because v193 passed its staged gate 1; the other close-ups were
+    then drawn on it as their third image. gates.json says it since 2.66.99 ("staged"); older ones: 2.66.92 on, with the
+    stage files there"""
+    if 'staged' in g:
+        return not g['staged']
+    try:
+        v = tuple(int(x) for x in str((g.get('code') or {}).get('body3d') or '0').split('.'))
+    except ValueError:
+        v = (0,)
+    staged = any(os.path.exists(p_) for p_ in (os.path.join(d, 'guides', 'stage.json'), os.path.join(ws, 'stage_log.json')))
+    return not (v >= (2, 66, 92) and staged)
+
+
 def settled_photos(ws, n, photos):
     """the photos of version n that are, byte for byte, the ones an earlier version passed gate 1 with at the
     coefficient of now: the stage checks do not send them back. Gate 1 measured them with all 33 beside them; a stage
@@ -369,7 +387,7 @@ def settled_photos(ws, n, photos):
     for m, d in reversed([v for v in versions(ws) if v[0] < n]):
         g = load(os.path.join(d, 'output', 'gates.json'), None) or {}
         g1 = next((v for k, v in (g.get('gates') or {}).items() if str(k).startswith('1')), None)
-        if not g1 or g1.get('FAIL') or abs(float(g.get('ease', 1) or 1) - EASE) > 1e-9:
+        if not g1 or g1.get('FAIL') or abs(float(g.get('ease', 1) or 1) - EASE) > 1e-9 or not gate1_whole(ws, d, g):
             continue
         same = []
         for name in ALL33:
