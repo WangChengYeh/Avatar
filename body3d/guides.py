@@ -49,7 +49,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.15.3'
+__version__ = '1.15.4'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -84,6 +84,13 @@ def stage_name(i):
 
 LEFT_OF = {FULL[a]: a < 180 for a in ANGLES}          # the photos of her left side: drawn before their flips
 TILTED_WAVES = ((0,), (180,), (90,), (270,), (45, 135, 225, 315))   # a ring is drawn as the level photos: 1.1-1.4
+
+
+# the tilted photos whose level photo of the same angle the image tool hands back as it is: their second image is the
+# close-up of that angle (decision 46 A, the person, 2026-12-06: 「Go」). Gemini avatar_001 v191-v192: low20_180deg,
+# from behind looking 20° up, is only 5.8 % off the level back photo, and five fresh drawings were that photo (grey
+# difference 0.2-0.5), not counted as tries ('沒有重畫') and never eased
+LEVEL_COPIED = ('low20_180deg',)
 
 
 def tilted_source(n):
@@ -1576,7 +1583,7 @@ def references(name, P):
     elif name == 'top':
         want = [F[0], F[180], F[90], F[270]]
     else:                                              # a tilted ring: the level photo of its angle, and its third (tilted_source)
-        a = int(name.split('_')[1][:3]); want = [F[a]] + ([tilted_source(name)] if tilted_source(name) else [F[0]])
+        a = int(name.split('_')[1][:3]); want = [f'head_{a:03d}deg' if name in LEVEL_COPIED else F[a]] + ([tilted_source(name)] if tilted_source(name) else [F[0]])
     out = []
     for n in want:
         if n not in out and n != name and P.has(n) and P.image(n) is not None:
@@ -1697,6 +1704,8 @@ def retouch_second(n):
         return {90: FULL[0], 270: FULL[0], 45: FULL[0], 135: FULL[180], 225: FULL[180], 315: FULL[0]}.get(a[n])
     if n == 'top':
         return FULL[0]
+    if n in LEVEL_COPIED:                        # the tool hands its level photo back: the close-up (decision 46 A)
+        return f'head_{int(n.split("_")[1][:3]):03d}deg'
     try:                                         # a close-up or a tilted photo: the level full-body photo of its angle
         return FULL.get(int((n[5:8] if n.startswith('head_') else n.split('_')[1][:3])))
     except (ValueError, IndexError):
@@ -2088,6 +2097,8 @@ USES_EN = [
     ('同角度的水平全身照（最接近的、之前畫好的圖）', 'the level full-body photo of the same angle (the nearest drawing made before): '
      "this person, the skin, hair colour, the colour and fabric of the clothes as in it; it is taken level: not its camera tilt, "
      'framing or size, those follow the base image; do not hand this photo back'),
+    ('同角度的頭部放大圖（之前畫好的）', "the close-up of the head from the same angle (drawn before): only this person's face, skin, "
+     'hair colour and strands as in it; it is an enlarged head: not its framing, size or camera; the whole body follows the base image'),
     ('同角度的全身照（最接近的、之前畫好的圖）', 'the full-body photo of the same angle (the nearest drawing made before): '
      "this person's face, skin, hair colour and strands at this angle as in it; it is a full-body photo: not its framing or "
      'size, those follow the base image (draw the head only)'),
@@ -3252,7 +3263,11 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             # 同仰角」). On a pasted guide the tool gave the level photo back (v069); the base is the
                             # model's picture now, and the words say what to take from it and what not
                             src = []
-                            if level_ and P.has(level_) and P.image(level_) is not None:
+                            if n in LEVEL_COPIED and P.has(head_) and P.image(head_) is not None:
+                                more.append((os.path.join(os.path.abspath(photos), head_ + '.jpg'),
+                                             '同角度的頭部放大圖（之前畫好的）：只照這個人的臉、膚色、髮色和髮絲；'
+                                             '它是放大的頭：構圖、大小、相機都不要照它，全身照底圖畫'))
+                            elif level_ and P.has(level_) and P.image(level_) is not None:
                                 more.append((os.path.join(os.path.abspath(photos), level_ + '.jpg'),
                                              '同角度的水平全身照（最接近的、之前畫好的圖）：這個人、膚色、髮色、衣服的顏色和布料照它；它是平視的：'
                                              '相機的俯仰角、構圖和大小不要照它，照底圖，不要把這一張交回來'))
