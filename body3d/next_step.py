@@ -266,6 +266,9 @@ def orders():
     Claude sends that front photo back with what to change
     "round_ok": "<digests of front, back, left, right>" / "round_redo": {"digest", "note", "photos": [names, default
     all four]}: one review of the round (ROUND_REVIEW, the person 2026-12-06: 「正面、背面、側面、改模型、review、不行就再一次」)
+    "heads_ok": "<digests of head_000, 045, 090, 270, 315>" / "heads_redo": {"digest", "note", "photos"}: the five head close-ups
+    released after Claude tuned the model's face to them (face + relink) or sent back (HEADS_REVIEW, the person 2026-12-07:
+    「放大圖做完要模型用微整型微調」); the executor waits after stage 1.5 until then
     "back_ok": "<digest>" / "back_redo": {"digest", "note"}: the same for the back photo (the person, 2026-12-06:
     「背面照完成也要review」): it waits in REVIEW after its stage passes, before the sides are drawn from it
     "canvas": N: the image tool draws on an N x N canvas (guides and reference photos are laid on it)
@@ -587,7 +590,13 @@ def tune_hair(ws, n, photos, state, model, key, digest):
 
 REVIEWS = {'round': ((ALL33[0], ALL33[4], ALL33[2], ALL33[6]), '正面、背面、兩張側面照', '斜角、放大圖和後面的照片'),
            'back': ((ALL33[4],), '背面照', '兩張側面和後面的照片'),
-           'sides': ((ALL33[2], ALL33[6]), '兩張側面照', '斜角、放大圖和後面的照片')}
+           'sides': ((ALL33[2], ALL33[6]), '兩張側面照', '斜角、放大圖和後面的照片'),
+           # the five head close-ups the model's face is tuned to (the person, 2026-12-07: 「放大圖做完要模型用微整型微調」
+           # 「SOP 要改：ChatGPT 還在畫俯仰角、還沒重建」「整個頭，用微整型，包含頭髮」): the executor waits here; the hair is tuned
+    # to the eight level photos (hair_tune 'heads'), Claude tunes the face (model_face.py),
+           # writes it in the order with a relink word and releases the close-ups (heads_ok)
+           'heads': (('head_000deg', 'head_045deg', 'head_090deg', 'head_270deg', 'head_315deg'), '五張頭部放大圖', '俯視和俯仰角')}
+HEADS_REVIEW = True
 
 
 def back_review(ws, n, photos, state, agent, avatar, order, me, measured=(), key='back', tuned=''):
@@ -637,13 +646,16 @@ def back_review(ws, n, photos, state, agent, avatar, order, me, measured=(), key
     note = os.path.join(ws, f'{key}_review.md')
     open(note, 'w', encoding='utf-8').write(
         f'球在：Claude（複核{label}，放行或退回）\n\n> 由 **{agent}** 回報（執行者，{avatar}）\n\n**{label}畫好了，請 Claude 複核。** `{os.path.basename(v)}` 的{label}已經量過，'
-        f'但和正面照是不是同一個人、頭髮和衣服對不對、漂不漂亮，程式量不到。{after}都照它畫，所以先停在這裡。\n\n'
+        + (f'模型的整個頭（臉和頭髮）要照它們調（微整型：照片不重畫，只改依賴），{after}照調好的頭畫，所以先停在這裡。頭髮程式已經照八張平視照調了（下面），臉由 Claude 照五張頭部放大圖調。\n\n' if key == 'heads' else
+           f'但和正面照是不是同一個人、頭髮和衣服對不對、漂不漂亮，程式量不到。{after}都照它畫，所以先停在這裡。\n\n')
         + (f'{tuned}\n\n' if tuned else '')
         + (('量到的（都在門檻內才會送到這裡）：\n\n| 照片 | 項目 | 量到 | 門檻 |\n| --- | --- | --- | --- |\n'
             + ''.join(f'| {x.get("photo", "")} | {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} |\n' for x in measured) + '\n') if measured else '')
         + '照片和這一則訊息放在一起：' + '、'.join(f'`{x}.jpg`' for x in names) + f'、`{ALL33[0]}.jpg`（正面照）（編號 {digest}）\n\n'
         f'Claude 複核之後放行或退回，不需要人親自說 ok；人要的話也可以直接在對話框對 {agent} 說 ok 或「重畫＋要改什麼」。\n')
-    return dict(state='REVIEW', why=f'{label}量過了，等 Claude 複核（人：「背面照完成也要review」，決定 33）。放行之前不畫後面的照片', claude=True,
+    why_ = (f'{label}量過了，等 Claude 照它們調模型的整個頭（臉和頭髮，微整型：照片不重畫，人：「頭部放大圖畫完之後：整個頭，用微整型，包含頭髮」）。放行之前不畫{after}'
+            if key == 'heads' else f'{label}量過了，等 Claude 複核（人：「背面照完成也要review」，決定 33）。放行之前不畫後面的照片')
+    return dict(state='REVIEW', why=why_, claude=True,
                 steps=posted_steps(br.get('posted'), message_step(ws, agent, note, pics + [front], f'{label}請複核'), me)
                 + [f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘再問一次。Claude 複核後從 GitHub 放行或退回：'
                    '這個指令印 UPDATE 就照做（git pull），再跑一次就會拿到下一步',
@@ -890,7 +902,9 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
             state['model_fit'] = loop['model']         # released: this front photo and this model are locked from here on
             loop_say = f'正面照（編號 {front_digest(photos)}）放行了：它和模型（照 {loop["model"]} 調的）從現在起都不可以再改。'
     if BACK_REVIEW and state is not None and front_released(ws, n, photos, state):
-        for key_, stage_ in ((('round', 3),) if ROUND_REVIEW else (('back', 2), ('sides', 3))):
+        # only in the version drawn stage by stage: not in one run already, nor in a fix sheet's copy (Gemini v196)
+        ran_ = os.path.isfile(os.path.join(vdir(ws, n), 'output', 'gates.json')) or ((state.get('staged') or {}).get('version') != n)
+        for key_, stage_ in ((('round', 3),) if ROUND_REVIEW else (('back', 2), ('sides', 3))) + ((('heads', 5),) if HEADS_REVIEW and not ran_ else ()):
             if st['stage'] and st['stage'] <= stage_:
                 break
             names_ = REVIEWS[key_][0]
