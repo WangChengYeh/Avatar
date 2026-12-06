@@ -2761,7 +2761,7 @@ def shift_photo(path, dxy, keep):
     cv2.imwrite(path, out, [cv2.IMWRITE_JPEG_QUALITY, 95])
 
 
-def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=(), canvas=None, depend=False, frozen=()):
+def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=None, released=(), canvas=None, depend=False, frozen=(), scale_to=None):
     """write the guides of the stage to draw now into `out` (one PNG per photo, guides.md, stage.json); returns the
     status without the photo cache. log_path: where the failed tries of every photo are kept (default: in `out`).
     next_step keeps one for the whole avatar: a photo let through after MAX_TRIES stays let through in the next
@@ -3004,8 +3004,23 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             cv2.imwrite(path_, shape_guide.model_sheet(ct.FRAME_SPEC))
                         except Exception:
                             pass
-                px_ = [size_of(path) for path, _ in hand[n]]
-                out_px = canvas and (canvas, canvas) or px_[0] if hand[n] else None
+                if scale_to:
+                    # an image tool that draws only at its own size (ChatGPT: 1254): every image is handed enlarged to it
+                    # and what it draws is reduced to the flow's size afterwards (photo_size.py --scale), so the work stays
+                    # at 1024 and no size is said in the words (the person, 2026-12-06: 「ChatGPT 這條路就是在生圖前 input
+                    # scale up, 生的圖 output scale down, 所以核心處理都是1024x1024, input text 就不要寫1024 這些字」)
+                    big_ = os.path.join(os.path.abspath(out), f'tool_{int(scale_to)}')
+                    for k_, (path_, what_) in enumerate(hand[n]):
+                        pic_ = cv2.imread(path_) if path_.lower().endswith(('.jpg', '.jpeg', '.png')) and os.path.isfile(path_) else None
+                        if pic_ is None or pic_.shape[0] != pic_.shape[1] or pic_.shape[0] == int(scale_to):
+                            continue
+                        os.makedirs(big_, exist_ok=True)
+                        dst_ = os.path.join(big_, os.path.basename(path_))
+                        cv2.imwrite(dst_, cv2.resize(pic_, (int(scale_to), int(scale_to)), interpolation=cv2.INTER_CUBIC),
+                                    [cv2.IMWRITE_JPEG_QUALITY, 95] if dst_.lower().endswith(('.jpg', '.jpeg')) else [])
+                        hand[n][k_] = (dst_, what_)
+                px_ = [None if scale_to else size_of(path) for path, _ in hand[n]]
+                out_px = None if scale_to else (canvas and (canvas, canvas) or px_[0] if hand[n] else None)
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
                     + [f'{i}. `{path}`　' + (f'（{px_[i - 1][0]} × {px_[i - 1][1]} 像素）' if px_[i - 1] else '') + what
                        for i, (path, what) in enumerate(hand[n], 1)] + ['']
@@ -3018,6 +3033,17 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # photo's camera (the person, 2026-12-06: 「描述這張圖的相機位置，讓他做為要生成新相機位置的參考圖」: the
                 # tilted photos of both executors were drawn as their level photo, Gemini avatar_001 v182, ChatGPT v160)
                 here = camera_of(n)
+                if here and st['key'] == 'tilted' and shown:
+                    # the person, 2026-12-06: 「第一張圖補寫：是正確的交代相機位置、角度，第二張圖補寫：錯誤的相機位置、角度」
+                    # (Gemini avatar_001 v182 drew its low20 photos 42 times as their level photo, the second image)
+                    shown[0] = (shown[0][0], f'（這一張的相機位置和角度是對的：{here[0]}。）' + shown[0][1])
+                    shown_en[0] = (shown_en[0][0], f'(This image has the right camera place and angle: {here[1]}.) ' + shown_en[0][1])
+                    for k_ in range(1, len(shown)):              # 「第 3張前面也要寫跟第2張一樣的」
+                        cam2 = camera_of(hand[n][k_][0])
+                        if cam2 and cam2 != here:
+                            shown[k_] = (shown[k_][0], f'（這一張的相機位置和角度是錯的：{cam2[0]}。要用第一張的相機位置和角度：{here[0]}）' + shown[k_][1])
+                            shown_en[k_] = (shown_en[k_][0], f'(This image has the wrong camera place and angle: {cam2[1]}. Use the camera place '
+                                            f'and angle of the first image: {here[1]}) ' + shown_en[k_][1])
                 for i_ in range(1, len(shown)):
                     cam = camera_of(hand[n][i_][0])
                     if cam and here:
@@ -3074,7 +3100,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 cv2.imwrite(sheet, shape_guide.model_sheet(ct.FRAME_SPEC))          # each view the size the SOP asks for
             st['sheet'] = sheet
             lines += [f'**模型的五個方向：`{SHEET_FILE}`。** 同一個模型從正面（中間）、她的左側（右邊那格）、她的右側（左邊那格）、'
-                      '上面、下面看的樣子，像零件的三視圖那樣排：每一張放在「從那一邊看」的位置，五張同一個比例、縮小到一起放進 1024 × 1024（和照片的比例不一樣，不能一個像素對一個像素）。'
+                      '上面、下面看的樣子，像零件的三視圖那樣排：每一張放在「從那一邊看」的位置，五張同一個比例、縮小到一起放進一張圖（和照片的比例不一樣，不能一個像素對一個像素）。'
                       '這張**只是參考，不要照著它畫成一張圖**：畫正面照和背面照時交給生圖 AI（清單裡有它），讓它知道這個身體從別的方向看有多厚：'
                       '胸往前多少、臀往後多少、腰有多細都照模型，不要畫得比模型豐滿或單薄（從正面看不出厚度，畫錯了要到側面才對不上）。', '']
         except Exception:
