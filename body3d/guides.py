@@ -49,7 +49,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.15.6'
+__version__ = '1.15.7'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -1429,15 +1429,17 @@ def head_items(P, a):
             if a != 0 and 0 in heads:
                 out += mine(ct.face_check(dict(head={b: heads[b] for b in (0, a)})))
             out += mine(ct.head_yaw_check({b: good[b] for b in (0, a) if b in good}, dict(head={b: heads[b] for b in (0, a) if b in heads})))
+            # the model of this run is the one in place (ct.model_faces would set up the workspace's own again)
+            ct.MODEL_FACES.clear()
+            if model_only():
+                for b in ((45, 315) if a != 0 else ()) + (a,):
+                    pts, near = model_face(P, b)
+                    if pts is not None:
+                        ct.MODEL_FACES[b] = (pts, near)
             if a != 0:
-                # the model of this run is the one in place (ct.model_faces would set up the workspace's own again)
-                ct.MODEL_FACES.clear()
-                if model_only():
-                    for b in (45, 315):
-                        pts, near = model_face(P, b)
-                        if pts is not None:
-                            ct.MODEL_FACES[b] = (pts, near)
                 out += mine(ct.face_position_check(good, extra))
+            if a in ct.MODEL_FACES:
+                out += mine(ct.mouth_check(good, extra))
         except Exception:
             pass
     return out

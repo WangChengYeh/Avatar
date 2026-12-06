@@ -322,7 +322,7 @@ import argparse, csv, hashlib, json, os, re, sys
 from itertools import combinations
 from pathlib import Path
 
-__version__ = '1.55.0'
+__version__ = '1.56.0'
 import numpy as np
 import cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -359,7 +359,7 @@ results = []
 # surface across all the photos (10f), the hull of every view (10i) and the feet (10j). Only for photos drawn stage by
 # stage (--staged: run_all passes it for a version next_step drew); a set handed in whole is checked in full
 DROPPED = {'2', '3', '4', '5', '6', '6c', '7', '7b', '8', '9', '9b', '10b', '10c', '10d', '10e'}
-STAGED = {'1', '6b', '7c', '8b', '10g', '10h', '11', '11e', '11b', '11c'}
+STAGED = {'1', '6b', '7c', '8b', '10g', '10h', '11', '11e', '11b', '11c', '11f'}
 STAGED_RUN = [False]
 SECTION = ['']
 
@@ -1633,7 +1633,7 @@ def model_faces(folder):
         if guides.the_model(model, os.path.join(ws, 'model')) is None:
             return {}
         P = guides.Photos(folder); out = {}
-        for a in (45, 315):
+        for a in (0, 45, 315):                  # 0° for the mouth (11f); 11c measures 45° and 315°
             pts, near = guides.model_face(P, a)
             if pts is not None:
                 out[a] = (pts, near)
@@ -1707,6 +1707,62 @@ def face_position_check(views, extra):
         out.append((lvl, f'head {a}° 臉部位置', msg))
     return out
 
+
+
+# section 11f, the mouth against the model's (the person, 2026-12-06: 「加一項check 照片跟模型的嘴」「先加check」). On each
+# of the 0° / 45° / 315° close-ups the face is first laid on the model's (the median offset of the eyes, nose, forehead
+# and chin), then the mouth is measured where it is left: its corners, the middle of the lips, and how far the lips
+# are apart beyond the model's (the model's mouth is shut). Measured on Gemini avatar_001 v193: the front close-up's
+# corners 6-8 mm out (a smile with the teeth), 45° the mouth 6-7 mm high, 315° a corner 13 mm out. Shown, not yet held:
+# every row is a WARN at most until the person says whether a mouth off the model's sends the photo back.
+MOUTH_PASS = 3.0          # mm, a corner or the middle of the lips from the model's, the face laid on the model's
+MOUTH_OPEN_PASS = 2.0     # mm, the lips further apart than the model's
+MOUTH_FACE_IDX = [33, 133, 362, 263, 1, 4, 10, 152]     # eye corners, nose, forehead, chin: what lays the face on the model's
+MOUTH_CORNERS, MOUTH_UPPER, MOUTH_LOWER = (61, 291), 0, 17
+
+
+def mouth_offsets(close, m, model):
+    """(worst corner mm, middle of the lips (x, y) mm, lips apart beyond the model's mm or None) of a close-up against
+    the model's face on its base (`model`: MODEL_FACES[angle]); None without a face, 'nomp' without mediapipe"""
+    rows = np.flatnonzero(m.any(1))
+    if not rows.size:
+        return None
+    s = (rows[-1] - rows[0]) / SPEC_HEIGHT * HEAD_ZOOM / 1000           # close-up px per mm
+    L = detect_face_landmarks(close)
+    if L is None or isinstance(L, str):
+        return L
+    L = L * (m.shape[1] / close.shape[1])
+    pts, near = model
+    f = [i for i in MOUTH_FACE_IDX if near[i]] or MOUTH_FACE_IDX
+    d = (L - pts - np.median((L - pts)[f], 0)) / s
+    corners = [i for i in MOUTH_CORNERS if near[i]]
+    corner = max((float(np.hypot(*d[i])) for i in corners), default=0.0)
+    lips = [i for i in (MOUTH_UPPER, MOUTH_LOWER) if near[i]] or [MOUTH_UPPER, MOUTH_LOWER]
+    middle = d[lips].mean(0)
+    apart = float(d[MOUTH_LOWER, 1] - d[MOUTH_UPPER, 1]) if near[MOUTH_UPPER] and near[MOUTH_LOWER] else None
+    return corner, middle, apart
+
+
+def mouth_check(views, extra):
+    """11f. [(level, label, message)]: WARN at most (see MOUTH_PASS)"""
+    heads = extra.get('head', {}); out = []
+    for a in (0, 45, 315):
+        if a not in MODEL_FACES or a not in views or a not in heads or views[a].get('m') is None or heads[a].get('im') is None:
+            continue
+        o = mouth_offsets(heads[a]['im'], views[a]['m'], MODEL_FACES[a])
+        if isinstance(o, str):
+            return [(WARN, '嘴對模型', f'找不了臉，第 11f 項無法檢查（{facemesh.available()}）')]
+        if o is None:
+            out.append((WARN, f'head {a}° 嘴對模型', '放大圖找不到臉，無法比較'))
+            continue
+        corner, middle, apart = o
+        mid = float(np.hypot(*middle))
+        bad = corner > MOUTH_PASS or mid > MOUTH_PASS or (apart is not None and apart > MOUTH_OPEN_PASS)
+        msg = (f'臉對齊模型之後，嘴角離模型的嘴角最遠 {corner:.1f} mm、嘴唇中間差 {mid:.1f} mm（上下 {middle[1]:+.1f}，'
+               f'正數是比模型低）' + (f'、上下唇比模型多張開 {apart:.1f} mm' if apart is not None else '') +
+               f'（應 ≤ {MOUTH_PASS:g} mm、張開 ≤ {MOUTH_OPEN_PASS:g} mm；模型的嘴是閉的；只報數字，不退回照片）')
+        out.append((WARN if bad else PASS, f'head {a}° 嘴對模型', msg))
+    return out
 
 def body_head_crop(im, m):
     """the head of a full-body view, enlarged 4x (about the close-up scale) for the face detector"""
@@ -4391,6 +4447,10 @@ def main():
         begin('11c', '放大圖臉部位置（45° / 315° 放大圖的臉' + ('對底圖（模型的頭）上模型的臉' if MODEL_FACES else '放回同角度全身圖，以 0° 為準') + '；需要 mediapipe）')
         for lvl, lab, msg in face_position_check(good, extra):
             report(lvl, lab, msg)
+        if MODEL_FACES:
+            begin('11f', '嘴對模型（0° / 45° / 315° 放大圖：臉對齊模型之後，嘴角、嘴唇的位置和張開的程度；需要 mediapipe；只報數字）')
+            for lvl, lab, msg in mouth_check(good, extra):
+                report(lvl, lab, msg)
 
     # ---- report image
     tiles = []

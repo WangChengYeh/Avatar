@@ -548,6 +548,28 @@ def test_closeup_face_position_against_the_model(tmp_path, monkeypatch):
     assert res['head 315° 臉部位置'][0] == 'PASS'
 
 
+
+def test_the_mouth_is_measured_against_the_models(monkeypatch):
+    """11f (the person, 2026-12-06: 「加一項check 照片跟模型的嘴」「先加check」): with the face laid on the model's, the
+    corners, the middle of the lips and how far they are apart are measured against the model's mouth; shown, not held
+    (a WARN at most)"""
+    import check_turnaround as checker
+    m = np.zeros((1024, 1024), bool); m[100:900, 500:520] = True
+    s = 800 / checker.SPEC_HEIGHT * checker.HEAD_ZOOM / 1000                    # close-up px per mm
+    rng = np.random.default_rng(2); pts = rng.uniform(300, 700, (468, 2)); near = np.ones(468, bool)
+    close = np.zeros((1024, 1024, 3), np.uint8)
+    smile = pts + [5, 7]                                                         # the whole face 5 / 7 px off: laid on the model's
+    smile[61] -= [6 * s, 0]; smile[291] += [6 * s, 0]                            # the corners 6 mm out
+    smile[17] += [0, 4 * s]                                                      # the lower lip 4 mm down: open
+    calls = iter([smile, pts + [3, -2], pts])
+    monkeypatch.setattr(checker, 'detect_face_landmarks', lambda im: next(calls))
+    monkeypatch.setattr(checker, 'MODEL_FACES', {a: (pts, near) for a in (0, 45, 315)})
+    views = {a: dict(m=m) for a in (0, 45, 315)}; extra = dict(head={a: dict(im=close) for a in (0, 45, 315)})
+    res = {lab: (lvl, msg) for lvl, lab, msg in checker.mouth_check(views, extra)}
+    assert res['head 0° 嘴對模型'][0] == 'WARN' and '最遠 6.0 mm' in res['head 0° 嘴對模型'][1] and '張開 4.0 mm' in res['head 0° 嘴對模型'][1]
+    assert res['head 45° 嘴對模型'][0] == 'PASS' and res['head 315° 嘴對模型'][0] == 'PASS'
+    assert 'FAIL' not in [lvl for lvl, _ in res.values()]
+
 def test_all_view_hull_coverage(broken):
     """10i: the perfect set passes; the +30° side views drawn 60 px forward (each still within its own checks:
     the 90° / 270° mirror pair keeps the axis centred) carve the body thin, and the culprits are named"""
