@@ -857,7 +857,8 @@ def test_a_tilted_photo_off_the_green_line_is_sent_back(synth_set, tmp_path):
     M = cv2.getRotationMatrix2D((w / 2, h / 2), 0, 1.12)                  # the camera nearer: the figure 12 % larger
     cv2.imwrite(f, cv2.warpAffine(im, M, (w, h), borderValue=(255, 255, 255)), [cv2.IMWRITE_JPEG_QUALITY, 95])
     st = g.status(d)
-    assert st['stage'] == 7 and st['redo'] == ['el30_090deg', 'el30_315deg', 'low20_225deg']
+    # a ring is drawn in the level photos' waves (2.66.86): the 90° wave first, 315° and 225° when theirs comes
+    assert st['stage'] == 7 and st['redo'] == ['el30_090deg']
     why = {r['photo']: [x['item'] for x in st['results'] if x['photo'] == r['photo'] and x['level'] == 'FAIL'] for r in st['results']}
     assert '頭頂的高度' in why['el30_090deg'] and '左右置中' in why['low20_225deg'] and '寬度' in why['el30_315deg']
     assert not why['el30_000deg'] and not why['low20_090deg']             # the others stand

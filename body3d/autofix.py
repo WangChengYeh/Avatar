@@ -59,7 +59,15 @@ def _scale(full):
 
 
 def _face_rel(img, a, close=None):
-    """close-up face offset at angle a relative to 0° (mm), and the full-body px per metre"""
+    """close-up face offset at angle a relative to 0° (mm), and the full-body px per metre. With the figure's model at
+    hand (check 11c, decision 42 A), the offset against the model's face on the close-up's base instead"""
+    if not getattr(_face_rel, 'tried', False):
+        _face_rel.tried = True
+        ct.MODEL_FACES.update(ct.model_faces(img))
+    if a in ct.MODEL_FACES:
+        full = _load(img, FULL[a]); m, s = _scale(full)
+        o = ct.face_offset_model(m, close if close is not None else _load(img, f'head_{a:03d}deg'), ct.MODEL_FACES[a])
+        return (None, None) if o is None or isinstance(o, str) else (o, s)
     off = {}
     for ang in (0, a):
         full = _load(img, FULL[ang])

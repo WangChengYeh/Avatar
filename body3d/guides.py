@@ -407,22 +407,55 @@ def fit_head(pic, ref):
     the face 7-14 mm off": the close-up is measured against the full-body photo, whose head was 8 % larger than the
     model's. A base and a check that disagree cannot both be met; the close-up has to lie on the full-body photo, where
     it is baked"""
-    if pic is None or ref is None or not ref.any():
+    A = fit_head_affine(pic, ref)
+    if A is None:
         return pic
+    H, W = pic.shape[:2]
+    return cv2.warpAffine(pic, A, (W, H), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
+
+
+def fit_head_affine(pic, ref):
+    """fit_head's warp (2 x 3), or None where it leaves the picture as it is"""
+    if pic is None or ref is None or not ref.any():
+        return None
     m = cv2.cvtColor(pic, cv2.COLOR_BGR2GRAY) < 245
     r, rm = head_rows(ref), head_rows(m)
     if r.stop <= r.start or rm.stop <= rm.start:
-        return pic
+        return None
     am, ar = m[rm].sum(), ref[r].sum()
     if am < 100 or ar < 100:
-        return pic
+        return None
     k = float(np.sqrt(ar / am))
     if not HEAD_FIT[0] <= k <= HEAD_FIT[1]:
-        return pic
+        return None
     xm, xr = float(np.nonzero(m[rm])[1].mean()), float(np.nonzero(ref[r])[1].mean())
-    A = np.float32([[k, 0, xr - k * xm], [0, k, r.start - k * rm.start]])     # top of the head and its middle onto the photo's
-    H, W = pic.shape[:2]
-    return cv2.warpAffine(pic, A, (W, H), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
+    return np.float32([[k, 0, xr - k * xm], [0, k, r.start - k * rm.start]])     # top of the head and its middle onto the photo's
+
+
+def model_face(P, angle):
+    """the model's facial landmarks (468, 2) where they are on the close-up's base (model_head: same camera, same warp,
+    same fit onto the full-body photo's head), and which of them face this camera; (None, None) when it cannot be had.
+    Check 11c measures the close-up's face against these (the person, 2026-12-06, decision 42 A: 「放大圖照模型準就好：
+    臉部位置改成對模型的頭量（不對全身照）」). The detector finds no face it can trust on the grey model: ChatGPT
+    avatar_001 v168 head_045deg, 170 px off on a base whose face the overlay shows within a few"""
+    M = head_warp(P, angle)
+    if M is None:
+        return None, None
+    import shape_guide
+    H, W = P.image(FULL[angle]).shape[:2]
+    k = int(round(ct.HEAD_ZOOM))
+    a_, th_ = model_camera(FULL[angle])
+    got = shape_guide.model_picture(H * k, FRONT_HEIGHT[0], a_, th_, parts=True)
+    if not isinstance(got, tuple) or len(got) < 4 or got[2] is None:
+        return None, None
+    big, _, pts, near = got[:4]
+    M2 = M.copy(); M2[:, :2] /= k
+    pts = np.c_[pts, np.ones(len(pts))] @ M2.T
+    pic = cv2.warpAffine(big, M2, (W, H), flags=cv2.INTER_AREA, borderValue=(255, 255, 255))
+    A = fit_head_affine(pic, head_reference(P, angle)[1])
+    if A is not None:
+        pts = np.c_[pts, np.ones(len(pts))] @ A.T
+    return pts, np.asarray(near, bool)
 
 
 def opposite_head(P, name, L, figure):
