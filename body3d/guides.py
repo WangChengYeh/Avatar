@@ -205,6 +205,11 @@ TILT_SPAN_FAIL = ease.rule('stage.TILT_SPAN_FAIL', 3.0, scale=False)            
 TILT_CENTRE_FAIL = ease.rule('stage.TILT_CENTRE_FAIL', 12.0, scale=False)           # mm: the middle of a tilted photo's width against the hull's (gate 1: the pair's centre)
 FRONT_HEIGHT = (0.846, 0.03)     # the figure fills this share of the frame height, +- this much
 FRONT_CENTRE_FAIL = ease.rule('stage.FRONT_CENTRE_FAIL', 25.0, scale=False)         # mm: the figure's axis off the image centre
+# mm: the figure (hair and all) off the frame's middle, up or down, in the photos a review locks (front, back, sides).
+# gate 1 asks 15 mm of the main ring (上下對準) and reads 5 mm more than this (its hull): ChatGPT avatar_001 v172, the
+# front photo -15.7 mm here, -20.7 mm there. The person, 2026-12-06: 「我当初锁图之前没有检查到这个问题，把这个 check 加上去」:
+# the four were released at 25 mm and the whole ring stood 20-25 mm high
+ROUND_CENTRE_FAIL = ease.rule('stage.ROUND_CENTRE_FAIL', 10.0, scale=False)
 FRONT_ARM_FAIL = ease.rule('stage.FRONT_ARM_FAIL', 25.0, scale=False)            # mm: an arm's height at 30 cm from the axis against 55 cm (arms level)
 
 GREEN, ORANGE, BLUE, GREY = (0, 170, 0), (0, 140, 255), (200, 110, 30), (150, 150, 150)
@@ -213,6 +218,13 @@ PINK, DARK, TEAL = (150, 60, 220), (70, 70, 70), (160, 150, 0)      # the top's 
 
 # ---------------------------------------------------------------------------------------------------------------
 # reading
+
+def load_json(path):
+    try:
+        return json.load(open(path, encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+
 
 class Photos:
     """the photos of a folder and their outlines, read once"""
@@ -240,6 +252,28 @@ class Photos:
 
     def digest(self, name):
         return hashlib.sha1(open(self.path(name), 'rb').read()).hexdigest()[:12]
+
+    def drawn(self, name):
+        """the path of the photo as the image tool drew it, before the program calibrated it (align_stage), when this
+        photo is that calibration's result; else its own path. What the photo is compared with the model on, where the
+        model stands in its guide: the model is never moved (the person, 2026-12-06: 「模型不要有位移，都是個別圖去位移，
+        去縮放」), so the drawing is held to its guide as drawn, and its place in the frame as calibrated"""
+        kept = os.path.join(os.path.dirname(os.path.abspath(self.folder)), BEFORE_ALIGN)
+        rec = (load_json(os.path.join(kept, ALIGNED_FILE)) or {}).get(name) or {}
+        if rec.get('digest') == self.digest(name) and os.path.isfile(os.path.join(kept, name + '.jpg')):
+            return os.path.join(kept, name + '.jpg')
+        return self.path(name)
+
+    def drawn_image(self, name):
+        p = self.drawn(name)
+        return self.image(name) if p == self.path(name) else cv2.imread(p)
+
+    def drawn_mask(self, name):
+        p = self.drawn(name)
+        if p == self.path(name):
+            return self.mask(name)
+        im = cv2.imread(p)
+        return None if im is None else (ct.segment(im)[0] > 0)
 
 
 def front_lines(m):
@@ -586,8 +620,8 @@ def check_front(P, stance=False):
                     level='FAIL' if abs(share - want) > FRONT_HEIGHT[1] else 'PASS',
                     msg=f'人物高佔畫面 {100 * share:.1f}%（{said} {100 * want:.1f}%）'))
     mid = (L['top'] + L['floor']) / 2
-    out.append(_r(name, '上下置中', 1000 * (mid - H / 2) / s, FRONT_CENTRE_FAIL, 'mm',
-                  f'身體中心比畫面中心低 {1000 * (mid - H / 2) / s:+.0f} mm（頭頂和腳底到上下邊緣要一樣遠）'))
+    out.append(_locked(name, '上下置中', 1000 * (mid - H / 2) / s, ROUND_CENTRE_FAIL, 'mm',
+                  f'身體中心比畫面中心低 {1000 * (mid - H / 2) / s:+.0f} mm（頭頂（含頭髮）和腳底到上下邊緣要一樣遠）'))
     torso = np.flatnonzero(m[int(L['arm_bot'] + 0.05 * s):int(L['arm_bot'] + 0.25 * s)].any(0))
     if len(torso):
         off = 1000 * ((torso[0] + torso[-1]) / 2 - W / 2) / s
@@ -603,6 +637,7 @@ def check_front(P, stance=False):
             out.append(_r(name, f'手臂水平（{word}）', d, FRONT_ARM_FAIL, 'mm',
                           f'{word}的手臂往外{"下垂" if d > 0 else "上揚"} {abs(d):.0f} mm（要水平）'))
     if stance:
+        m = P.drawn_mask(name)                         # against the model where its guide stands it: the photo as drawn
         try:
             import shape_guide
             # the guide is the frame the photo is drawn in: the photo is compared with it where it lies, not after
@@ -654,7 +689,7 @@ def check_front(P, stance=False):
                           f'{abs(wide):.0f} mm。腿要站在模型的腿的位置上'))
             # and the face: the eyes, brows, nose and lips where the guide draws the template's (the user: can the
             # eyes, nose, mouth and chin be drawn from the template too?)
-            face = getattr(shape_guide.first_outline, 'face', None); found = face_in_photo(P.image(name), t0, t1, W / 2)
+            face = getattr(shape_guide.first_outline, 'face', None); found = face_in_photo(P.drawn_image(name), t0, t1, W / 2)
             if face is not None and found is not None:
                 worst = max(((1000 * float(np.linalg.norm(found[np.unique(ids)].mean(0) - face[0][np.unique(ids)].mean(0))) / s, FACE_WORD[k])
                              for k, ids in face[1].items() if k in FACE_WORD), key=lambda v: v[0])
@@ -734,12 +769,13 @@ def check_level(P, angle, L, stance=False):
             _, side, _, _ = shape_guide.model_picture(m.shape[0], FRONT_HEIGHT[0], 90.0, parts=True)
             t0 = m.shape[0] * (1 - FRONT_HEIGHT[0]) / 2; t1 = t0 + FRONT_HEIGHT[0] * m.shape[0]
             r0, r1 = int(t1 - 0.76 * (t1 - t0)), int(t1)          # below the raised arm
-            d = part_compare.edge_distance(side[r0:r1], m[r0:r1])
+            md = P.drawn_mask(name)                    # against the model where its guide stands it: as drawn
+            d = part_compare.edge_distance(side[r0:r1], md[r0:r1])
             if d is not None:
                 d = 1000 * d / s
                 out.append(_r(name, '模板的側面外形', d, STANCE_FAIL, 'mm',
                               f'肩膀以下的身體外形離模型圖（模板的站姿）平均 {d:.0f} mm：胸、背、臀、腿的前後位置和粗細要和模型一樣'))
-                w = worst_band(side, m, t0, t1, s)
+                w = worst_band(side, md, t0, t1, s)
                 if w[1]:
                     out.append(_r(name, '模板的側面外形（最差的部位）', w[0], BAND_FAIL, 'mm',
                                   f'從側面看，「{w[1]}」這一段的外形離模型圖 {w[0]:.0f} mm：胸往前多少、臀往後多少都要和模型一樣'))
@@ -787,7 +823,7 @@ def check_level(P, angle, L, stance=False):
         except Exception:
             pass
     if stance and angle in (90, 45, 135, 225, 315):     # the back and the right side are drawn on a flipped outline
-        r_ = hair_item(name, m, angle, s)
+        r_ = hair_item(name, P.drawn_mask(name), angle, s)
         if r_:
             out.append(r_)
     if stance and angle in FACE_ANGLES and angle != 0:     # drawn on the model; the front photo is kept (the model was fitted to it)
@@ -1132,6 +1168,9 @@ def check_tilted(P, name, L, hull, stance=False):
     w = min((100.0 * ((cols[-1] - cols[0]) - (x[-1] - x[0])) / (x[-1] - x[0]) for x in sides), key=abs)
     c = min((mm((cols[0] + cols[-1]) / 2 - (x[0] + x[-1]) / 2) for x in sides), key=abs)
     way = lambda v, up, down: up if v < 0 else down
+    # in pixels, for the calibration (align): where the reference stands against the photo
+    RAW[name] = dict(top=int(rows[0] - hr[0]), low=int(rows[-1] - hr[-1]), height=int(rows[-1] - rows[0]),
+                     w=float(w), c=float(c) * L['s'] / 1000.0)
     if whole:
         # against the model, the head top and the lowest point fail only where the photo cuts the model: a head top
         # drawn below the model's, a lowest point drawn above the model's. The user, 2026-12-05: "頭頂不能被切掉，最重要的是
@@ -1154,6 +1193,123 @@ def check_tilted(P, name, L, hull, stance=False):
             _r(name, '最低點的高度', low, TILT_ROW_FAIL, 'mm', f'人物的最低點比綠線的最低點{way(low, "高", "低")} {abs(low):.0f} mm（要一樣高）'),
             _r(name, '寬度', w, TILT_SPAN_FAIL, '%', f'人物比底圖{way(w, "窄", "寬")} {abs(w):.1f}%（指尖到指尖照橘色的手臂，手臂朝鏡頭的角度照綠線：相機的方向和距離照規格，不要把人畫大或畫小）'),
             _r(name, '左右置中', c, TILT_CENTRE_FAIL, 'mm', f'人物的中間比底圖的中間偏{way(c, "左", "右")} {abs(c):.0f} mm（左右照橘色的手臂；身體中心在畫面正中央）')]
+
+
+def _locked(photo, item, value, limit, unit, msg):
+    """an item of a photo the review locks: held to its limit as written, at every coefficient of the ladder (a
+    locked photo is not drawn again when the ladder comes down to 1)"""
+    return dict(_r(photo, item, value, limit, unit, msg), limit=round(float(limit), 2),
+                level='FAIL' if abs(value) > limit else 'PASS')
+
+
+def vertical_centre(P, name, L):
+    """the figure of `name` (hair and all) up or down off the frame's middle, in mm (ROUND_CENTRE_FAIL): the back and
+    the sides are locked with the front photo by the review, and gate 1 reads the whole main ring against it"""
+    rows = np.flatnonzero(P.mask(name).any(1))
+    if not len(rows):
+        return []
+    H = P.mask(name).shape[0]; off = 1000 * ((rows[0] + rows[-1]) / 2 - H / 2) / L['s']
+    return [_locked(name, '上下置中', off, ROUND_CENTRE_FAIL, 'mm',
+               f'身體中心比畫面中心低 {off:+.0f} mm（頭頂（含頭髮）和腳底到上下邊緣要一樣遠，和正面照一樣）')]
+
+
+RAW = {}                          # {tilted photo: its offsets against its reference, in px} (check_tilted)
+
+# the program calibrates the small errors of a photo it has just been handed, before it is measured (the person,
+# 2026-12-06: 「最後要用程式把細微的誤差校準回來」, after ChatGPT's whole main ring stood 20-25 mm high): moved, and for
+# a tilted photo evenly scaled, onto what it is measured against. Only small errors: a larger one is drawn again.
+# Never a photo that passed before as it is (others may be drawn from it), nor one released or locked
+ALIGN = False                     # next_step turns it on: status() then calibrates the photos of the stage it measures
+ALIGN_SHIFT_MM = 30.0             # at most this far, up, down or sideways (gate 1's FAIL of 上下對準)
+ALIGN_SCALE = 0.03                # at most this much larger or smaller ...
+ALIGN_TILT_V = 'mid'
+ALIGN_AGREE = 0.01                # ... and only when the height and the width ask for the same scale (else it is drawn so)
+ALIGNED = '#aligned'              # in the stage log: {photo: {'digest': after, 'was': before, 'dx_mm', 'dy_mm', 'scale'}}
+BEFORE_ALIGN = 'photos_before_align'
+ALIGNED_FILE = 'aligned.json'       # beside the photos as drawn: {photo: the calibration, 'digest' of its result}
+
+
+def align_one(P, n, key, L, stance=False):
+    """(scale, dx px, dy px) that puts photo `n` of stage `key` onto what it is measured against, or None: nothing to
+    do, or more than ALIGN_SHIFT_MM / ALIGN_SCALE (drawn again)"""
+    m = P.mask(n)
+    if m is None or L is None:
+        return None
+    rows, cols = np.flatnonzero(m.any(1)), np.flatnonzero(m.any(0))
+    if len(rows) < 50 or len(cols) < 50:
+        return None
+    H, W = m.shape; k = 1.0; dx = 0.0
+    if key in ('front',) + LEVEL_KEYS:
+        # the front photo: hair and all in the middle (上下置中 / gate 1 上下對準); the other level photos: where the
+        # front photo stands (their head top and soles are measured against its lines)
+        dy = (H / 2 if key == 'front' else (L['top'] + L['floor']) / 2) - (rows[0] + rows[-1]) / 2
+        if key == 'front':
+            Lf = front_lines(m)
+            torso = np.flatnonzero(m[int(Lf['arm_bot'] + 0.05 * Lf['s']):int(Lf['arm_bot'] + 0.25 * Lf['s'])].any(0)) if Lf else []
+            if len(torso):
+                dx = W / 2 - (torso[0] + torso[-1]) / 2
+    elif key == 'tilted':
+        RAW.pop(n, None)
+        whole = model_only(); hull = None if whole else level_hull(P)
+        if hull is None and not whole:
+            return None
+        check_tilted(P, n, L, hull, stance)
+        r = RAW.get(n)
+        if not r or not r['height']:
+            return None
+        kh = (r['height'] - r['low'] + r['top']) / r['height']; kw = 1.0 / (1.0 + r['w'] / 100.0)
+        if abs(kh - kw) <= ALIGN_AGREE and abs((kh + kw) / 2 - 1) <= ALIGN_SCALE:
+            k = (kh + kw) / 2
+        # the middle of the photo's figure goes to the middle of the reference's (scaled about the figure's middle)
+        dy = {'mid': -((r['top'] + r['low']) / 2), 'low': -r['low'], 'none': 0.0}[ALIGN_TILT_V]; dx = -r['c']
+    else:
+        return None
+    mm = lambda px: 1000.0 * abs(px) / L['s']
+    if mm(dx) > ALIGN_SHIFT_MM or mm(dy) > ALIGN_SHIFT_MM:
+        return None
+    if mm(dx) < 1.0 and mm(dy) < 1.0 and abs(k - 1) < 0.002:
+        return None
+    cy, cx = (rows[0] + rows[-1]) / 2, (cols[0] + cols[-1]) / 2
+    ny = [k * (rows[0] - cy) + cy + dy, k * (rows[-1] - cy) + cy + dy]
+    nx = [k * (cols[0] - cx) + cx + dx, k * (cols[-1] - cx) + cx + dx]
+    if ny[0] < 1 or nx[0] < 1 or ny[1] > H - 2 or nx[1] > W - 2:
+        return None                                    # it would leave the frame: drawn again
+    return k, dx, dy
+
+
+def align_stage(P, key, names, log, released=(), stance=False):
+    """calibrate the photos of a stage that were just handed in (ALIGN): each moved (and scaled) once, the photo as
+    drawn kept in photos_before_align/. Returns the names done"""
+    deps = log.get(DEPENDS) or {}; done_ = log.setdefault(ALIGNED, {}); out = []
+    for n in names:
+        if not P.has(n) or n in released or n in FROZEN_NOW:
+            continue
+        d = P.digest(n)
+        if (deps.get(n) or {}).get('self') == d or (done_.get(n) or {}).get('digest') == d:
+            continue                                   # passed before as it is, or calibrated already
+        L = front_lines(P.mask(FULL[0])) if P.has(FULL[0]) else None
+        got = align_one(P, n, key, L, stance)
+        if got is None:
+            continue
+        k, dx, dy = got
+        im = P.image(n); m = P.mask(n); H, W = m.shape
+        rows, cols = np.flatnonzero(m.any(1)), np.flatnonzero(m.any(0))
+        cy, cx = (rows[0] + rows[-1]) / 2, (cols[0] + cols[-1]) / 2
+        A = np.float32([[k, 0, (1 - k) * cx + dx], [0, k, (1 - k) * cy + dy]])
+        new = cv2.warpAffine(im, A, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(255, 255, 255))
+        kept = os.path.join(os.path.dirname(os.path.abspath(P.folder)), BEFORE_ALIGN)
+        os.makedirs(kept, exist_ok=True)
+        if not os.path.exists(os.path.join(kept, n + '.jpg')):
+            shutil.copy2(P.path(n), os.path.join(kept, n + '.jpg'))
+        cv2.imwrite(P.path(n), new, [cv2.IMWRITE_JPEG_QUALITY, 97])
+        P._im.pop(n, None); P._m.pop(n, None)
+        s_ = L['s'] if L else 1.0
+        done_[n] = dict(digest=P.digest(n), was=d, dx_mm=round(1000 * dx / s_, 1), dy_mm=round(1000 * dy / s_, 1),
+                        scale=round(float(k), 4))
+        side_ = os.path.join(kept, ALIGNED_FILE); rec_ = load_json(side_) or {}
+        rec_[n] = dict(done_[n]); json.dump(rec_, open(side_, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        out.append(n)
+    return out
 
 
 def check_stage(P, key, stance=False):
@@ -1184,7 +1340,10 @@ def check_stage(P, key, stance=False):
         return []
     if key in LEVEL_KEYS:
         names = dict(STAGES_BY_KEY[key])
-        return [r for a in ANGLES if FULL[a] in names and P.has(FULL[a]) for r in check_level(P, a, L, stance)]
+        out = [r for a in ANGLES if FULL[a] in names and P.has(FULL[a]) for r in check_level(P, a, L, stance)]
+        if key in ('back', 'sides'):                   # locked by the review with the front photo: centred as it is
+            out += [r for a in ANGLES if FULL[a] in names and P.has(FULL[a]) for r in vertical_centre(P, FULL[a], L)]
+        return out
     if key == 'heads':
         return [r for a in ANGLES if P.has(f'head_{a:03d}deg') for r in check_head(P, a, stance)]
     whole = model_only()               # the guides of these photos are the model's own picture: they are held to it
@@ -2477,6 +2636,8 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
         STALE.pop(n, None)
     for i, (key, title, names) in enumerate(STAGES):
         missing = [n for n in names if not P.has(n)]
+        if ALIGN:                      # the program calibrates the small errors of what was just drawn (align_stage)
+            align_stage(P, key, names, log, released, stance)
         if key == 'front':             # locked with its model once released: measured as written, on whatever rung the flow is
             was = os.environ.get('AVATAR_EASE'); os.environ['AVATAR_EASE'] = '1'
             try:
