@@ -1739,9 +1739,13 @@ USES_EN = [
     ('同角度的全身照（最接近的、之前畫好的圖）', 'the full-body photo of the same angle (the nearest drawing made before): '
      "this person's face, skin, hair colour and strands at this angle as in it; it is a full-body photo: not its framing or "
      'size, those follow the base image (draw the head only)'),
-    ('第 2 張疊上這一張的輪廓點', 'Image 2 with the outline points of this photo laid on it: the coloured points are the outline of the '
-     'person, the edges of the clothes and the outline of the hair as seen from the camera of this photo. Where the person in it '
-     'and the points disagree is what changes with the camera: the shape follows the points, not the shape of Image 2'),
+    ('第 2 張疊上這一張的輪廓點', "Image 2 with the outline points of the base image laid on it: the coloured points are the base image's "
+     'outline, the person as the camera of this photo sees her. How to change it: take the person of Image 2 and move her outline '
+     'from her own to the points. Go part by part (head, neck, shoulders, arms, chest, waist, hips, legs, feet): wherever her edge '
+     'and the cyan points disagree, move that part onto the points (draw it in where the points lie inside, out where they lie '
+     'outside, up or down where they are higher or lower); move the neckline, hem, waistband and trouser ends onto the red points; '
+     'move the outer edge of the hair and the bun onto the purple points. Keep her face, skin, hair colour and the colour and fabric '
+     'of the clothes as in Image 2. No point may be left on the photo'),
     ('同一個俯仰角、最接近的角度', 'a photo from the same tilt, the nearest angle already drawn: how she looks from this height, the skin, '
      'the colour and fabric of the clothes as in it; not its turn, place or size: those follow the base image'),
     ('原圖：這個人原本的樣子', "this person's original picture (the input she was made from): face, expression, skin, hair colour, the "
@@ -2912,8 +2916,11 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                 lv_[dots_] = im[dots_]
                                 ov_ = os.path.join(os.path.abspath(out), f'{n}_overlay.jpg')
                                 cv2.imwrite(ov_, on_canvas(lv_, canvas), [cv2.IMWRITE_JPEG_QUALITY, 95])
-                                more.append((ov_, '第 2 張疊上這一張的輪廓點：彩色的點是從這一張的相機看到的人物外形、衣服的邊和頭髮的輪廓；'
-                                             '照片裡的人和點對不上的地方，就是相機換了以後要變的：外形照點畫，不要照第 2 張的外形'))
+                                more.append((ov_, '第 2 張疊上這一張的輪廓點：彩色的點是第 1 張（底圖）的輪廓，就是從這一張的相機看到的樣子。'
+                                             '怎麼改：把第 2 張裡的人，從它自己的輪廓改成點的輪廓。頭、脖子、肩膀、手臂、胸、腰、臀、腿、腳一段一段看，'
+                                             '人的邊和青色的點對不上的地方，就把那一段移到點上（點在裡面就收進來，點在外面就補出去，點比較高或比較低就跟著移）；'
+                                             '衣服的領口、下襬、褲頭、褲腳移到紅色的點上；頭髮的外緣和髮髻移到紫色的點上。'
+                                             '臉、膚色、髮色、衣服的顏色和布料照第 2 張不變。畫好的照片上不可以留下任何點'))
                         elif P.has(head_) and P.image(head_) is not None:
                             more.append((os.path.join(os.path.abspath(photos), head_ + '.jpg'),
                                          '這個人同一個角度的頭部放大圖：**只用它補底圖上灰色的頭**（臉、頭髮、髮型）。'
