@@ -37,7 +37,7 @@ Claude Code 進到 repo 會讀 [`CLAUDE.md`](../CLAUDE.md)，裡面有一條：�
 | [uv](https://docs.astral.sh/uv/) 和 Python 3.14：`uv sync --python 3.14` | 每一台跑流程的機器 | 流程本身（套件清單在 `pyproject.toml`）；之後的指令用 `uv run python …` 或 `.venv/bin/python …` |
 | Blender 4.2 以上 | 每一台跑流程的機器 | 建模、匯出；MakeHuman 擴充（MPFB）沒有的話流程會自己裝 |
 | 約 3 GiB 記憶體；每一版 5–45 分鐘，看機器 | 每一台跑流程的機器 | `run_all.py` |
-| 會生圖的 agent：能收 3 張圖當參考、直接輸出 1024 × 1024 | 執行者 | 畫 33 張照片 |
+| 會生圖的 agent：能收 3 張圖當參考、輸出正方形的圖（1024 × 1024 最好；只出別的大小的，例如 ChatGPT 的 1254，在 `orders.json` 寫 `tool_size`，程式放大交出去的圖、再縮回 1024） | 執行者 | 畫 33 張照片 |
 | 雲端硬碟和它的連結器（讀、建資料夾、上傳檔案） | 負責人和每個執行者 | 結果和訊息 |
 | 每個 agent 的訂閱或 token | 人 | 一個 avatar 從頭到尾要畫上百張圖、跑幾十版 |
 
@@ -123,7 +123,7 @@ Claude Code 進到 repo 會讀 [`CLAUDE.md`](../CLAUDE.md)，裡面有一條：�
 - [ ] 完整測試全過：`BODY3D_E2E_MAKEHUMAN=1 uv run python -m pytest tests -q`（約一小時；會用到 Blender 和 MakeHuman 擴充）。
 - [ ] 負責人的連結器能在 `avatar/` 底下建一個資料夾、放一個 `message.md`，執行者的連結器讀得到。
 - [ ] 執行者跑 `next_step.py --workspace avatar-run/AGENT/avatar_001`，印出 DRAW 階段 1.1 和一份 `guides.md`。
-- [ ] 執行者的生圖工具照 `guides.md` 畫得出一張 1024 × 1024 的正面照，`next_step` 量得到它。
+- [ ] 執行者的生圖工具照 `guides.md` 畫得出一張正面照（1024 × 1024，或照 `tool_size` 縮回 1024），`next_step` 量得到它。
 - [ ] 負責人在 `orders.json` 寫一筆指令、合併，執行者下一次跑 `next_step` 印 UPDATE。
 
 ## 還沒有的東西
