@@ -87,7 +87,7 @@
    "expression/units/asian/mouth-retraction": 0.35,
    "head/head-invertedtriangular": 0.332,
    "chin/chin-triangle": 0.6,
-   "expression/units/asian/mouth-corner-puller": 0.45,
+   "expression/units/asian/mouth-corner-puller": 0.7,
    "ears/l-ear-scale-incr": 0.79,
    "ears/r-ear-scale-incr": 0.79,
    "ears/l-ear-scale-vert-decr": 0.723,
@@ -99,7 +99,8 @@
    "ears/l-ear-wing-decr": 0.183,
    "ears/r-ear-wing-decr": 0.183,
    "ears/l-ear-lobe-incr": 0.094,
-   "ears/r-ear-lobe-incr": 0.094
+   "ears/r-ear-lobe-incr": 0.094,
+   "expression/units/asian/mouth-upward-retraction": 0.2
   },
   "build": {
    "cup": "F",
