@@ -257,7 +257,7 @@ def outl(W, n):
     return np.concatenate([np.nan_to_num(d*(edge(mm, rows, d) - ph)/c['s']*1000) for d, rows, ph in PLAN[n]])
 def resid(w, dz, views=USE):
     W = place(fr.mesh(w, S), dz); Lm = landmarks(W)
-    return np.concatenate([np.clip(outl(W, n), -20, 20) for n in views] + [FW*np.clip(outl(W, g), -20, 20) for g in GUARD] + [(FW*OW[:,None]*1000*(Lm[:,:2] + OVB - px)).ravel(), 1.0*lips45(Lm)] + [TW*(FW if n in GUARD else 1.0)*turn_res(W, n)[0] for n in USE + GUARD] + [EW*np.clip(ears(W), -20, 20)])
+    return np.concatenate([np.clip(outl(W, n), -20, 20) for n in views] + [FW*np.clip(outl(W, g), -20, 20) for g in GUARD] + [(FW*OW[:,None]*1000*(Lm[:,:2] + OVB - px)).ravel(), 1.0*lips45(Lm)] + [TW*(FW if n in GUARD else 1.0)*turn_res(W, n)[0] for n in USE + GUARD] + [EW*np.clip(ears(W), -20, 20)] + ([SIDE_UP*side_heights(W)[0]] if SIDE_UP else []))
 def say(tag, w, dz):
     W = place(fr.mesh(w, S), dz); t = []
     for n in GUARD + USE + CHECK:
@@ -266,6 +266,8 @@ def say(tag, w, dz):
     Lm_ = landmarks(W); l0 = 1000*np.hypot(*(Lm_[LIPS,:2] - px[LIPS]).T); c0_ = 1000*np.hypot(*(Lm_[CHIN,:2] - px[CHIN]).T); l45 = np.hypot(*lips45(Lm_).reshape(-1,2).T); t.insert(0, f'lips front {np.median(l0):.1f}/{l0.max():.1f} chin front {np.median(c0_):.1f}/{c0_.max():.1f} lips+chin 45 {np.median(l45):.1f}/{np.percentile(l45,90):.1f}')
     o = 1000*np.hypot(*(landmarks(W)[OV,:2] + OVB[OV] - px[OV]).T); t.insert(0, f'front face shape {np.median(o):.1f}/{np.percentile(o, 90):.1f}')
     e_ = np.abs(ears(W)); t.append(f'ears front {np.median(e_):.1f}/{np.percentile(e_, 90):.1f}')
+    _h = side_heights(W)[1]
+    if _h: t.append('side heights (+ model lower) ' + ' '.join(f'{v_}:{k_.split("-")[0]} {dy:+.1f}' for (v_, k_), dy in _h.items()))
     if SEEN:                                           # how much wider the model's face is than hers, a side, as MediaPipe sees both
         Lw = landmarks(W)[:, :2] + OVB; mid = (px[33, 0] + px[263, 0]) / 2; sd = OV[np.abs(px[OV, 0] - mid) > 0.035]
         t.insert(1, f'face wider a side {1000*np.median((Lw[sd, 0] - px[sd, 0])*np.sign(px[sd, 0] - mid)):+.1f}')
@@ -335,6 +337,23 @@ def turn_res(W, n, mm=None):
         elif Pm is not None: q = Pm[np.argmin(np.hypot(Pm[:,0] - x, Pm[:,1] - y))]; out += [(q[0] - x)/c['s']*1000, (q[1] - y)/c['s']*1000]; pts.append((name, x, y, None, None))
         else: out += [0.0, 0.0]; pts.append((name, x, y, None, None))
     return np.clip(np.array(out), -PCLIP, PCLIP), pts
+# the heights of the face's parts read off the side views (the person, 2026-12-07: 「調臉的程式要看側臉調高度，眼窩、鼻子、
+# 嘴、下巴」). On the sides most of these points are SOFT: the model's line is matched to the nearest point of hers, which
+# says how far forward a part stands and almost nothing of how high it is (along a profile the nearest point slides up
+# and down the line). Here each one is found on both lines (face_points.named) and only its height is compared, in mm,
+# + when the model's lies lower. FACE_SIDE_UP: how much these count (3; 0: not at all, as before 2026-12-07)
+SIDE_UP = float(os.environ.get('FACE_SIDE_UP', 3)); HEIGHTS = ('eye-hollow', 'nose-tip', 'under-nose', 'mouth', 'chin-tip')
+def side_heights(W):
+    out, said = [], {}
+    for n in USE:
+        if n[5:8] not in ('090', '270'): continue
+        c = cams[n]; mm = model_mask(W, c, PH[n].shape); d, r0, r1, tp = NP[n]; tm = named(contour(mm, n, d, r0, r1), c['s'], d, True)
+        for name in HEIGHTS:
+            if name in tp and name in tm:
+                dy = (tm[name][1] - tp[name][1])/c['s']*1000; out.append(dy); said[(n[5:8], name)] = dy
+            elif name in tp:
+                out.append(0.0)
+    return np.clip(np.array(out), -PCLIP, PCLIP), said
 # FACE_FRONT: the front's outline and points count this many times (ChatGPT c5: the sides pulled the nose tip 6.7 mm up);
 # FACE_PCLIP: a point's distance is cut at this many mm (at 10 the sides' under-nose, 13-19 mm off, had no gradient; c5)
 FW = float(os.environ.get('FACE_FRONT', 1.0)); PCLIP = float(os.environ.get('FACE_PCLIP', 10)); TRUST = 4.0; CAP = float(os.environ.get('FACE_CAP', 0.8)); TW = 3.0
@@ -425,10 +444,15 @@ def draw(w, dz):
         e = np.hypot(*res.reshape(-1, 2).T); cn, rn = camera.project(Lm[[1, 10, 152]], c); cb, _ = camera.project(np.array([[my[0], Lm[1,1], -0.10]]), c)
         y0, y1 = int(rn[1] - 0.04*c['s']), int(rn[2] + 0.05*c['s']); x = int(cn[0]) if n == 'head_000deg' else int((cn[0] + cb[0])/2); h = y1 - y0
         tl = cv2.resize(im[max(0, y0):y1, max(0, x - h//2):x + h//2], (480, 480)); cv2.putText(tl, f'{n[5:8]}: {len(e)} points, worst {e.max():.1f} mm' if len(e) else n[5:8], (8, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2); tiles.append(tl)
-    return np.hstack(tiles)
+    return tiles
 TABLE = []; TAG = ['x']
 z = {k: 0.0 for k in names}
-cv2.imwrite(OUT.replace('.json', '_turns.jpg'), np.vstack([(TAG.__setitem__(0, 'locked'), draw(z, dz_of(z)))[1], (TAG.__setitem__(0, 'fitted'), draw(w, dz))[1]]), [cv2.IMWRITE_JPEG_QUALITY, 90])
+# tall: one row an angle, the locked model on the left and the fitted one on the right (the person reads on a phone held
+# upright, 2026-12-07: 「臉輪廓圖程式要改成直的」)
+TAG[0] = 'locked'; _lt = draw(z, dz_of(z)); TAG[0] = 'fitted'; _ft = draw(w, dz)
+for _t, _s in [(t_, 'locked') for t_ in _lt] + [(t_, 'fitted') for t_ in _ft]:
+    cv2.putText(_t, _s, (8, 470), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 2)
+cv2.imwrite(OUT.replace('.json', '_turns.jpg'), np.vstack([np.hstack([a_, np.full((480, 8, 3), 255, np.uint8), b_]) for a_, b_ in zip(_lt, _ft)]), [cv2.IMWRITE_JPEG_QUALITY, 90])
 
 rowsT = {}
 for tag, v, name, dd in TABLE: rowsT.setdefault((v, name), {})[tag] = dd
