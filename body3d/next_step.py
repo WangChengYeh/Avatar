@@ -819,6 +819,13 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     given_ = (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('look')
     original = os.path.join(ws, given_) if given_ else None   # the person's own input picture (order 'look'): 原圖
     try:
+        # a front photo drawn again in the same version (a round sent back: round_redo) has no LOOK there when the version
+        # was begun without one: the front was then drawn without her look sheet. ChatGPT avatar_001 v173 (2026-12-07):
+        # the round sent back for "not her look" was drawn again on the model alone, and ChatGPT copied the file in by
+        # hand. The order's look (her original input) goes in, while the front is not released
+        if (not os.path.isfile(look) and original and os.path.isfile(original) and photos
+                and ALL33[0] not in reviewed_photos(photos, state)):
+            shutil.copyfile(original, look)
         if os.path.isfile(look) and not os.path.isfile(sheet):
             guides.look_sheet(look, sheet)             # the look as pieces: the whole old photo gets copied (guides.look_sheet)
         # the program calibrates the small errors of the photos just handed in, before they are measured (guides.align_stage;
