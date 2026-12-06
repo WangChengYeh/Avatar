@@ -1599,7 +1599,7 @@ def test_a_tilted_photos_words_say_which_camera_is_right_and_which_is_wrong():
     assert g.camera_of('low20_315deg') != g.camera_of('08_315deg_front_right')
 
 
-def test_the_tilted_rings_are_drawn_in_the_level_order_and_take_a_photo_drawn_before():
+def test_the_tilted_rings_are_drawn_in_the_level_order_and_take_the_level_photos_main_reference():
     """the person, 2026-12-06: 「應該要跟平視的8張順序一樣」. Gemini avatar_001 v183: low20_135deg was handed
     low20_090deg (the side) as its third image, the nearer of two as near by the smaller angle; the level 135° is
     drawn from the back first. Each ring is drawn 0, 180, 90, 270, 45, 135, 225, 315, and its third image is the
@@ -1609,10 +1609,13 @@ def test_the_tilted_rings_are_drawn_in_the_level_order_and_take_a_photo_drawn_be
     assert [a for _, _, names in g.STAGES[:4] for a in names] == order
     assert tilted == [f'{r}_{a:03d}deg' for r in ('el30', 'low20') for a in g.LEVEL_ORDER]
     assert [int(n[-6:-3]) for n in tilted[:8]] == [next(a for a, f in g.FULL.items() if f == n) for n in order]
-    src = open(os.path.join(os.path.dirname(g.__file__), 'guides.py'), encoding='utf-8').read()
-    assert 'before_ = LEVEL_ORDER[:LEVEL_ORDER.index(a_)]' in src and 'LEVEL_ORDER.index(b)))]' in src
-
-    def third(a):                                          # the rule as written in guide_image
-        before = g.LEVEL_ORDER[:g.LEVEL_ORDER.index(a)]
-        return sorted(before, key=lambda b: (min(abs(b - a), 360 - abs(b - a)), g.LEVEL_ORDER.index(b)))[:1]
-    assert third(135) == [180] and third(225) == [180] and third(315) == [0] and third(45) == [0] and third(0) == []
+    # the third image: the ring's photo of the level photo's most important reference (the person, 2026-12-06:
+    # 「只改第三張的做法，順序跟平視的邏輯一樣，都有最重要的一張參考」); the second stays the level photo of its angle
+    main_ref = {180: 0, 90: 0, 270: 0, 45: 0, 315: 0, 135: 180, 225: 180}
+    for r in ('el30', 'low20'):
+        assert g.tilted_source(f'{r}_000deg') is None
+        for a, b in main_ref.items():
+            n = f'{r}_{a:03d}deg'
+            assert g.tilted_source(n) == f'{r}_{b:03d}deg' == g.retouch_third(n), n
+            assert g.retouch_second(n) == g.FULL[a] and g.references(n, type('P', (), {'has': lambda s, x: True, 'image': lambda s, x: 1})())[:2] == [g.FULL[a], f'{r}_{b:03d}deg']
+    assert g.TILTED_WAVES == ((0,), (180,), (90,), (270,), (45, 135, 225, 315))
