@@ -11,7 +11,10 @@ import numpy as np
 
 STAGES = {'round': ((0, 90, 180, 270), ('scale', 'shift_y', 'bun_y', 'bun_z', 'bun_scale', 'shift_z')),
           'back': ((0, 180), ('scale', 'shift_y')),
-          'sides': ((0, 90, 180, 270), ('bun_y', 'bun_z', 'bun_scale', 'shift_z'))}
+          'sides': ((0, 90, 180, 270), ('bun_y', 'bun_z', 'bun_scale', 'shift_z')),
+          # after the head close-ups (stage 1.5): the whole head again, the hair on all eight level photos (the person,
+          # 2026-12-07: 「頭部放大圖畫完之後：整個頭，用微整型，包含頭髮」)
+          'heads': ((0, 45, 90, 135, 180, 225, 270, 315), ('scale', 'shift_y', 'bun_y', 'bun_z', 'bun_scale', 'shift_z'))}
 STEP = {'scale': 0.03, 'shift_y': 3.0, 'shift_z': 3.0, 'bun_y': 6.0, 'bun_z': 6.0, 'bun_scale': 0.08}
 LIMIT = {'scale': (0.85, 1.2), 'shift_y': (-25, 25), 'shift_z': (-25, 25), 'bun_y': (-70, 40), 'bun_z': (-40, 40), 'bun_scale': (0.5, 1.6)}
 
