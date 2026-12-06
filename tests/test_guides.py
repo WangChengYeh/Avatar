@@ -1558,3 +1558,32 @@ def test_a_redraw_handed_back_unchanged_is_not_a_try(tmp_path):
     assert g.unchanged(P, '07_270deg_right') is None
     assert g.fix_words(['交回來的照片和要改善的那一張幾乎一樣：沒有重畫'], en=True) == \
         ['Draw a new picture from the base image; do not hand back the earlier one.']
+
+
+def test_a_tool_that_draws_only_its_own_size_is_handed_enlarged_images_and_its_photo_is_reduced(tmp_path, monkeypatch):
+    """the person, 2026-12-06: 「ChatGPT 這條路就是在生圖前 input scale up, 生的圖 output scale down, 所以核心處理都是
+    1024x1024, input text 就不要寫1024 這些字」. ChatGPT's tool draws 1254 only; handed 1024 images it enlarged the person
+    22 % (avatar_001 v160 low20_270deg). Every image handed is enlarged to 1254, no size is said, and the photo drawn is
+    reduced to 1024 as a whole (photo_size.py --scale)"""
+    import photo_size
+    ph = str(tmp_path / 'photos'); _model_photo(ph, g.FULL[0], 0)
+    st = g.make(ph, str(tmp_path / 'guides'), scale_to=1254)
+    handed = st['hand'][g.FULL[180]]
+    assert handed and all(os.path.dirname(p) == os.path.join(os.path.abspath(str(tmp_path / 'guides')), 'tool_1254') for p in handed)
+    assert all(cv2.imread(p).shape[:2] == (1254, 1254) for p in handed)
+    said = open(st['guides'], encoding='utf-8').read()
+    part = said.split(f'`{g.FULL[180]}.jpg`', 1)[1]
+    import re
+    assert not re.search(r'\d+ [×x] \d+', part.split('\n## ', 1)[0]) and 'Draw at' not in part     # no size in the words
+    # what it draws, 1254, goes back to 1024 as a whole
+    photo = cv2.imread(os.path.join(ph, g.FULL[0] + '.jpg'))
+    big = cv2.resize(photo, (1254, 1254), interpolation=cv2.INTER_CUBIC)
+    ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; d = ws / 'v001' / 'photos'; d.mkdir(parents=True)
+    cv2.imwrite(str(d / (g.FULL[0] + '.jpg')), big, [cv2.IMWRITE_JPEG_QUALITY, 100])
+    monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': {'id': 'x', 'tool_size': 1254}})
+    state = dict(staged=dict(order=None, version=1, stance=False)); state['front_ok'] = ns.front_digest(str(d))
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
+    assert r['state'] == 'DRAW' and 'photo_size.py' in r['steps'][0] and '--scale' in r['steps'][0] and '縮回' in r['why']
+    assert photo_size.main(['--photos', str(d), '--scale']) == 0
+    back = cv2.imread(str(d / (g.FULL[0] + '.jpg')))
+    assert back.shape[:2] == (1024, 1024) and np.abs(back.astype(int) - photo.astype(int)).mean() < 3.0

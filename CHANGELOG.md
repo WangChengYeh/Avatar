@@ -4,6 +4,15 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## ChatGPT：交出去的圖放大成 1254，畫好縮回 1024，話裡不寫大小（body3d 2.66.81，2026-12-06）
+
+- **人說**：「ChatGPT 這條路就是在生圖前 input scale up, 生的圖 output scale down, 所以核心處理都是1024x1024, input text 就不要寫1024 這些字」（決定 38）。
+- **為什麼**：2.66.76 在話裡寫了每張圖 1024 × 1024、要畫的也是 1024，ChatGPT 的生圖工具還是只出 1254，把整張連人放大；裁回 1024 後人物大 22 %（v160 el30_270deg、low20_270deg：寬度 +26 %、輪廓外 36 %）。
+- **做法**：指令新的一項 `tool_size: N`。`guides.make(scale_to=N)` 把交給生圖工具的每一張（底圖、參考照片、模型的五個方向）整張放大成 N × N，放在 `guides/tool_N/`，清單交這些；這時清單和交給生圖工具的話都不寫像素大小。畫出來的照片由 `photo_size.py --scale` 整張縮回 1024（原圖留在 `photos_as_drawn/`），`next_step` 遇到這種指令就印 `--scale`。修圖單也一樣（`ai_fix_request/tool_N/`）。檢查、重建都還是 1024。沒有 `tool_size` 的（Gemini）不變。
+- 規則第 6 條（next_step、Agent-Runbook、AGENTS.md、GEMINI.md）改寫：不是 1024 時由 `photo_size.py` 改回 1024，一般是裁，`tool_size` 的是整張縮回。
+- 模型五個方向那張的說明不再寫「放進 1024 × 1024」。
+- 測試：`test_a_tool_that_draws_only_its_own_size_is_handed_enlarged_images_and_its_photo_is_reduced`（新）。
+
 ## 文件：Claude 怎麼看、怎麼叫醒執行者（body3d 2.66.80，2026-12-06）
 
 - **人說**：「文件要更新，包含如何管理其他agent」。

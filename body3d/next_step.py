@@ -83,7 +83,7 @@ MUST = (
     '**正面照要 Claude 複核放行才往下畫（REVIEW）。** 放行之前（或人親自說可以之前），後面的照片一張都不畫。',
     '**放行的正面照，和照它配合出來的模型，都不可以再改。** 後面的照片照它們畫；不可以反過來拿別張照片去改它們，也不可以自己重做模型。',
     '**人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。',
-    '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。大小也一樣：每一張都是 1024 × 1024，生圖工具直接輸出的大小；不可以自己放大或縮小。交給生圖工具的圖（底圖和參考圖）都是 1024 × 1024。生圖工具畫出來比 1024 × 1024 大時，照 `next_step` 印的用 `body3d/photo_size.py` 把外圍裁掉（只裁不縮放；只有這支程式可以）。',
+    '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。大小也一樣：每一張都是 1024 × 1024，生圖工具直接輸出的大小；不可以自己放大或縮小。交給生圖工具的圖（底圖和參考圖）照 `next_step` 列的那幾張交。生圖工具畫出來不是 1024 × 1024 時，照 `next_step` 印的用 `body3d/photo_size.py` 改回 1024（只有這支程式可以）：一般是把外圍裁掉；指令有 `tool_size` 的（ChatGPT），交出去的圖是程式放大過的，畫好由它整張縮回 1024。',
     '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
     '**交給生圖 AI 的只有兩樣：那一張的「交給生圖工具的話」英文那段（一字不改），和那一段列的圖（最多 3 張，照列的順序：第 1 張是模型圖；重畫時交的圖和第一次畫時一樣，不交上一次畫的那張；每張圖的像素和要畫的大小都寫在英文那段裡）。** 第一次畫在 `guides.md`，重畫在修圖單最後一節。中文翻譯是給人看的，不要交；有點的 `*_guide.png`、標記圖、整份修圖單都不要交。不要自己裁切、換成別張或多給。',
     '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就照它印的放一則訊息到雲端硬碟的 `message/`，不要自己想辦法繞過。',
@@ -269,6 +269,8 @@ def orders():
     "back_ok": "<digest>" / "back_redo": {"digest", "note"}: the same for the back photo (the person, 2026-12-06:
     「背面照完成也要review」): it waits in REVIEW after its stage passes, before the sides are drawn from it
     "canvas": N: the image tool draws on an N x N canvas (guides and reference photos are laid on it)
+    "tool_size": N: the image tool draws only N x N: every image handed to it is enlarged to N, what it draws is reduced
+        to 1024 by photo_size.py --scale, and the words say no size (the person, 2026-12-06)
     "keep": [] also takes the avatar back to the first rung of the ladder of check coefficients (another set of photos
         starts where a new avatar starts); "ladder": "<any word>" does the same once per word
     "ease_to": K: the avatar may go down the ladder of check coefficients as far as K (2026-12-02; without it a passed
@@ -780,6 +782,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                          released=locked_photos(ws, n, photos, state, orders().get(f'{(agent or "").lower()}/{avatar}')),
                          frozen=reviewed_photos(photos, state),
                          canvas=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('canvas'),
+                         scale_to=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('tool_size'),
                          depend=(orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('depend'))
     except Exception:                                  # the measuring broke: say so, do not leave a traceback and no step
         import traceback
@@ -1427,12 +1430,14 @@ def decide(ws, avatar, agent, name, template, state):
         sys.path.insert(0, HERE)
         import photo_size
         other, cannot = photo_size.wrong(photos)
-        tool = f'{q(sys.executable)} {q(os.path.join(HERE, "photo_size.py"))}'
+        scale_ = bool((order_ or {}).get('tool_size'))
+        tool = f'{q(sys.executable)} {q(os.path.join(HERE, "photo_size.py"))}' + (' --scale' if scale_ else '')
         if other and not cannot:
             was = '、'.join(sorted({f'{w} × {h}' for w, h in other.values()}))
             why_ = (f'{os.path.basename(cur)} 有 {len(other)} 張照片是 {was}，規格是 {photo_size.SIZE} × {photo_size.SIZE}。'
-                    '生圖工具出不了這個大小時，由程式把外圍裁掉、留中間的那一塊（不縮放，原圖留著）；不要自己用別的方法改。'
-                    '（所以底圖是放在大畫布正中間、外圍留白的：人物要照底圖的位置和大小畫，不可以畫大去填滿畫面。）')
+                    + ('交給生圖工具的圖是放大過的，所以由程式把整張縮回來（原圖留著）；不要自己用別的方法改。' if scale_ else
+                       '生圖工具出不了這個大小時，由程式把外圍裁掉、留中間的那一塊（不縮放，原圖留著）；不要自己用別的方法改。'
+                       '（所以底圖是放在大畫布正中間、外圍留白的：人物要照底圖的位置和大小畫，不可以畫大去填滿畫面。）'))
             if out and os.path.exists(os.path.join(out, 'gates.json')):
                 new = vdir(ws, cn + 1)                 # this version was run on them: the reduced copies are a new one
                 extra = ''.join(f' && cp -R {q(os.path.join(cur, x))} {q(new)}/' for x in (LOOK, 'look_sheet.jpg', LOOK_HEADS)
@@ -1748,11 +1753,13 @@ def decide(ws, avatar, agent, name, template, state):
         sheet_pasted(req, photos, bool(order_.get('stance')), model=figure_model(order_, state), cache=os.path.join(ws, 'model'),
                      look=os.path.join(vdir(ws, cn), guides_look_sheet()))
         sheet_words(req)
-        wide = sheet_on_canvas(req, order_.get('canvas'))
+        wide = sheet_on_canvas(req, order_.get('canvas'), order_.get('tool_size'))
         return dict(state='RETOUCH', why=f'照片的問題（{first["item"]}，信心{first["confidence"]}）', steps=[
             f'照 {os.path.join(req, "AI修圖單.md")} 最後一節「交給生圖工具的話」，一張一張交給生圖 AI：那一張的那一段話加上它列的圖，照單重畫：{"、".join(redo)}'
-            + (f'。**交給生圖工具的圖用 {wide} 裡同檔名的那一張**（已經放在 {os.path.basename(wide).split("_")[-1]} 的畫布上，'
-               '人物的大小和位置才會和畫出來的一致；修圖單最後一節有說明）' if wide else ''),
+            + ((f'。**交給生圖工具的圖用 {wide} 裡同檔名的那一張**（已經整張放大成生圖工具出的大小；修圖單最後一節有說明）'
+                if os.path.basename(wide).startswith('tool_') else
+                f'。**交給生圖工具的圖用 {wide} 裡同檔名的那一張**（已經放在 {os.path.basename(wide).split("_")[-1]} 的畫布上，'
+                '人物的大小和位置才會和畫出來的一致；修圖單最後一節有說明）') if wide else ''),
             f'mkdir -p {q(new + "/photos")} && cp {q(photos)}/*.jpg {q(new + "/photos")}/   # 先複製整組，再用重畫好的覆蓋那 {len(redo)} 張',
             f'把重畫好的照片（同檔名）放進 {new}/photos',
             run_cmd(f'{new}/photos', f'{new}/output', name, template), me])
@@ -2089,11 +2096,13 @@ def stale_reversed(photos, sheet):
     return False
 
 
-def sheet_on_canvas(req, canvas):
+def sheet_on_canvas(req, canvas, scale_to=None):
     """the photos and the references of a retouch sheet on the canvas of an image tool that cannot give the frame of
     the flow, as the guides of a stage are (guides.on_canvas); the folder they are in, or None when there is nothing
     to do. ChatGPT avatar_001 v101: the sheet held the 1024 photos only, the tool drew on 1254, the redrawn 315 deg
     photo came out 15.6 % too tall and touched the edge, and a dozen items of gate 1 followed it"""
+    if scale_to:
+        return sheet_scaled(req, int(scale_to))
     if not canvas:
         return None
     try:
@@ -2124,6 +2133,34 @@ def sheet_on_canvas(req, canvas):
                 f'- 畫好後程式會把外圍裁掉（不縮放），留下中間的 {size} × {size}。人物畫到外圍的部分會被裁掉。\n')
         return dst
     except Exception:                              # a sheet without its canvas copies is still a sheet
+        return None
+
+
+def sheet_scaled(req, size):
+    """the photos and references of a retouch sheet enlarged to the only size the image tool draws (orders.json
+    tool_size): the folder they are in, or None. What it draws is reduced back by photo_size.py --scale"""
+    try:
+        sys.path.insert(0, HERE)
+        import cv2
+        dst = os.path.join(req, f'tool_{size}'); n = 0
+        for sub in ('photos', 'reference'):
+            os.makedirs(os.path.join(dst, sub), exist_ok=True)
+            for f in sorted(os.listdir(os.path.join(req, sub))) if os.path.isdir(os.path.join(req, sub)) else []:
+                im = cv2.imread(os.path.join(req, sub, f))
+                if im is None or im.shape[0] != im.shape[1] or im.shape[0] == size:
+                    continue
+                cv2.imwrite(os.path.join(dst, sub, f), cv2.resize(im, (size, size), interpolation=cv2.INTER_CUBIC),
+                            [cv2.IMWRITE_JPEG_QUALITY, 95]); n += 1
+        if not n:
+            return None
+        md = os.path.join(req, 'AI修圖單.md'); text = open(md, encoding='utf-8').read(); mark = '## 交給生圖工具的圖（放大過的）'
+        if mark not in text:
+            open(md, 'w', encoding='utf-8').write(text.rstrip('\n') + f'\n\n{mark}\n\n'
+                f'- **交給生圖工具的圖，用 `{os.path.basename(dst)}/photos/` 和 `{os.path.basename(dst)}/reference/` 裡同檔名的那一張**：'
+                '它們已經整張放大成你的生圖工具出的大小。\n'
+                '- 畫好後程式會把整張縮回來（photo_size.py），不用自己改大小。\n')
+        return dst
+    except Exception:                              # a sheet without its copies is still a sheet
         return None
 
 

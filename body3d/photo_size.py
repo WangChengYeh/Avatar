@@ -41,7 +41,7 @@ def wrong(photos):
     return fix, cannot
 
 
-def convert(photos, to=None):
+def convert(photos, to=None, scale=False):
     import cv2
     fix, cannot = wrong(photos)
     dst = to or photos
@@ -59,8 +59,14 @@ def convert(photos, to=None):
             os.makedirs(kept, exist_ok=True)
             if not os.path.exists(os.path.join(kept, f)):
                 shutil.copy2(src, os.path.join(kept, f))
-        a = (im.shape[0] - SIZE) // 2                  # the middle SIZE x SIZE: no pixel is resampled
-        cv2.imwrite(os.path.join(dst, f), im[a:a + SIZE, a:a + SIZE], [cv2.IMWRITE_JPEG_QUALITY, 97])
+        if scale:
+            # a tool handed every image enlarged to its own size (orders.json tool_size): it draws the whole picture at
+            # that scale, and the whole picture goes back to SIZE (the person, 2026-12-06: 「ChatGPT 這條路就是在生圖前
+            # input scale up, 生的圖 output scale down, 所以核心處理都是1024x1024」)
+            cv2.imwrite(os.path.join(dst, f), cv2.resize(im, (SIZE, SIZE), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 97])
+        else:
+            a = (im.shape[0] - SIZE) // 2              # the middle SIZE x SIZE: no pixel is resampled
+            cv2.imwrite(os.path.join(dst, f), im[a:a + SIZE, a:a + SIZE], [cv2.IMWRITE_JPEG_QUALITY, 97])
         done.append(f)
     return done, cannot
 
@@ -68,9 +74,10 @@ def convert(photos, to=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description='把照片外圍的留白裁掉，留中間的 1024 × 1024（不縮放，原圖留著）；只給生圖工具出不了 1024 的情況用')
     ap.add_argument('--photos', required=True); ap.add_argument('--to')
+    ap.add_argument('--scale', action='store_true', help='整張縮回 1024 × 1024（交給生圖工具的圖是放大過的：orders.json tool_size）')
     a = ap.parse_args(argv)
-    done, cannot = convert(a.photos, a.to)
-    print(f'裁成中間的 {SIZE} × {SIZE}：{len(done)} 張' + (f'（原圖留在 {os.path.join(os.path.dirname(os.path.abspath(a.photos)), "photos_as_drawn")}）' if done and not a.to else ''))
+    done, cannot = convert(a.photos, a.to, a.scale)
+    print(f'{"整張縮成" if a.scale else "裁成中間的"} {SIZE} × {SIZE}：{len(done)} 張' + (f'（原圖留在 {os.path.join(os.path.dirname(os.path.abspath(a.photos)), "photos_as_drawn")}）' if done and not a.to else ''))
     for f, (w, h) in cannot.items():
         print(f'不能裁（{w} × {h}，不是正方形或小於 {SIZE}）：{f}：要重畫')
     return 1 if cannot else 0
