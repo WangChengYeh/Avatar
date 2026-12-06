@@ -1877,6 +1877,16 @@ def model_first(images):
 ORDINAL = (('第一張', 'first'), ('第二張', 'second'), ('第三張', 'third'), ('第四張', 'fourth'))
 
 
+def size_of(path):
+    """(width, height) of the picture at path in pixels, or None when it is not one"""
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            return im.size
+    except Exception:
+        return None
+
+
 def looks_of(label, i):
     """(zh, en) what image i looks like, so the image tool can tell the images apart without their file names (it
     sees the pictures in the order they are attached, not their names; the person, 2026-12-06: 「這些生圖工具如何知道誰是
@@ -2983,8 +2993,21 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         ref_ = os.path.join(os.path.abspath(out), 'ref_' + os.path.splitext(os.path.basename(path_))[0] + '.jpg')
                         cv2.imwrite(ref_, on_canvas(pic_, canvas), [cv2.IMWRITE_JPEG_QUALITY, 95])
                         hand[n][k_] = (ref_, what_ + ('' if '畫布' in what_ else '（放在和底圖一樣大的畫布上：人物的大小和位置也和底圖一致）'))
+                # each image says its size in pixels, and so does the photo to draw (the person, 2026-12-06: 「每一個ref 都要寫他是
+                # 1024x1024，要他輸出的也要寫1024x1024」: ChatGPT's tool, handed 1024 images and no size, drew at 1254 and
+                # enlarged the person 20 %, ChatGPT avatar_001 v160 low20_270deg)
+                for path_, _ in hand[n]:
+                    if os.path.basename(path_) == SHEET_FILE and not os.path.exists(path_):
+                        try:                                            # drawn below; its size is said here
+                            import shape_guide
+                            cv2.imwrite(path_, shape_guide.model_sheet(ct.FRAME_SPEC))
+                        except Exception:
+                            pass
+                px_ = [size_of(path) for path, _ in hand[n]]
+                out_px = canvas and (canvas, canvas) or px_[0] if hand[n] else None
                 lines += [f'**交給生圖 AI 的圖：就這 {len(hand[n])} 張，不多不少（生圖工具一次最多收 {MAX_IMAGES} 張）。** 參考照片不要裁切、不要換成別張：'] \
-                    + [f'{i}. `{path}`　{what}' for i, (path, what) in enumerate(hand[n], 1)] + ['']
+                    + [f'{i}. `{path}`　' + (f'（{px_[i - 1][0]} × {px_[i - 1][1]} 像素）' if px_[i - 1] else '') + what
+                       for i, (path, what) in enumerate(hand[n], 1)] + ['']
                 # the one text that goes with them (the person, 2026-12-05: 「給AI 生圖的文字要交代場景、每張參考圖怎麼用」)
                 shown = [(('底圖 ' if i == 0 else '') + f'`{os.path.basename(path)}`', hair_words(worn_words(what.split('：', 1)[1] if i == 0 and '：' in what else what)))
                          for i, (path, what) in enumerate(hand[n])]
@@ -3011,11 +3034,22 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                    f'{fr_} x {fr_}, a white margin of {m_} pixels on each side. Draw at {canvas} x {canvas}: every line of the '
                                    'person on the very pixel where the base image has it, not scaled, not moved; the margin stays white and is '
                                    'cut off afterwards)')
+                for i_, wh_ in enumerate(px_):
+                    if wh_:
+                        shown[i_] = (shown[i_][0], f'（{wh_[0]} × {wh_[1]} 像素）' + shown[i_][1])
+                        shown_en[i_] = (shown_en[i_][0], f'({wh_[0]} x {wh_[1]} pixels) ' + shown_en[i_][1])
+                if out_px and not canvas:
+                    shown[0] = (shown[0][0], shown[0][1] + f'（畫出來的圖也是 {out_px[0]} × {out_px[1]} 像素：人物的每一條線都在底圖同一個像素的位置，'
+                                '不放大、不縮小、不移動）')
+                    shown_en[0] = (shown_en[0][0], shown_en[0][1] + f' (Draw at {out_px[0]} x {out_px[1]} pixels, the same size as the base image: '
+                                   'every line of the person on the very pixel where the base image has it; not enlarged, not shrunk, not moved)')
+                px_words = f'，{out_px[0]} × {out_px[1]} 像素' if out_px else ''
+                px_en = f', {out_px[0]} x {out_px[1]} pixels' if out_px else ''
                 lines += ['（連同上面這幾張圖交出去；上面的說明是給你看的。）', '',
-                          tool_words(n, ('重畫' if n in fails else '畫') + f'一張照片（{n}）。', shown,
+                          tool_words(n, ('重畫' if n in fails else '畫') + f'一張照片（{n}{px_words}）。', shown,
                                      prompt_body(prompt) if prompt else None, fix_words(fails.get(n, [])),
                                      '；'.join(fails.get(n, [])),
-                                     dict(task=(f'Draw this photo again ({n}). {AGAIN_EN}' if n in fails else f'Draw a photo ({n}).'), images=shown_en,
+                                     dict(task=(f'Draw this photo again ({n}{px_en}). {AGAIN_EN}' if n in fails else f'Draw a photo ({n}{px_en}).'), images=shown_en,
                                           how=prompt_body(prompt, True) if prompt else None, fixes=fix_words(fails.get(n, []), True))), '']
             elif n in fails:
                 lines += [f'## `{n}.jpg`', '']

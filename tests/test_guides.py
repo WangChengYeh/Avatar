@@ -659,6 +659,12 @@ def test_every_photo_is_handed_over_with_the_photos_it_is_drawn_from(synth_set, 
     assert st['references'] == {F[180]: [F[0]]} and '同一個人' in said and '會畫出另一個人' in said
     assert st['hand'][F[180]][1].endswith(g.SHEET_FILE) and st['hand'][F[180]][2].endswith(F[0] + '.jpg')   # the back: the model from five sides, then the front photo
     assert st['hand'][F[180]][2] in said                                                          # the list names it
+    # every image says its size, and so does the photo to draw (the person, 2026-12-06: 「每一個ref 都要寫他是1024x1024，
+    # 要他輸出的也要寫1024x1024」)
+    w_ = g.size_of(st['hand'][F[180]][2])[0]                                                     # the synthetic set is 2048
+    assert f'`{st["hand"][F[180]][2]}`　（{w_} × {w_} 像素）' in said and f'{w_} x {w_} pixels) ' in said
+    assert f'Draw at {w_} x {w_} pixels' in said and f'畫出來的圖也是 {w_} × {w_} 像素' in said and f'{w_} x {w_} pixels).' in said
+    assert all(f'`{h}`　（' in said for h in st['hand'][F[180]])                               # the model's five sides too
     # nothing to refer to before the front photo, and the step says so by naming none
     empty = tmp_path / 'e'; empty.mkdir()
     st = g.make(str(empty), str(tmp_path / 'g0'))
