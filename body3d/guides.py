@@ -49,7 +49,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.15.4'
+__version__ = '1.15.5'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -91,6 +91,9 @@ TILTED_WAVES = ((0,), (180,), (90,), (270,), (45, 135, 225, 315))   # a ring is 
 # from behind looking 20° up, is only 5.8 % off the level back photo, and five fresh drawings were that photo (grey
 # difference 0.2-0.5), not counted as tries ('沒有重畫') and never eased
 LEVEL_COPIED = ('low20_180deg',)
+# the limits the person eased for one photo: {(photo, item): limit}. Decision 46 (2026-12-06, on the console):
+# 「放寬這張圖的要求」: low20_180deg, from behind looking 20° up, came back 5.8 % outside the model five times
+PHOTO_LIMITS = {('low20_180deg', '在模型的輪廓裡面'): 6.0}
 
 
 def tilted_source(n):
@@ -2800,6 +2803,11 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
                 os.environ.pop('AVATAR_EASE') if was is None else os.environ.__setitem__('AVATAR_EASE', was)
         else:
             res = check_stage(P, key, stance)
+        for r in res:                  # a limit the person eased for this photo
+            lim = PHOTO_LIMITS.get((r['photo'], r['item']))
+            if lim is not None and r.get('limit') is not None and lim > r['limit']:
+                r['limit'] = lim; r['msg'] += f'（人放寬了這一張：{lim:g} {r["unit"]}）'
+                r['level'] = 'PASS' if abs(r['value']) <= lim else r['level']
         # a released photo is not sent back: it was measured and looked at as it was drawn. Gemini, v040: its released
         # front photo, enlarged from 1024 to 2048 (an enlargement step tried and withdrawn on 2026-11-30), measured 8.2 mm where it had measured 7.7 (limit 8)
         same = {}                      # {photo: grey difference} of the photos handed back unchanged

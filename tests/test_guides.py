@@ -1628,3 +1628,4 @@ def test_the_tilted_rings_are_drawn_in_the_level_order_and_take_the_level_photos
             assert g.retouch_second(n) == second and g.references(n, type('P', (), {'has': lambda s, x: True, 'image': lambda s, x: 1})())[:2] == [second, f'{r}_{b:03d}deg']
     assert g.TILTED_WAVES == ((0,), (180,), (90,), (270,), (45, 135, 225, 315))
     assert g.LEVEL_COPIED == ('low20_180deg',)
+    assert g.PHOTO_LIMITS == {('low20_180deg', '在模型的輪廓裡面'): 6.0}      # decision 46: 「放寬這張圖的要求」
