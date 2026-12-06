@@ -1872,6 +1872,17 @@ LINES_OTHER = ('它不決定任何線條和形狀：只拿它的臉、膚色、�
                'fabric of the clothes; where its hair, bun, body or clothes have another shape, size or place than the first '
                'image, follow the first image.')
 
+# the tilted photos' third image: the level photo with the base image's points on it (2.66.82); its points are lines
+LINES_OVERLAY = ('它的點就是第一張的線條：人物的外形、衣服的邊、頭髮照點改；點下面那張照片自己的外形不決定任何線條。',
+                 "Its points are the first image's lines: the outline of the person, the edges of the clothes and the hair "
+                 'move onto them; the shape of the photo under the points sets no line.')
+
+
+def lines_rule(label, i):
+    """the line rule said in image i's description: the first sets the lines, an overlay's points are those lines,
+    any other sets none"""
+    return LINES_FIRST if i == 0 else LINES_OVERLAY if '_overlay.' in label else LINES_OTHER
+
 
 def model_first(images):
     """whether the first image handed with a photo is a model picture (the model, its head, the photos laid on it), whose
@@ -1911,6 +1922,9 @@ def looks_of(label, i):
         return '同一個灰色模型從五個方向看，排在一張圖裡', 'the same grey model seen from five sides, side by side in one picture'
     if '長相表' in f or 'look' in f:
         return '她的三塊照片拼在一起：放大的頭、上衣、褲子', 'three crops of her photo in one picture: the enlarged head, the top, the trousers'
+    if f.endswith('_overlay.jpg'):
+        return ('她的真人全身照片，上面疊著一排排彩色的點（青色、紅色、紫色）',
+                'a real full-body photo of her with rows of coloured points (cyan, red, purple) laid on it')
     if f.startswith('head_') or '_head_' in f:
         return '她的頭的真人照片，頭佔滿畫面', 'a real photo of her head, filling the frame'
     return '她的真人全身照片', 'a real full-body photo of her'
@@ -1927,7 +1941,7 @@ def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
     zh = [f'要做的事：{task}' + (f'上一次畫的問題：{clean(problem)}。' if problem else ''), '', '場景：' + scene, '',
           '交給你的圖（照這個順序附上；用看起來的樣子分辨，不是用檔名）：'] + [
         f'{i + 1}. {ORDINAL[i][0] if i < len(ORDINAL) else i + 1}（{looks_of(a, i)[0]}）{clean(a)}：{clean(b)}'
-        + (('' if clean(b).endswith('。') else '。') + (LINES_FIRST if i == 0 else LINES_OTHER)[0] if model_first(images) else '')
+        + (('' if clean(b).endswith('。') else '。') + lines_rule(a, i)[0] if model_first(images) else '')
         for i, (a, b) in enumerate(images)]
     if how:
         zh += ['', '怎麼照底圖畫：', clean(how)]
@@ -1937,7 +1951,7 @@ def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
     e = [f'Task: {en.get("task", task)}', '', 'Scene: ' + scene_en(n), '',
          'The images you are given, attached in this order; tell them apart by how they look, not by their file names:'] + [
         f'{i + 1}. The {ORDINAL[i][1] if i < len(ORDINAL) else str(i + 1)} image ({looks_of(a, i)[1]}), {clean(a)}: {clean(b)}'
-        + (('' if clean(b).endswith('.') else '.') + ' ' + (LINES_FIRST if i == 0 else LINES_OTHER)[1] if model_first(images) else '')
+        + (('' if clean(b).endswith('.') else '.') + ' ' + lines_rule(a, i)[1] if model_first(images) else '')
         for i, (a, b) in enumerate(en.get('images', images))]
     if en.get('how'):
         e += ['', 'How to draw on the base image:', clean(en['how'])]

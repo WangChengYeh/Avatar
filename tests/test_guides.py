@@ -1587,3 +1587,15 @@ def test_a_tool_that_draws_only_its_own_size_is_handed_enlarged_images_and_its_p
     assert photo_size.main(['--photos', str(d), '--scale']) == 0
     back = cv2.imread(str(d / (g.FULL[0] + '.jpg')))
     assert back.shape[:2] == (1024, 1024) and np.abs(back.astype(int) - photo.astype(int)).mean() < 3.0
+
+
+def test_a_tilted_photos_third_image_is_its_level_photo_with_the_points_and_its_words_say_so():
+    """the person, 2026-12-06: 「這種仰俯視的部分第三張是：需要第一張的輪廓點圖+第二張 疊在一起」「第三張在描述要怎麼從第二張的
+    圖把輪廓改成第一張的輪廓」. Gemini avatar_001 v182 drew its low20 photos 42 times as their level photo. The overlay is
+    told apart by its points, its points are the lines, and the words say how to move the outline onto them"""
+    label = '`/x/guides/low20_315deg_overlay.jpg`'
+    assert g.lines_rule(label, 2) is g.LINES_OVERLAY and g.lines_rule('`/x/photos/08_315deg_front_right.jpg`', 1) is g.LINES_OTHER
+    assert '點' in g.looks_of(label, 2)[0] and 'points' in g.looks_of(label, 2)[1]
+    assert g.camera_of('low20_315deg_overlay.jpg') is None
+    en = g.use_en('第 2 張疊上這一張的輪廓點：彩色的點是第 1 張（底圖）的輪廓')
+    assert 'How to change it' in en and 'move' in en
