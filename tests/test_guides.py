@@ -1030,8 +1030,9 @@ def test_a_tilted_photo_is_handed_its_guide_and_the_enlarged_head_not_the_level_
     assert st['stage'] == 7
     said = open(st['guides'], encoding='utf-8').read()
     if '貼出來的' in said:                                 # the pasted guide could be made here
-        hand = st['hand']['el30_045deg']
-        assert [os.path.basename(h) for h in hand] == ['el30_045deg_tool.png', 'head_045deg.jpg'], hand   # the guide without points
+        assert 'el30_045deg' not in st['hand']                     # a ring is drawn in the level waves (2.66.86): 0° first
+        hand = st['hand']['el30_000deg']
+        assert [os.path.basename(h) for h in hand] == ['el30_000deg_tool.png', 'head_000deg.jpg'], hand   # the guide without points
         assert '只用它補底圖上灰色的頭' in said and g.FULL[45] + '.jpg`　已經畫好的照片' not in said
     else:
         pytest.skip('no pasted guide here')
