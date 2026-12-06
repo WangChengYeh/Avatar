@@ -205,6 +205,11 @@ TILT_SPAN_FAIL = ease.rule('stage.TILT_SPAN_FAIL', 3.0, scale=False)            
 TILT_CENTRE_FAIL = ease.rule('stage.TILT_CENTRE_FAIL', 12.0, scale=False)           # mm: the middle of a tilted photo's width against the hull's (gate 1: the pair's centre)
 FRONT_HEIGHT = (0.846, 0.03)     # the figure fills this share of the frame height, +- this much
 FRONT_CENTRE_FAIL = ease.rule('stage.FRONT_CENTRE_FAIL', 25.0, scale=False)         # mm: the figure's axis off the image centre
+# mm: the figure (hair and all) off the frame's middle, up or down, in the photos a review locks (front, back, sides).
+# gate 1 asks 15 mm of the main ring (上下對準) and reads 5 mm more than this (its hull): ChatGPT avatar_001 v172, the
+# front photo -15.7 mm here, -20.7 mm there. The person, 2026-12-06: 「我当初锁图之前没有检查到这个问题，把这个 check 加上去」:
+# the four were released at 25 mm and the whole ring stood 20-25 mm high
+ROUND_CENTRE_FAIL = ease.rule('stage.ROUND_CENTRE_FAIL', 10.0, scale=False)
 FRONT_ARM_FAIL = ease.rule('stage.FRONT_ARM_FAIL', 25.0, scale=False)            # mm: an arm's height at 30 cm from the axis against 55 cm (arms level)
 
 GREEN, ORANGE, BLUE, GREY = (0, 170, 0), (0, 140, 255), (200, 110, 30), (150, 150, 150)
@@ -586,8 +591,8 @@ def check_front(P, stance=False):
                     level='FAIL' if abs(share - want) > FRONT_HEIGHT[1] else 'PASS',
                     msg=f'人物高佔畫面 {100 * share:.1f}%（{said} {100 * want:.1f}%）'))
     mid = (L['top'] + L['floor']) / 2
-    out.append(_r(name, '上下置中', 1000 * (mid - H / 2) / s, FRONT_CENTRE_FAIL, 'mm',
-                  f'身體中心比畫面中心低 {1000 * (mid - H / 2) / s:+.0f} mm（頭頂和腳底到上下邊緣要一樣遠）'))
+    out.append(_locked(name, '上下置中', 1000 * (mid - H / 2) / s, ROUND_CENTRE_FAIL, 'mm',
+                  f'身體中心比畫面中心低 {1000 * (mid - H / 2) / s:+.0f} mm（頭頂（含頭髮）和腳底到上下邊緣要一樣遠）'))
     torso = np.flatnonzero(m[int(L['arm_bot'] + 0.05 * s):int(L['arm_bot'] + 0.25 * s)].any(0))
     if len(torso):
         off = 1000 * ((torso[0] + torso[-1]) / 2 - W / 2) / s
@@ -732,7 +737,7 @@ def check_level(P, angle, L, stance=False):
             import part_compare
             # the model of the guide, where the spec puts it (the same model the front photo is made from)
             _, side, _, _ = shape_guide.model_picture(m.shape[0], FRONT_HEIGHT[0], 90.0, parts=True)
-            t0 = m.shape[0] * (1 - FRONT_HEIGHT[0]) / 2; t1 = t0 + FRONT_HEIGHT[0] * m.shape[0]
+            fr_ = shape_guide.picture_frame(m.shape[0], FRONT_HEIGHT[0]); t0, t1 = fr_['top'], fr_['floor']   # where the model picture stands it
             r0, r1 = int(t1 - 0.76 * (t1 - t0)), int(t1)          # below the raised arm
             d = part_compare.edge_distance(side[r0:r1], m[r0:r1])
             if d is not None:
@@ -1156,6 +1161,24 @@ def check_tilted(P, name, L, hull, stance=False):
             _r(name, '左右置中', c, TILT_CENTRE_FAIL, 'mm', f'人物的中間比底圖的中間偏{way(c, "左", "右")} {abs(c):.0f} mm（左右照橘色的手臂；身體中心在畫面正中央）')]
 
 
+def _locked(photo, item, value, limit, unit, msg):
+    """an item of a photo the review locks: held to its limit as written, at every coefficient of the ladder (a
+    locked photo is not drawn again when the ladder comes down to 1)"""
+    return dict(_r(photo, item, value, limit, unit, msg), limit=round(float(limit), 2),
+                level='FAIL' if abs(value) > limit else 'PASS')
+
+
+def vertical_centre(P, name, L):
+    """the figure of `name` (hair and all) up or down off the frame's middle, in mm (ROUND_CENTRE_FAIL): the back and
+    the sides are locked with the front photo by the review, and gate 1 reads the whole main ring against it"""
+    rows = np.flatnonzero(P.mask(name).any(1))
+    if not len(rows):
+        return []
+    H = P.mask(name).shape[0]; off = 1000 * ((rows[0] + rows[-1]) / 2 - H / 2) / L['s']
+    return [_locked(name, '上下置中', off, ROUND_CENTRE_FAIL, 'mm',
+               f'身體中心比畫面中心低 {off:+.0f} mm（頭頂（含頭髮）和腳底到上下邊緣要一樣遠，和正面照一樣）')]
+
+
 def check_stage(P, key, stance=False):
     """[{photo, item, value, limit, unit, level, msg}] for the photos of a stage that are there"""
     unread = [n for n in STAGES_BY_KEY[key] if P.has(n) and P.image(n) is None]
@@ -1184,7 +1207,10 @@ def check_stage(P, key, stance=False):
         return []
     if key in LEVEL_KEYS:
         names = dict(STAGES_BY_KEY[key])
-        return [r for a in ANGLES if FULL[a] in names and P.has(FULL[a]) for r in check_level(P, a, L, stance)]
+        out = [r for a in ANGLES if FULL[a] in names and P.has(FULL[a]) for r in check_level(P, a, L, stance)]
+        if key in ('back', 'sides'):                   # locked by the review with the front photo: centred as it is
+            out += [r for a in ANGLES if FULL[a] in names and P.has(FULL[a]) for r in vertical_centre(P, FULL[a], L)]
+        return out
     if key == 'heads':
         return [r for a in ANGLES if P.has(f'head_{a:03d}deg') for r in check_head(P, a, stance)]
     whole = model_only()               # the guides of these photos are the model's own picture: they are held to it

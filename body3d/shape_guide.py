@@ -176,10 +176,60 @@ def picture_frame(size, share=None, L=None):
     them, where the spec puts the model (`share` of the frame; the model that follows a front photo: where that
     photo's figure stands). With 's', the figure being 1 unit tall"""
     if L is None:
-        top = size * (1 - share) / 2; L = dict(top=top, floor=top + share * size, cx=size / 2, shape=(size, size))
+        top = size * (1 - share) / 2 + hair_rise(share) * size / 2
+        L = dict(top=top, floor=top + share * size, cx=size / 2, shape=(size, size))
         if PLACE:                                      # the model that follows a front photo stands where the photo's figure does
-            L = dict(top=PLACE['top'] * size, floor=PLACE['floor'] * size, cx=PLACE['cx'] * size, shape=(size, size))
+            d_ = place_shift(share)                    # ... unless that photo stood too high or too low (place_shift)
+            L = dict(top=(PLACE['top'] + d_) * size, floor=(PLACE['floor'] + d_) * size, cx=PLACE['cx'] * size, shape=(size, size))
     return dict(L, s=float(L['floor'] - L['top']))
+
+
+_RISE = {}
+
+
+def hair_rise(share):
+    """how far the hair the model wears stands above its bare head, as a share of the frame: the spec's frame stands
+    the model so that hair and all is in the middle (gate 1 reads the whole outline: 上下對準). The person, 2026-12-06:
+    「我当初锁图之前没有检查到这个问题，把这个 check 加上去」: the bare figure stood in the middle, the bun above it,
+    and the photos drawn on it stood 7-10 mm high (ChatGPT's main ring 20-25 mm)"""
+    if not WEAR.get('hair') or share is None:
+        return 0.0
+    key = (TEMPLATE, str(sorted(WEAR.items())), str(HAIR_FIT), round(float(share), 4))
+    if key not in _RISE:
+        _RISE[key] = 0.0                               # while it is measured: the bare frame
+        try:
+            size = 512; m = model_picture(size, share, 0.0, parts=True)[1]
+            rows = np.flatnonzero((m > 0).any(1))
+            _RISE[key] = max(0.0, (size * (1 - share) / 2 - rows[0]) / size) if len(rows) else 0.0
+        except Exception:
+            _RISE[key] = 0.0
+    return _RISE[key]
+
+
+PLACE_CENTRE_MM = 10.0           # guides.ROUND_CENTRE_FAIL: a front photo off the middle by more is not released
+
+
+def place_shift(share):
+    """how far (a share of the frame, down positive) the model that follows a front photo is moved so that it stands,
+    hair and all, in the middle of the frame: 0 when its photo stood within PLACE_CENTRE_MM of it. ChatGPT avatar_001,
+    2026-12-06: its front photo, released at 25 mm, stood 17.6 mm high, the model fitted to it stood there too, and
+    every photo drawn on it after. The person sent the round back (「有被鎖起來的要放開」) and asked for the check
+    before the lock: a front photo drawn again on that model would have stood as high and been refused for ever"""
+    if not PLACE or share is None:
+        return 0.0
+    key = ('place', TEMPLATE, str(sorted(WEAR.items())), str(HAIR_FIT), str(PLACE), round(float(share), 4))
+    if key not in _RISE:
+        _RISE[key] = 0.0                               # while it is measured: where the photo had it
+        try:
+            size = 512; m = model_picture(size, share, 0.0, parts=True)[1]
+            rows = np.flatnonzero((m > 0).any(1))
+            if len(rows) > 1:
+                off = ((rows[0] + rows[-1]) / 2 - size / 2) / size           # a share of the frame
+                mm = 1000 * off * size / ((rows[-1] - rows[0]) / 1.65)
+                _RISE[key] = -off if abs(mm) > PLACE_CENTRE_MM else 0.0
+        except Exception:
+            _RISE[key] = 0.0
+    return _RISE[key]
 
 
 def model_surface(L):
@@ -423,9 +473,10 @@ def first_outline(size, share):
     d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
     V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; face = face_points(V)
     V, F = finer(V, F); body = np.unique(F)             # its 2-3 cm triangles drew an outline of straight pieces
-    top = size * (1 - share) / 2; floor = top + share * size; mid = size / 2
+    top = size * (1 - share) / 2 + hair_rise(share) * size / 2; floor = top + share * size; mid = size / 2
     if PLACE:
-        top, floor, mid = PLACE['top'] * size, PLACE['floor'] * size, PLACE['cx'] * size
+        d_ = place_shift(share)
+        top, floor, mid = (PLACE['top'] + d_) * size, (PLACE['floor'] + d_) * size, PLACE['cx'] * size
     s = (floor - top) / np.ptp(V[body, 1])
     x0, y0 = (V[body, 0].min() + V[body, 0].max()) / 2, V[body, 1].min()
     col = mid + s * (V[:, 0] - x0); row = floor - s * (V[:, 1] - y0)
