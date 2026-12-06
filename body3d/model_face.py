@@ -342,7 +342,7 @@ def turn_res(W, n, mm=None):
 # says how far forward a part stands and almost nothing of how high it is (along a profile the nearest point slides up
 # and down the line). Here each one is found on both lines (face_points.named) and only its height is compared, in mm,
 # + when the model's lies lower. FACE_SIDE_UP: how much these count (3; 0: not at all, as before 2026-12-07)
-SIDE_UP = float(os.environ.get('FACE_SIDE_UP', 3)); HEIGHTS = ('eye-hollow', 'nose-tip', 'under-nose', 'mouth', 'chin-tip')
+SIDE_UP = float(os.environ.get('FACE_SIDE_UP', 3)); HEIGHTS = ('eye-hollow', 'nose-tip', 'under-nose', 'mouth', 'chin-tip', 'chin-under', 'neck-turn')   # + the line under the jaw (「側臉下巴曲線整個偏掉？」)
 def side_heights(W):
     out, said = [], {}
     for n in USE:

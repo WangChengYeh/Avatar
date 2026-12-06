@@ -574,7 +574,7 @@ def tune_hair(ws, n, photos, state, model, key, digest):
         import guides, hair_tune, shape_guide
         guides.the_model(dict(model or {}, **({'hair_fit': state['hair_fit']} if state.get('hair_fit') else {})), os.path.join(ws, 'model'))
         angles, keys = hair_tune.STAGES[key]
-        start = dict(shape_guide.HAIR_FIT or {})
+        start = dict(shape_guide.HAIR_FIT or {}, **(hair_tune.HEADS_START if key == 'heads' else {}))
         fit_, after, before = hair_tune.fit(guides.Photos(photos), angles, keys, start)
         state.setdefault('hair_tuned', {})[key] = digest
         state['hair_fit'] = fit_
