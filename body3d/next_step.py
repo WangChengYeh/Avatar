@@ -83,7 +83,7 @@ MUST = (
     '**正面照要 Claude 複核放行才往下畫（REVIEW）。** 放行之前（或人親自說可以之前），後面的照片一張都不畫。',
     '**放行的正面照，和照它配合出來的模型，都不可以再改。** 後面的照片照它們畫；不可以反過來拿別張照片去改它們，也不可以自己重做模型。',
     '**人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。',
-    '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。大小也一樣：每一張都是 1024 × 1024，生圖工具直接輸出的大小；不可以自己放大或縮小。交給生圖工具的圖（底圖和參考圖）照 `next_step` 列的那幾張交。生圖工具畫出來不是 1024 × 1024 時，照 `next_step` 印的用 `body3d/photo_size.py` 改回 1024（只有這支程式可以）：一般是把外圍裁掉；指令有 `tool_size` 的（ChatGPT），交出去的圖是程式放大過的，畫好由它整張縮回 1024。',
+    '**照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。大小也一樣：每一張都是 1024 × 1024，生圖工具直接輸出的大小；不可以自己放大或縮小。交給生圖工具的圖（底圖和參考圖）照 `next_step` 列的那幾張交。生圖工具畫出來不是 1024 × 1024 時，照 `next_step` 印的用 `body3d/photo_size.py` 改回 1024（只有這支程式可以）：一般是把外圍裁掉；指令有 `tool_size` 的（ChatGPT），交出去的圖是程式放大過的，畫好由它整張縮回 1024。畫好交回來的照片，`next_step` 量之前會由程式把細微的位置和大小誤差校準回來（上下左右最多 30 mm、大小最多 3%；人說的：「最後要用程式把細微的誤差校準回來」；原圖留在 `photos_before_align/`），更大的誤差照修圖單重畫。這是程式做的，你不要自己改。',
     '**只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。',
     '**交給生圖 AI 的只有兩樣：那一張的「交給生圖工具的話」英文那段（一字不改），和那一段列的圖（最多 3 張，照列的順序：第 1 張是模型圖；重畫時交的圖和第一次畫時一樣，不交上一次畫的那張；每張圖的像素和要畫的大小都寫在英文那段裡）。** 第一次畫在 `guides.md`，重畫在修圖單最後一節。中文翻譯是給人看的，不要交；有點的 `*_guide.png`、標記圖、整份修圖單都不要交。不要自己裁切、換成別張或多給。',
     '**不可以改 SOP、門檻或檢查來讓自己過關。** 過不了就照 `next_step` 重畫；它叫你求救（ESCALATE）就照它印的放一則訊息到雲端硬碟的 `message/`，不要自己想辦法繞過。',
@@ -281,6 +281,8 @@ def orders():
     draws the two garment pictures (her clothes alone, from the front and the back
     photo of that version; garment_pictures.py) into <workspace>/garments/. Asked for even under a hold; the 33 photos
     are not touched. Once both are there and pass their check, this asks for nothing more
+    "align": false: the program does not calibrate the photos handed in (guides.align_stage; on by default, the person,
+        2026-12-06: 「最後要用程式把細微的誤差校準回來」)
     "hold": "<why>": the avatar waits (WAITING, asking again every few minutes) until Claude takes this away
     "through": "<any word>": once per word, a run that stopped at a gate is run again with --force to the end, into
     <version>/output_through, and its four gates are sent to Claude (the whole picture); then the work goes on"""
@@ -798,6 +800,14 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     try:
         if os.path.isfile(look) and not os.path.isfile(sheet):
             guides.look_sheet(look, sheet)             # the look as pieces: the whole old photo gets copied (guides.look_sheet)
+        # the program calibrates the small errors of the photos just handed in, before they are measured (guides.align_stage;
+        # the person, 2026-12-06: 「最後要用程式把細微的誤差校準回來」). An order's "align": false turns it off
+        guides.ALIGN = (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('align', True) is not False
+        # the front photo, the back and the sides drawn again (not released by the round review): the model's place goes
+        # back to 0, hair and all in the middle (shape_guide.frame_place; the person, 2026-12-06: 「所以如果33張圖要重畫，
+        # 就把這個位置自動調回0，已經match 的都不能動」). A released round keeps its place, and what was drawn on it
+        import shape_guide
+        shape_guide.ZERO = ALL33[0] not in reviewed_photos(photos, state)
         st = guides.make(photos, gdir, log_path=os.path.join(ws, 'stage_log.json'), stance=stance,    # one log for the avatar
                          model=model, cache=os.path.join(ws, 'model'),
                          look=dict(sheet=sheet if os.path.isfile(sheet) else None,
