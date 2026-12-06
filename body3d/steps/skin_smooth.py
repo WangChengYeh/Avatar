@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""skin_smooth.py — smooth the skin weights around the two shoulder joints of the rigged GLB, in place.
+"""skin_smooth.py — smooth the skin weights around the two shoulder joints and the two hip joints of the rigged GLB, in place.
 
 The user, 2026-12-02, on the yoga coach with the arms raised: "手臂舉直，肩膀有凹洞". The top of the shoulder goes from the
 chest's bones to the upper arm's within a few centimetres, on a coarse mesh, and partly on the piece of the head that is
@@ -9,11 +9,16 @@ times widens the change from chest to arm, and the shoulder bends as one surface
 
     python skin_smooth.py RIGGED.glb [OUT.glb]
 
+The person, 2026-12-06, on the yoga video of Release 0.6: 「看起來程式還有bug」. In 戰士二 (one thigh forward and bent, the
+other out to the side) a skin of the leggings hung from the crotch to the bent knee: the vertices at the crotch go from Hips to
+one thigh's bone within a centimetre or two, and with the legs 90° apart the triangles between them grew to many times their
+area (57 triangles over three times, 222 cm² added, on 0.6). The same smoothing around the two hip joints: 42 cm², and the skin hangs no more.
+
 Vertices at the same place (a UV seam, the join of two primitives) are one vertex here and get the same weights, or the mesh
 would open. Only the weights change: no vertex moves, the T-pose is the same to the last bit.
 
 run_all.py runs it on the MakeHuman template's export only; the hull template (the fallback) is left as it is. A rig without
-LeftArm / RightArm is not touched.
+all four of these joints is not touched.
 """
 import json
 import os
@@ -25,7 +30,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import verify_glb as vg          # noqa: E402
 
-JOINTS = ('LeftArm', 'RightArm')   # the shoulder joints (Mixamo names): the weights are smoothed around them
+JOINTS = ('LeftArm', 'RightArm', 'LeftUpLeg', 'RightUpLeg')   # shoulders and hips (Mixamo names): the weights are smoothed around them
 FULL, NONE = 0.13, 0.24            # metres from the joint: smoothed all the way within FULL, not at all beyond NONE
 ROUNDS, STEP = 40, 0.7             # how many times, and how far toward the neighbours' mean each time
 FMT = {5121: 'B', 5123: 'H', 5125: 'I', 5126: 'f'}
@@ -50,7 +55,7 @@ def smooth(gl, bin_):
     skin = prims[0][5]; nj = len(skin['joints']); world, _ = vg.world_matrices(gl)
     at_joint = [world[i][:3, 3] for i in skin['joints'] if gl['nodes'][i].get('name') in JOINTS]
     if len(at_joint) != len(JOINTS):
-        return 0                                                       # no shoulder joints by these names: left as it is
+        return 0                                                       # not these joints by these names: left as it is
     start = np.cumsum([0] + [len(p[1]) for p in prims])
     P = np.concatenate([p[1] for p in prims]); J = np.concatenate([p[2] for p in prims]); W = np.concatenate([p[3] for p in prims])
     F = np.concatenate([p[4] + start[k] for k, p in enumerate(prims)])
@@ -97,8 +102,8 @@ def main(argv=None):
     n = smooth(gl, bin_)
     if n or dst != src:
         write(gl, bin_, dst)
-    print(f'skin_smooth: {n} 個頂點的骨架權重在兩個肩關節周圍抹順了（{FULL * 100:g} 公分內全抹，{NONE * 100:g} 公分外不動；{ROUNDS} 次）' if n
-          else 'skin_smooth: 這個骨架沒有 LeftArm／RightArm，不動')
+    print(f'skin_smooth: {n} 個頂點的骨架權重在肩關節和髖關節周圍抹順了（{FULL * 100:g} 公分內全抹，{NONE * 100:g} 公分外不動；{ROUNDS} 次）' if n
+          else 'skin_smooth: 這個骨架沒有 LeftArm／RightArm／LeftUpLeg／RightUpLeg，不動')
     return 0
 
 
