@@ -83,6 +83,20 @@ def stage_name(i):
 
 
 LEFT_OF = {FULL[a]: a < 180 for a in ANGLES}          # the photos of her left side: drawn before their flips
+TILTED_WAVES = ((0,), (180,), (90,), (270,), (45, 135, 225, 315))   # a ring is drawn as the level photos: 1.1-1.4
+
+
+def tilted_source(n):
+    """the photo of a tilted ring a photo of it is drawn from, its third image: the one of its own ring drawn before it
+    in the level order, the nearest angle, of two as near the one drawn first, as the level photo of that angle takes
+    its most important reference (90°, 270°, 45°, 315°: the front; 135°, 225°: the back; the back: the front). The
+    person, 2026-12-06: 「只改第三張的做法，順序跟平視的邏輯一樣，都有最重要的一張參考」. None for a ring's 0°"""
+    ring, a = n.split('_')[0], int(n.split('_')[1][:3])
+    before = LEVEL_ORDER[:LEVEL_ORDER.index(a)]
+    if not before:
+        return None
+    b = sorted(before, key=lambda b: (min(abs(b - a), 360 - abs(b - a)), LEVEL_ORDER.index(b)))[0]
+    return f'{ring}_{b:03d}deg'
 # the photos drawn on the flipped outline of the one opposite: the back and the right side. Not the right diagonals
 # (the user, 2026-12-01: "改！"): the image tool does not follow a flipped diagonal outline (3.5-14 % measured
 # against a limit of 3 %; ChatGPT avatar_001 v100: 7.4 % and 27.4 %, let through after three tries, and the 315 deg
@@ -1227,8 +1241,8 @@ def references(name, P):
         a = int(name[5:8]); want = [F[a]] + (['head_000deg'] if a else []) + [F[0]]
     elif name == 'top':
         want = [F[0], F[180], F[90], F[270]]
-    else:                                              # a tilted ring: the level photo of its angle, and the front photo
-        a = int(name.split('_')[1][:3]); want = [F[a], F[0]] if a in F else [F[0]]
+    else:                                              # a tilted ring: the level photo of its angle, and its third (tilted_source)
+        a = int(name.split('_')[1][:3]); want = [F[a]] + ([tilted_source(name)] if tilted_source(name) else [F[0]])
     out = []
     for n in want:
         if n not in out and n != name and P.has(n) and P.image(n) is not None:
@@ -1366,6 +1380,8 @@ def retouch_third(n):
         return {90: FULL[180], 270: FULL[90], 45: FULL[90], 135: FULL[90], 225: FULL[270], 315: FULL[270]}.get(a[n])
     if n.startswith('head_'):
         return None if n == 'head_000deg' else 'head_000deg'
+    if n.split('_')[0] in ('el30', 'low20') and tilted_source(n):
+        return tilted_source(n)                  # as when first drawn (the person, 2026-12-06: 「只改第三張的做法」)
     return FULL[0] if retouch_second(n) != FULL[0] else None
 
 
@@ -2489,6 +2505,13 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
                 left = [n for n in draw if LEFT_OF[n]]
                 if left:
                     draw = left; redo = [n for n in redo if n in left]; missing = [n for n in missing if n in left]
+            if key == 'tilted':
+                # each ring as the level photos: 0°, then 180°, then 90°, then 270°, then the four diagonals, so that the
+                # photo a third image is (tilted_source) is drawn and measured first; both rings together (the person,
+                # 2026-12-06: 「順序跟平視的邏輯一樣」)
+                wave = next(w for w in TILTED_WAVES if any(int(n.split('_')[1][:3]) in w for n in draw))
+                draw = [n for n in draw if int(n.split('_')[1][:3]) in wave]
+                redo = [n for n in redo if n in draw]; missing = [n for n in missing if n in draw]
             return dict(stage=i + 1, key=key, title=title, draw=draw, redo=redo, results=res, waived=waived, P=P,
                         misnamed=misnamed(photos, missing), model=record, before=before, follow=follow, fitted=fitted)
         for n in names if depend else []:              # passed: what it was drawn from, as it is now
@@ -2899,9 +2922,8 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                              '相機的俯仰角、構圖和大小不要照它，照底圖，不要把這一張交回來'))
                             # drawn before it in the ring's order (the level order), the nearest angle; of two as near,
                             # the one drawn first, as the level 135° takes the back before the side (references)
-                            before_ = LEVEL_ORDER[:LEVEL_ORDER.index(a_)]
-                            same = [f'{ring_}_{b:03d}deg' for b in sorted(before_, key=lambda b: (min(abs(b - a_), 360 - abs(b - a_)), LEVEL_ORDER.index(b)))]
-                            same = next((r for r in same if P.has(r) and P.image(r) is not None), None)
+                            same = tilted_source(n)
+                            same = same if same and P.has(same) and P.image(same) is not None else None
                             if same:
                                 more.append((os.path.join(os.path.abspath(photos), same + '.jpg'),
                                              '同一個俯仰角、最接近的角度、已經畫好的照片：從這個高度看的樣子、膚色、衣服的顏色和布料照它；'
