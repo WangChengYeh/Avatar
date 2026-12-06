@@ -803,6 +803,11 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
         # the program calibrates the small errors of the photos just handed in, before they are measured (guides.align_stage;
         # the person, 2026-12-06: 「最後要用程式把細微的誤差校準回來」). An order's "align": false turns it off
         guides.ALIGN = (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('align', True) is not False
+        # the front photo, the back and the sides drawn again (not released by the round review): the model's place goes
+        # back to 0, hair and all in the middle (shape_guide.frame_place; the person, 2026-12-06: 「所以如果33張圖要重畫，
+        # 就把這個位置自動調回0，已經match 的都不能動」). A released round keeps its place, and what was drawn on it
+        import shape_guide
+        shape_guide.ZERO = ALL33[0] not in reviewed_photos(photos, state)
         st = guides.make(photos, gdir, log_path=os.path.join(ws, 'stage_log.json'), stance=stance,    # one log for the avatar
                          model=model, cache=os.path.join(ws, 'model'),
                          look=dict(sheet=sheet if os.path.isfile(sheet) else None,

@@ -417,7 +417,7 @@ def model_head(P, angle, L=None):
         return None
     import shape_guide
     H, W = P.image(FULL[angle]).shape[:2]
-    key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), str(sorted(shape_guide.WEAR.items())), angle, H, W,
+    key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), shape_guide.ZERO, str(sorted(shape_guide.WEAR.items())), angle, H, W,
            None if L is None else str(sorted((k, v) for k, v in L.items() if not hasattr(v, 'shape'))), M.tobytes())
     if key not in _MODEL_HEAD_PIC:
         k = int(round(ct.HEAD_ZOOM))                 # drawn this much larger, so the crop is at full detail
@@ -716,12 +716,12 @@ def hair_item(name, m, angle, s):
         import part_compare
         if not shape_guide.WEAR.get('hair'):
             return None
-        key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), str(sorted(shape_guide.WEAR.items())), angle, m.shape[0])
+        key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), shape_guide.ZERO, str(sorted(shape_guide.WEAR.items())), angle, m.shape[0])
         if key not in _MODEL_HEAD:
             _MODEL_HEAD[key] = shape_guide.model_picture(m.shape[0], FRONT_HEIGHT[0], float(angle), parts=True)[1]
         model = _MODEL_HEAD[key]; rows = np.flatnonzero(model.any(1))
         r0 = max(0, int(rows[0] - 0.05 * s)); r1 = int(rows[0] + HAIR_ROWS * s)
-        axis = (shape_guide.PLACE['cx'] if shape_guide.PLACE else 0.5) * m.shape[1]
+        axis = shape_guide.place_cx() * m.shape[1]
         c0, c1 = int(axis - 0.25 * s), int(axis + 0.25 * s)
         d = part_compare.edge_distance(model[r0:r1, c0:c1], (m > 0)[r0:r1, c0:c1])
         if d is None:
@@ -811,10 +811,10 @@ def check_level(P, angle, L, stance=False):
         # where the arms are, so each diagonal photo is held against the model seen from its angle
         try:
             import shape_guide
-            key_ = (shape_guide.TEMPLATE, str(shape_guide.PLACE), angle, m.shape[0])
+            key_ = (shape_guide.TEMPLATE, str(shape_guide.PLACE), shape_guide.ZERO, angle, m.shape[0])
             if key_ not in _MODEL_MID:
                 mm_ = shape_guide.model_picture(m.shape[0], FRONT_HEIGHT[0], float(angle), parts=True)[1]
-                mc = np.flatnonzero(mm_.any(0)); axis = (shape_guide.PLACE['cx'] if shape_guide.PLACE else 0.5) * m.shape[1]
+                mc = np.flatnonzero(mm_.any(0)); axis = shape_guide.place_cx() * m.shape[1]
                 _MODEL_MID[key_] = (mc[0] + mc[-1]) / 2 - axis
             d = 1000 * (((cols[0] + cols[-1]) / 2 - L['cx']) - _MODEL_MID[key_]) / s
             out.append(_r(name, '左右的位置（對模型）', d, DIAG_CENTRE_FAIL, 'mm',
@@ -879,7 +879,7 @@ def face_curve(P, angle, L=None):
         return None
     import shape_guide
     H, W = P.image(FULL[angle]).shape[:2]
-    key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), str(sorted(shape_guide.WEAR.items())), angle, H, W,
+    key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), shape_guide.ZERO, str(sorted(shape_guide.WEAR.items())), angle, H, W,
            None if L is None else str(sorted((k, v) for k, v in L.items() if not hasattr(v, 'shape'))), M.tobytes())
     if key not in _FACE_CURVE:
         a_, th_ = model_camera(FULL[angle])
@@ -1113,7 +1113,7 @@ _MODEL_SEEN = {}
 def model_seen(name, size, L=None):
     """the model as the camera of a photo sees it, with what it wears: the mask its guide's teal points go round"""
     import shape_guide
-    key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), str(shape_guide.WEAR), name, size, None if L is None else (L['top'], L['floor'], L['cx']))
+    key = (shape_guide.TEMPLATE, str(shape_guide.PLACE), shape_guide.ZERO, str(shape_guide.WEAR), name, size, None if L is None else (L['top'], L['floor'], L['cx']))
     if key not in _MODEL_SEEN:
         a, th = model_camera(name)
         _MODEL_SEEN[key] = shape_guide.model_picture(size, FRONT_HEIGHT[0], a, th, L=L, parts=True)[1] > 0
@@ -1281,6 +1281,10 @@ def align_stage(P, key, names, log, released=(), stance=False):
     """calibrate the photos of a stage that were just handed in (ALIGN): each moved (and scaled) once, the photo as
     drawn kept in photos_before_align/. Returns the names done"""
     deps = log.get(DEPENDS) or {}; done_ = log.setdefault(ALIGNED, {}); out = []
+    keys_ = [k for k, _, _ in STAGES]
+    later = [x for k, _, ns_ in STAGES[keys_.index(key) + 1:] for x in ns_] if key in keys_ else []
+    if any(P.has(x) for x in later):
+        return out                                     # photos drawn after these were drawn from them as they are
     for n in names:
         if not P.has(n) or n in released or n in FROZEN_NOW:
             continue

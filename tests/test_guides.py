@@ -912,6 +912,7 @@ def test_the_front_photo_comes_first_and_the_model_follows_it(synth_set, tmp_pat
         cv2.imwrite(str(front), im, [cv2.IMWRITE_JPEG_QUALITY, 85]); d3 = ns.front_digest(str(ph))
         r = go()
         assert r['state'] == 'REVIEW' and calls == [d1, d2] and 'model_fit' not in state and front.exists()
+        d3 = ns.front_digest(str(ph))                    # Claude reviews the photo as the program calibrated it (2.66.91)
         monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_009': dict(front_ok=d3)})
         r = go()
         assert r['state'] == 'DRAW' and '階段 1.2' in r['why'] and state['model_fit'] == d2 and state['front_ok'] == d3

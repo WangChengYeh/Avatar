@@ -18,6 +18,10 @@ def _checks_as_written(monkeypatch):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d'))
     import ease
     monkeypatch.setattr(ease, 'rungs', lambda: [1.0])   # ... and next_step takes its rungs from that file
+    # next_step turns these on for the avatar it runs (calibration, the model's place zeroed); they are module state,
+    # and a test that calls guides.status itself starts with them off, as a fresh process does
+    import guides, shape_guide
+    monkeypatch.setattr(guides, 'ALIGN', False); monkeypatch.setattr(shape_guide, 'ZERO', False)
     yield
 
 

@@ -176,10 +176,46 @@ def picture_frame(size, share=None, L=None):
     them, where the spec puts the model (`share` of the frame; the model that follows a front photo: where that
     photo's figure stands). With 's', the figure being 1 unit tall"""
     if L is None:
-        top = size * (1 - share) / 2; L = dict(top=top, floor=top + share * size, cx=size / 2, shape=(size, size))
-        if PLACE:                                      # the model that follows a front photo stands where the photo's figure does
-            L = dict(top=PLACE['top'] * size, floor=PLACE['floor'] * size, cx=PLACE['cx'] * size, shape=(size, size))
+        t_, f_, c_ = frame_place(share)
+        L = dict(top=t_ * size, floor=f_ * size, cx=c_ * size, shape=(size, size))
     return dict(L, s=float(L['floor'] - L['top']))
+
+
+ZERO = False                     # next_step: the front photo is being drawn again (not released): the place goes back to 0
+_ZERO = {}
+
+
+def frame_place(share):
+    """(head top, floor, axis) of the model in its picture, as shares of the frame: where the spec puts it (`share` of
+    the frame, in the middle), or where the front photo it follows had its figure (PLACE). With ZERO, the model stands,
+    hair and all, in the middle of the frame, its axis on the frame's, at the same size. The person, 2026-12-06:
+    「所以如果33張圖要重畫，就把這個位置自動調回0，已經match 的都不能動」: ChatGPT avatar_001's model stood where its old
+    front photo had stood, 17.6 mm high, and the round drawn again on it stood as high. Only while the front photo is
+    drawn again: a released front photo and its model, and what was drawn on them, stay as they are"""
+    global ZERO
+    top = (1 - share) / 2 if share is not None else 0.0; floor = top + (share or 0.0); cx = 0.5
+    if PLACE:
+        top, floor, cx = PLACE['top'], PLACE['floor'], PLACE['cx']
+    if not ZERO or share is None:
+        return top, floor, cx
+    key = (TEMPLATE, str(sorted(WEAR.items())), str(HAIR_FIT), str(PLACE), round(float(share), 4))
+    if key not in _ZERO:
+        _ZERO[key] = 0.0                               # while it is measured: where it stood
+        ZERO = False
+        try:
+            size = 512; m = model_picture(size, share, 0.0, parts=True)[1]
+            rows = np.flatnonzero((m > 0).any(1))
+            _ZERO[key] = 0.5 - (rows[0] + rows[-1]) / 2 / size if len(rows) > 1 else 0.0
+        except Exception:
+            _ZERO[key] = 0.0
+        finally:
+            ZERO = True
+    return top + _ZERO[key], floor + _ZERO[key], 0.5
+
+
+def place_cx():
+    """the model's axis in its picture, a share of the frame (frame_place)"""
+    return 0.5 if ZERO or not PLACE else PLACE['cx']
 
 
 def model_surface(L):
@@ -423,9 +459,8 @@ def first_outline(size, share):
     d = np.load(TEMPLATE); F = template_faces(d); p = d['posed'].astype(float)
     V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; face = face_points(V)
     V, F = finer(V, F); body = np.unique(F)             # its 2-3 cm triangles drew an outline of straight pieces
-    top = size * (1 - share) / 2; floor = top + share * size; mid = size / 2
-    if PLACE:
-        top, floor, mid = PLACE['top'] * size, PLACE['floor'] * size, PLACE['cx'] * size
+    t_, f_, c_ = frame_place(share)
+    top, floor, mid = t_ * size, f_ * size, c_ * size
     s = (floor - top) / np.ptp(V[body, 1])
     x0, y0 = (V[body, 0].min() + V[body, 0].max()) / 2, V[body, 1].min()
     col = mid + s * (V[:, 0] - x0); row = floor - s * (V[:, 1] - y0)
