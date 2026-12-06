@@ -374,6 +374,34 @@ def test_a_carved_head_with_a_tilted_neck_rim_is_still_solid():
     assert 2.5 < litres < 3.3, litres                  # the ball is 3.05 L, a cap of it is cut off
 
 
+def test_smoothing_the_fused_head_throws_no_vertex_down_the_neck(monkeypatch):
+    """Gemini avatar_001, Release 0.7's photos with the model's mouth smiling (2026-12-06): Taubin's steps grew on a
+    few vertices marching cubes had left on one point and threw two 7 and 20 cm down the back of the neck, a strand of
+    skin from the bun to the shoulders. Each vertex moves SMOOTH_MOVE at most and none goes below the cut"""
+    import trimesh
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'steps'))
+    import headfuse
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=0.09); ball.apply_translation([0, 1.50, 0])
+    ycut = 1.43; ball.vertices[:, 1] = np.maximum(ball.vertices[:, 1], ycut)
+    before = ball.vertices.copy()
+    real = trimesh.smoothing.filter_taubin
+
+    def blows_up(M, iterations=10):
+        real(M, iterations=iterations)
+        V = np.asarray(M.vertices).copy(); V[7] += [0, -0.20, 0]; V[8] += [0, -0.07, 0]; M.vertices = V
+    monkeypatch.setattr(trimesh.smoothing, 'filter_taubin', blows_up)
+    how = headfuse.smoothed(ball, ycut)
+    moved = np.linalg.norm(ball.vertices - before, axis=1)
+    assert moved.max() <= headfuse.SMOOTH_MOVE + 1e-9 and ball.vertices[:, 1].min() >= ycut
+    assert how['smooth_capped'] >= 2
+    # a head that smooths as it should is left as Taubin has it
+    ball2 = trimesh.creation.icosphere(subdivisions=3, radius=0.09); ball2.apply_translation([0, 1.50, 0])
+    want = ball2.copy(); real(want, iterations=20)
+    monkeypatch.setattr(trimesh.smoothing, 'filter_taubin', real)
+    assert headfuse.smoothed(ball2, 1.0)['smooth_capped'] == 0
+    assert np.allclose(ball2.vertices, want.vertices)
+
+
 def test_the_open_edge_of_a_hair_is_not_taken_for_the_necks_rim(tmp_path):
     """the model's hair is a shell that is open underneath. Its edge is not the neck's rim: taken down to the floor it
     would hang a curtain from the hairline to the shoulders (headfuse.solid, RIM_UP). And a figure without a locked
