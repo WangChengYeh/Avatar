@@ -54,6 +54,8 @@ __version__ = '1.15.3'
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
 ANGLES = tuple(range(0, 360, 45))
+LEVEL_ORDER = (0, 180, 90, 270, 45, 135, 225, 315)   # the order the level photos are drawn in (1.1 front, 1.2 back,
+# 1.3 sides, 1.4 diagonals); each tilted ring is drawn in it too (the person, 2026-12-06: 「應該要跟平視的8張順序一樣」)
 STAGES = (
     ('front', '正面全身照', [FULL[0]]),
     # one makes two, two make four, four make eight (the user, 2026-11-29): every stage is drawn on what the stages
@@ -67,7 +69,7 @@ STAGES = (
     ('diagonals', '左前、左後、右後、右前', [FULL[a] for a in (45, 135, 225, 315)]),
     ('heads', '頭部放大圖', [f'head_{a:03d}deg' for a in ANGLES]),
     ('top', '俯視', ['top']),
-    ('tilted', '俯角與仰角', [f'{r}_{a:03d}deg' for r in ('el30', 'low20') for a in ANGLES]),
+    ('tilted', '俯角與仰角', [f'{r}_{a:03d}deg' for r in ('el30', 'low20') for a in LEVEL_ORDER]),
 )
 ALL = [n for _, _, names in STAGES for n in names]
 LEVEL_KEYS = ('back', 'sides', 'diagonals')
@@ -2895,7 +2897,10 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                 more.append((os.path.join(os.path.abspath(photos), level_ + '.jpg'),
                                              '同角度的水平全身照（最接近的、之前畫好的圖）：這個人、膚色、髮色、衣服的顏色和布料照它；它是平視的：'
                                              '相機的俯仰角、構圖和大小不要照它，照底圖，不要把這一張交回來'))
-                            same = [f'{ring_}_{b:03d}deg' for b in sorted(ANGLES, key=lambda b: (min(abs(b - a_), 360 - abs(b - a_)), b)) if b != a_]
+                            # drawn before it in the ring's order (the level order), the nearest angle; of two as near,
+                            # the one drawn first, as the level 135° takes the back before the side (references)
+                            before_ = LEVEL_ORDER[:LEVEL_ORDER.index(a_)]
+                            same = [f'{ring_}_{b:03d}deg' for b in sorted(before_, key=lambda b: (min(abs(b - a_), 360 - abs(b - a_)), LEVEL_ORDER.index(b)))]
                             same = next((r for r in same if P.has(r) and P.image(r) is not None), None)
                             if same:
                                 more.append((os.path.join(os.path.abspath(photos), same + '.jpg'),
