@@ -1599,3 +1599,11 @@ def test_a_tilted_photos_third_image_is_its_level_photo_with_the_points_and_its_
     assert g.camera_of('low20_315deg_overlay.jpg') is None
     en = g.use_en('第 2 張疊上這一張的輪廓點：彩色的點是第 1 張（底圖）的輪廓')
     assert 'How to change it' in en and 'move' in en
+
+
+def test_a_tilted_photos_words_say_which_camera_is_right_and_which_is_wrong():
+    """the person, 2026-12-06: 「第一張圖補寫：是正確的交代相機位置、角度，第二張圖補寫：錯誤的相機位置、角度」"""
+    src = open(os.path.join(os.path.dirname(g.__file__), 'guides.py'), encoding='utf-8').read()
+    assert '相機位置和角度是對的' in src and '相機位置和角度是錯的' in src
+    assert 'right camera place and angle' in src and 'wrong camera place and angle' in src
+    assert g.camera_of('low20_315deg') != g.camera_of('08_315deg_front_right')

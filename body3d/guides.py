@@ -3062,6 +3062,15 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 # photo's camera (the person, 2026-12-06: 「描述這張圖的相機位置，讓他做為要生成新相機位置的參考圖」: the
                 # tilted photos of both executors were drawn as their level photo, Gemini avatar_001 v182, ChatGPT v160)
                 here = camera_of(n)
+                if here and st['key'] == 'tilted' and shown:
+                    # the person, 2026-12-06: 「第一張圖補寫：是正確的交代相機位置、角度，第二張圖補寫：錯誤的相機位置、角度」
+                    shown[0] = (shown[0][0], f'（這一張的相機位置和角度是對的：{here[0]}。）' + shown[0][1])
+                    shown_en[0] = (shown_en[0][0], f'(This image has the right camera place and angle: {here[1]}.) ' + shown_en[0][1])
+                    cam2 = camera_of(hand[n][1][0]) if len(hand[n]) > 1 else None
+                    if cam2 and cam2 != here:
+                        shown[1] = (shown[1][0], f'（這一張的相機位置和角度是錯的：{cam2[0]}；不要照它的相機，要畫成第一張的相機看到的）' + shown[1][1])
+                        shown_en[1] = (shown_en[1][0], f'(This image has the wrong camera place and angle: {cam2[1]}; do not keep its '
+                                       'camera, draw her as the camera of the first image sees her) ' + shown_en[1][1])
                 for i_ in range(1, len(shown)):
                     cam = camera_of(hand[n][i_][0])
                     if cam and here:
