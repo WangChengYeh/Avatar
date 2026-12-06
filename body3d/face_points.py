@@ -123,3 +123,76 @@ def seen_oval(W, faces, body, Lm, oval, px_m=6000.0):
             for sd in sides:
                 out[sd, 0] = o * np.sign(Lm[sd, 0] - mid)
     return out
+
+
+def inner_side(img, mask, d, pts, s):
+    """the points inside the face on a side (90/270) close-up, which the outline does not have (the person, 2026-12-07:
+    「側臉不只輪廓，眼尾、嘴尾...幾個重要點都要match」). MediaPipe finds no face in a profile, so they are read off the
+    picture near the outline's own points: the eye's tail is the back end of the dark of the eye (lashes and iris) at
+    the height of the eye hollow; the mouth's corner is the back end of the lips' red at the height of the mouth.
+    img: BGR, mask: the head's mask, d: +1 when the face looks toward larger x, pts: named() of this outline in the
+    picture's own rows, s: pixels per metre. name -> (x, y); a point not found is left out"""
+    import cv2
+    from scipy import ndimage
+    from scipy.ndimage import gaussian_filter1d
+    mm = s/1000.0; H, W = mask.shape; out = {}
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(float); grey = lab[..., 0]; red = lab[..., 1]
+
+    def front_x(y):                                       # the outline's x at row y
+        r = mask[int(np.clip(y, 0, H - 1))]; xs = np.flatnonzero(r)
+        return None if not xs.size else float(xs.max() if d > 0 else xs.min())
+
+    def window(y, h_mm, back0, back1):
+        x0 = front_x(y)
+        if x0 is None: return None
+        ys = np.arange(int(max(0, y - h_mm*mm)), int(min(H, y + h_mm*mm)))
+        a, b = x0 - d*back1*mm, x0 - d*back0*mm; xs = np.arange(int(max(0, min(a, b))), int(min(W, max(a, b))))
+        return (ys, xs) if len(ys) > 3 and len(xs) > 3 else None
+
+    if 'eye-hollow' in pts and 'under-nose' in pts:
+        y_e = pts['eye-hollow'][1] + 5.5*mm                  # the eye: from 3 mm over the hollow to 14 mm under it (the brow is higher)
+        win = window(y_e, 8.5, 5, 45)
+        if win:
+            ys, xs = win; sub = grey[np.ix_(ys, xs)]; skin = np.median(grey[np.ix_(ys, xs)][mask[np.ix_(ys, xs)]])
+            dark = (sub < 0.6*skin) & mask[np.ix_(ys, xs)]
+            lab_, n_ = ndimage.label(dark)
+            if n_:
+                k = 1 + int(np.argmax(ndimage.sum(dark, lab_, range(1, n_ + 1)))); yy, xx = np.nonzero(lab_ == k)
+                if len(yy) >= 15:
+                    i = int(np.argmin(xx*d))                # the back end
+                    out['eye-tail'] = (float(xs[xx[i]]), float(ys[yy[i]]))
+    if 'eye-hollow' in pts:                                # the eyebrow: followed column by column from the front, its back end
+        y_h = pts['eye-hollow'][1]; x0 = front_x(y_h)
+        if x0 is not None:
+            r_a, r_b = int(max(0, y_h - 30*mm)), int(min(H, y_h - 9*mm)); prev = None; miss = 0; last = None
+            for k in range(int(3*mm), int(50*mm)):
+                x = int(round(x0 - d*k))
+                if not 0 <= x < W: break
+                col = gaussian_filter1d(grey[r_a:r_b, x], 1.5); okm = mask[r_a:r_b, x]
+                if okm.sum() < 0.8*len(okm):
+                    if last is not None: miss += 1
+                    if miss > 3: break
+                    continue
+                lo_ = 0 if prev is None else max(0, prev - 2); hi_ = len(col) if prev is None else min(len(col), prev + 3)
+                r = lo_ + int(np.argmin(col[lo_:hi_])); contrast = np.percentile(col, 80) - col[r]   # once found, follow it (hair above may be darker)
+                good = contrast > 8 and 2 < r < len(col) - 3 and (prev is None or abs(r - prev) <= max(2, 0.6*mm))
+                if good:
+                    prev, last, miss = r, (float(x), float(r_a + r)), 0
+                elif last is not None:
+                    miss += 1
+                    if miss > int(1.5*mm): break
+            if last is not None and prev is not None:
+                out['brow-tail'] = last
+    if 'mouth' in pts or 'upper-lip' in pts:
+        y_m = pts['mouth'][1] if 'mouth' in pts else pts['upper-lip'][1] + 4*mm
+        win = window(y_m, 9, 1, 35)
+        if win:
+            ys, xs = win; m_ = mask[np.ix_(ys, xs)]; sub = red[np.ix_(ys, xs)]
+            skin = np.median(sub[m_]); lip = (sub > skin + 9) & m_
+            lab_, n_ = ndimage.label(lip)
+            if n_:
+                k = 1 + int(np.argmax(ndimage.sum(lip, lab_, range(1, n_ + 1)))); yy, xx = np.nonzero(lab_ == k)
+                if len(yy) >= 15:
+                    back = xx*d; far = back <= np.percentile(back, 2)   # the back end of the red, not one stray pixel
+                    out['mouth-corner'] = (float(xs[int(np.median(xx[far]))]), float(ys[int(np.median(yy[far]))]))
+    return out

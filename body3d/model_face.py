@@ -257,7 +257,7 @@ def outl(W, n):
     return np.concatenate([np.nan_to_num(d*(edge(mm, rows, d) - ph)/c['s']*1000) for d, rows, ph in PLAN[n]])
 def resid(w, dz, views=USE):
     W = place(fr.mesh(w, S), dz); Lm = landmarks(W)
-    return np.concatenate([np.clip(outl(W, n), -20, 20) for n in views] + [FW*np.clip(outl(W, g), -20, 20) for g in GUARD] + [(FW*OW[:,None]*1000*(Lm[:,:2] + OVB - px)).ravel(), 1.0*lips45(Lm)] + [TW*(FW if n in GUARD else 1.0)*turn_res(W, n)[0] for n in USE + GUARD] + [EW*np.clip(ears(W), -20, 20)] + ([SIDE_UP*side_heights(W)[0]] if SIDE_UP else []))
+    return np.concatenate([np.clip(outl(W, n), -20, 20) for n in views] + [FW*np.clip(outl(W, g), -20, 20) for g in GUARD] + [(FW*OW[:,None]*1000*(Lm[:,:2] + OVB - px)).ravel(), LW45*lips45(Lm)] + [TW*(FW if n in GUARD else 1.0)*turn_res(W, n)[0] for n in USE + GUARD] + [EW*np.clip(ears(W), -20, 20)] + ([SIDE_UP*side_heights(W)[0]] if SIDE_UP else []) + ([SIDE_IN*side_inner(W, Lm)[0]] if SIDE_IN and NI else []))
 def say(tag, w, dz):
     W = place(fr.mesh(w, S), dz); t = []
     for n in GUARD + USE + CHECK:
@@ -267,7 +267,9 @@ def say(tag, w, dz):
     o = 1000*np.hypot(*(landmarks(W)[OV,:2] + OVB[OV] - px[OV]).T); t.insert(0, f'front face shape {np.median(o):.1f}/{np.percentile(o, 90):.1f}')
     e_ = np.abs(ears(W)); t.append(f'ears front {np.median(e_):.1f}/{np.percentile(e_, 90):.1f}')
     _h = side_heights(W)[1]
-    if _h: t.append('side heights (+ model lower) ' + ' '.join(f'{v_}:{k_.split("-")[0]} {dy:+.1f}' for (v_, k_), dy in _h.items()))
+    if _h: t.append('side heights (+ model lower) ' + ' '.join(f'{v_}:{k_} {dy:+.1f}' for (v_, k_), dy in _h.items()))
+    _i = side_inner(W)[1] if NI else {}
+    if _i: t.append('side inner (forward, lower) ' + ' '.join(f'{v_}:{k_} {a_:+.1f},{b_:+.1f}' for (v_, k_), (a_, b_) in _i.items()))
     if SEEN:                                           # how much wider the model's face is than hers, a side, as MediaPipe sees both
         Lw = landmarks(W)[:, :2] + OVB; mid = (px[33, 0] + px[263, 0]) / 2; sd = OV[np.abs(px[OV, 0] - mid) > 0.035]
         t.insert(1, f'face wider a side {1000*np.median((Lw[sd, 0] - px[sd, 0])*np.sign(px[sd, 0] - mid)):+.1f}')
@@ -316,10 +318,35 @@ def turn_res(W, n, mm=None):
     return np.clip(np.array(out), -PCLIP, PCLIP), pts
 
 # ---- named points of the face (the person, 2026-12-04: nose tip, chin tip, the hollow at the eye ... found, matched, looked at)
-from face_points import named, FRONT_LM, SOFT, UPDOWN
+from face_points import named, FRONT_LM, SOFT, UPDOWN, inner_side
 NP = {}
 for n in USE:
     c = cams[n]; d, rows, ph = PLAN[n][0]; NP[n] = (d, int(rows[0]), int(rows[-1]), named(contour(PH[n], n, d, int(rows[0]), int(rows[-1])), c['s'], d, n[5:8] in ('090', '270')))
+# the points inside the face on the sides (the person, 2026-12-07: 「側臉不只輪廓，眼尾、嘴尾...幾個重要點都要match」): the
+# outline has no eye or mouth corner. They are read off her picture (face_points.inner_side) and on the model are its
+# MediaPipe points (the one of each pair that faces the camera); both where they stand along the face and how high, in mm.
+# FACE_SIDE_IN: how much they count (3; 0: not at all). The eyebrow's tail too (「眉毛有嗎？」)
+SIDE_IN = float(os.environ.get('FACE_SIDE_IN', 3)); INNER = {'eye-tail': ((130,), (359,)), 'mouth-corner': ((61,), (291,)), 'brow-tail': ((46, 70), (276, 300))}   # the brow's tail: between its lower and upper edge
+_PHOTOS = sys.argv[5] if len(sys.argv) > 5 else os.path.join(os.path.dirname(os.path.abspath(work)), 'photos')
+NI = {}
+for n in USE:
+    if n[5:8] not in ('090', '270') or not os.path.exists(os.path.join(_PHOTOS, n + '.jpg')): continue
+    d_, r0_, r1_, tp_ = NP[n]; img_ = cv2.imread(os.path.join(_PHOTOS, n + '.jpg'))
+    if img_ is None or img_.shape[:2] != PH[n].shape: continue
+    NI[n] = (d_, inner_side(img_, PH[n], d_, tp_, cams[n]['s']))
+def side_inner(W, Lm=None):
+    Lm = landmarks(W) if Lm is None else Lm; out, said = [], {}
+    for n, (d_, pts) in NI.items():
+        c = cams[n]
+        for name, ids in INNER.items():
+            if name not in pts: continue
+            a_, b_ = (Lm[list(g_)].mean(0) for g_ in ids); m_ = (a_ + b_)/2   # the model is the same on both sides, but MediaPipe's 130 is
+            z_ = max(a_[2], b_[2])                                               # mapped 28 mm behind 359, into the socket: the less deep one is the lid
+            q = max((np.array([[p_[0], m_[1], z_]]) for p_ in (a_, b_)), key=lambda q_: float(camera.depth(q_, c)[0]))
+            col, row = camera.project(q, c)
+            dx = d_*(col[0] - pts[name][0])/c['s']*1000; dy = (row[0] - pts[name][1])/c['s']*1000   # + : the model's is forward / lower
+            out += [dx, dy]; said[(n[5:8], name)] = (dx, dy)
+    return np.clip(np.array(out), -PCLIP, PCLIP), said
 _knee = _front_turn_res
 def turn_res(W, n, mm=None):
     c = cams[n]; mm = model_mask(W, c, PH[n].shape) if mm is None else mm; out = []; pts = []
@@ -342,7 +369,11 @@ def turn_res(W, n, mm=None):
 # says how far forward a part stands and almost nothing of how high it is (along a profile the nearest point slides up
 # and down the line). Here each one is found on both lines (face_points.named) and only its height is compared, in mm,
 # + when the model's lies lower. FACE_SIDE_UP: how much these count (3; 0: not at all, as before 2026-12-07)
-SIDE_UP = float(os.environ.get('FACE_SIDE_UP', 3)); HEIGHTS = ('eye-hollow', 'nose-tip', 'under-nose', 'mouth', 'chin-tip')
+SIDE_UP = float(os.environ.get('FACE_SIDE_UP', 3))
+LW45 = float(os.environ.get('FACE_LIPS45', 1.0))   # how much the diagonals' lips and chin (MediaPipe) count: 1 against the front's 3 (FACE_FRONT); ChatGPT v173's lips at 45/315 stayed 6.6 mm off at 3 (the person, 2026-12-07: 「所以嘴唇完全亂掉」)
+# all 11 named points of a side close-up (the person, 2026-12-07: 「要11 points 高度 compare」: with 5, the lips and the jaw
+# slid up or down along her line for free)
+HEIGHTS = ('forehead', 'eye-hollow', 'nose-tip', 'under-nose', 'upper-lip', 'mouth', 'lower-lip', 'lip-chin-hollow', 'chin-tip', 'chin-under', 'neck-turn')
 def side_heights(W):
     out, said = [], {}
     for n in USE:
@@ -393,6 +424,23 @@ if os.environ.get('FACE_SHIFT', '1') != '0':
     for _n, (_c, _m) in side.items():
         _dirn, _rows, _ph = INFO[_n]; _mo = side_edge_model(_Ws, cams[_n], _rows, _dirn); _dx = float(np.nanmedian(_ph - _mo))
         cams[_n] = dict(cams[_n], cu=cams[_n]['cu'] + _dx); SHIFTED[_n] = _dx / cams[_n]['s'] * 1000
+# the same for the side close-ups (2026-12-07): the eye's and the mouth's corner and the brow's tail stand 30-60 mm to
+# the side of the profile line, so how far the photo is turned moves them along the face against the line; ChatGPT
+# v173's cameras stood at 100 and 280 deg and the three points came out 15-20 mm apart between the two sides. The turn
+# whose points, with the line kept in place, lie nearest hers
+if SIDE_IN and NI and os.environ.get('FACE_SIDE_TURN', '1') != '0':
+    _Ws = place(fr.mesh(w, S), dz_of(w)); _Ls = landmarks(_Ws)
+    for _n in NI:
+        _c0 = cams[_n]; _best = None
+        for _d in np.arange(-TURN_MAX, TURN_MAX + 0.01, 1.0):     # the same limit as the diagonals: at 12 v173's 090 went to the end
+            cams[_n] = _cam(_c0, _d)
+            if _n in side:
+                _dirn, _rows, _ph = INFO[_n]; _mo = side_edge_model(_Ws, cams[_n], _rows, _dirn); cams[_n] = dict(cams[_n], cu=cams[_n]['cu'] + float(np.nanmedian(_ph - _mo)))
+            _r = side_inner(_Ws, _Ls)[0].reshape(-1, 2); _r = [a_ for (k_, a_) in zip(side_inner(_Ws, _Ls)[1], _r) if k_[0] == _n[5:8]]
+            _cost = float(np.mean([np.hypot(*a_) for a_ in _r])) if _r else 0.0
+            if _best is None or _cost < _best[0]: _best = (_cost, float(_d), cams[_n])
+        cams[_n] = _best[2]; TURNED[_n] = _best[1]
+    print('the side photos are turned by ' + ', '.join(f'{k[5:8]}: {TURNED[k]:+.0f} deg' for k in NI) + ' from their cameras', flush=True)
     side = {n_: (cams[n_], m_) for n_, (c_, m_) in side.items()}
     print('each close-up set sideways by ' + ', '.join(f'{k[5:8]}: {v:+.1f} mm' for k, v in SHIFTED.items()), flush=True)
 if os.environ.get('FACE_ROLL_SCAN'):

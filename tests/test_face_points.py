@@ -129,3 +129,29 @@ def test_the_face_fit_has_her_ears():
         assert f"'{k}':L2('ears/" in src
     assert 'def ears(W)' in src and '[EW*np.clip(ears(W), -20, 20)]' in src and "ears front" in src
     assert "CAP = float(os.environ.get('FACE_CAP', 0.8))" in src
+
+
+def _side_picture(d):
+    """a drawn side close-up (2250 px per metre, 1 mm = 2.25 px), the face looking toward d: skin, the eye's dark, the lips'
+    red, the brow, with the back ends of each at known places"""
+    import cv2
+    H = W = 600; img = np.full((H, W, 3), 255, np.uint8); mask = np.zeros((H, W), bool)
+    x0 = 400 if d > 0 else 200; back = -int(d)                                 # the profile line, and the way to the back of the head
+    xs = sorted((x0, x0 + back*300)); mask[100:560, xs[0]:xs[1]] = True; img[mask] = (170, 190, 225)   # skin (BGR)
+    def bar(y, a_mm, b_mm, h, colour):
+        xa, xb = sorted((int(x0 + back*a_mm*2.25), int(x0 + back*b_mm*2.25))); img[y - h:y + h, xa:xb] = colour
+    bar(210, 6, 30, 3, (40, 40, 60))        # the brow, 18 mm over the hollow: tail 30 mm back
+    bar(262, 12, 34, 4, (20, 20, 30))       # the eye: tail 34 mm back
+    bar(400, 2, 24, 5, (80, 60, 200))       # the lips: corner 24 mm back
+    pts = {'forehead': (x0, 180.0), 'eye-hollow': (x0, 250.0), 'under-nose': (x0, 350.0), 'mouth': (x0, 400.0), 'upper-lip': (x0, 390.0)}
+    return img, mask, pts
+
+
+def test_inner_side_finds_the_eye_tail_the_mouth_corner_and_the_brow_tail():
+    for d in (1.0, -1.0):
+        img, mask, pts = _side_picture(d); got = fpt.inner_side(img, mask, d, pts, 2250.0)
+        x0 = 400 if d > 0 else 200
+        for name, mm, y in (('eye-tail', 34, 262), ('mouth-corner', 24, 400), ('brow-tail', 30, 210)):
+            assert name in got, (d, name, got)
+            assert abs((x0 - got[name][0])*d/2.25 - mm) < 3, (d, name, got[name])
+            assert abs(got[name][1] - y) < 8, (d, name, got[name])
