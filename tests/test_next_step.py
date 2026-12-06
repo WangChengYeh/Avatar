@@ -1399,12 +1399,13 @@ def test_a_retouch_sheet_gives_the_image_tool_one_text_per_photo_with_the_scene_
     head = sheet.split('### `head_045deg.jpg`')[1]
     assert '從每個方向均勻地照' in head and '不照全身照上畫出來的光' in head and '模型圖的光' not in head
     # as when it was first drawn, never the drawing to improve (2026-12-06: 「重畫改成真的完全重畫，不要給上次錯誤的」)
-    assert '1. 底圖 `reference/head_045deg_模型的頭.png`' in head and '2. `reference/head_045deg_來源_02_045deg_front_left.jpg`：同角度的全身照' in head
+    assert '1. 第一張（灰色皮膚的人體模型' in head and '底圖 `reference/head_045deg_模型的頭.png`' in head and '2. 第二張（她的真人全身照片）`reference/head_045deg_來源_02_045deg_front_left.jpg`：同角度的全身照' in head
+    assert 'attached in this order' in head and 'The second image (a real full-body photo of her)' in head      # 「如何知道誰是圖1，誰是圖2？」
     assert '要改善的圖' not in head and '應該的樣子' not in head
     assert '重畫：head_000deg' not in head and '整組 8 張' not in head and '信心' not in head and 'close-up' not in head
     tilt = sheet.split('### `el30_090deg.jpg`')[1].split('### ')[0]
-    assert '1. 底圖 `reference/el30_090deg_模型底圖.png`' in tilt and '照模型' in tilt and '青色' not in tilt
-    assert '2. `reference/el30_090deg_來源_03_090deg_left.jpg`' in tilt and '要改善的圖' not in tilt
+    assert '底圖 `reference/el30_090deg_模型底圖.png`' in tilt and '照模型' in tilt and '青色' not in tilt
+    assert '2. 第二張（她的真人全身照片）`reference/el30_090deg_來源_03_090deg_left.jpg`' in tilt and '要改善的圖' not in tilt
     assert '輪廓上限' not in tilt.split('**中文翻譯')[0] and '標記圖' not in tilt                     # marks are for review (「不需要再給它點點的這些圖」)
     en_head = head.split('**中文翻譯')[0]
     assert 'even from every direction' in en_head
@@ -1443,7 +1444,7 @@ def test_a_retouched_photo_that_still_fails_is_kept_with_its_words_inputs_and_re
     # no model's head on this sheet, and never the drawing to improve (2026-12-06: 「不要給上次錯誤的」)
     assert files == ['README.md', 'input_1_head_045deg_應該的樣子.jpg', 'output_head_045deg.jpg'], files
     readme = open(os.path.join(made[0], 'README.md'), encoding='utf-8').read()
-    assert '頭部放大圖相鄰一致' in readme and '不一致的組：000°/045°' in readme and '場景：' in readme and '交給你的圖：' in readme
+    assert '頭部放大圖相鄰一致' in readme and '不一致的組：000°/045°' in readme and '場景：' in readme and '交給你的圖' in readme
     assert ns.round_fails(str(ws), 2) == []                                                      # kept once
     up = ns.fail_uploads(str(ws), 2)
     assert len(up) == 1 and 'fails/head_045deg_' in up[0] and '.uploaded' in up[0]
