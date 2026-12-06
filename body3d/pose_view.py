@@ -19,7 +19,10 @@ Two things:
   stays where it was when the body moves, and the triangles between it and its neighbours are drawn out: both avatar_001
   had 3900 vertices of the hair on no bone, and a forward fold drew a strip of hair 75 cm long. Bending as such
   lengthens an edge by 7 cm at most (the crease of the hip in warrior II); what is measured is the most any edge of a
-  triangle grows in each pose.
+  triangle grows in each pose. And the skin: the person, 2026-12-06, on the yoga video of Release 0.6, "看起來程式還有bug":
+  in warrior II a skin of the leggings hung from the crotch to the bent knee. No edge grew past 10 cm there; many short
+  ones grew together, and 57 triangles came to more than three times their area, 222 cm² more. The area added by the
+  triangles grown to three times their size is measured too (steps/skin_smooth.py, the hips smoothed: 42).
 
 usage: python pose_view.py GLB WORK_DIR OUT.jpg [POSES.jpg]"""
 import json
@@ -40,6 +43,8 @@ SIDE_PASS, SIDE_FAIL = ease.rule('gate4.ARM_SIDE_PASS', 15.0), ease.rule('gate4.
 UNDER_WARN = ease.rule('gate4.ARM_UNDER_WARN', 35.0)             # its underside against them: a note
 TOP_BAND = 0.9                                                   # the cosine to straight up from which a face is the outside of the lowered arm (26 degrees)
 TEAR_PASS, TEAR_FAIL = ease.rule('gate4.POSE_TEAR_PASS', 10.0), ease.rule('gate4.POSE_TEAR_FAIL', 15.0)   # cm an edge of a triangle grows in a pose
+SKIN_PASS, SKIN_FAIL = ease.rule('gate4.POSE_SKIN_PASS', 60.0), ease.rule('gate4.POSE_SKIN_FAIL', 120.0)   # cm² added by triangles grown to 3 times their area
+SKIN_TIMES = 3.0
 HULL_BONES = 40                                         # fewer joints than this is the hull template's rig (22); MakeHuman's has 52 and more
 X_, Y_, Z_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 # name, {bone: [(axis of the room, degrees), ...]}: each turn as it reads in the T-pose (x her left, y up, z forward)
@@ -154,21 +159,30 @@ def _edges(P, F):
     return np.stack([np.linalg.norm(t[:, 1] - t[:, 0], axis=1), np.linalg.norm(t[:, 2] - t[:, 1], axis=1), np.linalg.norm(t[:, 0] - t[:, 2], axis=1)], 1)
 
 
+def _areas(P, F):
+    t = P[F]
+    return 0.5 * np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1)
+
+
 def tears(path, poses=POSES):
     """[{'pose', 'level', 'grew' (cm), 'long' (edges grown by more than the FAIL limit), 'line'}], one for each pose"""
-    V, F, _, rig, k = _drawn(path); rest = _edges(V, F); rows = []
+    V, F, _, rig, k = _drawn(path); rest = _edges(V, F); a0 = _areas(V, F); rows = []
     hull = len(rig['joints']) < HULL_BONES        # the hull template: 22 bones with automatic weights, the fallback when MakeHuman is not there
     for name, turns in poses:
-        grow = 100 * (_edges(posed(rig, turns)[k], F) - rest); worst = float(grow.max()); many = int((grow > TEAR_FAIL).sum())
+        P = posed(rig, turns)[k]; grow = 100 * (_edges(P, F) - rest); worst = float(grow.max()); many = int((grow > TEAR_FAIL).sum())
+        a1 = _areas(P, F); big = (a1 > SKIN_TIMES * a0) & (a1 > 2e-5); skin = float((a1 - a0)[big].sum() * 1e4)
         level = 'PASS' if worst <= TEAR_PASS else 'WARN' if worst <= TEAR_FAIL else 'FAIL'
+        level = max(level, 'PASS' if skin <= SKIN_PASS else 'WARN' if skin <= SKIN_FAIL else 'FAIL', key=['PASS', 'WARN', 'FAIL'].index)
         note = ''
         if hull and level == 'FAIL':               # its legs do tear; it is not what is delivered, and a release is judged on the centimetres (release_score.tears)
             level, note = 'WARN', '；這個成品是外殼樣板（22 根骨頭、自動權重），不是要交付的 MakeHuman 樣板，只提醒；Release 仍照公分數判破圖'
-        rows.append(dict(pose=name, level=level, grew=worst, long=many,
+        rows.append(dict(pose=name, level=level, grew=worst, long=many, skin=skin,
                          line=f'[{level}] 姿勢 {name}: 三角形的邊最多被拉長 {worst:.1f} 公分'
                               + (f'，有 {many} 條超過 {TEAR_FAIL:g} 公分' if many else '')
                               + f'（應 ≤ {TEAR_PASS:g}，> {TEAR_FAIL:g} 判 FAIL：關節彎起來最多拉長 7 公分；'
-                                '更長就是有頂點沒有跟著骨架，留在原地被拉成一條，就是破圖' + note + '）'))
+                                '更長就是有頂點沒有跟著骨架，留在原地被拉成一條，就是破圖' + note + '）'
+                              + f'；面積變成 {SKIN_TIMES:g} 倍以上的三角形多出 {skin:.0f} 平方公分（應 ≤ {SKIN_PASS:g}，> {SKIN_FAIL:g} 判 FAIL：'
+                                '一層皮被拉開，例如戰士二胯下）'))
     return rows
 
 

@@ -101,7 +101,7 @@ def test_vertices_on_a_joint_that_never_moves_fail(rigged_glb, tmp_path):
 
 def test_the_weights_around_the_shoulders_are_smoothed(rigged_glb, tmp_path):
     """2.56.0, the user on the yoga coach with the arms raised: 「手臂舉直，肩膀有凹洞」. steps/skin_smooth.py averages the skin
-    weights around the two shoulder joints with their neighbours': no vertex moves, the weights still add up to one, vertices
+    weights around the two shoulder joints and the two hip joints with their neighbours': no vertex moves, the weights still add up to one, vertices
     at the same place keep the same weights (or the mesh opens), the GLB still passes, and the step from one vertex to the
     next gets smaller. A rig without those joints (the hull template) is left as it is"""
     import os, sys
@@ -127,6 +127,11 @@ def test_the_weights_around_the_shoulders_are_smoothed(rigged_glb, tmp_path):
     for k in range(wb.shape[1]):
         hi = np.full(inv.max() + 1, -1.0); lo = np.full(inv.max() + 1, 2.0); np.maximum.at(hi, inv, wb[:, k]); np.minimum.at(lo, inv, wb[:, k]); spread = np.maximum(spread, hi - lo)
     assert spread[np.unique(inv[d < skin_smooth.NONE])].max() < 0.02          # one place, one set of weights
+    # 2026-12-06, the person on Release 0.6's yoga video: a skin hung from the crotch in warrior II. The hips are smoothed too,
+    # and what the poses measure of a skin pulled open (the area added by triangles grown to three times theirs) gets smaller
+    assert {'LeftUpLeg', 'RightUpLeg', 'LeftArm', 'RightArm'} <= set(names) and {'LeftUpLeg', 'RightUpLeg'} <= set(skin_smooth.JOINTS)
+    before, after = ({r['pose']: r['skin'] for r in pose_view.tears(str(g), [p for p in pose_view.POSES if p[0] == '戰士二'])} for g in (rigged_glb, out))
+    assert after['戰士二'] < before['戰士二'], (before, after)
     rc, text = verify(out, '--expect-unlit')
     assert rc == 0, text
     def other(gl):

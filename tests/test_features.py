@@ -234,6 +234,10 @@ def test_a_release_of_80_points_may_not_tear(tmp_path):
     text = rs.page(torn, release='0.3'); assert '沒有達到' in text and '分數夠也不算達到' in text
     assert '門檻是 70 分：達到' in rs.page(torn, release='0.2')
     never = result(None); assert never['tear'][0] == 'unknown' and not rs.reaches(never, 80) and rs.reaches(never, 70)
+    # the person, 2026-12-06, on Release 0.6's yoga video: 「看起來程式還有bug」. A skin pulled open at the crotch in warrior II:
+    # no edge grew past 7 cm, 222 cm² were added by triangles grown to three times their area. Torn all the same
+    skin = result([dict(pose='戰士二', level='PASS', grew=7.0, skin=222.0), dict(pose='前彎', level='PASS', grew=2.4, skin=7.0)])
+    assert skin['tear'][0] == 'torn' and '戰士二（一層皮被拉開，多出 222 平方公分）' == skin['tear'][1] and not rs.reaches(skin, 80)
 
 
 def test_a_release_is_put_together_with_its_number_in_every_name(tmp_path):

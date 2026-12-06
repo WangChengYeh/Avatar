@@ -25,6 +25,7 @@ import os
 import sys
 
 BAR = {'0.1': 60, '0.2': 70, '0.3': 80}                # what a release of that number has to reach at least
+SKIN_CM2 = 120.0                                        # cm² added by triangles grown to 3 times their area in a pose: a skin pulled open (gate4.POSE_SKIN_FAIL; 0.6 warrior II 222)
 TEAR_CM = 15.0                                          # an edge of a triangle drawn out by more than this in a pose is torn (gate4.POSE_TEAR_FAIL)
 NO_TEAR_FROM = 80                                       # from this many points on, nothing may tear in a pose (the person, 2026-12-02:
                                                         # "60分70分就是可能會破圖，80分就不允許")
@@ -71,9 +72,10 @@ def tears(out):
     f = json.load(open(os.path.join(out, 'fit_report.json'))); poses = f.get('poses')
     if not poses:
         return 'unknown', '這一版沒有擺姿勢量過（body3d 2.54.0 以前）'
-    torn = [p for p in poses if p['grew'] > TEAR_CM]            # by the centimetres, not by the level a looser coefficient gave
+    torn = [p for p in poses if p['grew'] > TEAR_CM or p.get('skin', 0) > SKIN_CM2]   # by the centimetres, not by the level a looser coefficient gave
     if torn:
-        return 'torn', '、'.join(f'{p["pose"]}（邊被拉長 {p["grew"]:.0f} 公分）' for p in torn)
+        return 'torn', '、'.join(f'{p["pose"]}（' + ('、'.join(x for x in (f'邊被拉長 {p["grew"]:.0f} 公分' if p['grew'] > TEAR_CM else '',
+                                                                    f'一層皮被拉開，多出 {p["skin"]:.0f} 平方公分' if p.get('skin', 0) > SKIN_CM2 else '') if x)) + '）' for p in torn)
     return 'none', f'{len(poses)} 個姿勢，邊最多被拉長 {max(p["grew"] for p in poses):.1f} 公分'
 
 

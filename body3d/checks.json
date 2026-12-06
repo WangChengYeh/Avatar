@@ -1236,6 +1236,22 @@
    "where": "第 4 關",
    "what": "擺瑜伽姿勢時三角形的邊最多被拉長多少：超過判 FAIL（破圖）"
   },
+  "gate4.POSE_SKIN_PASS": {
+   "limit": 60.0,
+   "unit": "平方公分",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "擺瑜伽姿勢時，面積變成三倍以上的三角形一共多出多少面積：通過（一層皮被拉開，例如戰士二胯下）"
+  },
+  "gate4.POSE_SKIN_FAIL": {
+   "limit": 120.0,
+   "unit": "平方公分",
+   "kind": "最多",
+   "factor": 1,
+   "where": "第 4 關",
+   "what": "擺瑜伽姿勢時，面積變成三倍以上的三角形一共多出多少面積：超過判 FAIL（Release 0.6 戰士二 222）"
+  },
   "garment.OUT_FAIL": {
    "limit": 0.03,
    "unit": "比例",
