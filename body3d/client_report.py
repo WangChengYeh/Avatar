@@ -146,6 +146,17 @@ def gate_sections(log):
     return out
 
 
+def photo_rows(path, size=1024):
+    """(top, feet) rows of the figure in the front photo, at SIZE; [] when it cannot be read. The render uses the
+    photos' own scale, so photo and result stand the same size side by side"""
+    im = cv2.imread(path, cv2.IMREAD_GRAYSCALE) if os.path.exists(path) else None
+    if im is None:
+        return []
+    im = cv2.resize(im, (size, size), interpolation=cv2.INTER_AREA)
+    ys = np.where((im < 235).sum(1) > 2)[0]
+    return [int(ys.min()), int(ys.max())] if len(ys) else []
+
+
 def make_images(a, cdir, render):
     made = {1: [], 2: [], 3: [], 4: []}
     if os.path.isdir(a.img):
@@ -166,7 +177,8 @@ def make_images(a, cdir, render):
     if render and os.path.exists(glb) and a.blender:
         rdir = os.path.join(a.out, 'work', 'client_renders')
         r = subprocess.run([a.blender, '-b', '--factory-startup', '--python-exit-code', '1', '--python',
-                            os.path.join(HERE, 'steps', 'bl_client_render.py'), '--', glb, rdir, '1024'],
+                            os.path.join(HERE, 'steps', 'bl_client_render.py'), '--', glb, rdir, '1024']
+                           + [str(v) for v in photo_rows(os.path.join(a.img, MAIN[0] + '.jpg'))],
                            capture_output=True, text=True)
         if r.returncode == 0:
             compare_sheet([(os.path.join(a.img, f + '.jpg'), os.path.join(rdir, f'main_{ang:03d}.png'), f'{ang}°')
