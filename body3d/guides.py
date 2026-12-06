@@ -3041,9 +3041,9 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                     for k_ in range(1, len(shown)):              # 「第 3張前面也要寫跟第2張一樣的」
                         cam2 = camera_of(hand[n][k_][0])
                         if cam2 and cam2 != here:
-                            shown[k_] = (shown[k_][0], f'（這一張的相機位置和角度是錯的：{cam2[0]}；不要照它的相機，要畫成第一張的相機看到的）' + shown[k_][1])
-                            shown_en[k_] = (shown_en[k_][0], f'(This image has the wrong camera place and angle: {cam2[1]}; do not keep its '
-                                            'camera, draw her as the camera of the first image sees her) ' + shown_en[k_][1])
+                            shown[k_] = (shown[k_][0], f'（這一張的相機位置和角度是錯的：{cam2[0]}。要用第一張的相機位置和角度：{here[0]}）' + shown[k_][1])
+                            shown_en[k_] = (shown_en[k_][0], f'(This image has the wrong camera place and angle: {cam2[1]}. Use the camera place '
+                                            f'and angle of the first image: {here[1]}) ' + shown_en[k_][1])
                 for i_ in range(1, len(shown)):
                     cam = camera_of(hand[n][i_][0])
                     if cam and here:
