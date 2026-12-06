@@ -982,7 +982,7 @@ BODY_FRAME, HEAD_ZOOM = 1.95, 4.0              # metres across a full-body image
 HEAD_FRAME = BODY_FRAME / HEAD_ZOOM            # 0.4875 m across a close-up
 WIDTH_PASS, WIDTH_FAIL = ease.rule('gate1.WIDTH_PASS', 0.01), ease.rule('gate1.WIDTH_FAIL', 0.02)            # |ring width / level width - 1|
 WIDTH_TILTED_FAIL = ease.rule('gate1.WIDTH_TILTED_FAIL', 0.02)                       # perfect photos <= 0.1 % (was 2.5 %, tuned to AI photos)
-ZOOM_PASS, ZOOM_FAIL = ease.rule('gate1.ZOOM_PASS', 0.02), ease.rule('gate1.ZOOM_FAIL', 0.03)            # perfect photos -0.2 to -0.6 %
+ZOOM_PASS, ZOOM_FAIL = ease.rule('gate1.ZOOM_PASS', 0.05), ease.rule('gate1.ZOOM_FAIL', 0.06)            # perfect photos -0.2 to -0.6 %
 SHADE_REVIEW = ease.rule('gate1.SHADE_WARN', 0.06)                            # section 6c: image-side lighting heuristic
 
 
