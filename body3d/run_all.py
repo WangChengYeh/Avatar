@@ -47,7 +47,7 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
 """
 import argparse, json, os, shutil, subprocess, sys, time
 
-__version__ = '2.66.91'
+__version__ = '2.66.92'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUTOFIX_ROUNDS = 3                 # photo-stage fix-and-check rounds (autofix.py)
 STEPS_DIR = os.path.join(HERE, 'steps')
@@ -374,6 +374,9 @@ def main(argv=None):
     EASE = ease_.value()
 
     img = os.path.abspath(a.img_dir); out = os.path.abspath(a.out_dir)
+    # drawn stage by stage (next_step): the version's guides/stage.json, or the workspace's stage_log.json
+    staged = any(os.path.exists(p_) for p_ in (os.path.join(os.path.dirname(img), 'guides', 'stage.json'),
+                                               os.path.join(os.path.dirname(os.path.dirname(img)), 'stage_log.json')))
     photos0 = img                                    # the photos as given: what the fingerprints are of
     reused_from, nothing_to_run = None, False
     if a.reuse and a.start == 'check' and not a.only:
@@ -623,8 +626,10 @@ def main(argv=None):
         os.replace(tmp, os.path.join(out, 'progress.json'))
 
     def photo_check():
+        # photos drawn stage by stage were each measured as they were handed in (their stage log beside them): only
+        # what needs the whole set is measured here (check_turnaround DROPPED / STAGED)
         rc = run([py, os.path.join(HERE, 'check_turnaround.py'), img, '--pose', a.pose,
-                  '--out', os.path.join(out, 'turnaround_report.png')],
+                  '--out', os.path.join(out, 'turnaround_report.png')] + (['--staged'] if staged else []),
                  out, log, ok_codes=(0, 1))
         tally('1 照片檢查')
         return rc

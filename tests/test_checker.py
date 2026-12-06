@@ -811,3 +811,25 @@ def test_a_closed_slit_between_the_thighs_is_not_a_wider_body(broken):
     cv2.imwrite(str(f), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
     rc, out = check(broken)
     assert not [l for l in lines(out, 'FAIL') if '正面 vs 背面 寬度' in l]
+
+
+def test_photos_drawn_stage_by_stage_are_checked_only_for_what_needs_the_whole_set(broken):
+    """the person, 2026-12-06: 「第一項裡不需要的部分就不要，或者合併進每張圖的檢查」. The same broken set (45° and 90°
+    swapped): the angle and the side are each photo's against the model, measured as it is drawn; --staged (run_all,
+    for a version next_step drew) lists them and does not count them"""
+    a, b, t = broken / '02_045deg_front_left.jpg', broken / '03_090deg_left.jpg', broken / 'tmp.jpg'
+    a.rename(t); b.rename(a); t.rename(b)
+    rc, out = run_py('check_turnaround.py', broken, '--staged', '--out', broken.parent / 'report.png')
+    assert not any('推算' in l for l in lines(out, 'FAIL')) and any('推算' in l for l in lines(out, 'INFO'))
+    assert '畫每張照片時已經量過' in out and '10i.' in out
+
+
+def test_a_flipped_copy_is_sent_back_as_it_is_handed_in(synth_set, tmp_path):
+    """gate 1's 6b, measured on the later photo of the two at its stage (guides.pair_items)"""
+    import guides as g
+    d = tmp_path / 'p'; shutil.copytree(synth_set, d)
+    im = cv2.imread(str(d / '07_270deg_right.jpg'))
+    cv2.imwrite(str(d / '03_090deg_left.jpg'), cv2.flip(im, 1), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    P = g.Photos(str(d))
+    assert any(r['item'] == '翻轉複製' and r['level'] == 'FAIL' for r in g.pair_items(P, 270))
+    assert not any(r['item'] == '翻轉複製' for r in g.pair_items(P, 180))
