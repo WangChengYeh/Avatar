@@ -1769,7 +1769,7 @@ def decide(ws, avatar, agent, name, template, state):
         sys.path.insert(0, HERE)
         import ai_request
         if ai_request.make(photos, out, diagnosis, released=kept) is None:
-            reason = reason or '沒過的只剩放行的照片（正面照，或一輪放行的正面、背面、兩張側面）：它們不可以改，要 Claude 看是檢查的問題還是要重新複核'
+            reason = reason or '沒過的只剩放行的照片（正面照，或一輪放行的正面、背面、兩張側面）：它們不可以改（一定要遵守的第 4 條），要 Claude 看是檢查的問題還是要重新複核'
     if not reason and first and first['owner'] == '照片' and stale_reversed(photos, sheet):
         # a sheet written before 2.66.13 hands a close-up drawn the wrong way round back as its base (ChatGPT
         # avatar_001 v121-v125): write it again, so the base is the spec head and the sheet says so
