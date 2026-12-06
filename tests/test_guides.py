@@ -805,7 +805,7 @@ def test_what_the_flow_makes_is_1024(tmp_path):
     st = g.make(str(tmp_path / 'none'), str(tmp_path / 'guides')) if (tmp_path / 'none').mkdir() is None else None
     first = cv2.imread(str(tmp_path / 'guides' / (g.FULL[0] + '_guide.png')))
     assert first.shape[:2] == (1024, 1024)
-    assert cv2.imread(str(tmp_path / 'guides' / g.SHEET_FILE)).shape[:2] == (3072, 3072)
+    assert cv2.imread(str(tmp_path / 'guides' / g.SHEET_FILE)).shape[:2] == (1024, 1024)     # the person, 2026-12-06
     assert '1024 × 1024' in ' '.join(ns.MUST) and '2048' not in ' '.join(ns.MUST)
 
 

@@ -269,21 +269,41 @@ SHEET = (('from above', 0.0, 90.0, 0, 1), ('her right side', 270.0, 0.0, 1, 0), 
          ('her left side', 90.0, 0.0, 1, 2), ('from below', 0.0, -90.0, 2, 1))
 
 
-def model_sheet(cell=1024, share=0.846):
+def model_sheet(cell=1024, share=0.846, fill=0.75, pad=12):
     """the model seen from every side on one sheet (the user, 2026-11-29: the front model picture in the middle, the
     right view to its right, the left to its left, the view from above over it, from below under it: then the
     information is complete, and a chest larger than the model's is seen). A front view alone says nothing of how
     deep the body is: a bust two cup sizes off moves the front outline 1 cm and the side outline 2.5 cm. Laid out
-    as a drawing of a part is: each view lies on the side it is looked at from, so both side views face the middle.
-    Every view is at the scale of the photos (1:1: a cell is one photo's frame, the middle one is the front model
-    picture itself); no back view (the user: 1:1, no back). A reference to look at, not a picture to draw on"""
-    im = np.full((3 * cell, 3 * cell, 3), 255, np.uint8)
-    for name, angle, tilt, r, c in SHEET:
-        im[r * cell:(r + 1) * cell, c * cell:(c + 1) * cell] = model_picture(cell, share, angle, tilt)
-        cv2.putText(im, name, (c * cell + cell // 30, r * cell + cell // 14), cv2.FONT_HERSHEY_SIMPLEX, cell / 900, (120, 120, 120),
-                    max(2, cell // 400), cv2.LINE_AA)
-    for k in (1, 2):
-        cv2.line(im, (k * cell, 0), (k * cell, 3 * cell), (225, 225, 225), 2); cv2.line(im, (0, k * cell), (3 * cell, k * cell), (225, 225, 225), 2)
+    as a drawing of a part is: each view lies on the side it is looked at from, so both side views face the middle;
+    no back view (the user: no back). A reference to look at, not a picture to draw on.
+    One cell x cell picture (the person, 2026-12-06: 「3072 × 3072 這張，要改成1024x1024」, 「除了人太大，其它都很好」):
+    each view is cut to the model, all five at one scale, the side views narrow beside the front, the views from
+    above and below short over and under it, side by side and level with it; together they fill `fill` of the
+    sheet, the rest a white margin. Was nine 1024 cells on 3072 x 3072, each view at the photos' scale"""
+    views = {name: model_picture(cell, share, angle, tilt) for name, angle, tilt, _, _ in SHEET}
+
+    def box(im):
+        m = (im < 235).any(2); ys, xs = np.where(m)
+        return (xs.min(), xs.max() + 1, ys.min(), ys.max() + 1) if len(xs) else (0, cell, 0, cell)
+    b = {k: box(v) for k, v in views.items()}
+    fx0, fx1, fy0, fy1 = b['front']
+    right_w, left_w = b['her right side'][1] - b['her right side'][0], b['her left side'][1] - b['her left side'][0]
+    above_h, below_h = b['from above'][3] - b['from above'][2], b['from below'][3] - b['from below'][2]
+    w = right_w + (fx1 - fx0) + left_w + 2 * pad; h = above_h + (fy1 - fy0) + below_h + 2 * pad
+    s = fill * cell / max(w, h)
+    im = np.full((cell, cell, 3), 255, np.uint8)
+    X = (cell - w * s) / 2; Y = (cell - h * s) / 2
+    fX = X + (right_w + pad) * s; fY = Y + (above_h + pad) * s
+    place = {'her right side': (b['her right side'][0], b['her right side'][1], fy0, fy1, X, fY),
+             'front': (fx0, fx1, fy0, fy1, fX, fY),
+             'her left side': (b['her left side'][0], b['her left side'][1], fy0, fy1, fX + (fx1 - fx0 + pad) * s, fY),
+             'from above': (fx0, fx1, b['from above'][2], b['from above'][3], fX, Y),
+             'from below': (fx0, fx1, b['from below'][2], b['from below'][3], fX, fY + (fy1 - fy0 + pad) * s)}
+    for name, (x0, x1, y0, y1, px, py) in place.items():
+        part = cv2.resize(views[name][y0:y1, x0:x1], (max(1, round((x1 - x0) * s)), max(1, round((y1 - y0) * s))), interpolation=cv2.INTER_AREA)
+        px, py = int(round(px)), int(round(py)); hh, ww = part.shape[:2]
+        im[py:py + hh, px:px + ww] = np.minimum(im[py:py + hh, px:px + ww], part)
+        cv2.putText(im, name, (px, max(12, py - 6)), cv2.FONT_HERSHEY_SIMPLEX, cell / 2600, (120, 120, 120), 1, cv2.LINE_AA)
     return im
 
 
