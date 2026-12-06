@@ -269,7 +269,7 @@ SHEET = (('from above', 0.0, 90.0, 0, 1), ('her right side', 270.0, 0.0, 1, 0), 
          ('her left side', 90.0, 0.0, 1, 2), ('from below', 0.0, -90.0, 2, 1))
 
 
-def model_sheet(cell=1024, share=0.846, fill=0.75, pad=12):
+def model_sheet(cell=1024, share=0.846, fill=0.98, pad=12):
     """the model seen from every side on one sheet (the user, 2026-11-29: the front model picture in the middle, the
     right view to its right, the left to its left, the view from above over it, from below under it: then the
     information is complete, and a chest larger than the model's is seen). A front view alone says nothing of how
@@ -278,8 +278,9 @@ def model_sheet(cell=1024, share=0.846, fill=0.75, pad=12):
     no back view (the user: no back). A reference to look at, not a picture to draw on.
     One cell x cell picture (the person, 2026-12-06: 「3072 × 3072 這張，要改成1024x1024」, 「除了人太大，其它都很好」):
     each view is cut to the model, all five at one scale, the side views narrow beside the front, the views from
-    above and below short over and under it, side by side and level with it; together they fill `fill` of the
-    sheet, the rest a white margin. Was nine 1024 cells on 3072 x 3072, each view at the photos' scale"""
+    above and below short over and under it, side by side and level with it; together they fill the sheet (the
+    person: 「不需要留外環」; 0.75 with a white margin before). Was nine 1024 cells on 3072 x 3072, each view at the
+    photos' scale"""
     views = {name: model_picture(cell, share, angle, tilt) for name, angle, tilt, _, _ in SHEET}
 
     def box(im):
