@@ -1542,3 +1542,24 @@ def test_one_round_is_reviewed_once(tmp_path, monkeypatch):
     r = ns.back_review(str(ws), 160, str(ph), state3, 'Gemini', 'avatar_001',
                        {'round_redo': {'digest': digs, 'note': '髮色', 'photos': [ns.ALL33[2], ns.ALL33[6]]}}, 'me', key='round')
     assert sum('rejected_' in x for x in r['steps']) == 2 and ns.ALL33[0] not in ' '.join(r['steps'][:2])   # only the sides
+
+
+def test_a_released_round_that_was_replaced_is_put_back_and_kept_off_the_retouch_sheet(tmp_path):
+    # ChatGPT avatar_001 v161, 2026-12-06: the retouch sheet had the released back and left side drawn again, the
+    # round no longer matched, and the stage checks sent the released right side back too
+    names = ns.REVIEWS['round'][0]
+    old, new = tmp_path / 'v160' / 'photos', tmp_path / 'v161' / 'photos'
+    for d in (old, new):
+        d.mkdir(parents=True)
+    for x in names:
+        (old / (x + '.jpg')).write_bytes(b'released ' + x.encode())
+        (new / (x + '.jpg')).write_bytes(b'released ' + x.encode())
+    (new / (names[2] + '.jpg')).write_bytes(b'drawn again')
+    state = dict(round_ok=','.join(ns.front_digest(str(old), x) for x in names))
+    vs = [(160, str(tmp_path / 'v160')), (161, str(tmp_path / 'v161'))]
+    assert ns.restore_round(vs, str(new), state) == [(names[2], str(old / (names[2] + '.jpg')))]
+    assert ns.reviewed_photos(str(old), state) == list(names)
+    # Claude's round_redo opens the round: nothing is put back
+    assert ns.restore_round(vs, str(new), state, dict(round_redo=dict(digest=state['round_ok']))) == []
+    # no released round: nothing to put back
+    assert ns.restore_round(vs, str(new), {}) == []
