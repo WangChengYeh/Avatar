@@ -138,7 +138,8 @@ def unchanged(P, n):
     return d if d is not None and d < UNCHANGED else None
 # items added after photos had been tried for others: their tries start with the item (decision 30 B, 2026-12-06: the
 # full-body heads of Gemini avatar_001 v181 were eased 1.73 times on the first look, 45° passing at 8.1 % for 5)
-FRESH_ITEMS = ('頭對模型的頭',)
+FRESH_ITEMS = ('頭對模型的頭', '碰到畫面邊緣', '地面陰影', '輪廓清晰度', '翻轉複製', '腳踝（她的右腳）', '腳踝（她的左腳）', '腳踝（兩腳）',
+               '耳朵位置', '放大圖鏡像')   # gate 1's, measured on each photo from 2.66.92
 # items that send back a photo even when it is locked (released, kept, or passed gate 1 before: next_step.locked_photos),
 # the front photo always excepted. Decision 30 B (the person, 2026-12-06: 「讓六張全身照照模型的髮髻重畫」): Gemini
 # avatar_001's two side photos had passed gate 1 in an earlier version, 10.2 % off the model's head, and were locked:
@@ -1316,7 +1317,144 @@ def align_stage(P, key, names, log, released=(), stance=False):
     return out
 
 
+def _item(photo, item, level, msg, value=0.0, limit=0.0, unit=''):
+    """an item measured by gate 1's own rule (check_turnaround), its limits as gate 1 has them: a WARN there blocks
+    nothing, so it passes here"""
+    return dict(photo=photo, item=item, value=round(float(value), 2), limit=round(float(limit), 2), unit=unit,
+                level='FAIL' if level == 'FAIL' else 'PASS', msg=msg)
+
+
+def own_items(P, n):
+    """what gate 1 asked of every photo on its own (its sections 1 and 8b): the figure clear of the frame's edges, no
+    shadow on the floor, a sharp outline. Measured as each photo is handed in (the person, 2026-12-06: 「第一項裡不需要的
+    部分就不要，或者合併進每張圖的檢查」)"""
+    out = []; im = P.image(n)
+    if im is None:
+        return out
+    full = n in FULL.values()
+    try:
+        m, lab, bg = ct.segment(im)
+    except Exception:
+        m = None
+    if full and m is not None and m.sum() > 0.02 * m.size:
+        H, W = m.shape; t, b, l, r = ct.bbox(m)
+        if t < 0.02 * H or b > 0.98 * H or l < 2 or r > W - 3:
+            out.append(_item(n, '碰到畫面邊緣', 'FAIL', '人物碰到畫面邊緣：整個人要在畫面裡，四邊留白'))
+        fig_h = b - t; band = slice(int(b - 0.06 * fig_h), min(H, int(b + 0.04 * fig_h)))
+        dark = (lab[band, :, 0] < np.median(bg[band, :, 0]) - 12) & \
+            ~cv2.dilate(m[band].astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
+        frac = dark.sum() / max(1, dark.size)
+        out.append(_item(n, '地面陰影', 'FAIL' if frac > ct.SHADOW_FAIL else 'PASS',
+                         f'腳邊的地面陰影佔底部 {100 * frac:.1f}%（應 ≤ {100 * ct.SHADOW_FAIL:g}%）：背景純白，腳下沒有影子',
+                         100 * frac, 100 * ct.SHADOW_FAIL, '%'))
+    w = ct.outline_width(im)
+    if w is not None:
+        out.append(_item(n, '輪廓清晰度', 'FAIL' if w > ct.EDGE_FAIL else 'PASS',
+                         f'人物邊緣過渡 {w:.1f} px（應 ≤ {ct.EDGE_PASS:g}，> {ct.EDGE_FAIL:g} 判 FAIL）：不要模糊、不要放大重取樣',
+                         w, ct.EDGE_FAIL, 'px'))
+    return out
+
+
+ANKLE_PAIRS = {180: 0, 270: 90, 225: 45, 315: 135}   # the later-drawn of two photos 180 deg apart: the earlier one
+
+
+def pair_items(P, a):
+    """what gate 1 held a level photo to against one drawn before it (sections 6b and 7c): not a flipped copy of
+    another photo, the ankles as wide as in the photo from straight opposite"""
+    n = FULL[a]; out = []
+    A = cv2.resize(P.image(n), (256, 256), interpolation=cv2.INTER_AREA).astype(np.float32)
+    for b in LEVEL_ORDER[:LEVEL_ORDER.index(a)]:
+        if not P.has(FULL[b]) or P.image(FULL[b]) is None:
+            continue
+        B = cv2.resize(P.image(FULL[b]), (256, 256), interpolation=cv2.INTER_AREA).astype(np.float32)
+        fg = cv2.resize((P.mask(n) | P.mask(FULL[b])[:, ::-1]).astype(np.uint8), (256, 256)) > 0
+        if fg.any() and np.abs(A - B[:, ::-1]).max(2)[fg].mean() < 4:
+            out.append(_item(n, '翻轉複製', 'FAIL', f'這張是 {FULL[b]} 左右翻轉的複製：要真的從這個角度畫（臉、髮線、衣服的細節不對稱）'))
+    b = ANKLE_PAIRS.get(a)
+    if b is not None and P.has(FULL[b]) and P.mask(FULL[b]) is not None:
+        x, y = ct.ankles(P.mask(FULL[b])), ct.ankles(P.mask(n))
+        if a == 180:            # the front's image-left leg is her right one, on the image right from behind
+            legs = (('她的右腳', x[0], y[1]), ('她的左腳', x[1], y[0]))
+        else:
+            legs = (('兩腳', x[2], y[2]),)
+        for leg, fa, fb in legs:
+            if fa and fb:
+                d = 100 * abs(fb / fa - 1)
+                out.append(_item(n, f'腳踝（{leg}）', 'FAIL' if d >= 100 * ct.ANKLE_FAIL else 'PASS',
+                                 f'{leg}的腳踝比 {FULL[b]}（從正對面看）{"粗" if fb > fa else "細"} {d:.0f}%（應 < {100 * ct.ANKLE_FAIL:.0f}%）：'
+                                 '腳踝、腳的形狀和站的位置照正對面那一張', d, 100 * ct.ANKLE_FAIL, '%'))
+    return out
+
+
+def head_items(P, a):
+    """what gate 1 held a close-up to against the others and its full-body photo (sections 10h, 11, 11e, 11b, 11c):
+    the ears where the full-body photo has them, the face's proportions those of the front close-up, the head the
+    mirror of the one from straight opposite, the face turned to the angle, the face where the model has it"""
+    n = f'head_{a:03d}deg'; out = []
+    view = lambda name: dict(im=P.image(name), m=P.mask(name), name=name)
+    heads = {b: view(f'head_{b:03d}deg') for b in ANGLES if P.has(f'head_{b:03d}deg')}
+    good = {b: view(FULL[b]) for b in ANGLES if P.has(FULL[b])}
+    try:
+        e = ct.ear_check({a: good[a]}, {a: heads[a]}).get(a) if a in good else None
+    except Exception:
+        e = None
+    if e:
+        d = 1000 * e[0]
+        out.append(_item(n, '耳朵位置', 'FAIL' if e[0] > ct.EAR_FAIL else 'PASS',
+                         f'耳朵相對頭部和 {FULL[a]} 差 {d:.1f} mm（應 ≤ {1000 * ct.EAR_FAIL:g} mm）：耳朵的高度和前後位置照同角度的全身照',
+                         d, 1000 * ct.EAR_FAIL, 'mm'))
+    b = (a + 180) % 360
+    if a >= 180 and b in heads:
+        pm = ct.head_profile_mirror(heads[b]['m'], heads[a]['m'])
+        if pm:
+            d, lim = 100 * (1 - pm[0]), 100 * (1 - ct.PROFILE_MIRROR_FAIL)
+            out.append(_item(n, '放大圖鏡像', 'FAIL' if d > lim else 'PASS',
+                             f'和 head_{b:03d}deg 左右鏡像後不重合的部分 {d:.1f}%（應 ≤ {lim:.0f}%）：從正對面看是同一顆頭，'
+                             '頭的大小、後腦勺、髮髻、鼻尖和下巴的高度照它', d, lim, '%'))
+    if a in (0, 45, 315):
+        def mine(rows):
+            return [_item(n, lab, lvl, msg) for lvl, lab, msg in rows if lab.startswith(f'head {a}°')]
+        extra = dict(head=heads)
+        try:
+            if a != 0 and 0 in heads:
+                out += mine(ct.face_check(dict(head={b: heads[b] for b in (0, a)})))
+            out += mine(ct.head_yaw_check({b: good[b] for b in (0, a) if b in good}, dict(head={b: heads[b] for b in (0, a) if b in heads})))
+            if a != 0:
+                # the model of this run is the one in place (ct.model_faces would set up the workspace's own again)
+                ct.MODEL_FACES.clear()
+                if model_only():
+                    for b in (45, 315):
+                        pts, near = model_face(P, b)
+                        if pts is not None:
+                            ct.MODEL_FACES[b] = (pts, near)
+                out += mine(ct.face_position_check(good, extra))
+        except Exception:
+            pass
+    return out
+
+
 def check_stage(P, key, stance=False):
+    """[{photo, item, value, limit, unit, level, msg}] for the photos of a stage that are there: held to the model and
+    the lines (_check_stage), and to what gate 1 asked of each photo on its own and against the ones before it"""
+    out = _check_stage(P, key, stance)
+    if any(r['item'] in ('檔案', '大小') for r in out) or not P.has(FULL[0]):
+        return out
+    names = [n for n in STAGES_BY_KEY[key] if P.has(n)]
+    for n in names:
+        out += own_items(P, n)
+    if key in LEVEL_KEYS:
+        out += [r for a in ANGLES if FULL[a] in names for r in pair_items(P, a)]
+    if key == 'heads':
+        out += [r for a in ANGLES if f'head_{a:03d}deg' in names for r in head_items(P, a)]
+        # a close-up is held to the mirror of the one from straight opposite only when that one is right itself:
+        # otherwise the wrong one is sent back, and this one waits for it
+        bad = {r['photo'] for r in out if r['level'] == 'FAIL' and r['item'] != '放大圖鏡像'}
+        out = [r for r in out if not (r['item'] == '放大圖鏡像' and r['level'] == 'FAIL'
+                                      and f"head_{(int(r['photo'][5:8]) - 180) % 360:03d}deg" in bad)]
+    return out
+
+
+def _check_stage(P, key, stance=False):
     """[{photo, item, value, limit, unit, level, msg}] for the photos of a stage that are there"""
     unread = [n for n in STAGES_BY_KEY[key] if P.has(n) and P.image(n) is None]
     if unread:

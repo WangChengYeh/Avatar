@@ -322,7 +322,7 @@ import argparse, csv, hashlib, json, os, re, sys
 from itertools import combinations
 from pathlib import Path
 
-__version__ = '1.54.0'
+__version__ = '1.55.0'
 import numpy as np
 import cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -351,7 +351,33 @@ PASS, WARN, FAIL, INFO = 'PASS', 'WARN', 'FAIL', 'INFO'
 results = []
 
 
+# The sections the program measures while each photo is drawn (guides.py, stage by stage), not here again (the person,
+# 2026-12-06: 「我們圖生出來就跟模型比對，過了才收」「第一項裡不需要的部分就不要，或者合併進每張圖的檢查」). DROPPED: what
+# holding each photo to the model already says (its size, place, angle, pose, build, the camera's aim and tilt);
+# STAGED: what one photo is held to an earlier one for, now measured on the later photo as it is handed in. What stays
+# here needs the whole set at once: the completeness, the hull carved from the main ring (10), the brightness of one
+# surface across all the photos (10f), the hull of every view (10i) and the feet (10j). Only for photos drawn stage by
+# stage (--staged: run_all passes it for a version next_step drew); a set handed in whole is checked in full
+DROPPED = {'2', '3', '4', '5', '6', '6c', '7', '7b', '8', '9', '9b', '10b', '10c', '10d', '10e'}
+STAGED = {'1', '6b', '7c', '8b', '10g', '10h', '11', '11e', '11b', '11c'}
+STAGED_RUN = [False]
+SECTION = ['']
+
+
+def skipped(sec=None):
+    """True when section `sec` (the current one when None) is measured by the stages, not by this run"""
+    return STAGED_RUN[0] and (SECTION[0] if sec is None else sec) in DROPPED | STAGED
+
+
+def begin(sec, title):
+    """print the heading of section `sec`; its items then count or not (skipped)"""
+    SECTION[0] = sec
+    print(f'\n{sec}. {title}' + ('（畫每張照片時已經量過，這裡只列出、不計）' if skipped() else ''))
+
+
 def report(level, item, msg):
+    if skipped():
+        level = INFO
     results.append((level, item, msg))
     print(f'  [{level}] {item}: {msg}')
 
@@ -422,6 +448,22 @@ def runs(row):
     if len(xs) == 0:
         return []
     return [(r[0], r[-1]) for r in np.split(xs, np.nonzero(np.diff(xs) > 1)[0] + 1)]
+
+
+def ankles(m, r0=0.88, r1=0.94):
+    """7c. the width of the image-left ankle, the image-right one and both, as fractions of the figure's height (None
+    where it cannot be read)"""
+    t, b, _, _ = bbox(m)
+    L_, R_, S_ = [], [], []
+    for r in range(int(t + r0 * (b - t)), int(t + r1 * (b - t))):
+        rr = [q for q in runs(m[r]) if q[1] - q[0] > 3]
+        if len(rr) >= 2:
+            rr = sorted(sorted(rr, key=lambda q: q[1] - q[0])[-2:])
+            L_.append(rr[0][1] - rr[0][0]); R_.append(rr[1][1] - rr[1][0])
+        S_.append(sum(q[1] - q[0] for q in rr))
+    h_ = b - t
+    md = lambda v_: float(np.median(v_)) / h_ if len(v_) else None
+    return md(L_), md(R_), md(S_)
 
 
 def build_widths(m, fracs=(0.30, 0.38, 0.47, 0.55, 0.75)):   # ankles: section 7c (per leg, robust)
@@ -2010,7 +2052,7 @@ def report_region_lightness(views, extra, output_dir=None):
             overlay[labels == 0] = picture[labels == 0]
             cv2.imwrite(str(output_dir / (Path(photo['name']).stem + '_regions.png')), overlay)
     rows = []
-    print(f'\n9b. 分區亮度粗篩（各區域 Lab L 中位數，俯角／仰角對同角度水平圖，水平主環與頭部放大圖對同組其他張，俯視圖只比頭髮和皮膚。'
+    begin('9b', f'分區亮度粗篩（各區域 Lab L 中位數，俯角／仰角對同角度水平圖，水平主環與頭部放大圖對同組其他張，俯視圖只比頭髮和皮膚。'
           f'亮差 > {REGION_LUMA_LIMIT:g}/255 報 WARN，只供複核，同一表面的亮度由第 10f 項驗收）')
     for cat, angle, photo in photos:
         name = photo['name']
@@ -3511,12 +3553,14 @@ def main():
                     help=f'人物規格身高（公尺，預設 {SPEC_HEIGHT:g}）。尺度與所有 mm 門檻、身體中心（半個身高）都以此換算')
     ap.add_argument('--out', default='turnaround_report.png')
     ap.add_argument('--min-height', type=int, default=2000)
+    ap.add_argument('--staged', action='store_true', help='照片是一張一張分段畫、每張畫好就量過的：只量要整組一起看的項目')
     ap.add_argument('--head-overlap-work', metavar='WORK_DIR',
                     help='用重建中間檔檢查頭部重疊區亮度及五官對位')
     ap.add_argument('--view-overlay-dir', metavar='DIR', help='輸出各角度回投到正面/背面的疊圖與 CSV')
     ap.add_argument('--region-luma-dir', metavar='DIR', help='輸出 OpenCV 分區檢查疊圖與亮度 CSV')
     args = ap.parse_args()
     set_spec_height(args.height)
+    STAGED_RUN[0] = args.staged
     if args.view_overlay_dir and not args.head_overlap_work:
         ap.error('--view-overlay-dir 需要 --head-overlap-work')
     print(f'check_turnaround 版本 {__version__}（照片須先經 AI 修正，一套門檻：完美照片 + 小餘裕）')
@@ -3541,7 +3585,7 @@ def main():
             print(f'{lab_} {len(extra[k])} 張: ' + ', '.join(v['name'] for _, v in sorted(extra[k].items())))
 
     # ---- 0. completeness
-    print('\n0. 完整性（還缺哪些圖）')
+    begin('0', '完整性（還缺哪些圖）')
     ring = RING_ANGLES
     miss_card = [a for a in (0, 90, 180, 270) if a not in views]
     miss_diag = [a for a in (45, 135, 225, 315) if a not in views]
@@ -3570,7 +3614,7 @@ def main():
         finish()
 
     # ---- 1. per image: resolution, background, shadow, segmentation
-    print('\n1. 單張檢查（解析度 / 背景 / 地面陰影 / 去背）')
+    begin('1', '單張檢查（解析度 / 背景 / 地面陰影 / 去背）')
     for a, v in sorted(views.items()):
         im = v['im']; H, W = im.shape[:2]
         m, lab, bg = segment(im)
@@ -3604,7 +3648,7 @@ def main():
         sys.exit('正面圖去背失敗，無法繼續')
 
     # ---- 2. framing consistency
-    print('\n2. 構圖一致性（每張人物高度、頭頂與腳底位置）')
+    begin('2', '構圖一致性（每張人物高度、頭頂與腳底位置）')
     hs = np.array([v['fig_h'] for v in good.values()])
     spread = (hs.max() - hs.min()) / hs.mean()
     report(PASS if spread < HEIGHT_PASS else WARN if spread < HEIGHT_FAIL else FAIL, '人物高度',
@@ -3624,7 +3668,7 @@ def main():
            + ('' if lvl == PASS else ' → 構圖' + ('太緊（人物畫太大）' if fill > spec_fill else '太鬆（人物畫太小）')
               + '：所有全身圖用同一個畫面寬 1.95 m 的構圖，人物高約佔 85%，頭頂和腳底各留約 7.7%'))
     # ---- 3. pose
-    print(f'\n3. 姿勢（{args.pose}）')
+    begin('3', f'姿勢（{args.pose}）')
     f0 = good[0]['m']
     span0, h0 = hand_span(f0)
     yl, yr = hand_row_fraction(f0)
@@ -3642,7 +3686,7 @@ def main():
            f'兩手高度差 {100 * sym:.1f}% 身高（應 < {100 * HANDS_PASS:g}%）')
 
     # ---- 4. real angle of each view (from the hand span; arms lie in the body plane, span ∝ |cos θ|)
-    print(f'\n4. 實際角度估計（由雙手展開寬度推算，誤差 ≤ {ANGLE_PASS}° 通過，> {ANGLE_FAIL}° 判 FAIL）')
+    begin('4', f'實際角度估計（由雙手展開寬度推算，誤差 ≤ {ANGLE_PASS}° 通過，> {ANGLE_FAIL}° 判 FAIL）')
     for a, v in sorted(good.items()):
         if a in (0, 180):
             continue
@@ -3663,7 +3707,7 @@ def main():
                    f'> {ANGLE_FAIL}° 判 FAIL；完美照片最多 2°）')
 
     # ---- 5. true profiles: the legs must overlap
-    print('\n5. 側面是否為真正 90°（兩腿應完全重疊）')
+    begin('5', '側面是否為真正 90°（兩腿應完全重疊）')
     for a in (90, 270):
         if a not in good:
             report(WARN, f'{a}°', '缺少這張（最重要的兩張之一）')
@@ -3677,7 +3721,7 @@ def main():
                f'越大代表兩條腿並排、角度不到 90°）')
 
     # ---- 6. consistency between opposite / mirrored views
-    print('\n6. 一致性（鏡像對應的兩張輪廓應幾乎相同，代表同一個身體、同一個姿勢）')
+    begin('6', '一致性（鏡像對應的兩張輪廓應幾乎相同，代表同一個身體、同一個姿勢）')
     # 相差 180° 的兩張從正反兩面拍同一個身體，輪廓必定互為鏡像（最嚴格的檢查）
     # 左右對稱的兩張（45/315、135/225）只在身體左右對稱時才相同，標準放寬
     pairs = [(0, 180, '0° vs 180°（正 / 背）', MIRROR_PASS), (90, 270, '90° vs 270°（左 / 右側）', MIRROR_PASS),
@@ -3701,7 +3745,7 @@ def main():
                        f'鏡像重合度 {s:.2f}（應 > {thr:.2f}）')
 
     # ---- 6b. mirrored duplicates: a view that is just a horizontal flip of another view
-    print('\n6b. 翻轉複製檢查（某張是否只是另一張左右翻轉，而不是真的從另一側拍）')
+    begin('6b', '翻轉複製檢查（某張是否只是另一張左右翻轉，而不是真的從另一側拍）')
     angs = sorted(good)
     found = False
     for i_, a in enumerate(angs):
@@ -3723,7 +3767,7 @@ def main():
     # the camera makes the same image side brighter in every view (v190 / v1220: 8–15 %): the same surface then
     # changes brightness with the view. The two image sides can show different materials and body regions, so
     # confirm a suspected lighting or mirror issue with the shared-surface and duplicate-image checks.
-    print('\n6c. 光線方向粗篩（畫面左右可見的材質與部位不同，需以第 10f 項回投確認）')
+    begin('6c', '光線方向粗篩（畫面左右可見的材質與部位不同，需以第 10f 項回投確認）')
 
     def light_dir(im, m, r0=0.30, r1=0.95):
         L = cv2.cvtColor(im, cv2.COLOR_BGR2LAB)[..., 0].astype(float)
@@ -3766,7 +3810,7 @@ def main():
                    f'其他張都是{side}較亮，請比對第 6b 項的翻轉複製與第 10f 項的共同表面')
 
     # ---- 7. proportions: front width vs back width, side depth left vs right, per body height level
-    print('\n7. 身材比例一致性（各高度的寬度 / 厚度）')
+    begin('7', '身材比例一致性（各高度的寬度 / 厚度）')
 
     widths = build_widths
     for a, b, label in ((0, 180, '正面 vs 背面 寬度'), (90, 270, '左側 vs 右側 厚度')):
@@ -3779,7 +3823,7 @@ def main():
                    f'≥ {100 * BUILD_FAIL:g}% FAIL；腳踝見 7c）')
 
     # ---- 7b. feet: same stance in every view (front/back: gap between the feet; mirrored pairs agree)
-    print('\n7b. 腳的位置一致性（每張雙腳要站在同一個位置）')
+    begin('7b', '腳的位置一致性（每張雙腳要站在同一個位置）')
 
     def feet_gap(m):
         t, b, _, _ = bbox(m)
@@ -3808,20 +3852,8 @@ def main():
                        f'{100 * ga:.1f}% vs {100 * gb:.1f}% 身高（差 {100 * dg:.1f}%，應 < {100 * FEET_GAP_DIAG_FAIL:g}%）')
 
     # ---- 7c. ankles / feet: same width in mirrored pairs (a mismatch makes the reconstruction shave an ankle off)
-    print('\n7c. 腳踝一致性（相差 180° 的兩張，腳踝寬度要相同）')
+    begin('7c', '腳踝一致性（相差 180° 的兩張，腳踝寬度要相同）')
 
-    def ankles(m, r0=0.88, r1=0.94):
-        t, b, _, _ = bbox(m)
-        L_, R_, S_ = [], [], []
-        for r in range(int(t + r0 * (b - t)), int(t + r1 * (b - t))):
-            rr = [q for q in runs(m[r]) if q[1] - q[0] > 3]
-            if len(rr) >= 2:
-                rr = sorted(sorted(rr, key=lambda q: q[1] - q[0])[-2:])
-                L_.append(rr[0][1] - rr[0][0]); R_.append(rr[1][1] - rr[1][0])
-            S_.append(sum(q[1] - q[0] for q in rr))
-        h_ = b - t
-        md = lambda v_: float(np.median(v_)) / h_ if len(v_) else None
-        return md(L_), md(R_), md(S_)
     an = {a: ankles(v['m']) for a, v in good.items()}
     TH = ANKLE_FAIL
     if 0 in an and 180 in an and None not in an[0][:2] and None not in an[180][:2]:
@@ -3839,7 +3871,7 @@ def main():
 
     # ---- 8. extra image sets (B–E)
     if any(extra.values()):
-        print('\n8. 額外圖片檢查（俯視 / 俯角環 / 頭部放大圖 / 仰角）')
+        begin('8', '額外圖片檢查（俯視 / 俯角環 / 頭部放大圖 / 仰角）')
     for cat, items in extra.items():
         hs_ = []
         for a, v in sorted(items.items()):
@@ -3950,7 +3982,7 @@ def main():
     review_head_photos({a: v for a, v in extra['head'].items() if v.get('m') is not None}, args.out)
 
     # ---- 8b. outline sharpness (focus / motion blur / heavy resampling) and the close-up framing
-    print(f'\n8b. 輪廓清晰度（人物邊緣過渡寬度，≤ {EDGE_PASS:g} px 通過，> {EDGE_FAIL:g} px 判 FAIL）')
+    begin('8b', f'輪廓清晰度（人物邊緣過渡寬度，≤ {EDGE_PASS:g} px 通過，> {EDGE_FAIL:g} px 判 FAIL）')
     widths = {}
     for v in list(views.values()) + [w for items in extra.values() for w in items.values()]:
         if v.get('im') is not None and v.get('m') is not None:
@@ -3979,7 +4011,7 @@ def main():
 
 
     # ---- 9. exposure heuristic: visible skin areas differ across views; confirm against shared surfaces
-    print('\n9. 曝光粗篩（各角度可見的膚色區域不同，需以第 10f 項回投確認）')
+    begin('9', '曝光粗篩（各角度可見的膚色區域不同，需以第 10f 項回投確認）')
     allimgs = [(f'{a}°', v) for a, v in sorted(good.items())] + \
               [(f'{c} {a}', v) for c, items in extra.items() for a, v in sorted(items.items()) if v.get('m') is not None]
     lv = {k: skin_lightness(v['im'], v['m']) for k, v in allimgs}
@@ -4000,7 +4032,7 @@ def main():
 
     # ---- 10. silhouette consistency with the main-ring shape (red / blue sheet)
     if len(good) >= 7:
-        print('\n10. 剪影一致性（主環重建形狀投影到每張身體圖，輸出紅藍對照圖）')
+        begin('10', '剪影一致性（主環重建形狀投影到每張身體圖，輸出紅藍對照圖）')
         svp = os.path.splitext(args.out)[0] + '_silhouette_check.png'
         rows_ = ring_consistency(good, extra, svp)
         for r_ in rows_:
@@ -4026,7 +4058,7 @@ def main():
                     msg += ' → 這張的身體形狀 / 姿勢和主環不一致，請重新生成這張'
             report(lvl, lab + ' 剪影', msg)
         print(f'  對照圖: {svp}')
-        print('\n10b. 透視強度（斜角 4 張：兩手指尖中點應在身體中軸上；透視會讓中點偏向靠近相機的手）')
+        begin('10b', '透視強度（斜角 4 張：兩手指尖中點應在身體中軸上；透視會讓中點偏向靠近相機的手）')
         for k, (p_, dist_, vals_) in perspective_check(good, extra).items():
             lab = {'main': '主環', 'el30': '俯角環', 'low20': '仰角環'}[k]
             lvl = PASS if p_ < PERSP_PASS else WARN if p_ < PERSP_WARN else FAIL
@@ -4038,7 +4070,7 @@ def main():
                 msg += (' → 照片是透視投影（相機太近），重建程式假設正交投影：手臂長度、方向在不同角度會不一致'
                         '（第 10 項藍色多在手上）。提示詞加 orthographic projection / 200mm telephoto / camera far away')
             report(lvl, lab + ' 透視', msg)
-        print('\n10c. 俯角 / 仰角環和水平主環的寬度比（手寬 / 臀寬、頭寬 / 臀寬）')
+        begin('10c', '俯角 / 仰角環和水平主環的寬度比（手寬 / 臀寬、頭寬 / 臀寬）')
         for (cat, a), (dh, dd) in ring_ratio_check(good, extra).items():
             lvl = WARN if abs(dh) > RATIO_HAND_WARN or abs(dd) > RATIO_HEAD_WARN else PASS
             msg = (f'手寬比差 {100 * dh:+.0f}%、頭寬比差 {100 * dd:+.0f}%（和主環 {a}° 比，手 > {100 * RATIO_HAND_WARN:.0f}% '
@@ -4050,7 +4082,7 @@ def main():
     # ---- 10d. fixed camera distance
     dist = distance_check(good, extra) if args.pose == 'tpose' else {}
     if dist:
-        print(f'\n10d. 相機距離固定（全身圖同寬 {BODY_FRAME} m 構圖；頭部放大圖是 {HEAD_ZOOM:.2f} 倍，{HEAD_FRAME:.2f} m 構圖）')
+        begin('10d', f'相機距離固定（全身圖同寬 {BODY_FRAME} m 構圖；頭部放大圖是 {HEAD_ZOOM:.2f} 倍，{HEAD_FRAME:.2f} m 構圖）')
         for (cat, a), (dv, dl) in dist.items():
             head = cat == 'head'
             p_, f_ = (ZOOM_PASS, ZOOM_FAIL) if head else (WIDTH_PASS, WIDTH_FAIL)
@@ -4090,7 +4122,7 @@ def main():
     # ---- 10e. one aim point, nominal tilt
     aim = aim_check(good, extra) if args.pose == 'tpose' else {}
     if aim and any(aim.values()):
-        print('\n10e. 相機對準點與俯仰角（左右置中、俯角 30° / 仰角 −20°、上下對準點）')
+        begin('10e', '相機對準點與俯仰角（左右置中、俯角 30° / 仰角 −20°、上下對準點）')
 
         def lvl3(x, p_, f_):
             return (PASS if abs(x) <= p_ else WARN if abs(x) <= f_ else FAIL), p_, f_
@@ -4152,7 +4184,7 @@ def main():
     # ---- 10f. lighting fixed to the person: same surface, same brightness in every view
     surf = surface_luma_check(good, extra) if args.pose == 'tpose' and len(good) >= 6 else {}
     if surf:
-        print('\n10f. 同一表面亮度一致（光線要固定在人身上、全方位均勻柔光：同一塊皮膚 / 衣服在每張圖一樣亮）')
+        begin('10f', '同一表面亮度一致（光線要固定在人身上、全方位均勻柔光：同一塊皮膚 / 衣服在每張圖一樣亮）')
         name = {'main': '主環', 'el30': 'el30', 'low20': 'low20'}
         # one brightness per photo is the program's to set (the bake balances the photos: steps/bake33.py, 2.45.0), so
         # what is judged is what is left once every photo has its own offset: the offsets b solve b[k1] - b[k2] =
@@ -4213,7 +4245,7 @@ def main():
     # ---- 10g. lighting of the head close-ups against the full-body view at the same angle
     hl = head_luma_check(good, extra.get('head', {})) if extra.get('head') else {}
     if hl:
-        print('\n10g. 頭部放大圖亮度（放大圖縮回全身尺度，和同角度全身圖的頭部比亮度：同一表面、同一方向，光線一致就一樣亮）')
+        begin('10g', '頭部放大圖亮度（放大圖縮回全身尺度，和同角度全身圖的頭部比亮度：同一表面、同一方向，光線一致就一樣亮）')
         for a, (med, p90, n) in hl.items():
             label = f'head {a}° 放大圖亮度'
             if med is None:
@@ -4231,7 +4263,7 @@ def main():
     # ---- 10h. ears: close-up against the full-body view at the same angle
     ears = ear_check(good, extra.get('head', {})) if extra.get('head') else {}
     if ears:
-        print('\n10h. 耳朵位置（放大圖縮回全身尺度，和同角度全身圖比對：頭部對齊後，耳朵帶（頭頂下 6–14 cm）的位置要一致）')
+        begin('10h', '耳朵位置（放大圖縮回全身尺度，和同角度全身圖比對：頭部對齊後，耳朵帶（頭頂下 6–14 cm）的位置要一致）')
         for a, (d, (hx, hy), ncc) in ears.items():
             ep, ef = EAR_PASS, EAR_FAIL
             lvl = PASS if d <= ep else WARN if d <= ef else FAIL
@@ -4266,7 +4298,7 @@ def main():
                     arm_miss[v_.get('name', f'{r_}_{a_:03d}deg')] = arm_missing(v_['m'], arms_[0], arms_[1], a_, RING_TILT[r_])
         worst = sorted(cut.items(), key=lambda kv: -kv[1])[:4]
         culprits = '、'.join(f'{n.removesuffix(".jpg")}（切掉 {100 * c:.1f}%）' for n, c in worst if c > HULL_CUT_CULPRIT)
-        print('\n10i. 全視角外殼覆蓋（24 張全身圖用規格相機一起雕出的外殼，還蓋得住每張水平全身圖多少）')
+        begin('10i', '全視角外殼覆蓋（24 張全身圖用規格相機一起雕出的外殼，還蓋得住每張水平全身圖多少）')
         for a, c in sorted(cov.items()):
             lvl = PASS if c >= HULL_COVER_PASS else WARN if c >= HULL_COVER_FAIL else FAIL
             # the tilted views at this angle and the opposite one see the same outline: they are the ones to redraw
@@ -4317,7 +4349,7 @@ def main():
             report(lvl, f'{n} 斜角照手臂', msg)
 
         if feet:
-            print('\n10j. 雙腳的位置（每張全身照的腳和別張比：缺 = 別張有腳、這張沒畫到，會把腳削掉；超出 = 這張畫到別張沒有的地方）')
+            begin('10j', '雙腳的位置（每張全身照的腳和別張比：缺 = 別張有腳、這張沒畫到，會把腳削掉；超出 = 這張畫到別張沒有的地方）')
             for n, (c, f) in sorted(feet.items()):
                 msg = (f'缺 {100 * c:.1f}%（這張削掉的腳，佔水平環的腳；應 ≤ {100 * FOOT_CUT_WARN:g}%，完美照片 ≤ 1.2%）、'
                        f'超出 {100 * f:.1f}%（佔參考位置；應 ≤ {100 * FOOT_OUT_WARN:g}%，完美照片 ≤ 2.6%）')
@@ -4331,13 +4363,13 @@ def main():
 
     # ---- 11. face consistency of the head close-ups
     if extra.get('head'):
-        print('\n11. 臉部一致性（頭部放大圖 0° / 45° / 315°：找得到臉、五官比例、頭髮高度和臉的比例要一致）')
+        begin('11', '臉部一致性（頭部放大圖 0° / 45° / 315°：找得到臉、五官比例、頭髮高度和臉的比例要一致）')
         face_results = face_check(extra)
         for lvl, lab, msg in face_results:
             report(lvl, lab, msg)
         pairs = [(a, a + 180) for a in (0, 45, 90, 135) if extra['head'].get(a) and extra['head'].get(a + 180)]
         if pairs:
-            print('\n11e. 相對的兩張放大圖是同一顆頭（相差 180° 的兩張，一張左右鏡像後輪廓要和另一張重合：頭頂下 22 cm，先對齊左右位置）')
+            begin('11e', '相對的兩張放大圖是同一顆頭（相差 180° 的兩張，一張左右鏡像後輪廓要和另一張重合：頭頂下 22 cm，先對齊左右位置）')
         for a, b in pairs:
             pm = head_profile_mirror(extra['head'][a]['m'], extra['head'][b]['m'])
             if not pm:
@@ -4352,11 +4384,11 @@ def main():
                         '重建只有一顆頭，這兩個方向的貼圖會貼歪（臉頰糊掉、下巴突出）。兩張一起重畫：先畫好一張，另一張以它的'
                         '左右鏡像為準，頭的大小、髮髻的位置與大小、鼻尖與下巴的高度都相同')
             report(lvl, f'頭部放大圖鏡像 {na} / {nb}', msg)
-        print('\n11b. 頭部朝向（0° / 45° / 315°：臉的轉向要等於檔名角度，放大圖和同角度全身圖一致；需要 mediapipe）')
+        begin('11b', '頭部朝向（0° / 45° / 315°：臉的轉向要等於檔名角度，放大圖和同角度全身圖一致；需要 mediapipe）')
         for lvl, lab, msg in head_yaw_check(good, extra):
             report(lvl, lab, msg)
         MODEL_FACES.clear(); MODEL_FACES.update(model_faces(args.folder))
-        print('\n11c. 放大圖臉部位置（45° / 315° 放大圖的臉' + ('對底圖（模型的頭）上模型的臉' if MODEL_FACES else '放回同角度全身圖，以 0° 為準') + '；需要 mediapipe）')
+        begin('11c', '放大圖臉部位置（45° / 315° 放大圖的臉' + ('對底圖（模型的頭）上模型的臉' if MODEL_FACES else '放回同角度全身圖，以 0° 為準') + '；需要 mediapipe）')
         for lvl, lab, msg in face_position_check(good, extra):
             report(lvl, lab, msg)
 

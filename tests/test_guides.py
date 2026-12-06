@@ -1040,11 +1040,12 @@ def test_a_tilted_photo_is_handed_its_guide_and_the_enlarged_head_not_the_level_
 
 
 def _model_photo(folder, name, angle, dy=0):
-    """a 1024 px 'photo' of the model itself seen from `angle`, in flat colours"""
+    """a 1024 px 'photo' of the model itself seen from `angle`, in flat colours (a shade apart for every angle: a
+    drawing from behind is never the front one flipped, which the stage sends back)"""
     import shape_guide
     os.makedirs(folder, exist_ok=True)
     mask = shape_guide.model_picture(1024, g.FRONT_HEIGHT[0], float(angle), parts=True)[1]
-    im = np.full((1024, 1024, 3), 255, np.uint8); im[mask] = (90, 110, 150)
+    im = np.full((1024, 1024, 3), 255, np.uint8); im[mask] = (90, 110, 150 - int(angle) % 360 // 45 * 3)
     if dy:
         im = cv2.warpAffine(im, np.float32([[1, 0, 0], [0, 1, dy]]), (1024, 1024), borderValue=(255, 255, 255))
     cv2.imwrite(os.path.join(folder, name + '.jpg'), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
