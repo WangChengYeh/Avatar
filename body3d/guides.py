@@ -1780,7 +1780,8 @@ USES_EN = [
      'build, pose, head size or where the features are: those follow the model picture'),
     ('長相表', 'a look sheet: this person as she was, cut in three (the enlarged head, the top, the trousers). Face, expression, '
      'brows, hair style and colour, skin, the cut and colour of the clothes as in it; the pose and place in the frame as the base image'),
-    ('模型的五個方向', 'the model from five sides: a reference only, so you know how deep the body is'),
+    ('模型的五個方向', 'the model from five sides: a reference only, so you know how deep the body is. It is scaled down to '
+     "fit five views in one picture, not at the base image's scale: do not match it pixel for pixel"),
     ('原本同一個角度的頭部放大圖', "this person's own enlarged head from the same angle: the look, hair style, skin texture, light "
      'and how real it is, as in it'),
     ('只用它補底圖上灰色的頭', "this person's enlarged head from the same angle: use it only to fill the grey head of the base "
@@ -2853,7 +2854,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         more = [(look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情、眉毛、髮型髮色、膚色、'
                                                  '衣服的款式和顏色照它；姿勢和在畫面裡的位置照底圖的線')]
                 elif st['key'] == 'front':
-                    more = [(os.path.join(os.path.abspath(out), SHEET_FILE), '模型的五個方向：只當參考，讓它知道身體有多厚')]
+                    more = [(os.path.join(os.path.abspath(out), SHEET_FILE), '模型的五個方向：只當參考，讓它知道身體有多厚。這張是縮小後五個方向排在一起，比例和底圖不一樣：不可以一個像素對一個像素地照它')]
                     if look.get('sheet'):
                         more += [(look['sheet'], '長相表：這個人原本的樣子，裁成三塊（放大的頭、上衣、褲子）。臉、表情、眉毛、髮型髮色、膚色、'
                                                  '衣服的款式和顏色照它；**身材、姿勢、頭的大小、五官的位置不要照它，照模型圖**')]
@@ -2868,7 +2869,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                         # the model, the model from five sides as with the front photo, then the front photo (the
                         # person, 2026-12-05: 「背面也要跟正面一樣，2nd 也是 模型的五個方向」「只改第二個，第三不動」)
                         src = [FULL[0]] if P.has(FULL[0]) else []
-                        more = [(os.path.join(os.path.abspath(out), SHEET_FILE), '模型的五個方向：只當參考，讓它知道身體有多厚')]
+                        more = [(os.path.join(os.path.abspath(out), SHEET_FILE), '模型的五個方向：只當參考，讓它知道身體有多厚。這張是縮小後五個方向排在一起，比例和底圖不一樣：不可以一個像素對一個像素地照它')]
                     elif st['key'] == 'diagonals':
                         a_ = next(a for a in ANGLES if FULL[a] == n)
                         src = [FULL[b] for b in {45: (0, 90), 135: (180, 90), 225: (180, 270), 315: (0, 270)}[a_] if P.has(FULL[b])]
@@ -3073,7 +3074,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                 cv2.imwrite(sheet, shape_guide.model_sheet(ct.FRAME_SPEC))          # each view the size the SOP asks for
             st['sheet'] = sheet
             lines += [f'**模型的五個方向：`{SHEET_FILE}`。** 同一個模型從正面（中間）、她的左側（右邊那格）、她的右側（左邊那格）、'
-                      '上面、下面看的樣子，像零件的三視圖那樣排：每一格放在「從那一邊看」的位置，每一格都和照片一樣大（1:1，中間那格就是正面的模型圖）。'
+                      '上面、下面看的樣子，像零件的三視圖那樣排：每一張放在「從那一邊看」的位置，五張同一個比例、縮小到一起放進 1024 × 1024（和照片的比例不一樣，不能一個像素對一個像素）。'
                       '這張**只是參考，不要照著它畫成一張圖**：畫正面照和背面照時交給生圖 AI（清單裡有它），讓它知道這個身體從別的方向看有多厚：'
                       '胸往前多少、臀往後多少、腰有多細都照模型，不要畫得比模型豐滿或單薄（從正面看不出厚度，畫錯了要到側面才對不上）。', '']
         except Exception:

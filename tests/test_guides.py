@@ -665,6 +665,7 @@ def test_every_photo_is_handed_over_with_the_photos_it_is_drawn_from(synth_set, 
     assert f'`{st["hand"][F[180]][2]}`　（{w_} × {w_} 像素）' in said and f'{w_} x {w_} pixels) ' in said
     assert f'Draw at {w_} x {w_} pixels' in said and f'畫出來的圖也是 {w_} × {w_} 像素' in said and f'{w_} x {w_} pixels).' in said
     assert all(f'`{h}`　（' in said for h in st['hand'][F[180]])                               # the model's five sides too
+    assert '不可以一個像素對一個像素地照它' in said and 'do not match it pixel for pixel' in said    # the person: the five sides are scaled
     # nothing to refer to before the front photo, and the step says so by naming none
     empty = tmp_path / 'e'; empty.mkdir()
     st = g.make(str(empty), str(tmp_path / 'g0'))
