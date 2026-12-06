@@ -1854,6 +1854,17 @@ LINES_EN = ('Lines: only image 1 (the model picture) sets the lines. The outline
             'the clothes. Where their hair, bun, body or clothes have another shape, size or place than image 1, follow image 1.')
 
 
+# the line rule said in each image's own description, not as a line of its own (the person, 2026-12-06: 「line 100% match
+# 的要直接寫在image 描述, 不要寫成獨立一行」)
+LINES_FIRST = ('它決定線條：人物、頭、頭髮和髮髻的外輪廓、衣服的邊都和它 100% 一樣，一條線都不差：不畫小、不畫大、不移動。',
+               'It sets the lines: the outline of the person, of the head, the hair and the bun, and the edges of the clothes '
+               'match it 100 %, line for line: not smaller, not larger, not moved.')
+LINES_OTHER = ('它不決定任何線條和形狀：只拿它的臉、膚色、髮色和髮絲、衣服的顏色和布料；它的頭髮、髮髻、身體或衣服的形狀、大小、位置和第一張不一樣時，照第一張。',
+               'It sets no line and no shape: take from it only the face, skin, hair colour and strands, and the colour and '
+               'fabric of the clothes; where its hair, bun, body or clothes have another shape, size or place than the first '
+               'image, follow the first image.')
+
+
 def model_first(images):
     """whether the first image handed with a photo is a model picture (the model, its head, the photos laid on it), whose
     lines the drawing is to keep; not a guide of the spec lines only"""
@@ -1897,9 +1908,9 @@ def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
     clean = lambda x: x.replace('**', '').strip()
     zh = [f'要做的事：{task}' + (f'上一次畫的問題：{clean(problem)}。' if problem else ''), '', '場景：' + scene, '',
           '交給你的圖（照這個順序附上；用看起來的樣子分辨，不是用檔名）：'] + [
-        f'{i + 1}. {ORDINAL[i][0] if i < len(ORDINAL) else i + 1}（{looks_of(a, i)[0]}）{clean(a)}：{clean(b)}' for i, (a, b) in enumerate(images)]
-    if model_first(images):
-        zh += ['', LINES_ZH]
+        f'{i + 1}. {ORDINAL[i][0] if i < len(ORDINAL) else i + 1}（{looks_of(a, i)[0]}）{clean(a)}：{clean(b)}'
+        + (('' if clean(b).endswith('。') else '。') + (LINES_FIRST if i == 0 else LINES_OTHER)[0] if model_first(images) else '')
+        for i, (a, b) in enumerate(images)]
     if how:
         zh += ['', '怎麼照底圖畫：', clean(how)]
     if fixes:
@@ -1908,9 +1919,8 @@ def tool_words(n, task, images, how=None, fixes=(), problem='', en=None):
     e = [f'Task: {en.get("task", task)}', '', 'Scene: ' + scene_en(n), '',
          'The images you are given, attached in this order; tell them apart by how they look, not by their file names:'] + [
         f'{i + 1}. The {ORDINAL[i][1] if i < len(ORDINAL) else str(i + 1)} image ({looks_of(a, i)[1]}), {clean(a)}: {clean(b)}'
+        + (('' if clean(b).endswith('.') else '.') + ' ' + (LINES_FIRST if i == 0 else LINES_OTHER)[1] if model_first(images) else '')
         for i, (a, b) in enumerate(en.get('images', images))]
-    if model_first(images):
-        e += ['', LINES_EN]
     if en.get('how'):
         e += ['', 'How to draw on the base image:', clean(en['how'])]
     if en.get('fixes'):
@@ -2880,10 +2890,16 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                 more.append((os.path.join(os.path.abspath(photos), same + '.jpg'),
                                              '同一個俯仰角、最接近的角度、已經畫好的照片：從這個高度看的樣子、膚色、衣服的顏色和布料照它；'
                                              '相機的水平角度、人物的位置和大小不要照它，照底圖'))
-                            elif P.has(head_) and P.image(head_) is not None:   # none of its ring drawn yet: the close-up of the angle
-                                more.append((os.path.join(os.path.abspath(photos), head_ + '.jpg'),
-                                             '這個人同一個角度的頭部放大圖：臉、膚色、髮色和髮絲照它。頭的位置和大小、頭髮的外形、身體、衣服、'
-                                             '相機的角度全部照底圖，不要照這一張的構圖'))
+                            else:
+                                # none of its ring drawn yet: the other ring at this angle, else the nearest level photo;
+                                # never a close-up (the person, 2026-12-06: 「Gemini input 3的圖不應該是放大圖」)
+                                other_ = [f'{r_}_{a_:03d}deg' for r_ in ct.RING_TILT if r_ != ring_]
+                                near_ = [FULL[b] for b in sorted(ANGLES, key=lambda b: (min(abs(b - a_), 360 - abs(b - a_)), b)) if b != a_]
+                                alt_ = next((r for r in other_ + near_ if P.has(r) and P.image(r) is not None), None)
+                                if alt_:
+                                    more.append((os.path.join(os.path.abspath(photos), alt_ + '.jpg'),
+                                                 '已經畫好的另一張照片（最接近的）：這個人、膚色、髮色、衣服的顏色和布料照它；'
+                                                 '相機的角度、人物的位置和大小不要照它，照底圖'))
                         elif P.has(head_) and P.image(head_) is not None:
                             more.append((os.path.join(os.path.abspath(photos), head_ + '.jpg'),
                                          '這個人同一個角度的頭部放大圖：**只用它補底圖上灰色的頭**（臉、頭髮、髮型）。'
