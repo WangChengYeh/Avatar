@@ -206,6 +206,8 @@ FACE_OUTLINE_FAIL = ease.rule('stage.FACE_OUTLINE_FAIL', 5.0, scale=False)     #
 # 5 mm is face_points.LIMIT_MM, the bound the face fitter holds the model's face points to
 FACE_ANGLES = (0, 45, 90, 270, 315)        # the close-ups the model's face is tuned on (model_face): the ones that show its outline
 FACE_SHIFT = 0.004                        # m: the outline may lie this far off the model's (framing) before it is compared
+FACE_BASE = 0.012                         # m: how far off the model's line the base of a close-up is looked for
+FACE_SAME = 2.0                           # mm: the base is the model's own head: closer than this as a shape, or it is not followed
 TOP_SPAN_FAIL = ease.rule('stage.TOP_SPAN_FAIL', 3.0, scale=False)              # %: the top view's width against the front view's
 # 3 until 2026-12-01: Gemini avatar_001's top view read 3.15 % after three tries, a photo gate 1 passes (same rule as above)
 TOP_OUT_FAIL = ease.rule('stage.TOP_OUT_FAIL', 4.0, scale=False)               # %: of the top view's figure outside the level ring's hull seen from above
@@ -921,7 +923,7 @@ def row_edge(m, rows, d):
     return out
 
 
-def face_outline(P, angle, m, L=None, around=(0.0, 0.0)):
+def face_outline(P, angle, m, L=None, around=(0.0, 0.0), shift=None):
     """how far the face's outline in the close-up `m` (its mask) lies off the model's (face_curve), as a shape: the
     close-up's outline is moved up to FACE_SHIFT to lie best, then (90th percentile of the rows in mm, the rows the
     close-up has nothing on in %, the move in mm (right, down)). None when there is no curve for this close-up.
@@ -930,7 +932,7 @@ def face_outline(P, angle, m, L=None, around=(0.0, 0.0)):
     if c is None:
         return None
     sides, px = c
-    lim = int(round(FACE_SHIFT * px)); best = None
+    lim = int(round((FACE_SHIFT if shift is None else shift) * px)); best = None
     cx, cy = (int(round(v / 1000 * px)) for v in around)
     for dy in range(cy - lim, cy + lim + 1):
         raw = np.concatenate([row_edge(m, rows + dy, d) - xm for d, rows, xm in sides])
@@ -1009,6 +1011,13 @@ def face_item(name, P, angle, m, L=None):
             full = face_outline(P, angle, head_reference(P, angle)[1], L)
             if full is not None:
                 around = full[2]
+            # and it is drawn on the model's head fitted onto that photo's head (model_head, fit_head): where that base
+            # has the face is where the drawing is asked to have it. Gemini avatar_001 v200, head_315deg: the base
+            # 9.5 mm right of the model's line, the full-body photo 3.8: the base itself was 1.9 mm past the 4 mm
+            base = model_head(P, angle, L)
+            base = None if base is None else face_outline(P, angle, cv2.cvtColor(base, cv2.COLOR_BGR2GRAY) < 245, L, around, FACE_BASE)
+            if base is not None and base[0] <= FACE_SAME:
+                around = base[2]
         f = face_outline(P, angle, m, L, around)
     except Exception:
         return None
