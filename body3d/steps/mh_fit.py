@@ -33,8 +33,8 @@ print('scale', round(k, 4))
 def arm_length(P, hands, tips, height, shoulder=0.094, above=0.70):
     """each arm of the template stretched or shortened along itself, shoulder joint to wrist, until its fingertips reach
     the photos' (tips: {1: x of the left hand's tip, -1: the right's, as a distance}). Every point of the arm takes its
-    share, the joints' helpers too. Without it the hand alone was moved there (rigid_parts): the template's arm was 4 cm
-    too long, all of it came off the forearm (15 cm beside an upper arm of 24) and the elbow bent at the wrong place
+    share, the joints' helpers too. Without it the hand alone was moved there (rigid_parts), all of it at the forearm's cost,
+    and the elbow bent at the wrong place
     (2.66.143; the person, 2026-12-08: 「Release 0.12 手臂」)"""
     P = P.copy()
     for s in (1, -1):
@@ -47,7 +47,28 @@ def arm_length(P, hands, tips, height, shoulder=0.094, above=0.70):
     return P
 
 
-P = arm_length(P, body & (region == 1), {s: float((s * H[:, 0]).max()) for s in (1, -1)}, float(H[:, 1].max() - H[:, 1].min()))
+
+def photo_tips(work, hull):
+    """{1: how far out the left hand's tip is, -1: the right's}, m, from the outlines of the front and the back photo; the
+    hull's where there are none. The hull's own hands end at the knuckles (fingers are thinner than what round33 opens):
+    5 cm short a side on both avatars, and every photo showed it (2.66.150)"""
+    out = {s: [float((s * hull[:, 0]).max())] for s in (1, -1)}; f = os.path.join(work, 'cams33.json')
+    if os.path.exists(f):
+        import json, cv2
+        got = {1: [], -1: []}
+        for n, c in json.load(open(f)).items():
+            m = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0) if c.get('kind') == 'main' and round(c['phi']) % 180 == 0 else None
+            if m is not None and (m > 0).any():
+                u = np.flatnonzero((m > 0).any(0)); side = 1 if round(c['phi']) % 360 == 0 else -1
+                for s, col in ((side, u[-1] + 0.5), (-side, u[0] - 0.5)):
+                    got[s].append(abs(col - c['cu']) / c['s'])
+        out = {s: got[s] or out[s] for s in out}
+    return {s: float(np.mean(v)) for s, v in out.items()}
+
+
+TIPS = photo_tips(WORK, np.asarray(H))
+print('fingertips (photos): left %.3f right %.3f m; the hull ends at %.3f %.3f' % (TIPS[1], TIPS[-1], H[:, 0].max(), -H[:, 0].min()))
+P = arm_length(P, body & (region == 1), TIPS, float(H[:, 1].max() - H[:, 1].min()))
 # --- body graph Laplacian (uniform)
 idx = np.flatnonzero(body); loc = -np.ones(len(P), int); loc[idx] = np.arange(len(idx))
 E = set()
@@ -104,11 +125,11 @@ def rigid_parts(D, cp, w_data):
         else:
             Dp = np.broadcast_to(D[m].mean(0), D.shape).copy()
             if k.startswith('hand'):
-                # the fingertips reach where the photos' do (the hull's tip along the arm): the arm field alone
+                # the fingertips reach where the photos' do (TIPS): the arm field alone
                 # left the template hand a few cm short or long (luna-v1: wrist missing, fingertips extra)
                 sx = np.sign(X0[m, 0].mean())
                 tip_t = (sx * (X0[m, 0] + Dp[m, 0])).max()
-                tip_h = (sx * H[:, 0]).max()
+                tip_h = TIPS[int(sx)]
                 Dp[:, 0] += sx * (tip_h - tip_t)
                 # then turn the hand as one piece about its centre to lie in the hull's hand (palm direction,
                 # finger spread plane): weighted Kabsch to the hull's closest points
@@ -125,6 +146,7 @@ def rigid_parts(D, cp, w_data):
                     ang = np.degrees(np.arccos(np.clip((np.trace(R_) - 1) / 2, -1, 1)))
                     if ang < 35:
                         Dp = Dp + ((X0 + Dp - ca) @ R_.T + cb - (X0 + Dp))
+                        Dp[:, 0] += sx * (tip_h - (sx * (X0[m, 0] + Dp[m, 0])).max())      # (the hull's hand is short)
             if k.startswith('foot'):
                 # the feet stand on the floor: the leg field alone let a thin hull pull them 5 cm under it (R17;
                 # pre-bake check 'mesh on the floor')
@@ -208,6 +230,19 @@ for it, lam in enumerate((40, 20, 12, 8, 6, 6)):
 # outline moves along its normal (in the image plane) by that distance; the moves of all views are combined by
 # the same smooth solve as above (the level ring counting for more: silfit.py). Face, hands and feet keep their shape; only near-outline misses count (an
 # occluded rim lands deep inside the photo silhouette and is ignored).
+def with_hands(move, at, free, parts, weight, ring=0.02):
+    """the hands go up, down, forward and back with the wrists: the outline moves the forearm and not the hand, and left a
+    step of 5 mm where the two meet (ChatGPT avatar_001, 2.66.150). The fingertips keep their reach (no move along the arm)"""
+    move = move.copy()
+    for k, m in parts.items():
+        if k.startswith('hand'):
+            near = free & (cKDTree(at[m]).query(at)[0] < ring)
+            if near.any():
+                t = np.median(move[near], 0); t[0] = 0.0; b = weight[k][:, None]
+                move = (1 - b) * move + b * t
+    return move
+
+
 SIL_ITERS = 4
 if SIL_ITERS and os.path.exists(os.path.join(WORK, 'cams33.json')):
     import json as _json, cv2
@@ -225,31 +260,75 @@ if SIL_ITERS and os.path.exists(os.path.join(WORK, 'cams33.json')):
         Wd = sp.diags(np.where(has, 1.0, 0.0) + 1e-4)
         solve_ = factorized((Wd + 4.0 * LtL).tocsc())
         Dd = np.stack([solve_(Wd @ T_[:, k]) for k in range(3)], 1)
-        X = X + Dd * free[:, None]
+        X = X + with_hands(Dd * free[:, None], X0, free, PARTS, part_w)
         print('  silhouette refinement %d: %d rim vertices, mean move %.1f mm' % (it, has.sum(), 1000 * np.abs(T_[has]).sum(1).mean()))
+
+
+def soft(x, a, b):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def arm_axis(X, s, k, height, out=0.60):
+    """(x out along the arm, every vertex's offset from the arm's middle line in y and z); None without an arm"""
+    x = s * X[:, 0]; arm = (x > 0.20 * k) & (x < out * k) & (X[:, 1] > 0.70 * height + X[:, 1].min()); q = []
+    for a in np.arange(0.20, out, 0.02) * k:
+        w = X[arm & (x >= a) & (x < a + 0.02 * k)]
+        if len(w) > 5:
+            q.append([a + 0.01 * k, *((w[:, 1:].min(0) + w[:, 1:].max(0)) / 2)])
+    if len(q) < 4:
+        return None
+    q = np.array(q)
+    return x, X[:, 1:] - np.stack([np.polyval(np.polyfit(q[:, 0], q[:, j], 3), np.clip(x, 0.18 * k, out * k)) for j in (1, 2)], 1)
+
+
+def arm_widths_to(X, tris, cams, photos, height, most=0.15, rounds=2):
+    """the arms as thick as in the front and the back photo, slice by slice from the armpit to the wrist (within `most`). The
+    smooth solve above cannot follow them: elbows and forearms 2-7 % thin (2.66.150; the person: 「ChatGPT 的手粗度都調對了？」)"""
+    k = height / 1.65; at = np.arange(0.24, 0.60, 0.01) * k; level = [(n, c) for n, c in cams.items() if c.get('kind') == 'main' and round(c['phi']) % 180 == 0 and n in photos]
+    run = lambda col: (lambda i: np.nan if not len(i) else float(np.flatnonzero(np.diff(np.r_[i, i[-1] + 9]) > 1)[0] + 1))(np.flatnonzero(col))
+
+    def thick(mask, c, s):
+        sg = s if round(c['phi']) % 360 == 0 else -s
+        col = np.clip(np.round(c['cu'] + sg * c['s'] * at).astype(int), 0, mask.shape[1] - 1)
+        return np.array([run(mask[:, j]) for j in col])
+    g = np.ones(1)
+    for _ in range(rounds):
+        own = {}
+        for n, c in level:
+            u, v = camera_project(X, c); m = np.zeros(photos[n].shape, np.uint8)
+            for t in np.round(np.stack([u, v], 1)[tris]).astype(np.int32):
+                cv2.fillConvexPoly(m, t, 1)
+            own[n] = m > 0
+        for s in (1, -1):
+            r = [thick(photos[n], c, s) / thick(own[n], c, s) for n, c in level]; ax = arm_axis(X, s, k, height)
+            if not r or ax is None:
+                continue
+            g = np.nanmedian(np.array(r), 0); g = np.where(np.isfinite(g), np.clip(g, 1 - most, 1 + most), 1.0)
+            g = np.convolve(np.pad(g, 2, mode='edge'), [.1, .2, .4, .2, .1], 'valid'); x, off = ax
+            w = soft(x, 0.24 * k, 0.29 * k) * (1 - soft(x, 0.57 * k, 0.60 * k)) * (1 - soft(np.linalg.norm(off, axis=1), 0.075 * k, 0.11 * k))
+            X = X.copy(); X[:, 1:] += off * ((np.interp(x, at, g) - 1) * w)[:, None]
+        print('  arm widths: the photos over the model, median %.3f' % np.nanmedian(g))
+    return X
 
 
 def arm_roots(X, height, grow):
     """the upper arm fuller beside the chest, by up to `grow` of its radius, nothing at the elbow (the person, 2026-12-08:
     「可以把上臂靠近胸的地方弄粗一點，可以偏粗但又不會超標」). With the arms down the skin there lies between the chest's
     turn and the arm's and looks pinched. fit_report's arm check stays the limit (the upper arm within 5 % of the photo)"""
-    step = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
     X = X.copy(); k = height / 1.65
     for s in (1, -1):
-        x = s * X[:, 0]; arm = (x > 0.20 * k) & (x < 0.36 * k) & (X[:, 1] > 0.70 * height + X[:, 1].min()); q = []
-        for a in np.arange(0.20, 0.36, 0.02) * k:
-            w = X[arm & (x >= a) & (x < a + 0.02 * k)]
-            if len(w) > 5:
-                q.append([a + 0.01 * k, *((w[:, 1:].min(0) + w[:, 1:].max(0)) / 2)])
-        if len(q) < 4:
-            continue
-        q = np.array(q); c = np.stack([np.polyval(np.polyfit(q[:, 0], q[:, j], 1), x) for j in (1, 2)], 1)      # the arm's axis
-        r = X[:, 1:] - c; d = np.linalg.norm(r, axis=1); t = x - SHOULDER * height
-        X[:, 1:] += r * (grow * step(t, -0.01 * k, 0.05 * k) * (1 - step(t, 0.11 * k, 0.20 * k)) * (1 - step(d, 0.075 * k, 0.11 * k)))[:, None]
+        ax = arm_axis(X, s, k, height, 0.40)
+        if ax is not None:
+            x, r = ax; t = x - SHOULDER * height
+            X[:, 1:] += r * (grow * soft(t, -0.01 * k, 0.05 * k) * (1 - soft(t, 0.13 * k, 0.23 * k)) * (1 - soft(np.linalg.norm(r, axis=1), 0.075 * k, 0.11 * k)))[:, None]
     return X
 
 
-SHOULDER, ARM_ROOT = 0.094, 0.09          # the shoulder joint (share of the height: arm_length's); how much fuller
+SHOULDER, ARM_ROOT = 0.094, 0.063         # the shoulder joint (share of the height: arm_length's); how much fuller
+if SIL_ITERS and os.path.exists(os.path.join(WORK, 'cams33.json')):
+    from camera import project as camera_project
+    X = arm_widths_to(X, tri_, cams_, {n: sdfs[n] < 0 for n in sdfs}, float(H[:, 1].max() - H[:, 1].min()))
 X = arm_roots(X, float(H[:, 1].max() - H[:, 1].min()), ARM_ROOT)
 cp, dist, _, _ = closest(X)
 fold = (vnormals(X) * vnormals(X0)).sum(1) < 0
