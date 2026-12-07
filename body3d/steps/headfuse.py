@@ -33,6 +33,7 @@ sys.path.insert(0, HERE)
 import camera
 
 VS = 0.0025            # voxel, m
+HAIR_GAP = 0.010       # m: half the widest gap between the model's bun and her head that is filled (bridged)
 FADE = (0.03, 0.08)    # the landmark warp is whole up to 3 cm from the nearest landmark and gone at 8 cm
 SKIN_Y, SKIN_CR = 105, (135, 180)      # luma and red-difference of skin in the close-ups (YCrCb)
 HAIR_VOTE = 120        # neighbours on the carved surface that vote on hair or skin (about 9 mm around a point)
@@ -308,6 +309,16 @@ def solid(mesh, lo, n, samples=1500000):
     return ndi.binary_dilation(inside, iterations=1) | (S & ndi.binary_dilation(inside, iterations=2))
 
 
+def bridged(new, where, reach=HAIR_GAP):
+    """the voxels with the narrow gaps inside `where` closed: behind the ears a bun that stands off the nape left slits
+    one could see through from the side, and pale streaks of the scalp beside the ear (Gemini avatar_001 Release 0.10).
+    The photos show hair there. A gap up to twice `reach` wide is filled; the outside of a convex head does not move"""
+    r = reach / VS; p = int(np.ceil(r)) + 2; a = np.pad(new, p)
+    grown = ndi.distance_transform_edt(~a) <= r
+    closed = ndi.distance_transform_edt(grown) > r
+    return new | (closed[p:-p, p:-p, p:-p] & where)
+
+
 def hair_kept(new, wig, lo, n, samples=20000):
     """the share of the hair's surface that is part of the head kept (voxels new, box lo, n): under WIG_KEPT the hair
     has come off the head and been dropped with the smaller pieces"""
@@ -500,6 +511,7 @@ def fuse(work, photos, say=print, hair_fit=True):
     if wig is not None:
         new = solid(trimesh.util.concatenate([Ta, wig]), lo, n) | OT
         new = ndi.binary_closing(np.pad(new, 3), iterations=2)[3:-3, 3:-3, 3:-3]         # between the scalp and the hair
+        new = bridged(new, (zs < zear - BEHIND_EAR)[None, None, :])
     low = ys < ycut + NECK_KEEP
     new[:, low, :] = OH[:, low, :]
     new = ndi.binary_closing(new, iterations=1)
