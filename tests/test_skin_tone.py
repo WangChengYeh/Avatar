@@ -67,3 +67,15 @@ def test_a_chin_close_to_the_neck_cut_is_left_alone():
     c = np.concatenate([skin, chin]); X = np.concatenate([Xs, Xc]); before = c.copy()
     skin_tone.match(c, X, 1.38, TARGET, log=lambda *_: None, chin=1.41)
     assert np.abs(c[len(skin):] - before[len(skin):]).max() < 1.0
+
+
+def test_the_face_is_lifted_to_the_target_and_hair_is_left():
+    import numpy as np, skin_tone as st
+    n = 20000; r = np.random.default_rng(1)
+    X = np.c_[r.uniform(-.06, .06, n), r.uniform(1.46, 1.64, n), r.uniform(0.08, 0.083, n)]
+    c = np.tile(st.bgr_of(np.array([[63.0, 7.5, 14]])), (n, 1)).astype(np.float32); hair = X[:, 1] > 1.58
+    c[hair] = (30, 40, 60); strand = hair & (r.random(n) < 0.1); c[strand] = (100, 125, 150); before = c.copy()
+    st.match_face(c, X, 1.38, dict(L=71, a=8.4, b=16), chin=1.44)
+    L, a, b = np.median(st.lab_of(c[X[:, 1] < 1.56]), 0)
+    assert abs(L - 71) < 1 and abs(b - 16) < 0.5
+    assert np.abs(c - before)[X[:, 1] > 1.60].max() < 1
