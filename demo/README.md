@@ -2,15 +2,16 @@
 
 [返回 README](../README.md)
 
-成品的 rigged GLB 在 three.js 的 3D 空間裡，用它自己的骨架做 60 秒的動作，可以連聲音錄成影片。兩個 demo：
+成品的 rigged GLB 在 three.js 的 3D 空間裡，用它自己的骨架做 60 秒的動作，可以連聲音錄成影片。三個 demo：
 
 | demo | 頁面 | 程式 | 內容 |
 | --- | --- | --- | --- |
 | 瑜伽教練 demo | `yoga_coach.html` | `yoga_coach.js` | 攝影棚和瑜伽墊，人站在原地做瑜伽的動作，相機慢慢繞；聲音是柔和的背景音、頌缽和教練的口令 |
 | 瑜伽教練 demo（實景） | `yoga_gym.html` | `yoga_gym.js` | 同樣的動作和聲音，場景換成一間真實健身房的全景照（Poly Haven crossfit_gym，CC0）：照片同時是背景和光源，人在地上有影子。相機留在拍照的位置附近（離開那個點，近處的東西會被拉歪）。全景照要自己下載，見 [assets/env/README.md](assets/env/README.md) |
 | 運動選手 demo | `athlete.html` | `athlete.js` | 國際體操賽的場館，地板項目：會在地板上移動，有劈腿跳、單足旋轉、轉體跳；轉播的鏡頭和字卡；聲音是地板音樂、觀眾、掌聲和播報 |
+| 格鬥 demo | `fighter.html` | `fighter.js` | 老街的夜市，格鬥遊戲的側面鏡頭：連環踢、氣功、倒立迴旋踢、踩頭、昇天踢，對手是木人樁；血條、連擊數、招式名；聲音是鼓和古箏的音樂、打擊聲、喊招。人說的：「模仿快打旋風的春麗…使用相似的打法」：動作是自己寫的，沒有用遊戲的角色名、圖或音樂 |
 
-`index.html` 是兩個 demo 的入口。
+`index.html` 是 demo 的入口。
 
 **GLB、錄出來的畫面、聲音檔和 mp4 不在 repo 裡**（人在 2026-12-02 定的：「Repo 不放GLB 也不放mp4」）：它們帶著人物的樣子，repo 是公開的。GLB 怎麼放見 [assets/README.md](assets/README.md)。
 
@@ -47,6 +48,7 @@ three.js 0.170 是頁面執行時從 jsdelivr 載入的，要連網。網址加 
 
     python3 demo/make_audio.py yoga demo/audio/yoga.wav
     python3 demo/make_audio.py athlete demo/audio/athlete.wav
+    python3 demo/make_audio.py fighter demo/audio/fighter.wav
 
 ## 合成 mp4（60 秒、1280×720、30 fps）
 

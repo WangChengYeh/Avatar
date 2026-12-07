@@ -270,7 +270,7 @@ def test_a_release_is_put_together_with_its_number_in_every_name(tmp_path):
     names = sorted(os.listdir(dest)); assert all(n.startswith('gemini_avatar_001_release_0.3_') for n in names), names
     assert {n.split('release_0.3_')[1] for n in names} == {'rigged.glb', 'rigged_lit.glb', 'preview.jpg', 'arms_down.jpg', 'QUALITY.md', 'README.md', 'REVIEW.md', 'head_compare.jpg'}
     assert open(os.path.join(dest, 'gemini_avatar_001_release_0.3_rigged.glb'), 'rb').read() == b'glTFx_avatar_001_rigged.glb'      # the unlit one, not the lit
-    assert {f for f, _ in missing} == {'poses.jpg', 'yoga_coach_demo.mp4', 'athlete_demo.mp4', 'body_compare.jpg'}
+    assert {f for f, _ in missing} == {'poses.jpg', 'yoga_coach_demo.mp4', 'athlete_demo.mp4', 'fighter_demo.mp4', 'body_compare.jpg'}
     text = open(os.path.join(dest, 'gemini_avatar_001_release_0.3_README.md'), encoding='utf-8').read()
     assert '門檻 80 分：達到' in text and '破圖（九個瑜伽姿勢）：沒有' in text and 'yoga_coach_demo.mp4`：沒有做（--no-demos）' in text and 'body3d 2.54.0' in text
     # torn in a pose: 100 points and still not a 0.3; the same result is a 0.2
