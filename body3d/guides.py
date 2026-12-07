@@ -1873,6 +1873,9 @@ def guide_tilted(P, name, L, hull):
     return im, 'bound'
 
 
+# the expression, one sentence for every photo and every image handed with it (the person, 2026-12-07: 「這種描述應該全部的
+# input text 同一？露齒的笑」). It names no other photo: "as in the front photo" left the closed mouth of a handed photo to choose
+SMILE = ('露齒的微笑，看得到上排牙齒；33 張照片都是同一個表情。', 'a smile showing the upper teeth, the same in all 33 photos.')
 SAY = {
     'curves': '衣服的輪廓用一排很小的紅點標出來（比青色的點密）。這些點是這個人物模型上固定的一組 3D 點，從正面、背面、左側面、右側面的衣服圖找出來的：衣服貼著皮膚的邊上有點，衣服外面只有背景的地方沒有點。每一張輪廓圖都是同一組點從這個角度看。衣服的邊要通過這些點。',
     'model_outline': '青色的一排小點是模型從這個角度看的輪廓：身體的外形照它。',
@@ -2007,7 +2010,7 @@ SAY = {
              '4. 相機：在離人固定距離的圓上繞著人走，遠到沒有透視變形（正交投影）。動的只有相機，光不跟著相機轉。\n'
              '5. 這一張：{camera}\n'
              '6. 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾；耳朵上什麼都沒有。\n'
-             '7. 表情：和正面照一樣，露齒的微笑，看得到上排牙齒。\n\n'
+             '7. 表情：' + SMILE[0] + '\n\n'
              '（One of 33 photos of the same studio shoot. Nothing in the studio moves except the camera. The person stands '
              'still in a T-pose on the turntable axis at the centre. The studio walls, ceiling and floor are fixed soft '
              'lights, lighting evenly from every direction: no side brighter than the other, no highlights, no cast '
@@ -2015,7 +2018,7 @@ SAY = {
              'clothing brightness from every direction; no lamp in the picture. Brightness: {bright_en} The camera '
              'circles the person at a fixed distance, orthographic, no perspective; the light does not follow the '
              'camera. This photo: {camera_en} Do not add any accessory: no earbuds, earrings, necklace, watch or hair '
-             'ornament; nothing on the ears. Expression: as in the front photo, a smile showing the upper teeth.）',
+             'ornament; nothing on the ears. Expression: ' + SMILE[1] + '）',
     # the brightness as numbers (the user, 2026-12-02: "亮度要定義！"): "medium, soft" is not a definition. The front
     # photo has nothing to be compared with, so it is told the ends of the scale and the two halves; every later photo
     # is told the front photo is the measure, by the number the program checks it with (gate1.BALANCE_FAIL, 25 / 255)
@@ -2115,7 +2118,7 @@ USES_EN = [
     ('同角度的頭部放大圖（之前畫好的）', "the close-up of the head from the same angle (drawn before): only this person's face, skin, "
      'hair colour and strands as in it; it is an enlarged head: not its framing, size or camera; the whole body follows the base image'),
     ('同角度的全身照（最接近的、之前畫好的圖）', 'the full-body photo of the same angle (the nearest drawing made before): '
-     "this person's face, skin, hair colour and strands at this angle as in it, but not its mouth: the smile showing the upper teeth is the front photo\'s; it is a full-body photo: not its framing or "
+     "this person's face, skin, hair colour and strands at this angle as in it; it is a full-body photo: not its framing or "
      'size, those follow the base image (draw the head only)'),
     ('同一個俯仰角、最接近的角度', 'a photo from the same tilt, the nearest angle already drawn: how she looks from this height, the skin, '
      'the colour and fabric of the clothes as in it; not its turn, place or size: those follow the base image'),
@@ -2238,10 +2241,10 @@ LINES_EN = ('Lines: only image 1 (the model picture) sets the lines. The outline
 LINES_FIRST = ('它決定線條：人物、頭、頭髮和髮髻的外輪廓、衣服的邊都和它 100% 一樣，一條線都不差：不畫小、不畫大、不移動。',
                'It sets the lines: the outline of the person, of the head, the hair and the bun, and the edges of the clothes '
                'match it 100 %, line for line: not smaller, not larger, not moved.')
-LINES_OTHER = ('它不決定任何線條和形狀：只拿它的臉、膚色、髮色和髮絲、衣服的顏色和布料；它的頭髮、髮髻、身體或衣服的形狀、大小、位置和第一張不一樣時，照第一張。',
+LINES_OTHER = ('它不決定任何線條和形狀：只拿它的臉、膚色、髮色和髮絲、衣服的顏色和布料；它的頭髮、髮髻、身體或衣服的形狀、大小、位置和第一張不一樣時，照第一張。它的嘴不照：表情是' + SMILE[0],
                'It sets no line and no shape: take from it only the face, skin, hair colour and strands, and the colour and '
                'fabric of the clothes; where its hair, bun, body or clothes have another shape, size or place than the first '
-               'image, follow the first image.')
+               'image, follow the first image. Not its mouth; the expression: ' + SMILE[1])
 
 
 def model_first(images):
@@ -3364,7 +3367,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             # then the full-body photo of the same angle and the frontal close-up (the person: 「放大圖：全身圖+正面放大圖」)
                             full_ = os.path.join(os.path.abspath(photos), FULL[int(n[5:8])] + '.jpg')
                             if os.path.isfile(full_):
-                                hand[n].insert(1, (full_, '同角度的全身照（最接近的、之前畫好的圖）：這個人在這個角度的臉、膚色、髮色和髮絲照它；嘴的表情不照它，照正面照（露齒的微笑）；'
+                                hand[n].insert(1, (full_, '同角度的全身照（最接近的、之前畫好的圖）：這個人在這個角度的臉、膚色、髮色和髮絲照它；'
                                                           '它是全身照，構圖和大小不要照它，照底圖（只畫頭）'))
                             seen_ = set(); hand[n] = [h for h in hand[n] if not (h[0] in seen_ or seen_.add(h[0]))]
                             hand[n] = [h for h in hand[n] if os.path.basename(h[0]) not in ('head_000deg.jpg',) or n != 'head_000deg']

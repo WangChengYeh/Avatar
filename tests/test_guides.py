@@ -1185,6 +1185,7 @@ def test_from_four_photos_on_the_diagonals_are_drawn_on_the_photos_laid_on_the_m
     # the person, 2026-12-06: 「所以就是修45 / 315 全身要露牙，還有放大4倍照」: the front photos smile with their teeth,
     # 45° and 315° were drawn with a closed mouth, and the one face of the GLB is painted from both
     assert '露齒的微笑' in said and 'a smile showing the upper teeth' in said
+    assert said.count('smile') == said.count(g.SMILE[1]) and said.count('露齒') == said.count(g.SMILE[0])     # one wording
     guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), g.FULL[45] + '_guide.png'))
     hers = np.abs(guide.astype(int) - (90, 110, 150)).sum(2) < 40          # the colour the four 'photos' were painted in
     assert hers.sum() > 20000                                             # a figure in her colours, not lines on white
