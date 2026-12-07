@@ -4,7 +4,7 @@
 
 **技術報告（踩過的雷，每個難題一篇，含理論與量測）：<https://wangchengyeh.github.io/Avatar/>**
 
-**找檔案先看[重要檔案清單](docs/File-List.md)**：SOP、程式入口、每一輪的結果包、各 avatar 目前的狀態。
+**找檔案先看[重要檔案清單](docs/File-List.md)**：SOP、程式入口、每一輪的結果包。各 avatar 的狀態在[交接清單](docs/Handoff.md)。
 
 ## 快速開始
 
@@ -73,12 +73,12 @@ python -m pytest -q --photos=./photos
 - **和執行者之間的往來**（求救、回報、回覆）：雲端硬碟上那個 avatar 的 `message/`。對照圖、渲染、人物照片只能放雲端硬碟；這個 repo 是公開的，照片和雲端硬碟的連結都不放，只寫路徑。
 - **道理和量測**：對應的[技術報告](https://wangchengyeh.github.io/Avatar/)。
 
-2026-11-30 以前是一輪一個 GitHub Issue（範例見 [耳部重影的分析、試修與驗收 #17](https://github.com/WangChengYeh/Avatar/issues/17)），舊的留著當紀錄。下列步驟背後的理由見 [Loop engineering 的理論基礎](docs/Loop-Engineering-Theory.md)：人物是不動的虛擬人物，任何兩張圖對不上，不是 AI 畫錯就是程式估錯。
+下列步驟背後的理由見 [Loop engineering 的理論基礎](docs/Loop-Engineering-Theory.md)：人物是不動的虛擬人物，任何兩張圖對不上，不是 AI 畫錯就是程式估錯。
 
 1. **比對 Three.js 與原圖。** 在 Three.js 載入目前的 GLB，輸出正面 0°、左側面 90°、背面 180°，有疑點時加上 45°／315° 或局部放大圖。把模型擺到與原圖相同的姿勢（例如 T-pose），配對角度、相機投影和尺度，再對照同角度的全身照及頭部放大圖。用疊圖和局部放大標出問題位置，記錄角度、部位、量測值及門檻。可依問題量測五官距離、輪廓偏移、亮度差 P90 或肩臂變形。另以 Yoga2 實際站姿和動作確認使用時的外觀。
 2. **找出差異最早出現在哪一步。** 先比對原圖之間的同角度全身照與頭部放大圖，再看不同角度回投到同一視角後的結果。若原圖已有五官比例、輪廓、色澤或亮度差異，走第 3 步。若原圖一致，以同一組照片逐步核對相機對齊、網格、UV 與貼圖烘焙、骨架權重、GLB 匯出與 Three.js 載入後的結果；修正最早出現差異的步驟，並加入能重現問題的檢查。若兩邊都有問題，分別修正及驗證。
 3. **原圖有問題時，先改 checker，再修圖。** 把規則加到可單獨使用的 [`check_turnaround.py`](body3d/check_turnaround.py)，並先用未修正的照片重跑。如果原圖原本 PASS，先確認新版 checker 能在正確角度和部位報出目標問題。再修照片，用相同指令、門檻和比對條件重跑，確認該項由 FAIL 轉為 PASS，再確認其他角度及既有規則沒有新增 FAIL。保留修圖前後的數值、疊圖與檢查報告。
-4. **重新生成 GLB 並回到 Three.js 驗收。** 用修正後的 33 張照片和最新版腳本，從頭在新的輸出目錄重建（完美合成照片四個階段的成果都是好的，#28）。確認 GLB 驗證通過，再用第 1 步的相同設定輸出三視圖，重測原本失敗的部位和 KPI。涉及肩臂時，另測站姿與抬手，確認貼圖和網格在動作中也符合預期。本輪試修時若仍超出門檻，在同一個 Issue 回到第 2 步繼續排查。
+4. **重新生成 GLB 並回到 Three.js 驗收。** 用修正後的 33 張照片和最新版腳本，從頭在新的輸出目錄重建（完美合成照片四個階段的成果都是好的，#28）。確認 GLB 驗證通過，再用第 1 步的相同設定輸出三視圖，重測原本失敗的部位和 KPI。涉及肩臂時，另測站姿與抬手，確認貼圖和網格在動作中也符合預期。本輪試修時若仍超出門檻，回到第 2 步繼續排查。
 
 修圖從水平主環開始，先驗證 T-pose、人物比例、相機構圖，以及全身和同角度頭部放大圖。等核心穩定後再修 30° 俯角、−20° 仰角與俯視。每次仍跑完整 33 張並記錄外圍差異。亮度驗收比較回投後共同可見的同一表面，畫面左右亮差和全圖膚色只供複核。
 
@@ -91,7 +91,7 @@ python body3d/verify_glb.py ./output-next/body_rigged.glb --expect-unlit
 
 ### 跑 33 張原圖的同姿勢對照
 
-在 repo 根目錄使用 Node.js 20 以上執行 [`scripts/compare_turnaround.mjs`](scripts/compare_turnaround.mjs)。腳本以 Three.js 載入無光照 GLB，使用 `cams33.json` 裡每張原圖的正交或透視相機投影。主環、俯角、仰角與頂視保留 T-pose，頭部放大圖只將手臂放下，保持頭部、軀幹及世界座標固定。圖像以軟體光柵化輸出。 有原始拍攝或生成的可重現相機設定時，優先將視角、投影、焦距或正交尺度及構圖寫入相機表。若手上只有影像，在 Issue 標明使用的是估計校準參數。
+在 repo 根目錄使用 Node.js 20 以上執行 [`scripts/compare_turnaround.mjs`](scripts/compare_turnaround.mjs)。腳本以 Three.js 載入無光照 GLB，使用 `cams33.json` 裡每張原圖的正交或透視相機投影。主環、俯角、仰角與頂視保留 T-pose，頭部放大圖只將手臂放下，保持頭部、軀幹及世界座標固定。圖像以軟體光柵化輸出。 有原始拍攝或生成的可重現相機設定時，優先將視角、投影、焦距或正交尺度及構圖寫入相機表。若手上只有影像，在紀錄裡標明使用的是估計校準參數。
 
 ```sh
 npm install --no-save --package-lock=false three@0.180.0 sharp
@@ -110,14 +110,16 @@ node scripts/compare_turnaround.mjs --photos ./photos \
 
 - [技術報告](https://wangchengyeh.github.io/Avatar/) · 每個難題一篇（目前 13 篇；第 13 篇是人、Claude、執行者怎麼說話；第 12 篇是全部檢查項目和門檻的總表）：原先的做法、遇到的問題、新的做法、結果、還沒解決的部分（原始檔在 `docs/papers/`）
 - [三方怎麼說話](docs/Communication.md) · 人、Claude、執行者之間的三條線：指令檔、雲端硬碟的訊息、控制台，各怎麼用
-- [交接清單](docs/Handoff.md) · 還沒做完的事（每個新的 Claude session 先讀）
-- [重要檔案清單](docs/File-List.md) · 要讀哪些文件、程式入口、每一輪產生的檔案、各 avatar 目前的狀態與交接清單
+- [交接清單](docs/Handoff.md) · 各 avatar 現在的狀態、還沒做完的事（每個新的 Claude session 先讀）
+- [重要檔案清單](docs/File-List.md) · 要讀哪些文件、程式入口、每一輪產生的檔案
 - [AI agent 建置說明書](docs/Agent-Setup.md) · 從 GitHub 抓下來，要準備什麼、改哪裡、怎麼啟動負責人和執行者，才能重現整套流程
 - [兩個 demo：瑜伽教練、運動選手](demo/README.md) · three.js 的 3D 空間裡，成品的 GLB 用自己的骨架做 60 秒的動作，可以連聲音一格一格錄成影片（GLB 和 mp4 不在 repo 裡）
-- [執行者 runbook](docs/Agent-Runbook.md) · ChatGPT／Gemini 反覆跑 `body3d/next_step.py`、照它說的做，只有 DONE 才停（REVIEW：正面照等 Claude 複核；STOP：5 輪還沒交付，等 Claude 看要不要繼續；等 Claude 時跑 `--wait`，程式自己等）；結果用 Google Drive 連結器放到雲端硬碟 `avatar/`
+- [執行者 runbook](docs/Agent-Runbook.md) · ChatGPT／Gemini 反覆跑 `body3d/next_step.py`、照它說的做，只有 DONE 才停；結果用 Google Drive 連結器放到雲端硬碟 `avatar/`
 - [專案迴圈](docs/Project-Loop.md) · 三個 AI agent：Claude 維護 SOP 與程式、經 GitHub 交付與 review；ChatGPT、Gemini 照 SOP 各開發一個 avatar；處理不掉就在雲端硬碟放一則訊息給 Claude
 - [未通過時的診斷 SOP 與診斷樹](docs/Diagnosis-Tree.md) · 每一個未通過項目問到原因；多個 FAIL 時前面階段、信心高的先修；在所屬階段補檢查再修；照片叫 AI 修圖（含 R14 實例）
 - [標準作業流程（SOP）](docs/SOP.md) · 每個階段的成果（好／_FAIL）、四道關卡、PASS／WARN／FAIL 怎麼處理、交付條件
 - [流程與驗收](docs/Workflow-and-Validation.md) · 輸入規格、重跑步驟、照片與 GLB 檢查、回投 KPI
 - [Loop engineering 的理論基礎](docs/Loop-Engineering-Theory.md) · 為什麼要先改 checker、以原圖為錨、找最早出現差異的步驟；照片對不上時每個部位誰說了算
+- [發行版的品質分數](docs/Release-Quality.md) · 分數怎麼算、每一號的門檻、已經發的
+- [每一條檢查的清單](docs/Checks.md) · 由程式從 `body3d/checks.json` 產生
 - [版本與量測紀錄](CHANGELOG.md) · 重要修正、實測範圍和歷史限制

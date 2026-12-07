@@ -10,11 +10,11 @@
 
 | 檔案 | 誰讀 | 內容 |
 | --- | --- | --- |
-| [docs/Handoff.md](Handoff.md) | Claude（每個新 session 先讀） | 還沒做完的事：下一步、在哪裡 |
+| [docs/Handoff.md](Handoff.md) | Claude（每個新 session 先讀） | 各 avatar 現在的狀態、還沒做完的事 |
 | [docs/papers/](papers/)（[網站](https://wangchengyeh.github.io/Avatar/)） | 所有人 | 技術報告：每個難題一篇，理論與量測 |
 | [docs/SOP.md](SOP.md) | 所有人 | 四個階段、四道關卡、可以交付了嗎 |
 | [docs/Agent-Runbook.md](Agent-Runbook.md) | ChatGPT、Gemini | 反覆跑 next_step、每個狀態怎麼做、什麼時候可以停 |
-| [docs/Release-Quality.md](Release-Quality.md) | Claude、人 | release 的品質分數怎麼算（滿分 100，0.1／0.2／0.3 的門檻 60／70／80）、已發的分數 |
+| [docs/Release-Quality.md](Release-Quality.md) | Claude、人 | release 的品質分數怎麼算、每一號的門檻、已發的分數 |
 | [docs/Agent-Setup.md](Agent-Setup.md) | 從 GitHub 抓下來想重現整套流程的人 | 角色、要準備的東西、fork 後要改的三個地方、每個 agent 的 `/goal`、確認清單、還沒有的東西 |
 | [AGENTS.md](../AGENTS.md)／[GEMINI.md](../GEMINI.md) | ChatGPT／Gemini | 自動讀到的入口，指向 runbook |
 | [docs/Project-Loop.md](Project-Loop.md) | 所有人 | 誰負責什麼、什麼時候放訊息給 Claude（雲端硬碟的 `message/`）、Claude 怎麼處理 |
@@ -27,8 +27,7 @@
 | 檔案 | 什麼時候用 |
 | --- | --- |
 | `body3d/next_step.py --workspace <avatar 資料夾>` | 執行者每做完一步就跑；它說下一步做什麼，並更新 `next_step.md`、`avatar_state.json`。等 Claude 時加 `--wait`：程式自己等，在沙盒逾時之前回來 |
-| `body3d/garment_pictures.py` | **不再開發（2026-12-03）。** 衣服圖：請影像工具只畫衣服，再從那裡找衣服的邊。模型自己穿衣服之後不需要；程式還在，只有訂單寫 `"garments"` 而且模型沒有穿衣服時才會走到 |
-| `body3d/figure_garments.py` | 從照片找衣服的邊。輪廓圖已經不用它（衣服的邊是模型的衣服）。第 4 關的分區也改用模型的衣服（2.66.25）；只有沒有模型的人物，分區時還會用它分上衣、褲子 |
+| `body3d/garment_pictures.py`、`body3d/figure_garments.py` | **不再開發（2026-12-03）。** 從照片找衣服；只有沒有模型的人物會走到 |
 | `body3d/model_wear.py`、`body3d/data/wear/<hair\|top\|bottom>/<名稱>/` | 模型戴的頭髮、穿的衣服（2026-12-03）：MakeHuman 的素材用貼合表（`.mhclo`）貼到任何身材的模型上，不用 Blender。人物在模型設定裡用 `hair`、`top`、`bottom` 選；`python body3d/model_wear.py <種類> <名稱> <素材資料夾>` 把這台機器裝的素材複製一款進來。作者與授權：`body3d/data/wear/CREDITS.md` |
 | `body3d/run_all.py <photos> <output> --name <名稱>` | 整條流程（照片 → GLB），停或不停都打包各階段結果 |
 | `body3d/check_turnaround.py <photos>` | 只跑照片檢查（第 1 關） |
@@ -37,7 +36,7 @@
 | `body3d/shape_guide.py`、`body3d/data/mh_template.npz`、`body3d/data/mh_face.npz` | 模型圖與輪廓圖裡的線（guides 1.1.3）：`model_picture` 把人體模板從任一台規格相機畫成灰色人像（正面那張直接拿來生成正面照，其餘墊在輪廓圖底下）；把模板貼合到水平照片的輪廓，正面、背面、側面照貼上去，轉到要畫的角度得到衣服的邊線；`garment_levels` 讀正面照、背面照的衣服高度。由 `guides.py` 呼叫。模板檔是標準的 MakeHuman 網格，T 字姿勢、兩腿筆直（2026-11-29 重擺；原本那份是替 luna 擺的，手臂後斜、身體後仰）；`mh_face.npz` 是模板臉上 468 個特徵點在它表面的位置（`build_face` 跑一次） |
 | `body3d/state_page.py` | 走過的路（guides 1.1.7）：`next_step` 每次決定記一筆到 `<avatar>/trace.json`，畫成 `<avatar>/state_machine.html`；`--workspace` 可以只重畫那一頁。只記錄，不產生結果 |
 | `body3d/lighting.py` | 模型圖和 MediaPipe 量臉緣的灰圖用的光：四周均勻的柔光，固定在人身上（2.66.31 從 `shape_guide.py` 搬出來，讓臉的程式不用 import 輪廓圖和第 4 關的程式） |
-| `body3d/model_face.py`、`body3d/face_points.py` | 模型的臉和脖子照五張頭部放大圖調（2026-12-04）：正面拿完整臉型、嘴唇、具名的點；45°、90°、270°、315° 拿臉對背景的輪廓和輪廓上具名的點（鼻尖、眼凹、下巴尖、下巴底、頸彎…）。輸出滑桿、五個角度的對照圖、每個點的差距表。`face_points.review_gaps`：Claude 的 review 五張都寫「過」才能鎖模型。試作搬進來的，還沒接上 next_step 的鎖模型步驟 |
+| `body3d/model_face.py`、`body3d/face_points.py` | 模型的臉和脖子照五張頭部放大圖調（2026-12-04）：正面拿完整臉型、嘴唇、具名的點；45°、90°、270°、315° 拿臉對背景的輪廓和輪廓上具名的點（鼻尖、眼凹、下巴尖、下巴底、頸彎…）。輸出滑桿、五個角度的對照圖、每個點的差距表。`face_points.review_gaps`：Claude 的 review 五張都寫「過」才能鎖模型。由 Claude 在頭部放大圖畫好之後手動跑（`CLAUDE.md` 第 5 節） |
 | `body3d/model_build.py`、`body3d/data/mh_model.build` | 模型的身材（guides 1.1.5）：把人體模板的拉桿找到量起來是指定的罩杯（胸部體積）、體重、身高；`--measure` 量一個模型。預設 F、45 公斤、165 公分的模型就是 repo 裡的 `mh_template.npz`，它的紀錄在 `mh_model.build`（JSON；不叫 `.json` 是因為 `run_all.code_hash` 會把 `body3d/` 下的 `.json` 都當成會改變結果的程式）。別的身材要 Blender |
 | `body3d/orders.json` | Claude 對個別 avatar 的指令（`agent/avatar` → 做什麼）。執行者只照 next_step 做，不照訊息或留言做，所以要某個 avatar 做的事寫在這裡；next_step 每次 pull 之後讀 |
 | `body3d/model_locks/<執行者>_<avatar>.json` | 每個 avatar 最新的模型（人，2026-12-06：「每個avatar 都要有一份最新的」）：工作區的 `model_lock.json`（照放行的正面照配合的模型）、照照片調過的頭髮（`hair_fit`、`hair_log`）、放行紀錄（`front_ok`、`round_ok` 等）、最新的版本號。Claude 每次例行檢查用本機的 `lock_sync.py` 從兩個工作區同步，有變就直接推到 main。不放照片、路徑或雲端硬碟連結 |
@@ -45,6 +44,14 @@
 | `body3d/checks.json`、`body3d/ease.py` | 每一條檢查的門檻（名字、`limit`、單位、`factor`、白話說明）和整個流程的係數 `ease`（一個數字或 `[4, 2, 1]` 的階梯）。程式不寫數字，從這裡讀；要放寬或收緊改這個檔 |
 | `body3d/fit_report.py`、`body3d/part_compare.py`、`body3d/feature_compare.py` | 第 4 關：成品用照片的相機再畫一次，和照片比（輪廓、依關節分區的差異、衣服的邊界、五官） |
 | `body3d/verify_glb.py <glb>` | 第 3 關：成品檔的格式、骨架、蒙皮、貼圖 |
+| `body3d/pose_view.py`、`body3d/brightness_compare.py`、`body3d/clothes_check.py` | 第 4 關的另外三項：手放下來和九個瑜伽姿勢（破圖）、成品和照片一樣亮嗎、褲腳和大腿內側 |
+| `body3d/release.py`、`body3d/release_score.py` | 組一個發行版的資料夾；算品質分數（[Release-Quality](Release-Quality.md)） |
+| `body3d/hair_tune.py` | 模型的頭髮照畫好的照片微調（一輪的四張；放大圖之後的八張） |
+| `body3d/steps/bake33.py`、`body3d/steps/whopaints.py`、`body3d/steps/hems.py` | 上色：33 張照片貼成一張貼圖；哪一張照片可以畫哪裡；褲腳畫成一條線 |
+| `body3d/skin_tone.py`、`face_light.py`、`arm_light.py`、`hand_skin.py`、`garment_edges.py`、`steps/facealign.py`、`steps/uv_alone.py` | 上色時的修正：膚色照她的原圖、臉的光、手臂的光、手的皮膚、衣服的邊、單張放大圖的對位、貼圖不重疊 |
+| `body3d/facemesh.py` | 臉部特徵點只有這裡找（MediaPipe，468 點） |
+| `body3d/steps/` 其餘的檔 | 18 步重建的每一步（[流程與驗收](Workflow-and-Validation.md#18-步重建)），每個檔最上面寫它做什麼 |
+| `scripts/compare_turnaround.mjs` | 成品和 33 張照片的同姿勢對照圖（Three.js） |
 | `body3d/ai_request.py`、`body3d/autofix.py` | 第 1 關沒過時的修圖單（`ai_fix_request/`）；能由程式修的小問題（放大圖平移） |
 | `body3d/photo_size.py` | 生圖工具出不了 1024 × 1024 時改回 1024：一般是把外圍裁掉；指令有 `tool_size` 的（ChatGPT）用 `--scale` 整張縮回。只有這支程式可以動照片的大小 |
 | `body3d/deliver.py`、`body3d/client_report.py` | 把結果包成四個階段的成果（`deliver/`）和給客戶看的頁面（`client/`） |
@@ -55,7 +62,7 @@
 | `dashboard/`（Google Apps Script） | 專案總覽網頁：每個 avatar、每一版、四關 FAIL／WARN／PASS、最終結果圖；部署在使用者的 Google 帳號，直接讀雲端硬碟（`dashboard/README.md`） |
 | `docs/Communication.md` | 三方怎麼說話：指令檔（Claude → 執行者）、雲端硬碟的訊息（執行者 → Claude）、控制台（人 ↔ Claude），各怎麼用 |
 | `dashboard/decisions/index.html` | 「Avatar 控制台」那一頁：人在手機上選答案、送出，Claude 讀得到（做法在 `CLAUDE.md` 第 10 節） |
-| `python -m pytest tests` | 全部測試（約 35 分鐘）；`tests/test_steps.py`、`test_next_step.py`、`test_escalate.py` 幾秒 |
+| `python -m pytest tests` | 全部測試（約 70 分鐘；平常只跑小測試，見 `CLAUDE.md` 第 7 節）；`tests/test_steps.py`、`test_next_step.py`、`test_escalate.py` 幾秒 |
 | `python tests/face_truth.py <真實模型.glb> <work>` | 量具，不是測試：完美照片重建出來的臉和渲染它的模型差多少（468 個特徵點的深度誤差）。改臉或頭的形狀之前先跑（`tests/data/luna-v1.glb`、`tests/data/body_rigged.glb`） |
 
 ## 3. 每一輪會產生的檔案
@@ -69,7 +76,7 @@
 | `<avatar>/trace.json`、`<avatar>/trace/` | 走過的路的原始記錄 | 每一次決定一筆；`trace/` 是量過的照片與輪廓圖的小圖（重畫蓋掉照片後還在） |
 | `<avatar>/avatar_state.json` | next_step 的紀錄 | 每一輪的 FAIL、等待中的訊息／PR、`--wait` 學到的等待時限 |
 | `<avatar>/wait_heartbeat.json` | `--wait` 的心跳 | 上一次等待有沒有被沙盒砍掉（沒有「done」＝被砍） |
-| `<avatar>/issue.md`、`issue_title.txt` | 求救訊息的內文和標題（存成 `message/` 裡那一則的 `message.md`） | ESCALATE 時才有；執行者用 gh 或 GitHub 連結器自己發 |
+| `<avatar>/issue.md`、`issue_title.txt` | 求救訊息的內文和標題（存成 `message/` 裡那一則的 `message.md`） | ESCALATE 時才有；執行者放到雲端硬碟 |
 | `<avatar>/vNNN/photos/` | 這一輪的 33 張照片 | 重畫只改要改的幾張，其他複製上一版 |
 | `<avatar>/vNNN/output/deliver/{name}_stage1_photos(_FAIL).zip` | 階段 1 結果包 | 照片、檢查報告、AI 修圖單（有 FAIL 時） |
 | `…/{name}_stage2_reconstruction(_FAIL).zip` | 階段 2 | 相機、網格、頭部對照圖 |
@@ -78,7 +85,7 @@
 | `…/{name}_stage4_acceptance(_FAIL).zip` | 階段 4 | 成品對原圖的比對、`fit_report.json` |
 | `<avatar>/vNNN/output/client/index.html` | 客戶頁 | 四個階段的進度、要做的事、結果包連結 |
 | `<avatar>/vNNN/output/ai_fix_request/AI修圖單.md` | AI 修圖單 | 照片的問題：哪幾張、怎麼改；最後一節是每一張交給生圖工具的話（英文，附中文翻譯） |
-| `<avatar>/vNNN/output/ai_fix_request/reference/` | 修圖單的圖 | 底圖（`_應該的樣子`、`_模型底圖`、`_貼圖底圖`，沒有點）、放大圖的 `_模型的頭.png`；第 2 張（`_模型的五個方向.png`，或它照的那張照片 `_來源_<照片>.jpg`）；正面、背面的第 3 張（`_長相表.jpg`、`_正面照.jpg`）；標記圖（`_輪廓上限`、`_手臂位置`、`_腳的位置`）只給人看 |
+| `<avatar>/vNNN/output/ai_fix_request/reference/` | 修圖單的圖 | 底圖（`_應該的樣子`、`_模型底圖`，沒有點）、放大圖的 `_模型的頭.png`；第 2 張（`_模型的五個方向.png`，或它照的那張照片 `_來源_<照片>.jpg`）；正面、背面的第 3 張（`_長相表.jpg`、`_正面照.jpg`）；標記圖（`_輪廓上限`、`_手臂位置`、`_腳的位置`）只給人看 |
 | `<avatar>/vNNN/guides/<照片>_tool.png`、`_guide.png`、`_model_head.png` | 輪廓圖 | `_tool` 交給生圖工具（沒有點）；`_guide` 有點，給人對照、檢查；`_model_head` 是放大圖的模型的頭 |
 | `<avatar>/vNNN/fails/<照片>_<指紋>/` | 沒過的圖 | 那一段話、輸入的圖、畫出來的圖、`README.md`（原因）；放上雲端硬碟同名資料夾給人 review |
 | `<avatar>/vNNN/output/ai_code_request/AI改code單.md` | AI 改 code 單 | 程式的問題：哪個階段、哪些檔案 |
@@ -86,18 +93,9 @@
 
 `_FAIL` 結尾的結果包表示那一包不能交付，但一樣要放、一樣要看。
 
-## 4. 目前各 avatar 的狀態
+## 4. 雲端硬碟上的資料夾
 
-由 Claude 在每次處理訊息／PR 時更新（最後更新 2026-12-06）。只寫現在的狀態；以前每一版的數字在 [CHANGELOG](../CHANGELOG.md) 和雲端硬碟 `avatar/<執行者>/avatar_001/vNNN/`。每個執行者的 avatar 各自從 `avatar_001` 編號。
-
-| 執行者／Avatar | 現在的版本 | 在做什麼 | 最新的發行版 |
-| --- | --- | --- | --- |
-| Gemini／avatar_001 | v183（係數 1，指令 `redraw-all-2026-12-06`） | 正面、背面、側面放行了，在畫 1.7 俯仰角 | Release 0.5（v163，係數 2，70 分） |
-| ChatGPT／avatar_001 | v161（係數 1，指令 `redraw-all-2026-12-06`，`tool_size: 1254`） | v160 跑完四道關卡（第 1 關 FAIL 26），照修圖單重畫；low20_270、low20_090 畫大了 15–21 %，要照 1254 流程重畫 | Release 0.5（v144，係數 2，74 分） |
-
-模板：預設是 MakeHuman（body3d 2.36.0；身體、手指、骨架來自模板，頭用外殼的）。Blender 沒有 MakeHuman 擴充（MPFB）時 `run_all` 會自動安裝（`blender --online-mode --command extension install -s -e mpfb`），裝不了才退回外殼流程。用了哪一個、Blender 有沒有擴充、安裝做了什麼，印在 `run_all` 開頭，並寫在每一版的 `gates.json` 與結果包 `manifest.json`（`template`、`mpfb`、`mpfb_install`）、`next_step.md` 與總覽網頁。兩組完美照片與 Gemini v015 的照片，兩種模板都是四道關卡 0 FAIL（2.34.0）。
-
-### 雲端硬碟上的資料夾（實際）
+各 avatar 現在的狀態在[交接清單](Handoff.md#現在的狀態)。
 
 ```
 avatar/                       ← 所有人用 Google Drive 連結器讀寫
@@ -110,4 +108,3 @@ avatar/                       ← 所有人用 Google Drive 連結器讀寫
 
 所有人讀雲端硬碟的方式：Google Drive 連結器（依資料夾或檔名找、讀檔、放檔）。連結器是在 session 開始時載入，剛設定好的要開新的 session 才看得到。
 
-還沒做完的事見[交接清單](Handoff.md)。
