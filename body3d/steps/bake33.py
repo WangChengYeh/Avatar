@@ -615,6 +615,8 @@ if _chin is not None:
     neck_skin.even(final, X, Ns, _chin, top=_top)    # dashes on the skin under the jaw (2.66.133)
 import arm_light
 arm_light.even(final, X, Ns)         # the top of the arms against their front and back (2.66.117)
+import armpit_skin
+armpit_skin.even(final, X, top=_top)     # the armpits' shade, a ring with the arms down (2.66.149)
 import hand_skin
 hand_skin.even(final, X, Ns, HAND_X, lambda X_, V_: voxel_smooth(X_, V_, 0.006))     # the hands in the wrist's skin (2.66.119)
 
