@@ -119,7 +119,8 @@ def test_the_weights_around_the_shoulders_are_smoothed(rigged_glb, tmp_path):
     names = [a['nodes'][i].get('name') for i in a['joints']]; world = a['W']
     joint = np.array([world[i][:3, 3] for i in a['joints'] if a['nodes'][i].get('name') in skin_smooth.JOINTS])
     d = np.min([np.linalg.norm(a['pos'] - c, axis=1) for c in joint], axis=0)
-    near, far = d < skin_smooth.FULL, d > skin_smooth.NONE + 0.01
+    arm = wa[:, [names.index(s + b) for s in ('Left', 'Right') for b in ('Arm', 'ForeArm') if s + b in names]].sum(1) > 0
+    near, far = d < skin_smooth.FULL, (d > skin_smooth.NONE + 0.01) & ~arm        # the arms: the elbows' own test
     assert near.sum() > 20 and abs(wa[near] - wb[near]).max() > 0.02          # changed at the shoulder ...
     assert abs(wa[far] - wb[far]).max() < 1e-3                                # ... and nowhere else
     _, inv = np.unique(np.round(a['pos'], 4), axis=0, return_inverse=True); inv = inv.ravel()
@@ -279,6 +280,19 @@ def test_a_finger_joint_off_the_hand_fails():
     W['RightHandIndex1'] = np.array([-0.522, 1.102, 0.131])
     assert vg.finger_faults(W)[1]
     assert vg.finger_faults({'RightHand': W['RightHand']}) == (0, [])
+
+
+def test_the_arm_bends_at_its_elbow():
+    """the person, 2026-12-08: 「前臂跟上臂彎曲的關節點不好」: 4 cm above the elbow a quarter of the skin followed the forearm"""
+    import os, sys
+    import pose_view
+    sys.path.insert(0, os.path.join(os.path.dirname(pose_view.__file__), 'steps'))
+    import skin_smooth
+    names = ['LeftArm', 'LeftForeArm', 'LeftHand']; at = {'LeftArm': np.array([0.15, 1.3, 0]), 'LeftForeArm': np.array([0.36, 1.3, 0]), 'LeftHand': np.array([0.55, 1.3, 0])}
+    G = np.array([[0.36 + x, 1.33, 0.05] for x in (-0.10, -0.04, 0.0, 0.04, 0.10, 0.19)])
+    D = np.array([[0.94, 0.06, 0], [0.77, 0.23, 0], [0.3, 0.7, 0], [0, 1, 0], [0, 1, 0], [0, 0.5, 0.5]], float)
+    skin_smooth.elbows(D, G, names, at)                                   # the crease of the elbow
+    assert np.allclose(D, [[1, 0, 0], [1, 0, 0], [0.5, 0.5, 0], [0, 1, 0], [0, 1, 0], [0, 0.5, 0.5]], atol=1e-9)
 
 
 def test_a_forearm_out_of_proportion_is_seen():
