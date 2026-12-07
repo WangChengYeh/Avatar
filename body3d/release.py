@@ -36,6 +36,7 @@ leaves them out (a machine without Chrome, ffmpeg or `say`); the README then say
 
 Nothing here uploads: the folder goes to the Drive (avatar/<agent>/<avatar>/Release <N>/) by whoever runs this.
 Never to GitHub: the GLBs and the videos show the person (the person, 2026-12-02: "Repo 不放GLB 也不放mp4")."""
+import re
 import argparse
 import glob
 import json
@@ -222,13 +223,23 @@ REVIEW_PARTS = ('一句話', '好的地方', '毛病', '決定')       # what Cl
 COMPARE = (('04_body_compare.jpg', 'body_compare.jpg'), ('05_head_compare.jpg', 'head_compare.jpg'))    # run_all's deliver/review: photo beside result
 
 
-def review_gaps(path):
+def must_check():
+    """the numbers of docs/Release-Quality.md's list for 1.0 and up: every fault the person found after the first 1.0
+    (2026-12-08: 「把release 1.0 之後找到的issue, 都列為release 1.0 要查的」)"""
+    text = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'Release-Quality.md'), encoding='utf-8').read()
+    return re.findall(r'^\| ([A-Z]\d+) \|', text.split('## Release 1.0 的檢查表')[1].split('\n## ')[0], re.M)
+
+
+def review_gaps(path, release=None):
     """what a review lacks: [] when it can go into the release. The person, 2026-12-04: 「每個 Release Claude 都要給出
     評價放在 release 目錄」. A score says how far; the review says what is wrong, whose it is and what happens next"""
     if not path or not os.path.exists(path):
         return ['沒有評價的檔（--review）']
     text = open(path, encoding='utf-8').read()
-    return [f'少了「{part}」那一段' for part in REVIEW_PARTS if f'## {part}' not in text] + (['太短，不到 200 個字'] if len(text) < 200 else [])
+    part_ = text.split('## 1.0 檢查表')[-1].split('\n## ')[0] if '## 1.0 檢查表' in text else ''
+    first = int(str(release or '0').split('.')[0]) >= 1
+    lost = [k for k in must_check() if not re.search(rf'^\| {k} \|.*(沒過|過|還沒查)', part_, re.M)] if first else []
+    return ([f'1.0 檢查表少了 {"、".join(lost)}'] if lost else []) + [f'少了「{part}」那一段' for part in REVIEW_PARTS if f'## {part}' not in text] + (['太短，不到 200 個字'] if len(text) < 200 else [])
 
 
 def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print, review=None):
@@ -264,10 +275,10 @@ def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print,
             upright(f, os.path.join(dest, pre + name)); files.append(name)
         else:
             missing.append((name, '這一次的輸出沒有照片和成品的對照圖（deliver/review/）'))
-    if review and not review_gaps(review):
+    if review and not review_gaps(review, release):
         shutil.copyfile(review, os.path.join(dest, pre + 'REVIEW.md')); files.append('REVIEW.md')
     else:
-        missing.append(('REVIEW.md', 'Claude 的評價：' + '、'.join(review_gaps(review))))
+        missing.append(('REVIEW.md', 'Claude 的評價：' + '、'.join(review_gaps(review, release))))
     open(os.path.join(dest, pre + 'QUALITY.md'), 'w', encoding='utf-8').write(release_score.page(res, release=str(release), who=who)); files.append('QUALITY.md')
     files.append('README.md')
     open(os.path.join(dest, pre + 'README.md'), 'w', encoding='utf-8').write(readme(pre, who, release, out, res, files, missing, below, notes))
@@ -289,7 +300,7 @@ def main(argv=None):
         print(f'  （沒有）{prefix(a.agent, a.avatar, a.release)}{f}：{why}')
     if not reached:
         print(f'這個 release 沒有達到 {a.release} 的門檻（見 QUALITY.md）。' + ('照發（--below-bar）。' if a.below_bar else '要照發請加 --below-bar。'))
-    gaps = review_gaps(a.review)
+    gaps = review_gaps(a.review, a.release)
     if gaps:
         print('這一份不能發：每一個 release 都要有 Claude 的評價（' + '、'.join(gaps) + '）。寫好再用 --review 帶進來。')
         return 3
