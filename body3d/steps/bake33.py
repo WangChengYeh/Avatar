@@ -567,7 +567,10 @@ if _skin and os.path.exists(os.path.join(D, 'hull_head.npz')):
             _top = np.zeros(len(X), bool); _top[_b[_pt == 1]] = True
     except (OSError, KeyError, ValueError, ImportError) as _e:
         print('膚色：讀不到模型的上衣，只照顏色分：', _e)
-    skin_tone.match(final, X, float(np.load(os.path.join(D, 'hull_head.npz'))['cut']), _skin, top=_top)
+    _chin = None
+    if os.path.exists(os.path.join(D, 'face_lm33.npy')) and 'head_000deg' in cams:
+        _c0 = cams['head_000deg']; _chin = float((_c0['cv'] - np.load(os.path.join(D, 'face_lm33.npy'))[152, 1]) / _c0['s'])
+    skin_tone.match(final, X, float(np.load(os.path.join(D, 'hull_head.npz'))['cut']), _skin, top=_top, chin=_chin)
 
 for g, Sg in SIZES.items():
     k_ = tg == g

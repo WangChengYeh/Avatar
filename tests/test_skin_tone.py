@@ -60,3 +60,10 @@ def test_a_warm_pink_strap_is_not_taken_for_skin():
     skin_tone.match(c, X, 1.38, TARGET, log=lambda *_: None, top=strap & (np.abs(X[:, 0]) < 0.02))
     d = np.abs(c - before).max(1)
     assert np.percentile(d[np.abs(X[:, 0]) < 0.02], 99) < 3 and np.median(d[np.abs(X[:, 0]) > 0.045]) > 20
+
+
+def test_a_chin_close_to_the_neck_cut_is_left_alone():
+    skin, Xs = texels(DARK_SKIN, 1.0); chin, Xc = texels(DARK_SKIN, 1.41, 500)
+    c = np.concatenate([skin, chin]); X = np.concatenate([Xs, Xc]); before = c.copy()
+    skin_tone.match(c, X, 1.38, TARGET, log=lambda *_: None, chin=1.41)
+    assert np.abs(c[len(skin):] - before[len(skin):]).max() < 1.0

@@ -91,12 +91,14 @@ def smoothstep(lo, hi, x):
     return t * t * (3 - 2 * t)
 
 
-def match(final, X, cut, target, log=print, top=None):
+def match(final, X, cut, target, log=print, top=None, chin=None):
     """final: (N, 3) BGR 0-255 texel colours (changed in place); X: (N, 3) texel positions, y up, metres;
     cut: height of the neck cut (hull_head.npz). Skin below the chin is brought to target; the face is not touched:
     the ramp runs from 2 cm to 6 cm above the neck cut (Gemini avatar_001: neck cut 1.38 m, chin about 1.44 m).
-    top: which texels lie under the model's top (garment_edges.parts == 1), to tell the skin from it (against_top)"""
-    low = (1 - smoothstep(cut + 0.02, cut + 0.06, X[:, 1])).astype(np.float32)
+    top: which texels lie under the model's top (garment_edges.parts == 1), to tell the skin from it (against_top)
+    chin: the height of her chin, m: the ramp ends under it (a chin nearer the neck cut came out pale)"""
+    hi = cut + 0.06 if chin is None else min(cut + 0.06, chin - 0.004)
+    low = (1 - smoothstep(min(cut + 0.02, hi - 0.03), hi, X[:, 1])).astype(np.float32)
     w = skin_weight(final).astype(np.float32) * low
     if top is not None:
         t = against_top(final, X, top, low)
