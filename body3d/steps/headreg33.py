@@ -126,7 +126,7 @@ if LOCK and len(names) >= 3:
           (ring['s'], ring['qx'], ring['qy'], ring['qz'], ring['U'], ring['V']), flush=True)
 if LOCK and len(names) >= 3 and len(sys.argv) > 1:
     # the outlines above are mostly hair, and the hull they are laid on is itself off by a centimetre at the top of the
-    # head: Gemini avatar_001 v196 had every close-up 21 px (9 mm) high and ChatGPT avatar_001 v177 12 px, the same at
+    # head: Gemini avatar_001 v196 had every close-up 21 px (9 mm) high, the same at
     # every angle. The face says where the close-ups are: seen level at the same angle in the full-body photo
     import facering
     off = facering.offset(sys.argv[1], cams)
