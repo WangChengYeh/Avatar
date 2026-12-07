@@ -574,6 +574,7 @@ fill = vc[inv]
 final = conf[:, None] * colr + (1 - conf[:, None]) * fill
 
 garment_edges.clean(D, X, final, tg, conf)         # the edges of the top as one line (2.66.115)
+garment_edges.strap_specks(D, X, final, tg)         # dark dashes on the skin above the straps (2.66.131)
 import hems
 hems.even(X, final)                  # the hem of a garment on a lower leg as one line (2.51.0)
 if os.path.exists(os.path.join(D, 'hull_head.npz')):
