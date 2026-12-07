@@ -1,15 +1,16 @@
-"""Sound for the five demos, made here: music and effects are synthesized (numpy, scipy), the voice is macOS `say`
+"""Sound for the six demos, made here: music and effects are synthesized (numpy, scipy), the voice is macOS `say`
 (the person, 2026-12-02: "要適合的聲音可以一起放進去mp4?"). Nothing is downloaded.
 
-    python3 make_audio.py yoga|athlete|fighter|ice|ktv OUT.wav
+    python3 make_audio.py yoga|athlete|fighter|ice|archer|ktv OUT.wav
 
 yoga: a quiet pad, a singing bowl at each change of pose, a coach calling the poses in Chinese.
 athlete: floor music at 120 bpm, the murmur of the hall, shutters, a whoosh and a gasp at each leap, a thud at each
 landing, applause after each pass, an announcer at the start and for the score.
 fighter: fast drums and a pentatonic tune at 150 bpm, a blow at each hit, the moves called out.
 ice: wind, a celesta tune over strings that swells when the palace rises, chimes and cracks at each spell.
+archer: a minor-key march, the bow's creak and twang and each hit, the skills called out.
 ktv: a song given as notes in assets/ktv/song.json (not in the repository), a small dance band; the spoken voice's syllables held on the notes.
-The times follow the timelines in yoga_coach.js (KEYS), athlete.js, fighter.js and ice.js (at(...), hit(...)): change them together."""
+The times follow the timelines in yoga_coach.js (KEYS), athlete.js, fighter.js, ice.js and archer.js (at(...), hit(...)): change them together."""
 import os, subprocess, sys, tempfile, wave
 import numpy as np
 from scipy.signal import butter, lfilter
@@ -369,10 +370,58 @@ def flute(m, dur):
     return (np.sin(ph) + 0.28 * np.sin(2 * ph) + 0.1 * np.sin(3 * ph) + 0.04 * band(rng.standard_normal(n), 1500, 5000)) * env(n, min(.06, dur / 4), min(.15, dur / 3)) * 0.6
 
 
+def archer():
+    """The elf archer: a minor-key march on strings, choir, flute and drums, with every bow shot and hit on its frame (the times are those of archer.js)."""
+    music = np.zeros((N, 2)); fx = np.zeros((N, 2)); beat = 0.5; bar = 2.0
+    prog = [[50, 57, 62, 65], [46, 53, 58, 62], [53, 57, 60, 65], [48, 55, 60, 64]]                 # Dm Bb F C
+    tune = [[74, 77, 81, 79], [77, 74, 70, 74], [72, 77, 81, 84], [79, 76, 72, 76], [74, 81, 86, 84], [82, 81, 77, 74], [77, 81, 84, 81], [79, 84, 88, 85]]
+    for b in range(30):
+        at = b * bar; ch = prog[b % 4] if b < 27 else [50, 57, 62, 66]; fight = 4 <= b < 14 or 16 <= b < 23; calm = b < 4 or b >= 26
+        put(music, strings(ch[1:], bar + 0.5), at, 0.24 if calm else 0.3, pan=0.2); put(music, strings([ch[0] - 12], bar + 0.4), at, 0.3, pan=-0.2)
+        if calm or b in (14, 15):
+            for k in range(4): put(music, celesta(ch[k] + 12, 1.2), at + k * beat, 0.16, pan=0.4 * (-1) ** k)
+        if b >= 1 and b < 29 and b not in (14, 15, 23, 24):
+            for k, m in enumerate(tune[b % 8]):
+                put(music, flute(m, beat + .1), at + k * beat, 0.22 if b >= 27 or b < 4 else 0.16, pan=-.2)
+                if fight: put(music, strings([m], beat + .25), at + k * beat, 0.24)
+        if fight:
+            for k in range(8): put(music, pluck(ch[[0, 2, 1, 2, 3, 2, 1, 2][k]] + 12), at + k * beat / 2, 0.14, pan=.4 * (-1) ** k); put(music, hat(), at + k * beat / 2, 0.06)
+            for k in (0, 1.5, 2): put(music, kick(), at + k * beat, 0.5)
+            for k in (1, 3): put(music, snare(), at + k * beat, 0.16)
+            put(music, bass(ch[0] - 12, bar * .9), at, 0.2)
+        if b >= 16 and b < 27: put(music, choir(ch[2] + 12, bar), at, 0.2)
+    for k in range(13): put(music, kick(), 46.6 + 3.2 * (1 - .84 ** k) / (1 - .84 ** 13), 0.3 + .04 * k)  # the ultimate is being drawn
+    night = low(band(rng.standard_normal(N), 200, 800), 700) * 0.05; fx += np.stack([night, np.roll(night, 700)], 1)
+    rapid = [18.0, 18.38, 18.76, 19.14, 19.52, 19.9, 38.4, 38.78, 39.16, 39.54]; single = [11.0, 12.2, 13.4, 36.0, 37.2, 41.7, 43.4, 44.2]
+    def twang(g=1.0):
+        n = int(.35 * SR); t = t_(n); return (np.sin(2 * np.pi * 180 * t * (1 - .2 * t)) * np.exp(-t * 16) + .5 * np.sin(2 * np.pi * 367 * t) * np.exp(-t * 24) + .4 * band(rng.standard_normal(n), 1500, 6000) * np.exp(-t * 40)) * g
+    def creak(d):
+        n = int(d * SR); t = t_(n); ph = np.cumsum(30 + 40 * t / d) / SR; return band((np.modf(ph)[0] < .06).astype(float), 500, 2600) * np.hanning(n)
+    for at in single + rapid + [25.4, 27.6]:
+        fan = at in (25.4, 27.6); put(fx, twang(), at, 0.8); put(fx, whoosh(.35), at, 1.0 if not fan else 1.8, .3); put(fx, blow(.8), at + .32, 0.4, .4); put(fx, shimmer(.5, 10), at + .32, 0.35, .4)
+        if at not in rapid: put(fx, creak(.6), at - .7, 0.35)
+        if fan: put(fx, shimmer(1.0, 30), at - .7, 0.6); put(fx, crack(.8), at + .32, 0.5, .3)
+    for at in (13.75, 20.3, 28.0): put(fx, shimmer(1.2, 26, up=False), at, 0.6, .3)
+    for at in (17.0, 24.2, 46.6): put(fx, gong(1.2), at, 0.16)
+    n = int(2.2 * SR); t = t_(n); growl = band(np.sign(np.sin(2 * np.pi * np.cumsum(58 - 8 * t + 5 * np.sin(2 * np.pi * 7 * t)) / SR)) + rng.standard_normal(n) * .8, 60, 700) * np.hanning(n)
+    for at in (29.9, 32.4, 39.8): put(fx, growl, at, 0.5)
+    for k in range(3): put(fx, thud(), 30.2 + k * .7, 1.2)
+    for a, b in ((33.2, 34.15), (40.4, 41.25)): put(fx, whoosh(b - a), a, 1.3); put(fx, thud(), b, 1.5); put(fx, crack(1.4), b, 0.5)
+    put(fx, creak(2.4), 47.4, 0.5); put(fx, shimmer(3.2, 90), 46.7, 0.9); put(fx, twang(1.4), 50.0, 1.2); put(fx, whoosh(1.7), 50.0, 2.2)
+    for k in range(4): put(fx, thud(), 51.7 + k * .12, 2.0 - .4 * k)
+    put(fx, crack(2.4), 51.7, 1.2); put(fx, shimmer(2.6, 90, up=False), 51.8, 1.1); put(fx, gong(4.0), 51.7, 0.4)
+    for k, m in enumerate((74, 78, 81, 86, 90)): put(music, celesta(m, 2.5), 54.4 + k * .14, 0.3)
+    wet = music + fx * 0.5; echo = np.zeros_like(wet)
+    for d, g in ((0.08, .22), (0.15, .18), (0.27, .13), (0.41, .09)): k = int(d * SR); echo[k:] += wet[:-k][:, ::-1] * g
+    voice = np.zeros((N, 2))
+    for at, text in ((17.2, '疾風連箭'), (24.3, '月輪扇射'), (28.1, '五連擊倒'), (46.7, '破曉神箭'), (52.9, '魔王討伐')): put(voice, say(text, 'Meijia', 210), at, 0.8)
+    return duck(music + fx + echo, voice.mean(1), 0.35) + voice
+
+
 if __name__ == '__main__':
     which, out = sys.argv[1], sys.argv[2]
-    x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter, 'ice': ice, 'ktv': ktv}[which]()
+    x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter, 'ice': ice, 'archer': archer, 'ktv': ktv}[which]()
     fade = int(0.4 * SR); x[:fade] *= np.linspace(0, 1, fade)[:, None]; x[-fade:] *= np.linspace(1, 0, fade)[:, None]
-    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85, 'ice': 0.8, 'ktv': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
+    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85, 'ice': 0.8, 'archer': 0.85, 'ktv': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
     f = wave.open(out, 'w'); f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR); f.writeframes((x * 32767).astype(np.int16).tobytes()); f.close()
     print(out, 'seconds', len(x) / SR, 'peak %.2f' % np.abs(x).max(), 'rms %.3f' % np.sqrt((x ** 2).mean()))

@@ -11,6 +11,7 @@
 | 運動選手 demo | `athlete.html` | `athlete.js` | 國際體操賽的場館，地板項目：會在地板上移動，有劈腿跳、單足旋轉、轉體跳；轉播的鏡頭和字卡；聲音是地板音樂、觀眾、掌聲和播報 |
 | 格鬥 demo | `fighter.html` | `fighter.js` | 老街的夜市，格鬥遊戲的側面鏡頭：連環踢、氣功、倒立迴旋踢、踩頭、昇天踢，對手是木人樁；血條、連擊數、招式名；聲音是鼓和古箏的音樂、打擊聲、喊招。人說的：「模仿快打旋風的春麗…使用相似的打法」：動作是自己寫的，沒有用遊戲的角色名、圖或音樂 |
 | 冰雪魔法 demo | `ice.html` | `ice.js` | 極光下的雪山：掌心的雪花、天上的大雪花、腳下結冰、冰晶和冰宮長出來、衣服變成冰的禮服和披風；聲音是風、鐘琴和弦樂。人說的：「像冰雪奇緣elsa展現神奇的魔力」：場景、動作、音樂都是自己寫的，沒有用電影的角色名、圖或歌。禮服只在這一頁的材質裡，GLB 沒有改 |
+| 精靈弓手 demo | `archer.html` | `archer.js` | 月光下的森林：扮成精靈弓手，拉弓的兩隻手照弓和弦的位置算；連箭、扇射、大招打影子妖怪和魔王；聲音是弦樂、鼓、弓弦和招式名。人說的：「扮演傳說對決裡的特爾安納斯」：造型、場景、技能名和聲音都是自己做的，沒有用遊戲的素材 |
 | KTV demo | `ktv.html` | `ktv.js` | 夜景和玫瑰的舞台：拿麥克風唱歌，嘴跟著字開合，歌詞逐字變色。歌（譜和詞）放在 `assets/ktv/song.json`，不進 GitHub，沒有這個檔就不能開，所以 `release.py` 不錄這一支。格式：`title`、`credit`、`bpm`、`lines`，每一句有 `start`（第幾拍）和 `notes`，每個字是 `[字, [[音（MIDI）, 幾拍]…], 母音 a/e/i/o/u, 合成時唸的字（可省略）]`。自己有權利用的音檔和歌詞檔：`ktv.html?lrc=assets/ktv/song.lrc&audio=assets/ktv/song.mp3`。嘴只在這一頁的材質裡動，GLB 沒有改 |
 
 `index.html` 是 demo 的入口。
@@ -52,6 +53,7 @@ three.js 0.170 是頁面執行時從 jsdelivr 載入的，要連網。網址加 
     python3 demo/make_audio.py athlete demo/audio/athlete.wav
     python3 demo/make_audio.py fighter demo/audio/fighter.wav
     python3 demo/make_audio.py ice demo/audio/ice.wav
+    python3 demo/make_audio.py archer demo/audio/archer.wav
     python3 demo/make_audio.py ktv demo/audio/ktv.wav
 
 ## 合成 mp4（60 秒、1280×720、30 fps）
