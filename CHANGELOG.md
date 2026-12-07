@@ -4,6 +4,10 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 沙灘排球 demo（body3d 2.66.141，2026-12-07）
+
+`demo/beach.html`，60 秒。`release.py` 多錄一支 `beach_demo.mp4`。泳裝只畫在這一頁的材質裡，GLB 沒有改。
+
 ## 看房 demo（body3d 2.66.140，2026-12-07）
 
 `demo/house.html`，60 秒。`release.py` 多錄一支 `house_demo.mp4`。
