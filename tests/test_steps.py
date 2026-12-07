@@ -452,6 +452,18 @@ def test_the_line_of_the_face_from_the_side_is_taken_from_the_carved_head():
     assert dz[lips].mean() < -0.0015 and np.abs(dz[far]).max() < 1e-9 and np.abs(dz).max() <= headfuse.SIDE_MAX + 1e-9
 
 
+def test_a_face_fitted_to_the_close_ups_is_not_moved_onto_the_side_line_again(tmp_path):
+    """Gemini avatar_001 Release 0.10 (2026-12-07): the locked face already followed the side close-ups; the line moved
+    its lips 9 mm more and from the side her mouth stood open"""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'steps'))
+    import headfuse
+    w = str(tmp_path); put = lambda d: json.dump(d, open(os.path.join(w, 'mh_model.json'), 'w'))
+    assert not headfuse.side_line(w)
+    put(dict(build=dict(hair='bun'))); assert headfuse.side_line(w)
+    put(dict(build=dict(hair='bun'), face='r1')); assert not headfuse.side_line(w)
+    put(dict(build={}, face='r1')); assert not headfuse.side_line(w)
+
+
 def test_each_side_close_up_is_put_on_the_head_front_to_back(tmp_path):
     """Gemini avatar_001 v135 (2026-12-04): the eight close-ups shared one camera; the 270 deg close-up had her face 14 mm
     before the head, the 90 deg one 4 mm. Each side close-up is moved front to back so that its face lies on the head's
