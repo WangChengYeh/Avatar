@@ -140,8 +140,8 @@ def athlete():
     bpm = 120; beat = 60 / bpm; start = 4.0
     prog = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]                                 # Am F C G
     b = 0
-    while start + b * beat < 56.0:
-        at = start + b * beat; bar = b // 4; ch = prog[bar % 4]; quiet = 16.5 < at < 21.0 or 22.0 < at < 29.0   # the balance and the bends: lighter
+    while start + b * beat < 48.4:
+        at = start + b * beat; bar = b // 4; ch = prog[bar % 4]; quiet = 12.5 < at < 15.5 or 27.5 < at < 32.5 or 38.5 < at < 40.5   # the turns and the floor work: lighter
         if not quiet:
             if b % 4 in (0, 2): put(music, kick(), at, 0.6)
             if b % 4 in (1, 3): put(music, snare(), at, 0.45)
@@ -151,13 +151,13 @@ def athlete():
             put(music, pluck(ch[(b * 2 + k) % 3] + (12 if (b + k) % 4 == 0 else 0)), at + k * beat / 2, 0.28 if not quiet else 0.2, pan=0.5 * (-1) ** (b + k))
         if b % 4 == 0: put(music, pad([m + 12 for m in ch], beat * 4.2, 0.5), at, 0.22)
         b += 1
-    put(music, pad([57, 64, 69, 76], 4.5, 0.6), 56.0, 0.5)                                         # the last chord
+    put(music, pad([57, 64, 69, 76], 4.5, 0.6), 48.4, 0.5)                                         # the last chord
     fx += np.stack([crowd_bed(N), crowd_bed(N)], 1)
-    for at, dur, g in ((1.4, 3.2, 0.5), (15.0, 2.6, 0.55), (32.0, 2.4, 0.5), (44.9, 2.6, 0.55), (52.2, 2.2, 0.5), (56.4, 3.6, 1.0)):
+    for at, dur, g in ((1.4, 2.6, 0.5), (10.2, 2.6, 0.7), (18.9, 1.6, 0.45), (25.5, 2.4, 0.65), (36.8, 2.4, 0.65), (45.6, 2.6, 0.8), (48.2, 3.6, 0.9), (56.4, 3.6, 1.0)):
         put(fx, applause(dur), at, g, pan=0.2); put(fx, applause(dur, 180), at + 0.05, g * 0.8, pan=-0.2)
-    for at in (13.35, 14.25, 43.15, 44.05, 51.3, 53.6):
+    for at in (9.0, 17.5, 18.5, 23.7, 24.7, 35.7, 44.4, 50.3):
         put(fx, whoosh(), at, 0.5); put(fx, cheer(0.9), at + 0.05, 0.25)
-    for at in (14.0, 14.95, 43.8, 44.75, 52.0, 54.3):
+    for at in (8.05, 8.4, 8.7, 10.12, 18.12, 18.85, 23.25, 24.5, 25.4, 34.7, 36.7, 43.4, 45.45):
         put(fx, thud(), at, 0.7)
     for _ in range(90):
         put(fx, shutter(), rng.uniform(0, 60), rng.uniform(0.3, 1.0), pan=rng.uniform(-0.8, 0.8))
