@@ -192,7 +192,7 @@ python body3d/deliver.py stage1 ./photos ./output-0601
 - [ ] `deliver/` 有四包，沒有任何 `_FAIL`；雲端硬碟 `avatar/<agent>/<avatar>/vNNN/` 也放了這四包與 `gates.json`、`next_step.md`。
 - [ ] 這次是從頭在新的輸出資料夾跑的：沒有 `--force`，沒有 `--from`／`--only`；照片在新的資料夾、沒有改名或覆蓋；用最新版 main。
 - [ ] AI 逐項看過需複核（WARN），寫進交付的那一則訊息。
-- [ ] AI 在 Three.js／Yoga2 匯入 GLB，比對 0°／90°／180°（有疑點加 45°／315° 與放大圖），並測站姿與抬手（README 的 Loop engineering 第 1 步）。
+- [ ] AI 在 Three.js／Yoga2 匯入 GLB，比對 0°／90°／180°（有疑點加 45°／315° 與放大圖），並測站姿與抬手。
 
 交付內容：雲端硬碟上那個版本的資料夾（四個好的結果包）、`client/` 整個資料夾、Yoga2 站姿／抬手截圖。放一則交付的訊息：雲端硬碟的路徑、驗收總表與前後對照圖。**交付要 Claude 複核過才算**：Claude 看結果包、對照圖、WARN，把成品和輸入的照片並排看，放一則回覆；複核不過就寫明要重做什麼（例：Gemini v006 四關 0 FAIL，但頭部側面糊掉，不能交付）。
 
