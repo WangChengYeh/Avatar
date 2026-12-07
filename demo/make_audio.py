@@ -1,7 +1,7 @@
-"""Sound for the six demos, made here: music and effects are synthesized (numpy, scipy), the voice is macOS `say`
+"""Sound for the seven demos, made here: music and effects are synthesized (numpy, scipy), the voice is macOS `say`
 (the person, 2026-12-02: "要適合的聲音可以一起放進去mp4?"). Nothing is downloaded.
 
-    python3 make_audio.py yoga|athlete|fighter|ice|archer|ktv OUT.wav
+    python3 make_audio.py yoga|athlete|fighter|ice|archer|house|ktv OUT.wav
 
 yoga: a quiet pad, a singing bowl at each change of pose, a coach calling the poses in Chinese.
 athlete: floor music at 120 bpm, the murmur of the hall, shutters, a whoosh and a gasp at each leap, a thud at each
@@ -9,8 +9,9 @@ landing, applause after each pass, an announcer at the start and for the score.
 fighter: fast drums and a pentatonic tune at 150 bpm, a blow at each hit, the moves called out.
 ice: wind, a celesta tune over strings that swells when the palace rises, chimes and cracks at each spell.
 archer: a minor-key march, the bow's creak and twang and each hit, the skills called out.
-ktv: a song given as notes in assets/ktv/song.json (not in the repository), a small dance band; the spoken voice's syllables held on the notes.
-The times follow the timelines in yoga_coach.js (KEYS), athlete.js, fighter.js, ice.js and archer.js (at(...), hit(...)): change them together."""
+house: an easy tune, footsteps, birds, and the guide speaking.
+ktv: a song given as notes in assets/ktv/song.json (not in the repository), a small dance band; the singing is assets/ktv/voice.s16 (neither is in the repository).
+The times follow the timelines in yoga_coach.js (KEYS), athlete.js, fighter.js, ice.js, archer.js (at(...), hit(...)) and house.js (SAYS): change them together."""
 import os, subprocess, sys, tempfile, wave
 import numpy as np
 from scipy.signal import butter, lfilter
@@ -281,64 +282,20 @@ def ice():
     return music + fx + echo
 
 
-def _syllable(ch):
-    """one spoken syllable, cut to the sound: (wave, where the steady vowel starts and ends, in samples)"""
-    x = say(ch, 'Meijia', 120); hop = 220
-    e = np.array([np.sqrt((x[i:i + 2 * hop] ** 2).mean()) for i in range(0, len(x) - 2 * hop, hop)]); on = np.where(e > 0.03 * e.max())[0]
-    x = x[max(0, on[0] - 2) * hop:(on[-1] + 3) * hop]
-    return x
-
-
-def _frames(x, hop):
-    """pitch, voicing and spectral envelope every hop: a small source-filter analysis (autocorrelation, cepstrum)"""
-    n = 2048; w = np.hanning(n); X = np.pad(x, (n // 2, n)); F0, V, E = [], [], []
-    for i in range(0, len(x), hop):
-        s = X[i:i + n]; s = s - s.mean(); a = np.fft.irfft(np.abs(np.fft.rfft(s * w, 2 * n)) ** 2)[:n]; lo, hi = SR // 420, SR // 110
-        k = lo + int(np.argmax(a[lo:hi])); V.append(a[k] / (a[0] + 1e-9) if (s ** 2).mean() > 1e-5 else 0); F0.append(SR / k)
-        c = np.fft.irfft(np.log(np.abs(np.fft.rfft(s * w)) + 1e-5)); q = int(0.65 * k); lift = np.zeros(n); lift[:q] = 0.5 + 0.5 * np.cos(np.pi * np.arange(q) / q); lift[-q + 1:] = lift[1:q][::-1]
-        lift[0] = 1; E.append(np.fft.rfft(c * lift).real)
-    return np.array(F0), np.array(V), np.array(E)
-
-
-def _sing(ch, tune, prev):
-    """the syllable sung: its consonant kept, its vowel held on the note; harmonics of the note shaped by the spoken voice's envelope"""
-    midi = tune[0][0]; top = max(m for m, _ in tune); dur = sum(d for _, d in tune); x = _syllable(ch); hop = 110; F0, V, E = _frames(x, hop); n = len(E)
-    voiced = np.where(V > 0.35)[0]; v0 = int(voiced[0]) if len(voiced) else n // 4; v1 = int(voiced[-1]) if len(voiced) else n - 1
-    head = v0 + int(0.06 * SR / hop); total = int(dur * SR / hop); tail = min(int(0.10 * SR / hop), max(2, (v1 - head) // 3)); head = min(head, max(v0 + 2, total - tail - 4))
-    # place in the spoken syllable for each sung frame: head as spoken, the vowel stretched over the note, then its ending
-    src = np.concatenate([np.arange(head), np.interp(np.arange(max(1, total - head - tail)), [0, max(1, total - head - tail)], [head, max(head + 1, v1 - tail)]), np.linspace(max(head + 1, v1 - tail), v1, tail)])[:total]
-    i0 = np.clip(src.astype(int), 0, n - 2); fr = np.clip(src - i0, 0, 1)[:, None]; env_ = np.exp(E[i0] * (1 - fr) + E[i0 + 1] * fr); vo = np.clip((src - v0 + 2) / 5, 0, 1)
-    m = len(src) * hop; tt = t_(m); target = np.full(m, float(prev if prev else midi - 0.7)); b0 = v0 * hop / SR
-    for k, (q, d) in enumerate(tune): target[int((b0 if k == 0 else t_on) * SR):] = q; t_on = (min(b0, 0.12) if k == 0 else t_on) + d
-    target = np.convolve(np.pad(target, 1200, mode='edge'), np.hanning(2401) / np.hanning(2401).sum(), 'same')[1200:-1200]
-    vib = 0.30 * np.clip((tt - 0.32) / 0.4, 0, 1) * np.sin(2 * np.pi * 5.3 * tt); pitch = note(target + vib); ph = 2 * np.pi * np.cumsum(pitch) / SR
-    at = np.arange(len(src)) * hop; fb = SR / 2048; y = np.zeros(m); fm = pitch[::hop][:len(src)]; gain = np.sqrt(fm)[:, None]
-    for k in range(1, int(9000 / note(top)) + 1):
-        b = np.clip(k * fm / fb, 0, env_.shape[1] - 2); j = b.astype(int); a = env_[np.arange(len(src)), j] * (1 - (b - j)) + env_[np.arange(len(src)), j + 1] * (b - j)
-        y += np.interp(np.arange(m), at, a * vo * gain[:, 0]) * np.sin(k * ph + 0.7 * k * k % 6.28) * (1 - 0.5 * k * note(midi) / 9000)
-    # the breath: noise through the same envelope, loud in the consonant, faint in the vowel
-    w = np.hanning(512); nz = np.zeros(m + 512)
-    for j in range(0, len(src)):
-        if j % 2: continue
-        s = np.fft.rfft(rng.standard_normal(512) * w); s *= env_[j][::4][:257]; nz[j * hop:j * hop + 512] += np.fft.irfft(s) * w * (1.0 - 0.93 * vo[j])
-    y = y / (np.abs(y).max() + 1e-9); nz = nz[:m] / (np.abs(nz).max() + 1e-9); cons = np.sqrt((x[:max(1, v0 * hop)] ** 2).mean()) if v0 > 3 else 0.02
-    out = y + nz * min(0.45, 2.2 * cons); r = min(m // 3, int(0.07 * SR)); out[-r:] *= np.linspace(1, 0, r); out[:60] *= np.linspace(0, 1, 60); return out, v0 * hop / SR
-
-
 def song():
-    """(second, [(midi, seconds)...], char) of every syllable of assets/ktv/song.json, and the beat"""
+    """the beat, (second, [(midi, seconds)...], char) of every syllable of assets/ktv/song.json, and its key shift in semitones"""
     import json
     s = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'ktv', 'song.json'), encoding='utf-8')); beat = 60 / s['bpm']; notes = []
     for line in s['lines']:
         b = line['start']
         for q in line['notes']:
-            notes.append((b * beat, [(m, d * beat) for m, d in q[1]], q[3] if len(q) > 3 else q[0])); b += sum(d for _, d in q[1])
-    return beat, notes
+            notes.append((b * beat, [(m + s.get('key', 0), d * beat) for m, d in q[1]], q[3] if len(q) > 3 else q[0])); b += sum(d for _, d in q[1])
+    return beat, notes, s.get('key', 0)
 
 
 def ktv():
-    beat, notes = song(); music = np.zeros((N, 2)); voice = np.zeros((N, 2)); bar = 4 * beat
-    I, IV, V_ = [50, 54, 57], [55, 59, 62], [57, 61, 64]; verse = [(I, I), (I, V_), (I, IV), (V_, V_), (I, I), (V_, V_), (I, IV), (V_, I)]; prog = verse[4:] + verse + verse + verse[6:] + [(I, I)]
+    beat, notes, key = song(); music = np.zeros((N, 2)); voice = np.zeros((N, 2)); bar = 4 * beat
+    I, IV, V_ = ([m + key for m in c] for c in ([50, 54, 57], [55, 59, 62], [57, 61, 64])); verse = [(I, I), (I, V_), (I, IV), (V_, V_), (I, I), (V_, V_), (I, IV), (V_, I)]; prog = verse[4:] + verse + verse + verse[6:] + [(I, I)]
     for b, pair in enumerate(prog):
         for half in (0, 1):                                                                        # a dance band: bass on the beat, guitar and brushes after it
             ch = pair[half]; at = b * bar + half * 2 * beat; loud = 0.7 if b < 4 else 1.0
@@ -351,13 +308,13 @@ def ktv():
     cd = [n for n in notes if t0 + 16 * beat - .01 <= n[0] < t0 + 32 * beat - .01]                 # the band plays the last two lines first
     for at, tune, _ in cd: say_(at - t0 - 16 * beat, tune, 0.34, flute)
     for k in range(9):                                                                             # and answers at the end of every line
-        for q, m in enumerate((74, 78, 81) if k % 2 else (69, 73, 76)): put(music, celesta(m, .7), t0 + (8 * k + 7 + q / 3) * beat, 0.2, pan=.4)
+        for q, m in enumerate((74, 78, 81) if k % 2 else (69, 73, 76)): put(music, celesta(m + key, .7), t0 + (8 * k + 7 + q / 3) * beat, 0.2, pan=.4)
     end_ = notes[-1][0] + sum(d for _, d in notes[-1][1])
-    put(music, strings([50, 57, 62, 66, 69], 2.8), end_, 0.5)
-    for k, m in enumerate((74, 78, 81, 86)): put(music, celesta(m, 2.0), end_ + k * 0.11, 0.3)
-    prev, end = None, 0
-    for at, tune, spoken in notes:
-        tune = tune[:-1] + [(tune[-1][0], tune[-1][1] + 0.10)]; x, lead = _sing(spoken, tune, prev if at - end < 0.25 else None); put(voice, x, at - min(lead, 0.12), 0.66); prev, end = tune[-1][0], at + sum(d for _, d in tune)
+    put(music, strings([m + key for m in (50, 57, 62, 66, 69)], 2.8), end_, 0.5)
+    for k, m in enumerate((74, 78, 81, 86)): put(music, celesta(m + key, 2.0), end_ + k * 0.11, 0.3)
+    x = np.fromfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'ktv', 'voice.s16'), '<i2') / 32768            # 60 s, 44.1 kHz, mono
+    n = int(0.02 * SR); lev = np.sqrt(np.convolve(x ** 2, np.ones(4 * n) / (4 * n), 'same')); x = x * np.minimum(1, (0.16 / (lev + 1e-4))) ** 0.4        # even out loud and soft a little
+    put(voice, x / np.abs(x).max(), 0, 0.85)
     wet = np.zeros_like(voice)                                                                    # the echo every KTV room has
     for d, g in ((0.045, .20), (0.085, .16), (0.14, .13), (0.26, .18), (0.52, .08)): k = int(d * SR); wet[k:, 0] += voice[:-k, 0] * g; wet[int(k * 1.07):, 1] += voice[:-int(k * 1.07), 1] * g
     fx = np.zeros((N, 2))
@@ -418,10 +375,43 @@ def archer():
     return duck(music + fx + echo, voice.mean(1), 0.35) + voice
 
 
+def house():
+    """The house tour: a warm, easy tune (celesta, zither, soft strings), footsteps, birds by day and crickets at dusk, the guide speaking (the times and words are SAYS in house.js)."""
+    music = np.zeros((N, 2)); fx = np.zeros((N, 2)); voice = np.zeros((N, 2)); beat = 60 / 96; bar = 4 * beat
+    prog = [[48, 55, 59, 64], [45, 52, 55, 60], [53, 57, 60, 64], [55, 59, 62, 65]]; tune = [[76, 79, 83], [81, 79, 76], [77, 76, 72], [74, 79, 77]]     # Cmaj7 Am7 Fmaj7 G7
+    for b in range(24):
+        at = b * bar; ch = prog[b % 4] if b < 23 else [48, 55, 59, 64]
+        put(music, strings(ch[1:], bar + .4), at, 0.16, pan=.2); put(music, bass(ch[0] - 12, bar * .45), at, 0.18); put(music, bass(ch[0] - 5, beat), at + 2.5 * beat, 0.12)
+        for k in range(8): put(music, zither(ch[[0, 2, 1, 3, 2, 3, 1, 2][k]] + 12, .5), at + k * beat / 2, 0.14, pan=.35 * (-1) ** k)
+        if b > 0:
+            for k, m in enumerate(tune[b % 4]): put(music, celesta(m, 1.4), at + (0, 1.5, 3)[k] * beat, 0.22, pan=-.2)
+        if 1 <= b < 22:
+            for k in range(4): put(music, hat(), at + (k + .5) * beat, 0.05, pan=.3)
+            put(music, kick(), at, 0.18); put(music, kick(), at + 2 * beat, 0.14)
+    for a, b, n in ((0.2, 1.9, 4), (15.2, 17.0, 5), (25.7, 27.3, 4), (33.7, 35.2, 4), (39.0, 40.2, 3), (43.2, 44.4, 3), (49.7, 51.0, 3)):
+        for k in range(n): put(fx, low(thud(), 300), a + (b - a) * k / n, 0.10)
+    put(fx, whoosh(1.2), 8.5, 0.8); put(fx, shimmer(1.2, 20), 9.0, 0.3)
+    for k in range(26):                                                                            # birds
+        at = float(rng.uniform(0, 14) if k < 18 else rng.uniform(34, 42)); n = int(.12 * SR); t = t_(n); f0 = rng.uniform(2600, 3800)
+        for q in range(3): put(fx, np.sin(2 * np.pi * np.cumsum(f0 + 500 * np.sin(2 * np.pi * 14 * t)) / SR) * np.hanning(n), at + q * .15, 0.025, pan=float(rng.uniform(-.8, .8)))
+    n = int(10.5 * SR); t = t_(n); put(fx, np.sin(2 * np.pi * 4300 * t) * np.clip(np.sin(2 * np.pi * 28 * t), 0, 1) * (np.sin(2 * np.pi * .9 * t) > 0) * .02, 49.5, 1.0, .4)
+    for at, text in (
+            (1.6, '歡迎光臨！今天帶大家看一棟有庭院、有泳池的現代住宅。'),
+            (8.6, '室內大約三十八坪，客廳、廚房、主臥和浴室，都在同一層。'),
+            (15.6, '先看客廳。一整面落地窗，白天不開燈也很明亮。'),
+            (21.0, '沙發後面就是廚房，一家人說話都聽得到。'),
+            (26.4, '廚房是開放式的，中島可以做菜，也可以和家人一起吃早餐。'),
+            (34.2, '主臥面對庭院，早上醒來，第一眼就是綠色。'),
+            (39.0, '衣櫃做到天花板，收納空間很夠。'),
+            (44.0, '浴室有獨立浴缸，下班回家泡個澡，最放鬆了。'),
+            (51.0, '傍晚，就坐在池邊看夕陽。喜歡嗎？歡迎來看房！')): put(voice, say(text, 'Meijia', 185), at, 0.95)
+    return duck(music + fx, voice.mean(1), 0.5) + voice
+
+
 if __name__ == '__main__':
     which, out = sys.argv[1], sys.argv[2]
-    x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter, 'ice': ice, 'archer': archer, 'ktv': ktv}[which]()
+    x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter, 'ice': ice, 'archer': archer, 'house': house, 'ktv': ktv}[which]()
     fade = int(0.4 * SR); x[:fade] *= np.linspace(0, 1, fade)[:, None]; x[-fade:] *= np.linspace(1, 0, fade)[:, None]
-    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85, 'ice': 0.8, 'archer': 0.85, 'ktv': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
+    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85, 'ice': 0.8, 'archer': 0.85, 'house': 0.8, 'ktv': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
     f = wave.open(out, 'w'); f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR); f.writeframes((x * 32767).astype(np.int16).tobytes()); f.close()
     print(out, 'seconds', len(x) / SR, 'peak %.2f' % np.abs(x).max(), 'rms %.3f' % np.sqrt((x ** 2).mean()))

@@ -12,7 +12,8 @@
 | 格鬥 demo | `fighter.html` | `fighter.js` | 老街的夜市，格鬥遊戲的側面鏡頭：連環踢、氣功、倒立迴旋踢、踩頭、昇天踢，對手是木人樁；血條、連擊數、招式名；聲音是鼓和古箏的音樂、打擊聲、喊招。人說的：「模仿快打旋風的春麗…使用相似的打法」：動作是自己寫的，沒有用遊戲的角色名、圖或音樂 |
 | 冰雪魔法 demo | `ice.html` | `ice.js` | 極光下的雪山：掌心的雪花、天上的大雪花、腳下結冰、冰晶和冰宮長出來、衣服變成冰的禮服和披風；聲音是風、鐘琴和弦樂。人說的：「像冰雪奇緣elsa展現神奇的魔力」：場景、動作、音樂都是自己寫的，沒有用電影的角色名、圖或歌。禮服只在這一頁的材質裡，GLB 沒有改 |
 | 精靈弓手 demo | `archer.html` | `archer.js` | 月光下的森林：扮成精靈弓手，拉弓的兩隻手照弓和弦的位置算；連箭、扇射、大招打影子妖怪和魔王；聲音是弦樂、鼓、弓弦和招式名。人說的：「扮演傳說對決裡的特爾安納斯」：造型、場景、技能名和聲音都是自己做的，沒有用遊戲的素材 |
-| KTV demo | `ktv.html` | `ktv.js` | 夜景和玫瑰的舞台：拿麥克風唱歌，嘴跟著字開合，歌詞逐字變色。歌（譜和詞）放在 `assets/ktv/song.json`，不進 GitHub，沒有這個檔就不能開，所以 `release.py` 不錄這一支。格式：`title`、`credit`、`bpm`、`lines`，每一句有 `start`（第幾拍）和 `notes`，每個字是 `[字, [[音（MIDI）, 幾拍]…], 母音 a/e/i/o/u, 合成時唸的字（可省略）]`。自己有權利用的音檔和歌詞檔：`ktv.html?lrc=assets/ktv/song.lrc&audio=assets/ktv/song.mp3`。嘴只在這一頁的材質裡動，GLB 沒有改 |
+| 看房 demo | `house.html` | `house.js` | 一棟有家具、庭院和泳池的現代平房（程式建的）：avatar 走進去，用中文介紹客廳、廚房、主臥、浴室；嘴照聲音大小開合，有字幕和小地圖。人說的：「可以有個房子的3d 模型，然後avatar 可以去介紹房子」 |
+| KTV demo | `ktv.html` | `ktv.js` | 夜景和玫瑰的舞台：拿麥克風唱歌，嘴跟著字開合，歌詞逐字變色。歌（譜和詞）放在 `assets/ktv/song.json`，歌聲放在 `assets/ktv/voice.s16`（60 秒、44.1 kHz、單聲道、16 位元；在本機用歌聲模型 espnet/opencpop_visinger2 唱出來），都不進 GitHub，沒有這個檔就不能開，所以 `release.py` 不錄這一支。格式：`title`、`credit`、`bpm`、`lines`，每一句有 `start`（第幾拍）和 `notes`，每個字是 `[字, [[音（MIDI）, 幾拍]…], 母音 a/e/i/o/u, 合成時唸的字（可省略）]`。自己有權利用的音檔和歌詞檔：`ktv.html?lrc=assets/ktv/song.lrc&audio=assets/ktv/song.mp3`。嘴只在這一頁的材質裡動，GLB 沒有改 |
 
 `index.html` 是 demo 的入口。
 
@@ -47,13 +48,14 @@ three.js 0.170 是頁面執行時從 jsdelivr 載入的，要連網。網址加 
 
 ## 聲音
 
-`make_audio.py` 產生 60 秒的聲音：音樂和音效是程式合成的（numpy、scipy），人聲是 macOS 內建的 `say`（中文美佳、英文 Samantha）。沒有下載任何音樂或素材。口令和音效的時間照兩個時間表排，改動作的時間要一起改。
+`make_audio.py` 產生 60 秒的聲音：音樂和音效是程式合成的（numpy、scipy），說話的人聲是 macOS 內建的 `say`（中文美佳、英文 Samantha）。除了 KTV 的歌聲，沒有下載任何音樂或素材。口令和音效的時間照兩個時間表排，改動作的時間要一起改。
 
     python3 demo/make_audio.py yoga demo/audio/yoga.wav
     python3 demo/make_audio.py athlete demo/audio/athlete.wav
     python3 demo/make_audio.py fighter demo/audio/fighter.wav
     python3 demo/make_audio.py ice demo/audio/ice.wav
     python3 demo/make_audio.py archer demo/audio/archer.wav
+    python3 demo/make_audio.py house demo/audio/house.wav
     python3 demo/make_audio.py ktv demo/audio/ktv.wav
 
 ## 合成 mp4（60 秒、1280×720、30 fps）
