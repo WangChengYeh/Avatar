@@ -324,6 +324,14 @@ def bridged(new, where, reach=HAIR_GAP):
     return new | (closed[p:-p, p:-p, p:-p] & where)
 
 
+def tunnel_filled(new, where):
+    """the voxels with the tunnel from side to side between the bun and the nape filled: wider than bridged closes, it was a
+    hole behind each ear with a dark wall at its end (Gemini avatar_001 v200; 2.66.128). What the head goes all round in a
+    slice seen from the side is inside it; then the pockets left at its two mouths are closed again"""
+    out = new | (np.stack([ndi.binary_fill_holes(a) for a in new]) & where)
+    return bridged(out, where, 0.016) if (out != new).any() else out
+
+
 def ears_out(T, carved, chin_y, brow_y):
     """the template's ears moved out to the photos' width, in place; {mm moved left, right}. Seen from the front the
     sides of the head between brow and upper lip end in the ears, and the carved head has their width. ChatGPT avatar_001
@@ -601,7 +609,7 @@ def fuse(work, photos, say=print, hair_fit=True):
     if wig is not None:
         new = solid(trimesh.util.concatenate([Ta, wig]), lo, n) | OT
         new = ndi.binary_closing(np.pad(new, 3), iterations=2)[3:-3, 3:-3, 3:-3]         # between the scalp and the hair
-        new = bridged(new, (zs < zear - BEHIND_EAR)[None, None, :])
+        new = tunnel_filled(bridged(new, (zs < zear - BEHIND_EAR)[None, None, :]), (zs < zear - BEHIND_EAR)[None, None, :])
         new |= ears_solid(Ta, float(px[152, 1]), float(px[9, 1]), lo, n)
         new = ndi.binary_fill_holes(ndi.binary_closing(np.pad(new, 3), iterations=1)[3:-3, 3:-3, 3:-3])
         new = mouth_filled(new, px, lo)
