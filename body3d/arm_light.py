@@ -12,6 +12,8 @@ STEP = 0.03            # m along the arm
 TURNS = 24             # sectors round the arm
 FROM = (0.15, 0.19)    # m from the middle, for 1.65 m: from here out (the straps and the shoulder stay)
 TO = (0.60, 0.66)      # to the wrist
+BARE = (0.20, 0.25)    # m: from here out all of it is skin (the tops have no sleeves)
+COLOUR = 0.6           # how far the skin's colour (a, b) goes to the arm's own (grey or pale bands)
 
 
 def even(final, X, N, skin=None, log=print):
@@ -22,7 +24,8 @@ def even(final, X, N, skin=None, log=print):
     sel = np.flatnonzero(ramp > 0)
     if len(sel) < 1000:
         return None
-    w = skin_tone.skin_weight(final[sel]).astype(np.float32); ok = w > 0.5
+    # past the shoulder there is nothing but skin: a pale or grey texel there is skin the photos lit, and counts as well
+    w = np.maximum(skin_tone.skin_weight(final[sel]), skin_tone.smoothstep(BARE[0] * k, BARE[1] * k, ax[sel])).astype(np.float32); ok = w > 0.5
     lum = np.log(np.maximum(final[sel] @ np.array([0.114, 0.587, 0.299], np.float32), 8.0))
     turn = np.arctan2(N[sel, 1], N[sel, 2])            # 0 the front, pi/2 up, pi the back
     sec = (np.floor((turn / (2 * np.pi) + 0.5 / TURNS) * TURNS).astype(int)) % TURNS
@@ -51,5 +54,9 @@ def even(final, X, N, skin=None, log=print):
         v = (turn[s] / (2 * np.pi) * TURNS) % TURNS; j0 = np.floor(v).astype(int) % TURNS; j1 = (j0 + 1) % TURNS; fv = v - np.floor(v)
         g = (1 - fu) * ((1 - fv) * fix[i0, j0] + fv * fix[i0, j1]) + fu * ((1 - fv) * fix[i1, j0] + fv * fix[i1, j1])
         final[sel[s]] *= np.exp(g * ramp[sel[s]] * w[s])[:, None].astype(final.dtype)
+        c = skin_tone.lab_of(final[sel[s]]); mid = np.median(c[good][:, 1:], 0) if good.any() else None
+        if mid is not None:
+            c[:, 1:] += (COLOUR * ramp[sel[s]] * w[s] * skin_tone.smoothstep(BARE[0] * k, BARE[1] * k, ax[sel[s]]))[:, None] * (mid - c[:, 1:])
+            final[sel[s]] = skin_tone.bgr_of(c)
     log('手臂：上下面的亮度照前後面調，最多 %.0f%%' % (100 * (np.exp(big) - 1)))
     return big

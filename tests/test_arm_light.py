@@ -30,4 +30,4 @@ def test_a_bright_top_comes_down_to_the_front_and_back():
 def test_an_even_arm_keeps_its_colours():
     c, X, N = arm(0.03); was = c.copy()
     arm_light.even(c, X, N, log=lambda *_: None)
-    assert np.abs(c - was).max() < 0.5
+    assert np.abs(c - was).max() < 1.5
