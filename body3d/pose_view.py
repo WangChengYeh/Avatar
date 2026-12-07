@@ -45,6 +45,7 @@ TOP_BAND = 0.9                                                   # the cosine to
 TEAR_PASS, TEAR_FAIL = ease.rule('gate4.POSE_TEAR_PASS', 10.0), ease.rule('gate4.POSE_TEAR_FAIL', 15.0)   # cm an edge of a triangle grows in a pose
 SKIN_PASS, SKIN_FAIL = ease.rule('gate4.POSE_SKIN_PASS', 60.0), ease.rule('gate4.POSE_SKIN_FAIL', 120.0)   # cm² added by triangles grown to 3 times their area
 SKIN_TIMES = 3.0
+FIST_CM = 2.0                                           # cm a closed hand may reach beyond the open one: it reaches 6 less (2.66.137)
 HULL_BONES = 40                                         # fewer joints than this is the hull template's rig (22); MakeHuman's has 52 and more
 X_, Y_, Z_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 # name, {bone: [(axis of the room, degrees), ...]}: each turn as it reads in the T-pose (x her left, y up, z forward)
@@ -82,6 +83,10 @@ def _with_collarbone(poses):
 
 
 POSES = _with_collarbone(POSES)
+# both hands closed (2.66.137). The nine poses bend every limb and leave the hands open: three finger joints 20 cm off the
+# right hand passed them all, and the first fist drew the fingers out (the person, 2026-12-07: 「手不對」「測試少了？」)
+FIST = ('握拳', {f'{s}Hand{f}{k}': [(Z_, -g * (72, 88, 60)[k - 1])] for s, g in (('Left', 1), ('Right', -1))
+               for f in ('Index', 'Middle', 'Ring', 'Pinky') for k in (1, 2, 3)})
 VIEWS = ((0, 0, '正面'), (90, 0, '左側'), (135, 20, '左後上方'), (180, 0, '背面'), (225, 20, '右後上方'), (270, 0, '右側'))
 SIDES = (('上面', (0, 1, 0)), ('下面', (0, -1, 0)), ('前面', (0, 0, 1)), ('後面', (0, 0, -1)))
 
@@ -144,6 +149,21 @@ def posed(rig, turns):
     return np.einsum('vk,vkij,vj->vi', rig['Wt'], M[rig['J']], h)[:, :3]
 
 
+def fist(rig):
+    """how much farther from the wrist the fingers reach in a fist than with the hand open, cm (a hand that closes: below
+    0); None when the rig has no fingers"""
+    names = [rig['nodes'][i].get('name') or '' for i in rig['joints']]
+    if any(b not in names for b in FIST[1]):
+        return None
+    A, B = posed(rig, {}), posed(rig, FIST[1]); main = rig['J'][np.arange(len(rig['J'])), rig['Wt'].argmax(1)]; worst = -np.inf
+    for s in ('Left', 'Right'):
+        m = np.isin(main, [k for k, n in enumerate(names) if n in FIST[1] and n.startswith(s)])
+        if m.any():
+            wrist = rig['W'][rig['joints'][names.index(s + 'Hand')]][:3, 3]
+            worst = max(worst, 100 * (np.linalg.norm(B[m] - wrist, axis=1).max() - np.linalg.norm(A[m] - wrist, axis=1).max()))
+    return float(worst)
+
+
 def _drawn(path):
     """the model as it is drawn, and for each of its vertices the skinned vertex at the same place"""
     from scipy.spatial import cKDTree
@@ -168,21 +188,26 @@ def tears(path, poses=POSES):
     """[{'pose', 'level', 'grew' (cm), 'long' (edges grown by more than the FAIL limit), 'line'}], one for each pose"""
     V, F, _, rig, k = _drawn(path); rest = _edges(V, F); a0 = _areas(V, F); rows = []
     hull = len(rig['joints']) < HULL_BONES        # the hull template: 22 bones with automatic weights, the fallback when MakeHuman is not there
-    for name, turns in poses:
+    reach = fist(rig) if poses is POSES else None
+    for name, turns in (*poses, *((FIST,) if reach is not None else ())):
         P = posed(rig, turns)[k]; grow = 100 * (_edges(P, F) - rest); worst = float(grow.max()); many = int((grow > TEAR_FAIL).sum())
         a1 = _areas(P, F); big = (a1 > SKIN_TIMES * a0) & (a1 > 2e-5); skin = float((a1 - a0)[big].sum() * 1e4)
         level = 'PASS' if worst <= TEAR_PASS else 'WARN' if worst <= TEAR_FAIL else 'FAIL'
         level = max(level, 'PASS' if skin <= SKIN_PASS else 'WARN' if skin <= SKIN_FAIL else 'FAIL', key=['PASS', 'WARN', 'FAIL'].index)
+        closed = {} if name != FIST[0] else dict(fist=reach)
+        if closed and reach > FIST_CM:
+            level = 'FAIL'
         note = ''
         if hull and level == 'FAIL':               # its legs do tear; it is not what is delivered, and a release is judged on the centimetres (release_score.tears)
             level, note = 'WARN', '；這個成品是外殼樣板（22 根骨頭、自動權重），不是要交付的 MakeHuman 樣板，只提醒；Release 仍照公分數判破圖'
-        rows.append(dict(pose=name, level=level, grew=worst, long=many, skin=skin,
+        rows.append(dict(pose=name, level=level, grew=worst, long=many, skin=skin, **closed,
                          line=f'[{level}] 姿勢 {name}: 三角形的邊最多被拉長 {worst:.1f} 公分'
                               + (f'，有 {many} 條超過 {TEAR_FAIL:g} 公分' if many else '')
                               + f'（應 ≤ {TEAR_PASS:g}，> {TEAR_FAIL:g} 判 FAIL：關節彎起來最多拉長 7 公分；'
                                 '更長就是有頂點沒有跟著骨架，留在原地被拉成一條，就是破圖' + note + '）'
                               + f'；面積變成 {SKIN_TIMES:g} 倍以上的三角形多出 {skin:.0f} 平方公分（應 ≤ {SKIN_PASS:g}，> {SKIN_FAIL:g} 判 FAIL：'
-                                '一層皮被拉開，例如戰士二胯下）'))
+                                '一層皮被拉開，例如戰士二胯下）'
+                              + (f'；握起來手指離手腕比張開時遠 {reach:.1f} 公分（應該變近，是負的；> {FIST_CM:g} 判 FAIL：手指的關節不在手上）' if closed else '')))
     return rows
 
 

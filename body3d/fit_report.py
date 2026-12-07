@@ -172,7 +172,7 @@ def main():
                 npass += sum(it['level'] == 'PASS' for it in arms)
         poses = None
         if a.glb:                                    # nine yoga poses: does anything tear (2.54.0)
-            print('\n各種姿勢（成品的骨架擺九個瑜伽姿勢；有頂點沒跟著骨架就會被拉成一條，就是破圖）')
+            print('\n各種姿勢（成品的骨架擺九個瑜伽姿勢，再握拳；有頂點沒跟著骨架就會被拉成一條，就是破圖）')
             try:
                 import pose_view
                 poses = pose_view.tears(a.glb)

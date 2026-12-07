@@ -228,6 +228,8 @@ def test_a_release_of_80_points_may_not_tear(tmp_path):
     whole = result([dict(pose='前彎', level='PASS', grew=4.4), dict(pose='戰士二', level='PASS', grew=7.2)])
     assert round(whole['total']) == 100 and whole['tear'][0] == 'none' and rs.reaches(whole, 80) and rs.reaches(whole, 60)
     assert '破圖（擺九個瑜伽姿勢）：沒有' in rs.page(whole, release='0.3') and '門檻是 80 分：達到' in rs.page(whole, release='0.3')
+    assert result([dict(pose='握拳', level='FAIL', grew=12.9, fist=15.7)])['tear'] == ('torn', '握拳（手指被拉長 16 公分）')
+    assert result([dict(pose='握拳', level='PASS', grew=0.5, fist=-6.2)])['tear'][0] == 'none'
     torn = result([dict(pose='前彎', level='WARN', grew=75.2), dict(pose='戰士二', level='PASS', grew=7.2)])     # under a looser coefficient: torn all the same
     assert round(torn['total']) == 100 and torn['tear'][0] == 'torn' and '前彎' in torn['tear'][1]
     assert not rs.reaches(torn, 80) and rs.reaches(torn, 70) and rs.reaches(torn, 60)          # 60 and 70 may tear
