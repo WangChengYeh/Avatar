@@ -47,7 +47,7 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
 """
 import argparse, json, os, shutil, subprocess, sys, time
 
-__version__ = '2.66.125'
+__version__ = '2.66.126'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUTOFIX_ROUNDS = 3                 # photo-stage fix-and-check rounds (autofix.py)
 STEPS_DIR = os.path.join(HERE, 'steps')
@@ -216,7 +216,7 @@ STEP_SCRIPTS = {
     'arms': ['steps/arms33.py'], 'round': ['steps/round33.py'], 'legs': ['steps/legs33.py'], 'mesh': ['steps/mesh33s.py'],
     'headreg': ['steps/headreg33.py', 'steps/facering.py', 'steps/headsil33.py'], 'face': ['steps/face_landmarks.py'],
     'face3d': ['steps/face33.py'], 'uv': ['steps/bl_uv33s.py', 'steps/mh33.py'],
-    'bake': ['check_turnaround.py', 'steps/bake33.py', 'steps/facealign.py'],
+    'bake': ['check_turnaround.py', 'steps/bake33.py', 'steps/facealign.py', 'steps/facematch.py'],
     'export': ['steps/bl_export.py', 'steps/mh_export.py', 'steps/bl_client_render.py', 'steps/skin_smooth.py'],
     'joints': ['steps/joints.py'], 'rig': ['steps/rig.py'], 'unlit': ['steps/glb_unlit.py'],
     'verify': ['verify_glb.py'], 'fit': ['fit_report.py'],
@@ -709,6 +709,7 @@ def main(argv=None):
 
     def step_bake():
         run([py, S('facealign.py'), work], work, log)         # a close-up out of place, moved whole
+        run([py, S('facematch.py'), work, img], work, log)    # the light drawn on the face, the same in every close-up
         rc = run([py, os.path.join(HERE, 'check_turnaround.py'), img, '--head-overlap-work', work,
                   '--view-overlay-dir', os.path.join(out, 'view_overlays')],
                  work, log, ok_codes=(0, 1), show_output=True)

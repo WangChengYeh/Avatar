@@ -98,7 +98,8 @@ def remap(img, col, row):
 
 
 def load_view(n):
-    im = cv2.imread(os.path.join(SRC, n + '.jpg'))
+    alike = os.path.join(D, 'matched', n + '.png')         # its light as facematch.py brought it to the others'
+    im = cv2.imread(alike if os.path.isfile(alike) else os.path.join(SRC, n + '.jpg'))
     m = (cv2.imread(os.path.join(D, f'mask_{n}.png'), 0) > 0).astype(np.uint8)
     H_, W_ = m.shape
     if n == 'top':

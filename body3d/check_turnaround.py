@@ -2897,6 +2897,9 @@ def report_head_pairs(folder, work, cameras):
             image, mask = read_view(folder, work, name)
         except ValueError:
             continue
+        alike = cv2.imread(str(work / 'matched' / f'{name}.png'), cv2.IMREAD_GRAYSCALE)   # what is baked (facematch.py)
+        if alike is not None and alike.shape == image.shape:
+            image = alike
         _, _, luma, valid = projected_samples(points, normals, cameras[name], cv2.GaussianBlur(image, (0, 0), 3), mask)
         facing = np.einsum('ij,ij->i', normals, camera_toward(points, cameras[name])) > 0.5
         views[a] = (luma, valid & facing & (luma > 120))      # skin, seen at most 60° off
