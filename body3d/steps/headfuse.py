@@ -327,6 +327,18 @@ def model_hair(work):
         return None
 
 
+def side_line(work):
+    """is the template's face moved onto the side close-ups' line here? With the model's hair on, and only when the
+    model's face is not its own already fitted one (the lock's "face", tuned on the five close-ups and reviewed): that
+    face follows the side photos, and the line moved it a second time (Gemini avatar_001 Release 0.10, 2026-12-07:
+    forehead -6.9, upper lip -8.8 mm; from the side the mouth stood open and the brow and nose jutted out)"""
+    try:
+        face = json.load(open(os.path.join(work, 'mh_model.json'), encoding='utf-8')).get('face')
+    except (OSError, ValueError):
+        face = None
+    return bool(model_hair(work)) and not face
+
+
 def model_hair_fit(work):
     """how the model's hair is made to lie on her photos (model_wear.fitted), from WORK/mh_model.json's build, or None"""
     try:
@@ -373,7 +385,7 @@ def fuse(work, photos, say=print, hair_fit=True):
         if T0 is not None and SCALE_OK[0] < h0['scale'] < SCALE_OK[1]:
             moved['closeup_heights_mm'] = register_heights(np.asarray(T0.vertices), cams, work, px, say)
             moved['side_cams_first_mm'] = register_sides(np.asarray(T0.vertices), cams, work, float(px[152, 1]), float(px[1, 1]), say)
-    Ta, how = fit_template(gl(prep['posed']), prep['faces'], prep['body'], fd, px, H, ycut, side=bool(model_hair(work)),
+    Ta, how = fit_template(gl(prep['posed']), prep['faces'], prep['body'], fd, px, H, ycut, side=side_line(work),
                            seen=seen_profile(cams, work, float(px[:, 0].mean())) if moved else None)
     if Ta is not None:
         how.update(moved)
