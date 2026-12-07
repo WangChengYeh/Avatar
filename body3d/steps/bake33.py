@@ -161,6 +161,41 @@ def view_samples(n, c):
     return w, remap(img, col, row)
 
 
+# 0. how far each side close-up is turned (2.66.110; the person, 2026-12-07, on Gemini Release 0.9: the eyebrow and the
+#     eye of the 270 deg close-up stood on the temple, seen from 270 and from 315). The image tool draws a side close-up
+#     turned a few degrees from its camera; model_face.py found 090 at -6 and 270 at +6 for both executors' photos, and
+#     painted from its camera the 270 photo put its eye 1-2 cm behind the model's. Each close-up but the frontal one is
+#     painted from its camera the 270 photo put its eye 1-2 cm behind the model's. The two side close-ups are each
+#     turned (up to 8 deg; BAKE_TURN_MAX=0 turns nothing) to where what they see agrees best with the frontal close-up
+#     (the brows, the eyes, the lips: the detail left after the light is smoothed away)
+TURN_SEARCH = float(os.environ.get('BAKE_TURN_MAX', 8)); TURN_DETAIL = float(os.environ.get('BAKE_TURN_DETAIL', 0.012))
+if TURN_SEARCH > 0 and 'head_000deg' in cams:
+    _hc = Xs[Xs[:, 1] > np.percentile(X[:, 1], 93)].mean(0)[None]
+    _hd = Xs[:, 1] > 1.45
+    def _detail(l):                                   # what is left after the light: the brows, the eyes, the lips
+        out = np.zeros_like(l); out[_hd] = l[_hd] - voxel_smooth(Xs[_hd], l[_hd, None].astype(np.float32), TURN_DETAIL)[:, 0]; return out
+    _wf, _vf = view_samples('head_000deg', cams['head_000deg']); _lf = _detail(_vf @ np.array([0.114, 0.587, 0.299]))
+    for n in [n for n, c in cams.items() if c['kind'] == 'head' and n in ('head_090deg', 'head_270deg')]:
+        c0 = cams[n]; best = None; curve = []; w0 = None
+        for d in np.arange(-TURN_SEARCH, TURN_SEARCH + 0.01, 1.0):
+            c2 = dict(c0, phi=c0['phi'] + float(d)); c2['cu'] = c0['cu'] + float(camera.project(_hc, c0)[0][0] - camera.project(_hc, c2)[0][0])
+            ws, vs = view_samples(n, c2); ls = _detail(vs @ np.array([0.114, 0.587, 0.299]))
+            if d == -TURN_SEARCH or w0 is None:
+                w0 = np.minimum(_wf, view_samples(n, c0)[0]) * _hd      # the same surface for every turn: what both see from the cameras as they are
+            w = w0 * (ws > 0)
+            if w.sum() < 50:
+                continue
+            a_ = _lf - np.average(_lf, weights=w); b_ = ls - np.average(ls, weights=w)
+            ncc = float(np.average(a_ * b_, weights=w) / np.sqrt(np.average(a_ ** 2, weights=w) * np.average(b_ ** 2, weights=w) + 1e-9))
+            curve.append(f'{d:+.0f}:{ncc:.3f}')
+            if best is None or ncc > best[0]:
+                best = (ncc, float(d), c2)
+        if best is not None and best[1] != 0:
+            cams[n] = best[2]
+        print(f'{n} turned {best[1] if best else 0:+.0f} deg (agreement with the frontal close-up {" ".join(curve)})', flush=True)
+    if os.environ.get('BAKE_TURN_ONLY'):
+        sys.exit(0)
+
 # 1. the level ring among itself (2.45.0; the user, 2026-12-02: brightness is for the program to set, and the marks on
 #    the face may well be one photo's cast against the next). Each pair of level photos that sees the same surface
 #    says how much brighter one is; one factor per photo is solved from all the pairs, the front photo staying as it

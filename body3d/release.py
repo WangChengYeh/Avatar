@@ -85,7 +85,27 @@ def preview(out, dest):
             im = cv2.imread(f); tiles.append(cv2.resize(im, (int(im.shape[1] * 700 / im.shape[0]), 700)))
     if not tiles:
         return None
-    cv2.imwrite(dest, np.hstack(tiles), [cv2.IMWRITE_JPEG_QUALITY, 88])
+    w = max(t.shape[1] for t in tiles); tiles = [cv2.copyMakeBorder(t, 0, 0, 0, w - t.shape[1], cv2.BORDER_CONSTANT, value=(255, 255, 255)) for t in tiles]
+    tiles += [np.full_like(tiles[0], 255)] * (len(tiles) % 2)          # two across, upright (the person: 「Release 也是直的並排」)
+    cv2.imwrite(dest, np.vstack([np.hstack(tiles[i:i + 2]) for i in range(0, len(tiles), 2)]), [cv2.IMWRITE_JPEG_QUALITY, 88])
+    return dest
+
+
+def upright(src, dest, per_row=4):
+    """a compare sheet from before 2.66.111 (four photo-and-result pairs across each row) laid out again one pair per
+    row, so the release reads on a phone held upright (the person, 2026-12-07: 「Release 也是直的並排」); a sheet
+    already upright is copied as it is"""
+    import cv2
+    import numpy as np
+    im = cv2.imread(src)
+    if im is None or im.shape[1] <= im.shape[0]:
+        shutil.copyfile(src, dest); return dest
+    cw = im.shape[1] // per_row
+    n_rows = max(1, round(im.shape[0] / (cw * 0.56)))                   # a pair of 320-wide tiles is about 0.56 as tall as it is wide
+    rh = im.shape[0] // n_rows
+    cells = [im[r * rh:(r + 1) * rh, c * cw:(c + 1) * cw] for r in range(n_rows) for c in range(per_row)]
+    cells = [x for x in cells if (x < 250).mean() > 0.002]              # an empty cell at the end of the last row
+    cv2.imwrite(dest, np.vstack(cells), [cv2.IMWRITE_JPEG_QUALITY, 90])
     return dest
 
 
@@ -184,7 +204,7 @@ def readme(pre, who, release, out, res, files, missing, below, notes=None):
             'arms_down.jpg': '手放下來，六個方向（第 4 關）', 'poses.jpg': '九個瑜伽姿勢（第 4 關）', 'yoga_coach_demo.mp4': '瑜伽教練 demo，60 秒，有聲音',
             'athlete_demo.mp4': '運動選手 demo，60 秒，有聲音', 'QUALITY.md': '品質分數', 'README.md': '這一頁',
             'REVIEW.md': 'Claude 的評價：好的地方、毛病是誰的、接下來怎麼做（先看這一份）',
-            'body_compare.jpg': '全身 8 個角度，每一組左邊是照片、右邊是成品', 'head_compare.jpg': '頭 8 個角度，每一組左邊是照片、右邊是成品'}
+            'body_compare.jpg': '全身 8 個角度，一列一個角度，左邊是照片、右邊是成品', 'head_compare.jpg': '頭 8 個角度，一列一個角度，左邊是照片、右邊是成品'}
     lines += [f'- `{pre}{f}`：{what[f]}' + (f'（{notes[f]}）' if notes and f in notes else '') for f in files]
     if missing:
         lines += ['', '## 這一次沒有的', ''] + [f'- `{pre}{f}`：{why}' for f, why in missing]
@@ -235,7 +255,7 @@ def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print,
     for src, name in COMPARE:                              # the pictures the review points at
         f = os.path.join(out, 'deliver', 'review', src)
         if os.path.exists(f):
-            shutil.copyfile(f, os.path.join(dest, pre + name)); files.append(name)
+            upright(f, os.path.join(dest, pre + name)); files.append(name)
         else:
             missing.append((name, '這一次的輸出沒有照片和成品的對照圖（deliver/review/）'))
     if review and not review_gaps(review):
