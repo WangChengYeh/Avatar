@@ -36,6 +36,7 @@ ROUNDS, STEP = 40, 0.7             # how many times, and how far toward the neig
 ELBOW = 0.015, 0.055               # metres either side of the elbow joint over which the skin goes from the upper arm to the forearm: in its
                                    # crease (the front of the T-pose's arm: wider, a corner of the forearm stood out), on its point (narrower: it was sharp)
 THICK, MIDDLE = 0.08, 0.01         # metres: how thick the arm is there, and how far before the joint its middle lies
+REACH = 0.045, 0.085               # metres down the upper arm from its joint over which the last of the chest's bones' hold on the skin ends
 FMT = {5121: 'B', 5123: 'H', 5125: 'I', 5126: 'f'}
 
 
@@ -54,6 +55,23 @@ def elbows(D, G, names, at):
         t = np.clip(r @ axis / (2 * (ELBOW[0] * front + ELBOW[1] * (1 - front))) + 0.5, 0, 1); t = t * t * (3 - 2 * t)
         pool = D[:, a] + D[:, f]; changed |= pool * np.abs(D[:, f] - t * pool) > 1e-6
         D[:, a], D[:, f] = (1 - t) * pool, t * pool
+    return changed
+
+
+def upper_arms(D, G, names, at):
+    """the skin of the upper arm follows the arm's own bones alone from REACH on: D is changed in place; returns the places
+    changed. The smoothing left the chest's bones a share of it half way to the elbow: with the arms down that skin lay
+    between the two turns and the arm was 17 % thinner there (the person, 2026-12-08: 「手臂太細」)"""
+    changed = np.zeros(len(D), bool)
+    for s in ('Left', 'Right'):
+        if any(s + b not in names for b in ('Arm', 'ForeArm')):
+            continue
+        own = [k for k, x in enumerate(names) if x.startswith(s) and (x[len(s):].startswith(('Arm', 'ForeArm', 'Hand')))]
+        a = names.index(s + 'Arm'); axis = at[s + 'ForeArm'] - at[s + 'Arm']; long = np.linalg.norm(axis); r = G - at[s + 'Arm']
+        t = r @ (axis / long); t_ = np.clip((t - REACH[0]) / (REACH[1] - REACH[0]), 0, 1); t_ = t_ * t_ * (3 - 2 * t_)
+        mine = D[:, own].sum(1); near = np.linalg.norm(r - t[:, None] * (axis / long), axis=1) < 0.075      # (the arm, not the trunk beside it)
+        take = np.where(near & (mine > 0.3), t_, 0.0)[:, None]; other = np.ones(len(names), bool); other[own] = False
+        give = (D[:, other] * take).sum(1); D[:, other] *= 1 - take; D[:, a] += give; changed |= give > 1e-6
     return changed
 
 
@@ -94,7 +112,8 @@ def smooth(gl, bin_):
         S = np.zeros_like(D); np.add.at(S, e[:, 0], D[e[:, 1]]); S /= deg[:, None]
         D += (STEP * m)[:, None] * (S - D)
     names = [gl['nodes'][i].get('name') for i in skin['joints']]
-    bent = elbows(D, G, names, {x: world[i][:3, 3] for x, i in zip(names, skin['joints'])})
+    at_ = {x: world[i][:3, 3] for x, i in zip(names, skin['joints'])}
+    bent = upper_arms(D, G, names, at_); bent |= elbows(D, G, names, at_)
     out = D[inv]; top = np.argsort(-out, 1)[:, :4]; w4 = np.take_along_axis(out, top, 1); w4 /= w4.sum(1, keepdims=True)
     top[w4 == 0] = 0                                                   # glTF: a joint with no weight is joint 0
     touched = (m > 0)[inv] | bent[inv]
