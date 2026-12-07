@@ -189,8 +189,8 @@ def test_clean_set_has_no_warnings(synth_set, tmp_path):
     assert any('head 45° vs 0° 髮高比' in l for l in lines(out, 'PASS'))
 
 
-def test_flat_hair_in_three_quarter_closeup_fails(broken):
-    """第 11 項：45° 頭部放大圖的頭髮壓扁 15%（臉相對變大）→ 髮高比 FAIL（兩層臉的原因）"""
+def test_flat_hair_in_three_quarter_closeup_is_warned_of(broken):
+    """第 11 項：45° 頭部放大圖的頭髮壓扁 15%（臉相對變大）→ 髮高比 WARN（2.66.123 起只提醒：相機照五官對）"""
     f = broken / 'head_045deg.jpg'
     im = cv2.imread(str(f)); h, w = im.shape[:2]
     m = im.min(2) < 235; top = int(np.nonzero(m.any(1))[0].min()); y0 = int(0.36 * h)
@@ -201,7 +201,7 @@ def test_flat_hair_in_three_quarter_closeup_fails(broken):
     im2 = cv2.remap(im, xo, src, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     cv2.imwrite(str(f), im2, [cv2.IMWRITE_JPEG_QUALITY, 95])
     rc, out = check(broken)
-    assert any('head 45° vs 0° 髮高比' in l for l in lines(out, 'FAIL'))
+    assert any('head 45° vs 0° 髮高比' in l for l in lines(out, 'WARN'))
 
 
 def test_closeup_without_face_fails(broken):
@@ -223,7 +223,10 @@ def test_face_report_fail_threshold(monkeypatch):
     report = checker.face_check({'head': heads})
     hair = [(level, message) for level, label, message in report if '髮高比' in label]
     assert len(hair) == 2
-    assert all(level == 'FAIL' and '> 7% 判 FAIL' in message for level, message in hair)
+    assert all(level == 'WARN' and '只提醒' in message for level, message in hair)
+    monkeypatch.setattr(checker, 'face_measures', lambda angle, _: (0.3 * (1 if angle == 0 else checker.FACE_BIAS['prop'] * 1.075), 0.4 * (1 if angle == 0 else checker.FACE_BIAS['hair']), 140))
+    prop = [level for level, label, _ in checker.face_check({'head': heads}) if '五官比例' in label]
+    assert prop == ['FAIL', 'FAIL']
 
 
 def _zoom(path, k):
