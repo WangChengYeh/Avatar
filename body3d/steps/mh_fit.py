@@ -28,6 +28,26 @@ def band_centre(V):
     return (t[:, [0, 2]].min(0) + t[:, [0, 2]].max(0)) / 2
 P[:, [0, 2]] += band_centre(H) - band_centre(P[body])
 print('scale', round(k, 4))
+
+
+def arm_length(P, hands, tips, height, shoulder=0.094, above=0.70):
+    """each arm of the template stretched or shortened along itself, shoulder joint to wrist, until its fingertips reach
+    the photos' (tips: {1: x of the left hand's tip, -1: the right's, as a distance}). Every point of the arm takes its
+    share, the joints' helpers too. Without it the hand alone was moved there (rigid_parts): the template's arm was 4 cm
+    too long, all of it came off the forearm (15 cm beside an upper arm of 24) and the elbow bent at the wrong place
+    (2.66.143; the person, 2026-12-08: 「Release 0.12 手臂」)"""
+    P = P.copy()
+    for s in (1, -1):
+        x = s * P[:, 0]; hand = hands & (x > 0)
+        if not hand.any():
+            continue
+        start, wrist = shoulder * height, x[hand].min()
+        share = np.clip((x - start) / max(wrist - start, 1e-6), 0, 1) * (P[:, 1] > above * height)
+        P[:, 0] += s * (tips[s] - x[hand].max()) * share
+    return P
+
+
+P = arm_length(P, body & (region == 1), {s: float((s * H[:, 0]).max()) for s in (1, -1)}, float(H[:, 1].max() - H[:, 1].min()))
 # --- body graph Laplacian (uniform)
 idx = np.flatnonzero(body); loc = -np.ones(len(P), int); loc[idx] = np.arange(len(idx))
 E = set()
