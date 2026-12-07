@@ -3,6 +3,7 @@
     "do": "staged",
     "id": "d55-five-2026-12-07",
     "stance": true,
+    "heads_ok": "059953f86ce6,a324541f72e7,a0528df5d388,02256c53d993,1fb350cf9d09",
     "why": "決定 55 A（人在控制台選的，2026-12-07）：「可以：只重畫這 5 張，其他 28 張留著，到 85 分出 Release 0.11」。重畫 head_045deg、head_090deg、head_270deg、head_315deg（相鄰兩張臉上的明暗要一致）和 el30_135deg（不要比其他俯角照暗）。",
     "model": {
       "cup": "F",
