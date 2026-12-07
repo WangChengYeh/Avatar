@@ -37,6 +37,8 @@ ELBOW = 0.015, 0.055               # metres either side of the elbow joint over 
                                    # crease (the front of the T-pose's arm: wider, a corner of the forearm stood out), on its point (narrower: it was sharp)
 THICK, MIDDLE = 0.08, 0.01         # metres: how thick the arm is there, and how far before the joint its middle lies
 REACH = 0.045, 0.085               # metres down the upper arm from its joint over which the last of the chest's bones' hold on the skin ends
+PIT = 0.0, 0.08                    # metres out from the shoulder joint over which the skin under the arm goes from the chest to the arm
+UNDER, WALL = (-0.03, 0.05), (0.07, 0.10)      # metres below the joint: the skin under the arm; the chest's wall, which no arm moves
 FMT = {5121: 'B', 5123: 'H', 5125: 'I', 5126: 'f'}
 
 
@@ -72,6 +74,28 @@ def upper_arms(D, G, names, at):
         mine = D[:, own].sum(1); near = np.linalg.norm(r - t[:, None] * (axis / long), axis=1) < 0.075      # (the arm, not the trunk beside it)
         take = np.where(near & (mine > 0.3), t_, 0.0)[:, None]; other = np.ones(len(names), bool); other[own] = False
         give = (D[:, other] * take).sum(1); D[:, other] *= 1 - take; D[:, a] += give; changed |= give > 1e-6
+    return changed
+
+
+
+def armpits(D, G, names, at):
+    """the skin under each arm goes from the chest to the arm in the armpit itself, and the wall of the chest below it stays with
+    the chest: D is changed in place; returns the places changed. Between the two turns it hung as a shelf from the chest to the
+    arm, and on Gemini avatar_001 one saw through under it (2.66.149; the person, 2026-12-08: 「腋窩不自然」). Turned all the
+    way, the arm's skin goes into the chest's and the two meet in a fold"""
+    s3 = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+    changed = np.zeros(len(D), bool); chest = 'Spine2' if 'Spine2' in names else None
+    for s, sg in (('Left', 1), ('Right', -1)):
+        if chest is None or any(s + b not in names for b in ('Arm', 'ForeArm')):
+            continue
+        own = np.array([x.startswith(s) and x[len(s):].startswith(('Arm', 'ForeArm', 'Hand')) for x in names]); a = names.index(s + 'Arm')
+        r = G - at[s + 'Arm']; t = sg * r[:, 0]; low = -r[:, 1]
+        w = s3(low, *UNDER) * (1 - s3(low, 0.15, 0.20)) * s3(t, -0.08, -0.04) * (1 - s3(t, 0.12, 0.16)) * (1 - s3(np.abs(r[:, 2]), 0.08, 0.12))
+        k = np.flatnonzero(w > 0); mine = D[k][:, own].sum(1); goal = (1 - w[k]) * mine + w[k] * s3(t[k], *PIT) * (1 - s3(low[k], *WALL))
+        A = D[k] * own; O = D[k] * ~own; none, full = mine < 1e-6, mine > 1 - 1e-6
+        A[none], O[full] = 0, 0; A[none, a] = 1; O[full, names.index(chest)] = 1
+        D[k] = goal[:, None] * A / A.sum(1, keepdims=True) + (1 - goal)[:, None] * O / O.sum(1, keepdims=True)
+        changed[k] |= np.abs(goal - mine) > 1e-6
     return changed
 
 
@@ -113,7 +137,7 @@ def smooth(gl, bin_):
         D += (STEP * m)[:, None] * (S - D)
     names = [gl['nodes'][i].get('name') for i in skin['joints']]
     at_ = {x: world[i][:3, 3] for x, i in zip(names, skin['joints'])}
-    bent = upper_arms(D, G, names, at_); bent |= elbows(D, G, names, at_)
+    bent = upper_arms(D, G, names, at_); bent |= armpits(D, G, names, at_); bent |= elbows(D, G, names, at_)
     out = D[inv]; top = np.argsort(-out, 1)[:, :4]; w4 = np.take_along_axis(out, top, 1); w4 /= w4.sum(1, keepdims=True)
     top[w4 == 0] = 0                                                   # glTF: a joint with no weight is joint 0
     touched = (m > 0)[inv] | bent[inv]

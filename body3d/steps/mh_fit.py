@@ -227,6 +227,30 @@ if SIL_ITERS and os.path.exists(os.path.join(WORK, 'cams33.json')):
         Dd = np.stack([solve_(Wd @ T_[:, k]) for k in range(3)], 1)
         X = X + Dd * free[:, None]
         print('  silhouette refinement %d: %d rim vertices, mean move %.1f mm' % (it, has.sum(), 1000 * np.abs(T_[has]).sum(1).mean()))
+
+
+def arm_roots(X, height, grow):
+    """the upper arm fuller beside the chest, by up to `grow` of its radius, nothing at the elbow (the person, 2026-12-08:
+    「可以把上臂靠近胸的地方弄粗一點，可以偏粗但又不會超標」). With the arms down the skin there lies between the chest's
+    turn and the arm's and looks pinched. fit_report's arm check stays the limit (the upper arm within 5 % of the photo)"""
+    step = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+    X = X.copy(); k = height / 1.65
+    for s in (1, -1):
+        x = s * X[:, 0]; arm = (x > 0.20 * k) & (x < 0.36 * k) & (X[:, 1] > 0.70 * height + X[:, 1].min()); q = []
+        for a in np.arange(0.20, 0.36, 0.02) * k:
+            w = X[arm & (x >= a) & (x < a + 0.02 * k)]
+            if len(w) > 5:
+                q.append([a + 0.01 * k, *((w[:, 1:].min(0) + w[:, 1:].max(0)) / 2)])
+        if len(q) < 4:
+            continue
+        q = np.array(q); c = np.stack([np.polyval(np.polyfit(q[:, 0], q[:, j], 1), x) for j in (1, 2)], 1)      # the arm's axis
+        r = X[:, 1:] - c; d = np.linalg.norm(r, axis=1); t = x - SHOULDER * height
+        X[:, 1:] += r * (grow * step(t, -0.01 * k, 0.05 * k) * (1 - step(t, 0.11 * k, 0.20 * k)) * (1 - step(d, 0.075 * k, 0.11 * k)))[:, None]
+    return X
+
+
+SHOULDER, ARM_ROOT = 0.094, 0.09          # the shoulder joint (share of the height: arm_length's); how much fuller
+X = arm_roots(X, float(H[:, 1].max() - H[:, 1].min()), ARM_ROOT)
 cp, dist, _, _ = closest(X)
 fold = (vnormals(X) * vnormals(X0)).sum(1) < 0
 print('vertices turned over (normal > 90° from the template):', int(fold.sum()))

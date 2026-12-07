@@ -83,7 +83,7 @@ def arm_thickness(work, mesh):
     for who, V, F in bodies:
         for x in model_build.arm_check(photo, silhouette(V, F, c, photo.shape)):
             v = x['value']; piece = x['item'][3:-2]
-            level = 'PASS' if abs(v) <= ARM_WARN or (who == '成品' and v > 0) else 'FAIL' if who == '成品' and v < -ARM_FAIL else 'WARN'
+            level = 'PASS' if abs(v) <= ARM_WARN else 'FAIL' if who == '成品' and v < -ARM_FAIL else 'WARN'
             out.append(dict(who=who, piece=piece, value=v, level=level, line=f'[{level}] {who}的{piece}粗細: 比正面照{"粗" if v > 0 else "細"} {abs(v):.0f}%（應 ≤ {ARM_WARN:g}%'
                             + (f'，細 > {ARM_FAIL:g}% 判 FAIL' if who == '成品' else '：模型沒有照照片調') + '）'))
     return out
