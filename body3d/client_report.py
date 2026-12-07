@@ -11,8 +11,8 @@ run_all.py 每一步開始與結束都更新一次（--no-render，只更新進�
     02_head_review.png    階段 2 重建：全身照與頭部放大圖的頭部對照（照片檢查產生）
     02_head_overlap.png   階段 2 重建：頭部回投到正面的疊圖
     03_preview.jpg        階段 3 模型：正面 / 3/4 / 側面 / 背面渲染
-    04_body_compare.jpg   階段 4 成品對照：水平 8 個角度，左原圖、右模型（同一組相機）
-    05_head_compare.jpg   階段 4 成品對照：8 張頭部放大圖，左原圖、右模型
+    04_body_compare.jpg   階段 4 成品對照：水平 8 個角度，一列一個角度，左原圖、右模型（同一組相機）
+    05_head_compare.jpg   階段 4 成品對照：8 張頭部放大圖，一列一個角度，左原圖、右模型
 """
 import argparse
 import datetime
@@ -118,13 +118,14 @@ def photo_sheet(img, dst, w=200):
     cv2.imwrite(dst, grid(rows), [cv2.IMWRITE_JPEG_QUALITY, 88])
 
 
-def compare_sheet(pairs, dst, w=320):
-    """pairs of (photo, render, angle label): photo left, model right, four pairs per row"""
-    tiles = []
+def compare_sheet(pairs, dst, w=480):
+    """pairs of (photo, render, angle label): photo left, model right, one angle per row, the angles going down (the
+    person, 2026-12-07: 「Release 也是直的並排」; phones are held upright)"""
+    rows = []
     for p, r, lab in pairs:
         a = tile(p, w, f'原圖 {lab}')
-        tiles.append(np.hstack([a, tile(r, w, f'模型 {lab}')[:a.shape[0]]]))
-    cv2.imwrite(dst, grid([tiles[i:i + 4] for i in range(0, len(tiles), 4)], gap=14), [cv2.IMWRITE_JPEG_QUALITY, 88])
+        rows.append([a, tile(r, w, f'模型 {lab}')[:a.shape[0]]])
+    cv2.imwrite(dst, grid(rows, gap=14), [cv2.IMWRITE_JPEG_QUALITY, 88])
 
 
 def gate_sections(log):
@@ -169,7 +170,8 @@ def make_images(a, cdir, render):
                   if os.path.exists(p)), None) for v in ('front', 'three_q', 'side', 'back')]
     if any(prev):
         labels = ('正面', '3/4', '側面', '背面')
-        cv2.imwrite(os.path.join(cdir, '03_preview.jpg'), grid([[tile(p, 300, l) for p, l in zip(prev, labels)]]),
+        tl = [tile(p, 400, l) for p, l in zip(prev, labels)]                     # two across, upright
+        cv2.imwrite(os.path.join(cdir, '03_preview.jpg'), grid([tl[i:i + 2] for i in range(0, len(tl), 2)]),
                     [cv2.IMWRITE_JPEG_QUALITY, 88])
         made[3].append('03_preview.jpg')
     glb = os.path.join(a.out, f'{a.name}_rigged.glb')
