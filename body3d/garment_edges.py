@@ -69,3 +69,57 @@ def near_edges(work, X, group, body=0, near=0.02):
             d = cKDTree(P[~mine][::4]).query(P[mine], distance_upper_bound=near)[0]
             out[sel[np.flatnonzero(mine)[d < near]]] = True
     return out
+
+
+APART = 8.0          # Lab a, b: a top nearer the skin in colour than this cannot be told from it
+GRID = 0.003         # m
+PRIOR = 0.12         # how much her model's garments count beside what the photos painted (which counts 0-1)
+
+
+def clean(work, X, final, group, conf, body=0, log=print):
+    """the top's edges as one line, in place. Each texel near the top lies somewhere between the top's colour and the
+    skin's (Lab a, b: shading does not count). Neighbours decide together which it is, what the photos saw well counting
+    most and her model's top a little; a texel painted otherwise takes the colour of its own side close by. ChatGPT
+    avatar_001 Release 0.7: the top torn at the armpit, the collar and the straps jagged, and with the arms down patches
+    of half pink, half skin on the shoulders. Returns how many texels changed"""
+    import cv2
+    sel = np.flatnonzero(group == body)
+    try:
+        lab = parts(work, X[sel])
+    except Exception:
+        return 0
+    if lab is None or (lab == 1).sum() < 2000:
+        return 0
+    ytop = X[sel][lab == 1, 1]
+    near = (X[sel, 1] > np.percentile(ytop, 1) - 0.02) & (X[sel, 1] < ytop.max() + 0.05) & (np.abs(X[sel, 0]) < np.abs(X[sel][lab == 1, 0]).max() + 0.06)
+    sel, lab = sel[near], lab[near]; P = X[sel]; C = final[sel].astype(np.float32); c = np.clip(conf[sel], 0.02, 1).astype(np.float32)
+    ab = cv2.cvtColor((np.clip(C, 0, 255) / 255).reshape(-1, 1, 3), cv2.COLOR_BGR2LAB).reshape(-1, 3)[:, 1:]
+    g = (P - P.min(0)) / GRID + 8; ijk = np.round(g).astype(int); dims = tuple(ijk.max(0) + 9); at = np.ravel_multi_index(ijk.T, dims); size = int(np.prod(dims))
+    grid = lambda v: np.bincount(at, v, size).reshape(dims).astype(np.float32)
+    inner = lambda m: ndi.gaussian_filter(grid(m.astype(np.float32)), 4) / np.maximum(ndi.gaussian_filter(grid(np.ones(len(P))), 4), 1e-6)
+    deep = inner(lab == 1).ravel()[at]
+    top, skin = (deep > 0.98) & (c > 0.6), (deep < 0.02) & (c > 0.6)
+    if top.sum() < 500 or skin.sum() < 500:
+        return 0
+    ct, cs = np.median(ab[top], 0), np.median(ab[skin], 0); d = cs - ct; n = float(np.hypot(*d))
+    if n < APART:
+        log(f'garment_edges: the top and the skin are {n:.1f} apart in colour: the edges are left as painted'); return 0
+    t = np.clip((ab - ct) @ d / n ** 2, 0, 1)                                  # 0 the top, 1 the skin
+    read = lambda f: np.concatenate([ndi.map_coordinates(f, q.T, order=1) for q in np.array_split(g, max(1, len(g) // 1_000_000))])
+    w = c + PRIOR
+    num = ndi.gaussian_filter(grid(c * t + PRIOR * (lab != 1)), 1.8); den = ndi.gaussian_filter(grid(w), 1.8)
+    e = read(num) / np.maximum(read(den), 1e-6); a = np.clip((e - 0.42) / 0.16, 0, 1); a = (a * a * (3 - 2 * a)).astype(np.float32)
+    def field(m):                                                                  # the colour of one side, carried over to what is not painted so
+        out = np.zeros_like(C); left = np.ones(len(P), np.float32)
+        for sg in (2.0, 5.0, 14.0):
+            dn = read(ndi.gaussian_filter(grid(m * c), sg)); k = left * np.clip(dn / (1e-3 if sg > 10 else 1e-2), 0, 1)
+            for ch in range(3):
+                out[:, ch] += k * read(ndi.gaussian_filter(grid(m * c * C[:, ch]), sg)) / np.maximum(dn, 1e-9)
+            left = left - k
+        return out, 1 - left
+    ft, ht = field(t < 0.2); fs, hs = field(t > 0.8)
+    off = np.abs(t - a); k = np.clip((off - 0.12) / 0.2, 0, 1) * np.minimum(ht, hs).clip(0, 1)
+    want = a[:, None] * fs + (1 - a[:, None]) * ft
+    final[sel] = C + k[:, None] * (want - C)
+    log(f'garment_edges: the top and the skin {n:.1f} apart in colour; {100 * (k > 0.5).mean():.1f}% of the texels round the top put on their side of the edge')
+    return int((k > 0.5).sum())

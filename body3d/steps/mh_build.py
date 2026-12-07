@@ -91,6 +91,21 @@ for f in HH['f']:
 bm.normal_update()
 loop = [e for e in bm.edges if e.is_boundary and all(abs(v.co.z - zcut) < 0.03 for v in e.verts)]
 r = bmesh.ops.bridge_loops(bm, edges=loop)
+# the neck round the cut made even (ChatGPT avatar_001 Release 0.7: small bumps from the neck to the shoulders): Taubin,
+# whole within 3 cm below the cut, nothing above the jaw or on the shoulders
+bm.verts.ensure_lookup_table(); bm.verts.index_update()
+P_ = np.array([v.co[:] for v in bm.verts]); E_ = np.array([[e.verts[0].index, e.verts[1].index] for e in bm.edges])
+ramp_ = lambda v: np.clip(v, 0, 1)
+cn_ = HH['v'][HH['v'][:, 2] < zcut + 0.005][:, :2].mean(0); rr_ = np.hypot(P_[:, 0] - cn_[0], P_[:, 1] - cn_[1])
+wn_ = ramp_((P_[:, 2] - (zcut - 0.07)) / 0.04) * ramp_((zcut + 0.020 - P_[:, 2]) / 0.010) * ramp_((0.15 - rr_) / 0.03)
+deg_ = np.maximum(np.bincount(E_.ravel(), minlength=len(P_)), 1)[:, None]
+for k_ in range(60):
+    for lam_ in (0.5, -0.52):
+        S_ = np.zeros_like(P_); np.add.at(S_, E_[:, 0], P_[E_[:, 1]]); np.add.at(S_, E_[:, 1], P_[E_[:, 0]])
+        P_ += lam_ * wn_[:, None] * (S_ / deg_ - P_)
+for v, p_ in zip(bm.verts, P_):
+    v.co = p_
+bm.normal_update()
 bm.to_mesh(h.data); bm.free(); h.data.update()
 g = h.vertex_groups.new(name='hull_head'); g.add(list(range(nb, nb + len(HH['v']))), 1.0, 'REPLACE')
 dt = h.modifiers.new('heads', 'DATA_TRANSFER'); dt.object = src
