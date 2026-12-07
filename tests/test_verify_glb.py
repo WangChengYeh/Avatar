@@ -327,3 +327,23 @@ def test_a_fist_that_draws_the_fingers_out_is_seen():
     assert pv.fist(rig(False)) < 0 and pv.fist(rig(True)) > pv.FIST_CM
     bare = rig(False); bare['nodes'][1]['name'] = 'x'
     assert pv.fist(bare) is None                      # no fingers (the hull template): not measured
+
+
+def test_thin_arms_are_found():
+    """the person, 2026-12-08, on arms too thin: 「檢查要檢查到！」: the model's arms against the front photo's"""
+    import model_build as mb
+    def figure(arm):
+        m = np.zeros((1024, 1024), bool); m[90:960, 460:565] = True; m[90:230, 470:555] = True
+        m[620:960, 508:516] = False; m[300 - arm // 2:300 + (arm + 1) // 2, 90:935] = True
+        return m
+    same, thin = mb.arm_check(figure(44), figure(44)), mb.arm_check(figure(44), figure(38))
+    assert [x['level'] for x in same] == ['PASS'] * 3 and [x['level'] for x in thin] == ['FAIL'] * 3 and thin[0]['value'] < -10
+    assert {'arm-fat', 'forearm-fat'} <= set(mb.BODY_SLIDERS)
+
+
+def test_the_upper_arm_belongs_to_the_arm_below_the_shoulder():
+    import skin_smooth as k
+    names = ['Spine2', 'LeftArm', 'LeftForeArm']; at = {'Spine2': np.zeros(3), 'LeftArm': np.array([0.15, 1.3, 0]), 'LeftForeArm': np.array([0.36, 1.3, 0])}
+    G = np.array([[0.16, 1.34, 0], [0.25, 1.34, 0], [0.25, 1.1, 0]]); D = np.array([[0.5, 0.5, 0], [0.3, 0.7, 0], [0.3, 0.7, 0]])
+    assert k.upper_arms(D, G, names, at).tolist() == [False, True, False]
+    assert np.allclose(D, [[0.5, 0.5, 0], [0, 1, 0], [0.3, 0.7, 0]])

@@ -606,7 +606,7 @@ REVIEWS = {'round': ((ALL33[0], ALL33[4], ALL33[2], ALL33[6]), '正面、背面�
 HEADS_REVIEW = True
 
 
-def back_review(ws, n, photos, state, agent, avatar, order, me, measured=(), key='back', tuned=''):
+def back_review(ws, n, photos, state, agent, avatar, order, me, measured=(), key='back', tuned='', arms=()):
     """the REVIEW state for the back photo (key 'back') or the two side photos ('sides'), or None when released. The
     person, 2026-12-06: 「背面照完成也要review」; decision 33 A: the sides too, after the bun is tuned to them. Claude
     releases them in the order (back_ok / sides_ok: the digests, comma between) or sends them back (back_redo /
@@ -622,7 +622,8 @@ def back_review(ws, n, photos, state, agent, avatar, order, me, measured=(), key
         # Claude sends back a photo already released (the person, 2026-12-06, on Gemini's back photo let through: 「衣服
         # 位置差很多！」): the release is void
         state.pop(f'{key}_ok', None)
-    if (state.get(f'{key}_ok') == digest or str(order.get(f'{key}_ok') or '') == digest) \
+    thin = [x for x in arms or () if x.get('level') == 'FAIL']       # the model's arms against the front photo's: no release on a model like that
+    if (state.get(f'{key}_ok') == digest or (str(order.get(f'{key}_ok') or '') == digest and not thin)) \
             and str((order.get(f'{key}_redo') or {}).get('digest') or '') != digest:
         state[f'{key}_ok'] = digest
         return None
@@ -656,6 +657,7 @@ def back_review(ws, n, photos, state, agent, avatar, order, me, measured=(), key
         + (f'模型的整個頭（臉和頭髮）要照它們調（微整型：照片不重畫，只改依賴），{after}照調好的頭畫，所以先停在這裡。頭髮程式已經照八張平視照調了（下面），臉由 Claude 照五張頭部放大圖調。\n\n' if key == 'heads' else
            f'但和正面照是不是同一個人、頭髮和衣服對不對、漂不漂亮，程式量不到。{after}都照它畫，所以先停在這裡。\n\n')
         + (f'{tuned}\n\n' if tuned else '')
+        + ('**模型的手臂和正面照不一樣，模型要先調，放行不算**：' + '、'.join(f'{x["item"]} {x["value"]:+.0f}%（應在 ±{x["limit"]:g}% 內）' for x in thin) + '\n\n' if thin else '')
         + (('量到的（都在門檻內才會送到這裡）：\n\n| 照片 | 項目 | 量到 | 門檻 |\n| --- | --- | --- | --- |\n'
             + ''.join(f'| {x.get("photo", "")} | {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} |\n' for x in measured) + '\n') if measured else '')
         + '照片和這一則訊息放在一起：' + '、'.join(f'`{x}.jpg`' for x in names) + f'、`{ALL33[0]}.jpg`（正面照）（編號 {digest}）\n\n'
@@ -947,7 +949,8 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
                 tuned_ = tune_hair(ws, n, photos, state, model, key_, digest_)
             measured = [x for b in st.get('before') or [] if b.get('stage') == stage_ for x in b['results'] if x.get('photo') in names_]
             r = back_review(ws, n, photos, state, agent or '', avatar or os.path.basename(ws),
-                            orders().get(f'{(agent or "").lower()}/{avatar}'), me, measured, key=key_, tuned=tuned_)
+                            orders().get(f'{(agent or "").lower()}/{avatar}'), me, measured, key=key_, tuned=tuned_,
+                            arms=(load(os.path.join(ws, 'model', f'fitted_{loop.get("model")}', 'model.json')) or {}).get('arms') if key_ == 'round' else ())
             if r:
                 return r
     if not st['stage']:

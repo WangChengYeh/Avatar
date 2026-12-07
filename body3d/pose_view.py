@@ -257,6 +257,38 @@ def pictures(path, cams, out, size=640):
     return out
 
 
+SHRINK_WARN, SHRINK_FAIL = 0.08, 0.12      # how much of its thickness the upper arm may lose when the arm turns down
+
+
+def thickness(path, down=65):
+    """the upper arms with the arms down, against the T-pose: [{'arm', 'level', 'lost', 'line'}]. A skin that lies between
+    the chest's turn and the arm's is pulled in (2.66.146)"""
+    import trimesh
+    rig = _rig(path); gl, bin_ = vg.load_glb(path); F, o = [], 0
+    for nd in gl['nodes']:
+        if 'mesh' in nd and 'skin' in nd:
+            for p in gl['meshes'][nd['mesh']]['primitives']:
+                if 'JOINTS_0' in p['attributes']:
+                    F.append(vg.accessor(gl, bin_, p['indices']).reshape(-1, 3).astype(np.int64) + o); o += gl['accessors'][p['attributes']['POSITION']]['count']
+    F = np.concatenate(F); names = [rig['nodes'][i].get('name') for i in rig['joints']]; main = rig['J'][np.arange(len(rig['J'])), rig['Wt'].argmax(1)]; rows = []
+    for s, word, sg in (('Left', '左臂', 1), ('Right', '右臂', -1)):
+        if s + 'Arm' not in names or s + 'ForeArm' not in names:
+            continue
+        a, b = (rig['W'][rig['joints'][names.index(s + q)]][:3, 3] for q in ('Arm', 'ForeArm')); keep = F[(main == names.index(s + 'Arm'))[F].any(1)]
+        def widths(turn):
+            V = posed(rig, {s + 'Arm': [((0, 0, 1), turn)]} if turn else {}); u = vg.axis_rot([0, 0, 1], turn)[:3, :3] @ (b - a); out = []
+            m = trimesh.Trimesh(V, keep, process=False); n = u / np.linalg.norm(u); e = np.cross(n, [0, 0, 1.0]); e /= np.linalg.norm(e)
+            for t in (0.4, 0.5, 0.6, 0.7, 0.8):
+                q = m.section(plane_origin=a + t * u, plane_normal=n)
+                out.append(np.ptp((np.asarray(q.vertices) - a) @ e) if q is not None and len(q.vertices) > 5 else np.nan)
+            return np.array(out)
+        lost = 1 - widths(-sg * down) / widths(0)
+        if np.isfinite(lost).any():
+            x = float(np.nanmax(lost)); level = 'FAIL' if x > SHRINK_FAIL else 'WARN' if x > SHRINK_WARN else 'PASS'
+            rows.append(dict(arm=word, level=level, lost=x, line=f'[{level}] 手放下來的手臂粗細 {word}: 上臂最多比 T 字站姿細 {100 * x:.0f}%（應 ≤ {100 * SHRINK_WARN:.0f}%，> {100 * SHRINK_FAIL:.0f}% 判 FAIL）'))
+    return rows
+
+
 def arms(path):
     """[{'arm', 'piece', 'level', 'sides': {side: brightness}, 'middle', 'worst', 'off', 'line'}] for the four pieces"""
     import trimesh

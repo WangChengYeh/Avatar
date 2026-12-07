@@ -65,6 +65,33 @@ def fit(work, mesh='body33s.ply', region='legs'):
 ACCEPT_PASS, ACCEPT_FAIL, VIEW_WARN = ease.rule('gate4.ACCEPT_PASS', 0.08), ease.rule('gate4.ACCEPT_FAIL', 0.10), ease.rule('gate4.VIEW_WARN', 0.12)
 
 
+def arm_thickness(work, mesh):
+    """the arms of the model (mh_prep.npz) and of the result against the front photo's outline, % thicker: the result's fail the
+    gate when they are more than ARM_FAIL thinner; the model's only warn here (next_step stops a model like that before it is
+    drawn on), and say why the result is thin"""
+    import trimesh
+    import model_build
+    import shape_guide
+    n = '01_000deg_front'; c = json.load(open(os.path.join(work, 'cams33.json'))).get(n); f = os.path.join(work, f'mask_{n}.png'); out = []
+    if c is None or not os.path.exists(f):
+        return out
+    photo = cv2.imread(f, 0) > 0; m = trimesh.load(os.path.join(work, mesh)); bodies = [('成品', np.asarray(m.vertices), np.asarray(m.faces))]
+    prep = os.path.join(work, 'mh_prep.npz')
+    if os.path.exists(prep):
+        d = np.load(prep); P = d['posed'].astype(float); q = shape_guide.template_faces(d)
+        bodies.append(('模型', np.c_[P[:, 0], P[:, 2], -P[:, 1]], np.vstack([q[:, :3], q[:, [0, 2, 3]]]) if q.shape[1] == 4 else q))
+    for who, V, F in bodies:
+        for x in model_build.arm_check(photo, silhouette(V, F, c, photo.shape)):
+            v = x['value']; piece = x['item'][3:-2]
+            level = 'PASS' if abs(v) <= ARM_WARN or (who == '成品' and v > 0) else 'FAIL' if who == '成品' and v < -ARM_FAIL else 'WARN'
+            out.append(dict(who=who, piece=piece, value=v, level=level, line=f'[{level}] {who}的{piece}粗細: 比正面照{"粗" if v > 0 else "細"} {abs(v):.0f}%（應 ≤ {ARM_WARN:g}%'
+                            + (f'，細 > {ARM_FAIL:g}% 判 FAIL' if who == '成品' else '：模型沒有照照片調') + '）'))
+    return out
+
+
+ARM_WARN, ARM_FAIL = 5.0, 8.0
+
+
 def acceptance(rows):
     """(level, mean xor, [(view, xor) over VIEW_WARN]) for the body-region rows"""
     x = np.array([r['xor'] for r in rows]) if rows else np.zeros(1)
@@ -154,12 +181,21 @@ def main():
                     print(it['line'])
                 nf += sum(it['level'] == 'FAIL' for it in items); nw += sum(it['level'] == 'WARN' for it in items)
                 npass += sum(it['level'] == 'PASS' for it in items)
+        try:                                         # the arms of the model and of the result against the front photo's (2.66.146)
+            thin = arm_thickness(a.work, a.mesh)
+        except Exception as error:
+            print(f'[WARN] 手臂粗細: 沒有做成（{error}）'); nw += 1
+        else:
+            if thin:
+                print('\n手臂的粗細（正面照、模型、成品各量一次：上臂、手肘、前臂）')
+            for it in thin:
+                print(it['line']); nf += it['level'] == 'FAIL'; nw += it['level'] == 'WARN'; npass += it['level'] == 'PASS'
         arms = None
         if a.glb:                                    # the result with its arms down (2.50.0)
             print('\n手放下來的樣子（成品的骨架把兩隻手臂放下來；T 字站姿朝上的那一面是放下來以後的手臂外側）')
             try:
                 import pose_view
-                arms = pose_view.arms(a.glb)
+                arms = pose_view.arms(a.glb) + pose_view.thickness(a.glb)
                 picture = os.path.join(os.path.dirname(os.path.abspath(a.glb)), 'arms_down.jpg')
                 print('圖：' + pose_view.pictures(a.glb, json.load(open(os.path.join(a.work, 'cams33.json'))), picture))
             except Exception as error:

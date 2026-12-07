@@ -200,7 +200,8 @@ BODY_SLIDERS = {
     'waist': ('torso/measure-waist-circ-incr', 'torso/measure-waist-circ-decr', False), 'hips': ('torso/measure-hips-circ-incr', 'torso/measure-hips-circ-decr', False),
     'hip-w': ('hip/hip-scale-horiz-incr', 'hip/hip-scale-horiz-decr', False), 'waist-hip': ('torso/measure-waisttohip-dist-incr', 'torso/measure-waisttohip-dist-decr', False),
     'thigh-w': ('legs/{s}-upperleg-scale-horiz-incr', 'legs/{s}-upperleg-scale-horiz-decr', True), 'thigh-fat': ('legs/{s}-upperleg-fat-incr', 'legs/{s}-upperleg-fat-decr', True),
-    'calf-w': ('legs/{s}-lowerleg-scale-horiz-incr', 'legs/{s}-lowerleg-scale-horiz-decr', True), 'calf-fat': ('legs/{s}-lowerleg-fat-incr', 'legs/{s}-lowerleg-fat-decr', True)}
+    'calf-w': ('legs/{s}-lowerleg-scale-horiz-incr', 'legs/{s}-lowerleg-scale-horiz-decr', True), 'calf-fat': ('legs/{s}-lowerleg-fat-incr', 'legs/{s}-lowerleg-fat-decr', True),
+    'arm-fat': ('arms/{s}-upperarm-fat-incr', 'arms/{s}-upperarm-fat-decr', True), 'forearm-fat': ('arms/{s}-lowerarm-fat-incr', 'arms/{s}-lowerarm-fat-decr', True)}
 RIDGE = dict(face=0.6, body=0.6)       # px of pull towards 0 for a slider at 1: a model at its sliders' ends is no face any more
 
 
@@ -343,6 +344,7 @@ def with_face(npz, record, face, cache, say=print):
     return out, new
 
 
+ARM_FIT = 3.0                    # the weight of an arm's thickness against an edge of the body: six of them beside 240
 FIT = 2                          # the way a model is fitted to its front photo; a model kept from an older way is fitted again
 HEAD_OUTLINE = 3.0               # the weight of a point of her head's outline (hair on) against a facial feature, when her model wears a hair
 
@@ -360,6 +362,40 @@ def _edges(m, rows, cx, half):
         gap = np.flatnonzero(np.diff(xs) > 3)
         if len(gap):
             j = gap[np.argmax(np.diff(xs)[gap])]; out[i, 2], out[i, 3] = c0 + xs[j], c0 + xs[j + 1]
+    return out
+
+
+ARM_PIECES = (('上臂', 0.36, 0.50), ('手肘', 0.50, 0.60), ('前臂', 0.60, 0.74))      # shares of the way from the axis to the fingertips
+ARM_THIN = 5.0                   # %: how much thinner (or thicker) an arm of the model may be than the front photo's
+
+
+def arm_widths(m):
+    """how thick the arms of a T-pose outline are, as shares of the floor-to-arms height (no hair in it): the pieces of
+    ARM_PIECES, the arm on the picture's left and then the right one; NaN where there is none"""
+    import guides
+    out = np.full(2 * len(ARM_PIECES), np.nan); L = guides.front_lines(m)
+    if L is None:
+        return out
+    cx = (L['tip_l'] + L['tip_r']) / 2; half = (L['tip_r'] - L['tip_l']) / 2; unit = L['floor'] - (L['arm_top'] + L['arm_bot']) / 2; k = 0
+    for side in (-1, 1):
+        for _, a, b in ARM_PIECES:
+            runs = [guides.first_run(m[:, int(x)]) for x in np.linspace(cx + side * a * half, cx + side * b * half, 25)]
+            runs = [r[1] - r[0] + 1 for r in runs if r]
+            if runs:
+                out[k] = np.mean(runs) / unit
+            k += 1
+    return out
+
+
+def arm_check(photo, model, limit=ARM_THIN):
+    """the arms of a model's outline against the front photo's: [{'item', 'value' (% thicker), 'limit', 'level'}]. The
+    person, 2026-12-08, on arms too thin: 「檢查要檢查到！」: 45 kg puts the weight slider at its end and the whole body is
+    thin; waist, hips and legs were fitted back to the photo, the arms were neither fitted nor measured"""
+    want, got = (arm_widths(x).reshape(2, -1) for x in (photo, model)); out = []
+    for k, (name, *_x) in enumerate(ARM_PIECES):
+        d = 100 * (got[:, k].mean() / want[:, k].mean() - 1)
+        if np.isfinite(d):
+            out.append(dict(item=f'模型的{name}粗細', value=round(float(d), 1), limit=limit, unit='%', level='FAIL' if abs(d) > limit else 'PASS'))
     return out
 
 
@@ -406,12 +442,16 @@ def fit(photo, build=None, cache=None, say=print):
     top_r, floor_r = place['top'] * size, place['floor'] * size; h = floor_r - top_r
     rws = np.linspace(floor_r - 0.86 * h * 0.94, floor_r - 0.05 * h, 60); half = 0.16 * h; cx = place['cx'] * size
     want = _edges(m, rws, cx, half); w_body = {k: 0.0 for k in BODY_SLIDERS}; names = list(BODY_SLIDERS)
-    feat = lambda w: _edges(fr.mask(fr.mesh(w, BODY_SLIDERS), place), rws, cx, half).ravel()
+    unit = L['floor'] - (L['arm_top'] + L['arm_bot']) / 2              # (the arms' thickness in px, beside the edges')
+    def feat(w):
+        mask = fr.mask(fr.mesh(w, BODY_SLIDERS), place)
+        return np.concatenate([_edges(mask, rws, cx, half).ravel(), ARM_FIT * unit * arm_widths(mask)])
+    want = np.concatenate([want.ravel(), ARM_FIT * unit * arm_widths(m)])
     for _ in range(2):
         f0 = feat(w_body)
         A = np.stack([(feat(dict(w_body, **{k: min(1.0, w_body[k] + 0.5)})) - feat(dict(w_body, **{k: max(-1.0, w_body[k] - 0.5)})))
                       / (min(1.0, w_body[k] + 0.5) - max(-1.0, w_body[k] - 0.5)) for k in names], 1)
-        x = _solve(A, want.ravel() - f0 + np.nan_to_num(A) @ np.array([w_body[k] for k in names]), RIDGE['body'])
+        x = _solve(A, want - f0 + np.nan_to_num(A) @ np.array([w_body[k] for k in names]), RIDGE['body'])
         w_body = dict(zip(names, np.clip(x, -1, 1)))
     # 3. the face: its features where the photo has them
     found = guides.face_in_photo(im, L['top'], L['floor'], cx)
@@ -458,6 +498,7 @@ def fit(photo, build=None, cache=None, say=print):
     place['top'] = place['floor'] - (place['floor'] - place['top']) * tall
     import shutil
     shutil.copyfile(os.path.join(os.path.dirname(base), 'mh_face.npz'), os.path.join(d, 'mh_face.npz'))   # the same mesh: the same landmarks
+    built = _Frame(npz, size); arms = arm_check(m, built.mask(built.mesh({}, {}), place))
     # what the fitted model measures itself: it is no longer the build it started from (ChatGPT avatar_001: started at
     # 45 kg, waist 60.7 cm; fitted to the front photo it is 50.5 kg, waist 65.9 cm). The record said 45 kg all the same
     try:
@@ -466,7 +507,7 @@ def fit(photo, build=None, cache=None, say=print):
         now = None
     # the sliders the fitted model was built with: those of its build that are not FIXED, and FIXED (in_blender)
     record = dict(build=have['build'], sliders=dict(have['sliders'], **FIXED), measured=now, started_from=have.get('measured'), fitted_to=digest, targets=targets,
-                  place={k: round(float(v), 5) for k, v in place.items()}, fitted='all', fit=FIT,
+                  place={k: round(float(v), 5) for k, v in place.items()}, fitted='all', fit=FIT, arms=arms,
                   weights=dict(body={k: round(float(v), 3) for k, v in w_body.items()}, face={k: round(float(v), 3) for k, v in w_face.items()}))
     json.dump(record, open(rec, 'w'), ensure_ascii=False, indent=1)
     return npz, record
