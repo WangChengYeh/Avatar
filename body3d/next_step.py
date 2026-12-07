@@ -255,6 +255,7 @@ def orders():
     "model": {"cup": "F", "kg": 45, "cm": 165, "hair": ..., "top": ..., "bottom": ..., "colours": {...}}: the build of
     the model this figure is drawn on (model_build.py) and what it wears (model_wear.py: the names of a hair, a top and
     a bottom in body3d/data/wear, and their colours in the model picture). Every figure's model wears all three
+    "model"."person": {"zh", "en"}: who she is, in words: face, hair, clothes, expression; in every photo's text (guides.PERSON)
     "follow": true: the front photo and the model follow each other (draw_step): a front photo on the model of the
     build, the model fitted to it, the next photo on the fitted model, Claude's review, both locked
     "freeze_model": true: the front photo is drawn again but the model stays as it is (the person, 2026-12-04: 「這時候
@@ -1852,7 +1853,7 @@ def decide(ws, avatar, agent, name, template, state):
         order_ = orders().get(f'{(agent or "").lower()}/{avatar}') or {}
         sheet_pasted(req, photos, bool(order_.get('stance')), model=figure_model(order_, state), cache=os.path.join(ws, 'model'),
                      look=os.path.join(vdir(ws, cn), guides_look_sheet()))
-        sheet_words(req)
+        sheet_words(req, (order_.get('model') or {}).get('person'))
         wide = sheet_on_canvas(req, order_.get('canvas'), order_.get('tool_size'))
         return dict(state='RETOUCH', why=f'照片的問題（{first["item"]}，信心{first["confidence"]}）', steps=[
             f'照 {os.path.join(req, "AI修圖單.md")} 最後一節「交給生圖工具的話」，一張一張交給生圖 AI：那一張的那一段話加上它列的圖，照單重畫：{"、".join(redo)}'
@@ -1985,7 +1986,7 @@ LIGHT_SOURCE = ('同一個光源方向（固定在人身上，不跟著鏡頭轉
                 '同樣的光（照場景第 2 條：從四周每個方向均勻地照，固定在人身上，不跟著鏡頭轉；臉的左右一樣亮，沒有影子也沒有反光）')
 
 
-def sheet_words(req):
+def sheet_words(req, person=None):
     """the words for the image tool, photo by photo, written on a retouch sheet once: what to do, the scene
     (guides.scene_words: the studio, its light, this photo's camera), each image it is handed and how to use it (the
     base it draws on, the photo it drew before, a mark to read and not to draw: at most three), what to mend, what not
@@ -2006,6 +2007,7 @@ def sheet_words(req):
             return []
         sys.path.insert(0, HERE)
         import guides
+        guides.PERSON = person or guides.PERSON_PLAIN
         refs = sorted(os.listdir(os.path.join(req, 'reference'))) if os.path.isdir(os.path.join(req, 'reference')) else []
         out = [mark, '',
                '**每一張分開交給生圖工具**：它那一段話（一字不改），加上那一段列的圖（最多 3 張，照列的順序），不多不少。'

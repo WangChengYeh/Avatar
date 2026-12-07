@@ -75,6 +75,7 @@
 | `hair` | 模型戴的頭髮：一款素材的名字 | `"rehmanpolanski_hair_bun_brown"` |
 | `top`、`bottom` | 模型穿的上衣、下身：各一款素材的名字 | `"punkduck_sport_bra"`、`"yoga_leggings"` |
 | `colours` | 頭髮、上衣、下身在模型圖上的顏色（她自己的髮色、衣服的顏色） | `{"hair": "#50392b", "top": "#9e7377", "bottom": "#403f44"}` |
+| `person` | 這個人的描述，中文和英文各一段：臉、頭髮、衣服、表情。**每一張照片的出圖文字都用這一段**（場景第 1 條）。換一個人、或表情不同（例如沒有露牙齒），只改這裡 | `{"zh": "…露齒的微笑…", "en": "… a smile showing the upper teeth …"}` |
 
 - 身體是標準的 MakeHuman 女性身體，手臂平舉成 T 字、兩腿筆直（`body3d/model_build.py`）。
 - 頭髮和衣服是貼在身體上的素材（`body3d/model_wear.py`，放在 `body3d/data/wear/`，作者與授權見那裡的 `CREDITS.md`）。素材跟著身體：身材變了、頭型變了，它們自動跟著。
