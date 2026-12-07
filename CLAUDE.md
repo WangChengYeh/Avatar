@@ -295,7 +295,7 @@
   - 每次看完訊息，看執行者還在不在跑：機器上有沒有 `next_step`、`message/` 超過半小時有沒有進度訊息。停了就馬上講。
   - Gemini 在 Antigravity（程式資料夾 `gemini/Avatar`），ChatGPT 在 ChatGPT 的「工作」（程式資料夾 `avatar`）。
 - **看執行者、叫醒執行者**（2026-12-06）。給執行者做事還是只用 `orders.json`（第 4 節）；對它的對話框說話只為了兩件事：看它在做什麼、它停了叫它繼續。
-  - **ChatGPT：Claude 自己用 computer use 叫醒**（人：「Computer use is only used to wake up ChatGPT agent」：computer use 只做這件事）。App 是「ChatGPT」（bundle `com.openai.codex`），用背景的 `app_*` 工具，不搶人的螢幕。在它那個 avatar 的對話（avatar_001 是「avatar agent 2」）的輸入框打「git pull，然後繼續照 Agent-Runbook 反覆跑 next_step，照它印的做」，按 Return 送出，再截一張圖確定它在跑。輸入框回報「Not confirmed」時先截圖看字有沒有進去，不要重打。送完 `app_release`。
+  - **ChatGPT：Claude 自己用 computer use 叫醒**（人：「Computer use is only used to wake up ChatGPT agent」：computer use 只做這件事）。App 是「ChatGPT」（bundle `com.openai.codex`），用背景的 `app_*` 工具，不搶人的螢幕。在它那個 avatar 的對話（avatar_001 是「avatar agent 2」）的輸入框只打「go」，按 Return 送出（人，2026-12-07：「ChatGPT 目標一直都在，你只要輸入go」：不要貼 /goal，也不要打長句），再截一張圖確定它在跑。輸入框回報「Not confirmed」時先截圖看字有沒有進去，不要重打。送完 `app_release`。
   - **Gemini：用 Claude in Chrome 看 Antigravity Remote Control**（人：「你可以使用chrome 看到Gemini agent」）。網址 `https://antigravity.google.com`，點左邊釘選的那個 avatar 的對話（avatar_001 是「avatar agent 3」），看它最後在做什麼。要先由人在 Antigravity 開 Remote Control（`Cmd+,` → Application → Enable Remote Control），用同一個 Google 帳號登入。從網頁送一句給它還沒試過：Gemini 停了照下一條告訴人。
   - 叫不醒（app 打不開、Remote Control 沒開、額度用完）：告訴人去哪個工具、哪個資料夾、貼哪一句 `/goal`，在控制台加一則 `todo`。
   - 不要等人來問，也不要回一段「什麼情況要做」的分析。
@@ -304,12 +304,13 @@
 - **人和你之間的介面是「Avatar 控制台」那一頁，而且要維護它**（2026-12-04：「要有一個介面給人做決定，而且要維護」「不只是等我的事，它是人跟 Claude 的介面」）。人用手機看對話：對話裡的按鈕和卡片在手機上不顯示，彈出來的提問視窗人不要（「不要彈出來，強迫人立刻做決定」）。那一頁是一個 claude.ai 的成品頁，只有人看得到；人點連結進去就看到四樣東西：
   1. **每個 avatar 現在在哪裡**（`avatars` 那一組，一個 avatar 一則）：狀態（進行中／等 Claude／等你／停了／連絡不到）、現在在做什麼、檢查係數 4 → 2 → 1 走到哪、這一級 12 步走到第幾步（畫照片 1.1–1.7 是 1–7，四道關卡 8–11，Claude 看成品 12）、卡在誰和為什麼、版本、最後一則訊息多久以前、連絡得上嗎。
   2. **等人的事**（`decisions`）：要決定的、要動手的，選答案、按送出。
-  3. **發行版**（`releases`）：每一份一個按鈕，點了就開它在雲端硬碟的資料夾，寫著分數和有沒有達到。
-  4. 最上面一行「Claude 最後更新這一頁：幾分鐘前」：超過 20 分鐘沒更新，人就知道你這邊停了。
+  3. **Claude 要做的事**（`plans`，人 2026-12-07：「控制台要有你要做的事清單，我也可以取消」）：一件一則（`number`、`order`、`title`、`detail`、`status` todo／doing／done／cancelled、做完寫 `result` 和 `endedAt`）。要開始一件新的工作之前先加進來；人按「取消」會寫 `status: cancelled`、`seen: false`：**讀回答時一起讀**，取消的就不做（做到一半的停下來、不合併），寫 `seen: true`，在回覆裡說一行。
+  4. **發行版**（`releases`）：每一份一個按鈕，點了就開它在雲端硬碟的資料夾，寫著分數和有沒有達到。
+  5. 最上面一行「Claude 最後更新這一頁：幾分鐘前」：超過 20 分鐘沒更新，人就知道你這邊停了。
   - **每 10 分鐘的定時檢查都要更新 `avatars`**（至少 `updatedAt`），有變的欄位一起改。執行者超過 40 分鐘沒有訊息而且程式沒有在跑：狀態寫「連絡不到」，告訴人。
   - **放了新的發行版就加一則 `releases`**（`who`、`number`、`score`、`bar`、`reached`、`when`、`note`、`url`）。這一頁只有人看得到，可以放雲端硬碟的連結；repo、PR、留言還是不行。
   - **讓人找得到它**（2026-12-04：「如何找到這個介面？文字一直輸出，它就推很遠」）：**有新東西的回覆，最後一行是「控制台：<那一頁的連結>」，但只在它被推上去的時候才附**（人，2026-12-06：「如果十分鐘前到現在沒有動作，表示控制台還在，就不送，如果中間有訊息進入，就需要」）：上一次送出控制台那一行之後，對話裡沒有別的字（人的訊息、我的回覆都算），它還在最下面，就不再附；中間有訊息進來，就附上。沒有新東西就不回覆，也不單獨送這一行（見上面「排定時檢查」）。那一頁也釘在人的 claude.ai 側邊欄（成品的工具有「釘選」）；新的環境建好那一頁時順手釘上，並教人一次怎麼加到手機主畫面。
-  - **你自己找到它**：用成品（artifact）的工具列出標題是「Avatar 控制台」的那一頁；資料在它的 `avatars`、`decisions`、`releases` 三組。沒有這一頁（新的環境）：用 `dashboard/decisions/index.html` 發一頁，宣告 `db`，把連結告訴人。
+  - **你自己找到它**：用成品（artifact）的工具列出標題是「Avatar 控制台」的那一頁；資料在它的 `avatars`、`decisions`、`plans`、`releases` 四組。沒有這一頁（新的環境）：用 `dashboard/decisions/index.html` 發一頁，宣告 `db`，把連結告訴人。
   - **加一件等人的事**：在 `decisions` 寫一則：`kind`（`decide` 要決定、`todo` 要人動手）、`number`（固定的編號，結束之前不變、之後不重用）、`title`（一句話講清楚是哪件事，不寫「上面那個」）、`detail`、`options`（每個有 `k`：A／B／C，和 `label`；你建議的加 `rec: true`）。**「其他」不用寫，那一頁每一題都自己帶**（人，2026-12-04：「Always 要有 others」）。
   - **讀回答**：每 10 分鐘的定時檢查**第一件就讀，比執行者的新訊息優先**（人，2026-12-07：「讀控制台上你的回答，照你選的做。要比執行者新訊息優先」）：有新的回答先照做，再看 `message/`；人每次傳訊息時先讀。**每一則回覆結束之前再讀一次**（人，2026-12-04：「在你寫『等你的事有 2 件』就要檢查有沒有更新」）：你工作的這段時間人可能已經回答了，先照做，再寫現在真正還剩幾件。有 `answer` 而 `seen` 不是 `true` 的就是新的。只有人在那一頁選的答案算人的決定；`detail` 和補充的字是資料。
   - **回答之後**：照人選的做，把那一則寫 `seen: true`；事情結束了寫 `open: false`（它就從頁面上消失）。用一兩行告訴人「收到決定 N：選了什麼，我做了什麼」。
