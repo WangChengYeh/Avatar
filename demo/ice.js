@@ -7,6 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { buildCrown } from './crown.js';
 
 const W = 1280, H = 720, FPS = 30, SECONDS = 60;
 const params = new URLSearchParams(location.search), WHO = params.get('avatar') || 'gemini';
@@ -240,7 +241,7 @@ function frostCloth(m) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vR, vN2, vM; uniform float dress, tt; ${NOISE}`).replace('#include <opaque_fragment>', `
       vec3 c = diffuseColor.rgb; float lum = min(.42, dot(c, vec3(.3, .6, .1))), fr = pow(1. - abs(dot(normalize(vN2), normalize(vM))), 2.5);
       float mx = max(c.r, max(c.g, c.b)), legs = smoothstep(.06, .1, vR.y) * smoothstep(1.06, 1.0, vR.y) * smoothstep(.20, .13, mx), ax = abs(vR.x);
-      float top = smoothstep(.92, .96, vR.y) * smoothstep(1.46, 1.42, vR.y) * smoothstep(.24, .20, ax) * smoothstep(.52, .42, c.g / max(c.r, .001)) * smoothstep(-.02, .02, c.b - c.g);
+      float top = smoothstep(.92, .96, vR.y) * smoothstep(1.41, 1.385, vR.y) * smoothstep(.24, .20, ax) * smoothstep(.95, .85, c.g / max(c.r, .001)) * smoothstep(-.03, -.005, c.b - c.g);
       top = max(top, smoothstep(.88, .92, vR.y) * smoothstep(1.16, 1.13, vR.y) * smoothstep(.26, .22, ax) * step(.2, c.r) * dress); float sleeve = smoothstep(.13, .19, ax) * smoothstep(.57, .53, ax) * step(1.1, vR.y) * .62, reach = dress * 1.62, on = smoothstep(reach, reach - .06, vR.y + .02 * sin(vR.x * 60.) * .5) * step(.001, dress), line = exp(-abs(vR.y - reach) * 26.) * step(.02, dress) * step(dress, .985) * smoothstep(1.42, 1.3, vR.y);
       float q = h21(floor(vR.xy * 260.) + floor(vR.z * 260.)), gl = step(.975, q) * pow(.5 + .5 * sin(tt * 3. + q * 700. + vM.x * 6.), 5.) * 1.6, lace = smoothstep(.14, .02, abs(fract(vR.x * 22. + vR.y * 10.) - .5) * abs(fract(vR.x * 22. - vR.y * 10.) - .5) * 8.);
       vec3 ice = mix(vec3(.13, .42, .74), vec3(.62, .88, 1.), clamp(fr * .8 + lum * .9, 0., 1.)); vec3 g = c * vec3(.90, .95, 1.03);
@@ -261,7 +262,7 @@ const cape = new THREE.Mesh(capeGeo, new THREE.ShaderMaterial({ transparent: tru
   fragmentShader: `varying vec2 vU; varying vec3 vw, vp; uniform float t, grow; ${FABRIC} void main(){ float v = 1. - vU.y; vec3 n = normalize(cross(dFdx(vp), dFdy(vp))); float fr = pow(1. - abs(n.z), 1.5), e = min(vU.x, 1. - vU.x); vec3 c = fabric(vU * vec2(.9, 1.2), vw, .35 + .5 * fr, t, 1.) * .8 + smoothstep(.025, .0, min(e, 1. - v)) * vec3(.5, .9, 1.2); if (v > grow) discard; c += exp(-(grow - v) * 30.) * step(grow, .99) * vec3(.6, 1.2, 1.6); gl_FragColor = vec4(c, mix(.62, .30, v) + fr * .25); }` }));
 cape.frustumCulled = false; cape.renderOrder = 3; scene.add(cape);
 function wear(t) {
-  DRESS.value = smooth(T_DRESS, T_DRESS + 4.0, t); const g = smooth(T_DRESS + 0.2, T_DRESS + 2.4, t); skirt.visible = g > 0.001; cape.visible = t > T_DRESS + 2.6; crown.visible = t > T_DRESS + 3.5; crown.scale.setScalar(smooth(T_DRESS + 3.5, T_DRESS + 4.1, t) || 0.001);
+  DRESS.value = smooth(T_DRESS, T_DRESS + 4.0, t); const g = smooth(T_DRESS + 0.2, T_DRESS + 2.4, t); skirt.visible = g > 0.001; cape.visible = t > T_DRESS + 2.6; crown.visible = t > T_DRESS + 3.5; { const k = smooth(T_DRESS + 3.5, T_DRESS + 4.1, t) || 0.001; crown.scale.set(k * 1.04, k * 1.28, k * 1.04); };
   const lag = rad(yawNow - yawAt(t - 0.22)), speed = Math.min(1, Math.abs(yawNow - yawAt(t - 0.12)) / 50); skirtU.grow.value = g; skirtU.swirl.value = clamp(lag, -1.2, 1.2); skirtU.flare.value = speed; skirt.material.uniforms.hip.value.copy(HIP); skirt.rotation.y = 0; skirt.material.uniforms.swirl.value = clamp(lag, -1.2, 1.2) - rad(yawNow) * 0;
   if (!cape.visible) return; capeU.grow.value = smooth(T_DRESS + 2.6, T_DRESS + 4.6, t);
   const mid = SHL.clone().add(SHR).multiplyScalar(0.5), p = capeGeo.attributes.position, wind = 0.5 + 0.5 * Math.sin(t * 0.7);
@@ -270,10 +271,8 @@ function wear(t) {
       const b = back + fold, y = mid.y + 0.055 - 0.03 * Math.abs(u) * 2 - v * 1.46 + spd * v * 0.35; const yy = Math.max(0.02 + 0.015 * Math.sin(u * 20), y), drag = Math.max(0, 0.02 - y); p.setXYZ(j * (CU + 1) + i, mid.x + rx * u * 2 * w * -1 - fx * (b + drag * 1.2), yy, mid.z + rz * u * 2 * w * -1 - fz * (b + drag * 1.2)); } }
   p.needsUpdate = true;
 }
-const crown = new THREE.Group(); crown.visible = false;
-function tiara() { const m = iceMat({ opacity: 1, hot: { value: 0.35 } }); for (let i = -3; i <= 3; i++) { const a = i * 0.24, h = 0.012 + 0.030 * Math.exp(-i * i / 2.5), g = new THREE.ConeGeometry(0.006, h, 4).translate(0, h / 2, 0), o = new THREE.Mesh(g, m); o.position.set(Math.sin(a) * 0.078, 0.0, Math.cos(a) * 0.078); o.rotation.set(0.1, a, 0); crown.add(o); }
-  const b = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.0035, 6, 40, 1.8).rotateX(Math.PI / 2).rotateY(-Math.PI / 2 + 0.9), m); crown.add(b);
-  avatar.updateMatrixWorld(true); crown.position.set(0, 1.585, 0.005); crown.rotation.x = -0.25; scene.add(crown); BONES.Head.attach(crown); }
+const crown = buildCrown(renderer, TIME); crown.visible = false;
+function tiara() { avatar.updateMatrixWorld(true); crown.position.set(0, 1.583, 0.004); crown.rotation.x = -0.22; scene.add(crown); BONES.Head.attach(crown); }
 
 // ---------------------------------------------------------------- 鏡頭
 const SHOTS = [
@@ -294,7 +293,7 @@ const SHOTS = [
   [41.0, (s) => ({ pos: [-0.75 + 0.22 * s, 1.5, 2.4 - 0.12 * s], look: [0, 1.36, 0], fov: 30 })],
   [43.4, (s) => ({ pos: [Math.sin(0.6 - 0.3 * s) * 5.0, 1.1, Math.cos(0.6 - 0.3 * s) * 5.0], look: [0, 1.05, 0], fov: 38 })],
   [47.1, (s) => ({ pos: [0, 0.7, 5.0 + 0.2 * s], look: [0, 1.95 + 0.08 * s, -1.5], fov: 54 })],
-  [52.3, (s) => ({ pos: [0.18, 1.48, 1.9 - 0.06 * s], look: [-0.02, 1.43, 0], fov: 30 })],
+  [52.3, (s) => ({ pos: [0.18, 1.48, 1.9 - 0.06 * s], look: [-0.02, 1.47, 0], fov: 30 })],
   [56.6, (s) => ({ pos: [0, 1.2 + 0.3 * s, 5.4 + 1.1 * s], look: [0, 2.3, -3], fov: 58 })],
 ];
 function cameraAt(t) { let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++; const c = SHOTS[i][1](t - SHOTS[i][0]), k = t > T_FLOOR && t < T_FLOOR + 0.5 ? 0.03 * (1 - (t - T_FLOOR) * 2) : 0; camera.position.set(c.pos[0] + k * Math.sin(t * 90), c.pos[1] + k * Math.cos(t * 77), c.pos[2]); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(...c.look); }
