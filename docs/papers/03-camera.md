@@ -75,9 +75,9 @@ charts:
 
 {% include figs/03-what.html %}
 
-規格裡的相機有四種高度。同一個人（完美照片 synth2）看起來是這樣：
+規格裡的相機有四種高度。同一個人（完美照片 synth3）看起來是這樣：
 
-{% include figs/03-synth2-rings.html %}
+{% include figs/03-synth3-rings.html %}
 
 知道了相機，才能做兩件事：
 

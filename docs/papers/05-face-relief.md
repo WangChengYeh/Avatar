@@ -170,7 +170,7 @@ ChatGPT 的側面，鼻子下面那一段真的差 13–19 mm。截平之後，�
 
 重建時，模型的頭要放到照片的臉上：把模型臉上**固定的** 468 個點，拉到照片上 MediaPipe 找到的 468 個點。調臉的程式也用這些固定點和照片比。
 
-{% include figs/05-synth2-landmarks.html %}
+{% include figs/05-synth3-landmarks.html %}
 
 ### 遇到的問題
 
