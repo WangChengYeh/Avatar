@@ -103,6 +103,9 @@ for k_ in range(60):
     for lam_ in (0.5, -0.52):
         S_ = np.zeros_like(P_); np.add.at(S_, E_[:, 0], P_[E_[:, 1]]); np.add.at(S_, E_[:, 1], P_[E_[:, 0]])
         P_ += lam_ * wn_[:, None] * (S_ / deg_ - P_)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import neck_line
+P_ = neck_line.even(P_, zcut, cn_)           # and its outline one curve across the cut
 for v, p_ in zip(bm.verts, P_):
     v.co = p_
 bm.normal_update()
