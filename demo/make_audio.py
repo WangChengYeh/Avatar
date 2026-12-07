@@ -1,13 +1,14 @@
-"""Sound for the three demos, made here: music and effects are synthesized (numpy, scipy), the voice is macOS `say`
+"""Sound for the four demos, made here: music and effects are synthesized (numpy, scipy), the voice is macOS `say`
 (the person, 2026-12-02: "要適合的聲音可以一起放進去mp4?"). Nothing is downloaded.
 
-    python3 make_audio.py yoga|athlete|fighter OUT.wav
+    python3 make_audio.py yoga|athlete|fighter|ice OUT.wav
 
 yoga: a quiet pad, a singing bowl at each change of pose, a coach calling the poses in Chinese.
 athlete: floor music at 120 bpm, the murmur of the hall, shutters, a whoosh and a gasp at each leap, a thud at each
 landing, applause after each pass, an announcer at the start and for the score.
 fighter: fast drums and a pentatonic tune at 150 bpm, a blow at each hit, the moves called out.
-The times follow the timelines in yoga_coach.js (KEYS), athlete.js and fighter.js (at(...), hit(...)): change them together."""
+ice: wind, a celesta tune over strings that swells when the palace rises, chimes and cracks at each spell.
+The times follow the timelines in yoga_coach.js (KEYS), athlete.js, fighter.js and ice.js (at(...), hit(...)): change them together."""
 import os, subprocess, sys, tempfile, wave
 import numpy as np
 from scipy.signal import butter, lfilter
@@ -214,10 +215,74 @@ def fighter():
     return duck(music * 0.8 + fx, voice.mean(1), 0.35) + voice
 
 
+def celesta(m, dur=1.6):
+    n = int(dur * SR); t = t_(n); f = note(m)
+    x = (np.sin(2 * np.pi * f * t) + 0.35 * np.sin(2 * np.pi * 4 * f * t) * np.exp(-t * 6) + 0.2 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t * 3)) * np.exp(-t * 2.6)
+    x[:80] *= np.linspace(0, 1, 80); return x * 0.5
+def strings(midi, dur):
+    """a string section: detuned saws, filtered, with a slow vibrato"""
+    n = int(dur * SR); t = t_(n); x = np.zeros(n)
+    for m in midi:
+        for d in (-0.4, -0.15, 0.2, 0.45):
+            ph = 2 * np.pi * np.cumsum(note(m) * (1 + d / 100) * (1 + 0.003 * np.sin(2 * np.pi * rng.uniform(4.6, 5.6) * t + rng.uniform(0, 6)))) / SR
+            x += sum(np.sin(k * ph) / k for k in range(1, 7))
+    return low(x, 2600) / (4 * len(midi)) * env(n, min(0.7, dur / 4), min(0.9, dur / 3))
+def choir(m, dur):
+    """a far 'ah': a voice-like tone with two formants"""
+    n = int(dur * SR); t = t_(n); x = np.zeros(n)
+    for d in (-0.5, 0, 0.6):
+        ph = 2 * np.pi * np.cumsum(note(m) * (1 + d / 100) * (1 + 0.005 * np.sin(2 * np.pi * 5.1 * t + d * 9))) / SR; x += sum(np.sin(k * ph) / k for k in range(1, 12))
+    return (band(x, 650, 1000) + 0.5 * band(x, 1050, 1450) + 0.3 * low(x, 500)) * env(n, min(0.6, dur / 3), min(0.8, dur / 3)) * 0.4
+def shimmer(dur=1.4, n_=34, up=True):
+    """a handful of tiny bells running up, like frost forming"""
+    x = np.zeros(int((dur + 1.2) * SR)); scale = [84, 86, 88, 91, 93, 96, 98, 100, 103, 105]
+    for k in range(n_):
+        at = dur * k / n_ + rng.uniform(0, 0.03); m = scale[int((k if up else n_ - k) / n_ * 9.5) % 10]; b = celesta(m, 0.9) * rng.uniform(0.4, 1); i = int(at * SR); x[i:i + len(b)] += b[:len(x) - i]
+    return x * 0.3
+def crack(size=1.0):
+    """ice forming: a run of sharp clicks over a low creak"""
+    n = int(0.9 * SR); x = np.zeros(n)
+    for _ in range(int(26 * size)):
+        i = int(abs(rng.normal(0, 0.28)) * SR); c = band(rng.standard_normal(500), rng.uniform(1500, 3500), rng.uniform(5000, 11000)) * np.exp(-np.arange(500) / 60)
+        if i + 500 < n: x[i:i + 500] += c * rng.uniform(0.3, 1)
+    t = t_(n); return (x + 0.35 * np.sin(2 * np.pi * (70 + 60 * np.exp(-t * 12)) * t) * np.exp(-t * 9)) * 0.7
+
+
+def ice():
+    music = np.zeros((N, 2)); fx = np.zeros((N, 2)); bar = 2.4                                      # 25 bars of three beats
+    prog = [[52, 59, 64, 67], [48, 55, 64, 67], [55, 59, 62, 67], [50, 57, 62, 66]]                 # Em C G D
+    tune = [[76, 79, 78], [76, 71, 74], [74, 79, 81], [78, 74, 69], [76, 79, 83], [84, 83, 79], [83, 81, 79], [81, 78, 74]]
+    for b in range(25):
+        at = b * bar; ch = prog[b % 4]; big = 1.0 if 10 <= b < 22 else 0.55 if b >= 5 else 0.3
+        if b == 24: ch = [55, 62, 67, 71]
+        put(music, strings([m + (12 if big == 1.0 else 0) for m in ch[1:]], bar + 0.7), at, 0.30 * big, pan=0.2); put(music, strings([ch[0] - 12], bar + 0.5), at, 0.32 * big, pan=-0.2)
+        for k in range(6): put(music, celesta(ch[[0, 1, 2, 3, 2, 1][k]] + 24, 1.2), at + k * bar / 6, 0.20 if b >= 2 else 0.1, pan=0.5 * (-1) ** k)
+        if 2 <= b < 24 and not 14 <= b < 15:
+            for k, m in enumerate(tune[(b - 2) % 8]): put(music, celesta(m, 1.8), at + k * bar / 3, 0.42, pan=-0.1)
+            if big == 1.0:
+                for k, m in enumerate(tune[(b - 2) % 8]): put(music, strings([m], bar / 3 + 0.35), at + k * bar / 3, 0.28)
+                put(music, choir(tune[(b - 2) % 8][0], bar), at, 0.22); put(music, kick(), at, 0.35); put(music, bass(ch[0] - 24, bar * 0.8), at, 0.18)
+    wind = band(rng.standard_normal(N), 250, 900); gust = low(rng.standard_normal(N), 0.35); gust = 0.6 + 0.6 * gust / np.abs(gust).max(); wind *= gust * 0.07 * np.interp(t_(N), [0, 6, 14, 50, 57, 60], [1.3, 0.8, 0.4, 0.3, 0.9, 1.3])
+    fx += np.stack([wind, np.roll(wind, 900)], 1)
+    for k in range(8): put(fx, band(rng.standard_normal(int(.16 * SR)), 1200, 5000) * np.hanning(int(.16 * SR)), 0.5 + k * 0.55, 0.16)      # steps in the snow
+    for at, pan in ((5.9, -.3), (7.6, .2), (36.2, 0), (37.6, .3), (39.0, -.3), (41.0, 0), (53.0, 0)): put(fx, shimmer(), at, 0.8, pan)
+    for at, pan in ((8.95, -.4), (11.45, .4), (13.85, 0), (47.45, -.4), (48.45, .4), (49.5, 0), (53.95, 0)): put(fx, whoosh(1.1), at - 0.1, 1.3, pan); put(fx, shimmer(0.9, 26), at, 0.8, pan)
+    for at, pan in ((9.75, -.4), (12.25, .4), (14.7, 0), (33.0, 0), (48.35, -.4), (49.35, .4), (50.25, 0)): put(fx, blow(1.2), at, 0.35, pan); put(fx, shimmer(1.6, 40, up=False), at, 0.9, pan)
+    put(fx, thud(), 16.45, 1.5); put(fx, crack(2.2), 16.47, 1.2)
+    for k in range(6): put(fx, crack(0.7), 17.0 + k * 0.35, 0.6 - 0.08 * k, pan=0.6 * (-1) ** k)
+    for k in range(6): put(fx, crack(1.2), 20.6 + k * 0.16, 0.8, pan=0.6 * (-1) ** k)
+    for k in range(12): put(fx, crack(1.4), 24.0 + k * 0.45, 0.7, pan=0.6 * (-1) ** k); put(fx, thud(), 24.0 + k * 0.45, 0.5)
+    for k in range(12): put(fx, crack(0.5), 54.4 + k * 0.1, 0.35, pan=0.7 * (-1) ** k)
+    n = int(1.6 * SR); put(fx, whoosh(1.6), 38.8, 1.2); put(music, pad([67, 71, 74, 79], 5.0, 0.5), 40.2, 0.35); put(fx, shimmer(1.8, 50), 40.2, 1.0)
+    wet = music + fx * 0.5; echo = np.zeros_like(wet)                                                # a wide hall
+    for d, g in ((0.09, .28), (0.17, .22), (0.29, .18), (0.43, .13), (0.61, .09), (0.83, .06)): k = int(d * SR); echo[k:] += wet[:-k][:, ::-1] * g
+    return music + fx + echo
+
+
 if __name__ == '__main__':
     which, out = sys.argv[1], sys.argv[2]
-    x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter}[which]()
+    x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter, 'ice': ice}[which]()
     fade = int(0.4 * SR); x[:fade] *= np.linspace(0, 1, fade)[:, None]; x[-fade:] *= np.linspace(1, 0, fade)[:, None]
-    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
+    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85, 'ice': 0.8}[which]   # level, with a soft ceiling; the yoga room is quieter
     f = wave.open(out, 'w'); f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR); f.writeframes((x * 32767).astype(np.int16).tobytes()); f.close()
     print(out, 'seconds', len(x) / SR, 'peak %.2f' % np.abs(x).max(), 'rms %.3f' % np.sqrt((x ** 2).mean()))
