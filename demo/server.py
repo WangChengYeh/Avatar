@@ -30,7 +30,7 @@ class H(http.server.SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     class Both(http.server.ThreadingHTTPServer):          # localhost is ::1 in some browsers and 127.0.0.1 in others
-        address_family = socket.AF_INET6
+        address_family = socket.AF_INET6; request_queue_size = 256      # a scene asks for a hundred files at once
 
         def server_bind(self):
             self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0); super().server_bind()

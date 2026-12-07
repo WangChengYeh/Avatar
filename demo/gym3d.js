@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { load, mat, boxUV, scatter, put as place, growTree, plant, leafMat } from './scan.js';
+
 export const ROOM = { x: 6.4, back: -5.2, front: 7.2, top: 4.3 };
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;      // 每次都一樣的亂數：每一格畫面的場景都相同
 
@@ -17,7 +20,14 @@ const M = {
   red: std(0xb5322e, 0.6), teal: std(0x1f7a78, 0.6), blue: std(0x2d5a9c, 0.6), wood: std(0xb98a58, 0.6), white: std(0xe9e6df, 0.8), dark: std(0x2c3034, 0.75),
 };
 
-export function buildGym(scene, renderer) {
+// 窗外：真的種幾棵樹，拍一張當窗景
+async function outside(renderer) { const s = new THREE.Scene(), W = 2048, H = 330, c = new THREE.PerspectiveCamera(20, W / H, .1, 200); s.background = new THREE.Color(0xbfe0f5); s.add(new THREE.HemisphereLight(0xdcefff, 0x6a7a4a, 2.2)); const sun = new THREE.DirectionalLight(0xfff0d0, 3.4); sun.position.set(6, 10, 8); s.add(sun);
+  const trees = [1, 2, 3].map((k) => growTree(k, { h: 7, girth: .2, cards: 900, size: .8, depth: 3, crown: .3 })), at = []; for (let i = 0; i < 16; i++) at.push([-27 + i * 3.6 + rnd(), -3.6, -20 - 9 * rnd(), .8 + .4 * rnd(), rnd() * 6]); plant(s, trees, at, mat('bark_brown_02', { rep: [1, 2], plain: 0x5a4532 }), leafMat('leaf', 95), {});
+  const b = new THREE.Mesh(boxUV(new THREE.BoxGeometry(80, 14, 4), 3), mat('red_brick_03', { plain: 0x9a5a48, color: new THREE.Color(1.2, 1.1, 1.05) })); b.position.set(0, -5, -48); s.add(b); for (let i = 0; i < 26; i++) { const w = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.9, .1), new THREE.MeshStandardMaterial({ color: 0x44586a, roughness: .2 })); w.position.set(-38 + i * 3, -.2, -45.9); s.add(w); }
+  c.position.set(0, .4, 6); const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4, colorSpace: THREE.SRGBColorSpace }), tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(rt); renderer.render(s, c); renderer.setRenderTarget(null); renderer.toneMapping = tm; return rt.texture; }
+
+export async function buildGym(scene, renderer) {
+  await load({ tex: ['rubber_tiles', 'wood_floor', 'factory_brick', 'white_plaster_02', 'brushed_concrete', 'bark_brown_02', 'red_brick_03'], models: ['hanging_industrial_lamp', 'ceiling_fan', 'metal_trash_can', 'potted_plant_01', 'potted_plant_02', 'potted_plant_04', 'calathea_orbifolia_01', 'boombox', 'wall_clock'] });
   const gym = new THREE.Group(); scene.add(gym);
   const put = (geo, mat, x, y, z, parent = gym, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m; };
   const box = (w, h, d, mat, x, y, z, p, r = 0) => put(r ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d), mat, x, y, z, p);
@@ -31,7 +41,7 @@ export function buildGym(scene, renderer) {
     for (let i = 0; i < 2600; i++) { g.fillStyle = ['#555d66', '#31363c', '#6b7680', '#2f6f9c'][i % 4]; g.globalAlpha = 0.55; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2); }
     g.globalAlpha = 1; g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h);
   }, 2 * ROOM.x, L);
-  const floor = put(new THREE.PlaneGeometry(2 * ROOM.x, L), new THREE.MeshStandardMaterial({ map: speck, roughness: 0.82 }), 0, 0, mid, gym, false); floor.rotation.x = -Math.PI / 2;
+  const floor = put(new THREE.PlaneGeometry(2 * ROOM.x, L), mat('rubber_tiles', { rep: [ROOM.x, L / 2], plain: 0x3c4148, color: new THREE.Color(1.5, 1.55, 1.65) }), 0, 0, mid, gym, false); floor.rotation.x = -Math.PI / 2;
   const planks = tex(1024, 1024, (g, w, h) => {
     const n = 10; for (let i = 0; i < n; i++) {
       let x = -rnd() * 500; while (x < w) {
@@ -42,7 +52,7 @@ export function buildGym(scene, renderer) {
       g.fillStyle = 'rgba(50,28,10,0.45)'; g.fillRect(0, i * h / n, w, 2);
     }
   }, 2.4, 1.6);
-  const deck = put(new THREE.PlaneGeometry(4.8, 3.4), new THREE.MeshStandardMaterial({ map: planks, roughness: 0.5 }), 0, 0.002, 0, gym, false); deck.rotation.x = -Math.PI / 2;
+  const deck = put(new THREE.PlaneGeometry(4.8, 3.4), mat('wood_floor', { rep: [2.4, 1.7], plain: 0xb98a58, color: new THREE.Color(1.5, 1.4, 1.3) }), 0, 0.002, 0, gym, false); deck.rotation.x = -Math.PI / 2;
   for (const [w, d, x, z] of [[4.92, 0.06, 0, 1.73], [4.92, 0.06, 0, -1.73], [0.06, 3.4, 2.43, 0], [0.06, 3.4, -2.43, 0]]) box(w, 0.006, d, M.dark, x, 0.003, z);
 
   // ---- 牆、天花板
@@ -52,12 +62,12 @@ export function buildGym(scene, renderer) {
     for (let r = 0; r < rows; r++) for (let c = -1; c < 7; c++) { const k = rnd(); g.fillStyle = `hsl(${30 + 6 * k}, ${12 + 8 * k}%, ${76 + 8 * k}%)`; g.fillRect((c + (r % 2) / 2) * bw + 2, r * bh + 2, bw - 4, bh - 4); }
   }, 8, 3.2);
   const wall = (w, h, mat, x, y, z, turn) => { const m = put(new THREE.PlaneGeometry(w, h), mat, x, y, z, gym, false); m.rotation.y = turn; return m; };
-  wall(2 * ROOM.x, ROOM.top, new THREE.MeshStandardMaterial({ map: plaster('#cfcac1', '#8f887d'), roughness: 0.95 }), 0, ROOM.top / 2, ROOM.back, 0);
-  wall(L, ROOM.top, new THREE.MeshStandardMaterial({ map: brick, roughness: 0.95 }), -ROOM.x, ROOM.top / 2, mid, Math.PI / 2);
+  wall(2 * ROOM.x, ROOM.top, mat('factory_brick', { rep: [8.5, 2.9], plain: 0x9a6a52, color: new THREE.Color(1.5, 1.45, 1.4), normal: 1.5 }), 0, ROOM.top / 2, ROOM.back, 0);
+  wall(L, ROOM.top, mat('factory_brick', { rep: [8.5, 2.9], plain: 0x9a6a52, color: new THREE.Color(1.4, 1.35, 1.3) }), -ROOM.x, ROOM.top / 2, mid, Math.PI / 2);
   wall(L, ROOM.top, new THREE.MeshStandardMaterial({ map: plaster('#c8c5be', '#938c82'), roughness: 0.95 }), ROOM.x, ROOM.top / 2, mid, -Math.PI / 2);
-  wall(2 * ROOM.x, ROOM.top, new THREE.MeshStandardMaterial({ map: brick, roughness: 0.95 }), 0, ROOM.top / 2, ROOM.front, Math.PI);
+  wall(2 * ROOM.x, ROOM.top, mat('factory_brick', { rep: [8.5, 2.9], plain: 0x9a6a52, color: new THREE.Color(1.4, 1.35, 1.3) }), 0, ROOM.top / 2, ROOM.front, Math.PI);
   box(2 * ROOM.x, 0.95, 0.02, M.teal, 0, 0.475, ROOM.back + 0.01); box(2 * ROOM.x, 0.04, 0.03, M.white, 0, 0.97, ROOM.back + 0.015);
-  const ceil = put(new THREE.PlaneGeometry(2 * ROOM.x, L), std(0x3a3d41, 0.95), 0, ROOM.top, mid, gym, false); ceil.rotation.x = Math.PI / 2;
+  const ceil = put(new THREE.PlaneGeometry(2 * ROOM.x, L), mat('brushed_concrete', { rep: [4, 4], plain: 0x3a3d41 }), 0, ROOM.top, mid, gym, false); ceil.rotation.x = Math.PI / 2;
   for (let z = ROOM.back + 1.2; z < ROOM.front; z += 2.2) { box(2 * ROOM.x, 0.22, 0.14, M.steel, 0, ROOM.top - 0.13, z).castShadow = false; }
   const glow = new THREE.MeshBasicMaterial({ color: 0xfff6e6 });
   for (const x of [-2.6, 2.6]) for (let z = ROOM.back + 1.4; z < ROOM.front - 1; z += 2.2) {           // 吊燈
@@ -67,12 +77,9 @@ export function buildGym(scene, renderer) {
   const duct = rod(0.21, L, M.chrome, -4.6, 3.75, mid, 'z'); duct.material = std(0x8d9399, 0.45, 0.6); duct.castShadow = false;
 
   // ---- 後牆：三扇窗，外面是天空和樹
-  const view = new THREE.MeshBasicMaterial({ map: tex(512, 400, (g, w, h) => {
-    const k = g.createLinearGradient(0, 0, 0, h); k.addColorStop(0, '#9fcaf0'); k.addColorStop(0.65, '#e6f1f7'); k.addColorStop(1, '#f5f3e6'); g.fillStyle = k; g.fillRect(0, 0, w, h);
-    g.filter = 'blur(5px)'; for (let i = 0; i < 90; i++) { g.fillStyle = `hsl(${88 + 30 * rnd()}, 32%, ${42 + 22 * rnd()}%)`; g.beginPath(); g.arc(rnd() * w, h - rnd() * 95, 14 + 24 * rnd(), 0, 7); g.fill(); }
-  }) });
+  const view = new THREE.MeshBasicMaterial({ toneMapped: false, map: await outside(renderer) });
   for (const x of [-3.5, 0, 3.5]) {
-    const w = 2.3, h = 1.5, y = 2.4, z = ROOM.back; put(new THREE.PlaneGeometry(w, h), view, x, y, z + 0.012, gym, false);
+    const w = 2.3, h = 1.5, y = 2.4, z = ROOM.back; { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setX(i, ((x + 3.5 + 1.15) + (uv.getX(i) - .5) * w + .2) / 9.7); put(g, view, x, y, z + 0.012, gym, false); }
     for (const [a, b, dx, dy] of [[w + 0.12, 0.07, 0, h / 2], [w + 0.12, 0.07, 0, -h / 2], [0.07, h, w / 2, 0], [0.07, h, -w / 2, 0], [0.035, h, 0, 0], [w, 0.035, 0, 0.12]]) box(a, b, 0.07, M.steel, x + dx, y + dy, z + 0.035);
     box(w + 0.25, 0.04, 0.17, M.white, x, y - h / 2 - 0.05, z + 0.085);
   }
@@ -122,6 +129,39 @@ export function buildGym(scene, renderer) {
   // 盆栽
   for (const [x, z, k] of [[-5.75, -4.6, 1.15], [2.45, -4.75, 0.85]]) { const g = group(x, z); g.scale.setScalar(k); put(new THREE.CylinderGeometry(0.2, 0.15, 0.38, 32), M.white, 0, 0.19, 0, g); const leaf = std(0x3f7a45, 0.7, 0, { side: THREE.DoubleSide });
     for (let i = 0; i < 26; i++) { const a = i * 2.4, up = 0.45 + 0.75 * rnd(), q = put(new THREE.SphereGeometry(0.5, 12, 8), leaf, 0, 0.36, 0, g); q.scale.set(0.1, up, 0.03); q.geometry.translate(0, 0.5, 0); q.rotation.set(0, a, 0); q.rotateX(0.2 + 0.75 * rnd()); } }
+
+  // ---- 這一段是細節：牆板、管線、牆上的東西、左右兩邊的器材
+  const zb = ROOM.back, panel = boxUV(new THREE.BoxGeometry(1.24, .93, .03), 1);
+  for (let i = 0; i < 10; i++) { put(panel, M.teal, -5.67 + i * 1.26, .475, zb + .035); for (const [a, b] of [[-.56, .4], [.56, .4], [-.56, -.4], [.56, -.4]]) { const s = rod(.011, .006, M.chrome, -5.67 + i * 1.26 + a, .475 + b, zb + .053, 'z'); s.castShadow = false; } }
+  box(2 * ROOM.x, .1, .05, M.dark, 0, .05, zb + .06);
+  const pipe = (pts, r, m) => { for (let i = 0; i < pts.length - 1; i++) { const A = new THREE.Vector3(...pts[i]), B = new THREE.Vector3(...pts[i + 1]), t = put(new THREE.CylinderGeometry(r, r, A.distanceTo(B), 16), m, 0, 0, 0); t.position.copy(A).add(B).multiplyScalar(.5); t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); put(new THREE.SphereGeometry(r * 1.25, 14, 10), m, ...pts[i + 1]); } };
+  pipe([[-6.2, 3.55, zb + .12], [1.95, 3.55, zb + .12], [1.95, 1.0, zb + .12]], .03, std(0xa8aaae, .4, .7)); pipe([[-6.2, 3.7, zb + .12], [5.0, 3.7, zb + .12], [5.0, 4.3, zb + .12]], .045, std(0xb0392f, .5, .2)); for (let x = -6; x < 5; x += 1.1) { box(.03, .28, .05, M.steel, x, 3.62, zb + .05); }
+  box(.16, .24, .06, std(0xd0d2d4, .5, .3), 1.95, 1.12, zb + .05); box(.08, .05, .02, M.dark, 1.95, 1.14, zb + .085);
+  for (let z = zb + .4; z < ROOM.front; z += .55) { const r = put(new THREE.TorusGeometry(.215, .014, 8, 36), std(0x9aa0a6, .4, .7), -4.6, 3.75, z); r.castShadow = false; } for (let z = zb + 1; z < ROOM.front; z += 1.9) { box(.5, .3, .03, M.steel, -4.2, 3.75, z).castShadow = false; box(.26, .16, .012, M.dark, -4.36, 3.6, z + .4).castShadow = false; }
+  // 黑板條上的字：有氧、伸展課表；海報；滅火器；插座
+  const board = (w, h, x, y, z, turn, draw, res = 512) => { const m = put(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex(res, Math.round(res * h / w), draw), roughness: .8 }), x, y, z, gym, false); m.rotation.y = turn; return m; };
+  const frame = (w, h, x, y, z) => { for (const [a, b, dx, dy] of [[w + .06, .03, 0, h / 2 + .015], [w + .06, .03, 0, -h / 2 - .015], [.03, h, w / 2 + .015, 0], [.03, h, -w / 2 - .015, 0]]) box(a, b, .03, M.wood, x + dx, y + dy, z); };
+  board(.74, 1.02, -1.75, 2.3, zb + .03, 0, (g, w, h) => { g.fillStyle = '#23302e'; g.fillRect(0, 0, w, h); g.fillStyle = '#f4efe2'; g.font = '600 58px "PingFang TC"'; g.textAlign = 'center'; g.fillText('今日課表', w / 2, 86); g.font = '400 36px "PingFang TC"'; g.textAlign = 'left'; ['07:00  晨間瑜伽', '09:30  核心訓練', '12:15  午間伸展', '17:30  壺鈴', '19:00  流動瑜伽', '20:30  放鬆修復'].forEach((x, i) => { g.fillStyle = i === 4 ? '#ffd166' : '#e8e4d8'; g.fillText(x, 60, 190 + i * 78); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(56, 210 + i * 78, w - 112, 2); }); }); frame(.74, 1.02, -1.75, 2.3, zb + .03);
+  board(.7, 1.0, 1.72, 2.12, zb + .06, 0, (g, w, h) => { const k = g.createLinearGradient(0, 0, 0, h); k.addColorStop(0, '#e9b48c'); k.addColorStop(1, '#8c4a52'); g.fillStyle = k; g.fillRect(0, 0, w, h); g.fillStyle = '#f8e4c8'; g.beginPath(); g.arc(w / 2, 270, 150, 0, 7); g.fill(); g.fillStyle = '#43243a'; g.beginPath(); g.arc(w / 2, 250, 40, 0, 7); g.fill(); g.lineCap = 'round'; g.strokeStyle = '#43243a'; g.lineWidth = 46; g.beginPath(); g.moveTo(w / 2, 310); g.lineTo(w / 2, 430); g.stroke(); g.lineWidth = 28; g.beginPath(); g.moveTo(w / 2, 320); g.lineTo(w / 2 - 90, 250); g.lineTo(w / 2, 130); g.lineTo(w / 2 + 90, 250); g.lineTo(w / 2, 320); g.stroke(); g.beginPath(); g.moveTo(w / 2 - 150, 490); g.quadraticCurveTo(w / 2, 420, w / 2 + 150, 490); g.quadraticCurveTo(w / 2, 520, w / 2 - 150, 490); g.stroke(); g.fillStyle = '#fff'; g.font = '700 70px "PingFang TC"'; g.textAlign = 'center'; g.fillText('呼吸．伸展', w / 2, h - 80); }); frame(.7, 1.0, 1.72, 2.12, zb + .06);
+  rod(.075, .42, M.red, -2.05, .62, zb + .16); rod(.03, .1, M.steel, -2.05, .87, zb + .16); box(.11, .03, .05, M.steel, -2.05, .93, zb + .18); for (const x of [-1.3, 2.3, 4.2]) { box(.12, .08, .012, M.white, x, .32, zb + .056); }
+  // 肋木：後牆左、右各一面；彈力帶、跳繩掛在上面
+  for (const x of [-5.5, 3.05]) { for (const dx of [-.45, .45]) box(.05, 2.5, .16, M.wood, x + dx, 1.25, zb + .16); for (let y = .2; y < 2.45; y += .17) rod(.018, .88, std(0xd2aa74, .5), x, y, zb + .2, 'x'); [0xc2413b, 0x3b6fc2, 0xe0a526].forEach((c, i) => { const t = put(new THREE.TorusGeometry(.2, .012, 8, 40), std(c, .6), x - .25 + i * .24, 1.95 - .2, zb + .23); t.scale.set(.35, 1.2, 1); }); }
+  // 沙袋、戰繩、泡棉滾筒、瑜伽磚、毛巾架、水壺
+  { const g = group(4.95, -1.0); rod(.17, 1.05, M.pad, 0, 1.3, 0, 'y', g); for (const y of [.79, 1.3, 1.8]) rod(.173, .05, M.red, 0, y, 0, 'y', g); for (let i = 0; i < 4; i++) { const a = i * 1.571, c = rod(.006, 2.5, M.chrome, Math.cos(a) * .07, 3.05, Math.sin(a) * .07, 'y', g); c.rotation.set(Math.sin(a) * .05, 0, -Math.cos(a) * -.05); } }
+  { const pts = []; for (let i = 0; i < 60; i++) pts.push(new THREE.Vector3(-5.6 + .55 * Math.cos(i * .62) * (1 - i / 130), .035 + .05 * Math.floor(i / 10.1), .6 + 1.2 + .55 * Math.sin(i * .62) * (1 - i / 130))); put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 400, .028, 8), std(0x2a2622, .95), 0, 0, 0); }
+  { const g = group(-1.15, zb + .42); box(1.0, .035, .34, M.wood, 0, .5, 0, g); box(1.0, .035, .34, M.wood, 0, .1, 0, g); for (const x of [-.48, .48]) box(.035, .62, .34, M.wood, x, .31, 0, g); [[0x5a7fb8], [0xd77a6a], [0x6fa88c], [0xe2c15c]].forEach(([c], i) => box(.2, .09, .13, std(c, .9), -.34 + (i % 2) * .23, .17 + .09 * Math.floor(i / 2), 0, g, .012)); [0x4a4f8f, 0x2f8a86, 0x9a4f7c].forEach((c, i) => { const r = rod(.07, .33, std(c, .85), .06 + i * .15, .19, 0, 'z', g); }); [[0xf3efe6], [0xd8c6b0], [0x9fb8b0]].forEach(([c], i) => box(.3, .055, .24, std(c, 1), -.28, .548 + i * .057, 0, g, .02)); [[.1, 0x3b8fc2], [.22, 0xd9534f], [.34, 0x4d4f55]].forEach(([x, c]) => { rod(.033, .2, std(c, .3, .1), x, .62, 0, 'y', g); rod(.022, .05, M.dark, x, .745, 0, 'y', g); }); }
+  // 跑步機：右後；飲水機、置物櫃：左前牆邊
+  { const g = group(4.2, zb + 1.15, .0); box(.8, .16, 1.75, M.steel, 0, .12, .2, g, .03); box(.56, .02, 1.6, M.rubber, 0, .21, .22, g); for (const x of [-.36, .36]) { box(.05, 1.15, .07, M.steel, x, .78, -.5, g); box(.045, .045, .7, M.rubber, x, 1.05, -.2, g, .02); } box(.78, .28, .06, M.dark, 0, 1.36, -.5, g, .02); const sc = put(new THREE.PlaneGeometry(.4, .2), new THREE.MeshBasicMaterial({ map: tex(256, 128, (q, w, h) => { q.fillStyle = '#06151d'; q.fillRect(0, 0, w, h); q.fillStyle = '#4fd0ff'; q.font = '700 46px Arial'; q.fillText('5.2 km', 22, 58); q.fillStyle = '#9df07a'; q.fillRect(22, 80, 160, 14); }) }), 0, 1.37, -.465, g, false); }
+  { const g = group(-ROOM.x + .3, 1.2, Math.PI / 2); for (let i = 0; i < 6; i++) { box(.38, 1.8, .45, std([0x2f6f72, 0x35797c][i % 2], .5, .2), -1 + i * .4, .95, 0, g, .01); for (let k = 0; k < 4; k++) box(.2, .012, .01, M.dark, -1 + i * .4, 1.6 + k * .05, .228, g); rod(.016, .03, M.chrome, -.87 + i * .4, 1, .24, 'z', g); } }
+  
+  // 鏡子：右牆，真的照得到
+  { const m = new Reflector(new THREE.PlaneGeometry(4.3, 2.1), { textureWidth: 1024, textureHeight: 512, color: 0xb8c2c6 }); m.position.set(ROOM.x - .045, 1.35, -.4); m.rotation.y = -Math.PI / 2; gym.add(m); }
+  // 掃描的東西：吊扇、工業燈、垃圾桶、音響、植物
+  scatter(gym, 'ceiling_fan', [[0, ROOM.top - .75, -2.6]], { height: .7, shadow: false }); scatter(gym, 'hanging_industrial_lamp', [[-1.2, 3.0, -4.1], [1.2, 3.0, -4.1], [-3.6, 3.0, -4.1], [3.6, 3.0, -4.1]], { height: 1.3, shadow: false });
+  place(gym, 'metal_trash_can', 2.35, 0, zb + .4, { height: .7 }); place(gym, 'boombox', -1.15, .0, zb + .4, { height: .24 }).forEach((m) => m.position.set(0, .715, 0));
+  place(gym, 'potted_plant_01', -2.75, 0, zb + 1.2, { height: 1.2 }); place(gym, 'potted_plant_04', 5.75, 0, zb + .5, { height: .6 }); place(gym, 'potted_plant_02', -5.9, 0, -.9, { height: 1.1 }); place(gym, 'calathea_orbifolia_01', 2.45, 0, zb + .95, { height: .8, pick: 0 });
+  // 窗光照在地上的格子
+  for (const x of [-3.5, 0, 3.5]) { const s = put(new THREE.PlaneGeometry(2.1, 1.9), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, map: tex(256, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.filter = 'blur(7px)'; g.fillStyle = '#2c2820'; for (const a of [18, 134]) for (const [b, c] of [[18, 80], [110, 126]]) g.fillRect(a, b, 104, c); }) }), x + .5, .004, zb + 2.4, gym, false); s.rotation.x = -Math.PI / 2; s.receiveShadow = false; }
 
   // ---- 光：天花板的燈、窗光、四周的反射
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.45;

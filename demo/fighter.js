@@ -1,6 +1,11 @@
 // 格鬥 demo：老街的夜市，rigged GLB 用自己的骨架打 60 秒的中國功夫腿法（連環踢、氣功、倒立迴旋踢、踩頭、昇天踢），對手是練功的木人樁。
 // 開啟：fighter.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mat, occlusion } from './scan.js';
+import { buildStreet } from './street.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const W = 1280, H = 720, FPS = 30, SECONDS = 60;
@@ -13,6 +18,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 const out = document.createElement('canvas'); out.width = W; out.height = H; document.getElementById('stage').appendChild(out);
 const ctx = out.getContext('2d');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, W / H, 0.1, 120);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 })); composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W, H, { radius: .4 })); composer.addPass(new OutputPass());
 function rnd(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 function tex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o }), glow = (o) => new THREE.MeshBasicMaterial({ toneMapped: false, ...o });
@@ -21,40 +27,14 @@ function box(w, h, d, m, x, y, z, to = scene) { const b = new THREE.Mesh(new THR
 // ---------------------------------------------------------------- 老街
 scene.background = tex(16, 512, (g, w, h) => { const k = g.createLinearGradient(0, 0, 0, h); k.addColorStop(0, '#0b1030'); k.addColorStop(0.55, '#3a2a62'); k.addColorStop(1, '#c4566a'); g.fillStyle = k; g.fillRect(0, 0, w, h); });
 scene.add(new THREE.HemisphereLight(0xa8a0e0, 0x50321e, 1.5));
-const key = new THREE.DirectionalLight(0xffe2b8, 1.9); key.position.set(-3, 7, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+const key = new THREE.DirectionalLight(0xffe2b8, 2.5); key.position.set(-3, 7, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
 Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 22 }); key.shadow.bias = -0.0005; key.shadow.radius = 5; scene.add(key);
-const paving = tex(1024, 1024, (g, w, h) => { const r = rnd(3); g.fillStyle = '#4b443f'; g.fillRect(0, 0, w, h);
-  for (let j = 0; j < 8; j++) for (let i = -1; i < 5; i++) { const v = 108 + 34 * r(); g.fillStyle = `rgb(${v},${v * 0.92},${v * 0.83})`; g.fillRect(i * 256 + (j % 2) * 128 + 3, j * 128 + 3, 250, 122); }
-  for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(0,0,0,${0.09 * r()})`; g.fillRect(r() * w, r() * h, 3, 3); } });
-paving.wrapS = paving.wrapT = THREE.RepeatWrapping; paving.repeat.set(12, 12);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(48, 48), std({ map: paving })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const moon = new THREE.Mesh(new THREE.CircleGeometry(2.2, 48), glow({ color: 0xfff3d0, fog: false })); moon.position.set(8, 13, -34); scene.add(moon);
-const SIGNS = ['茶樓', '麵館', '藥鋪', '武館', '布莊', '酒家', '米行'];
-const wood = std({ color: 0x5a3220 }), red = std({ color: 0x9c2a22 }), roof = std({ color: 0x2c4a44 });
-for (let k = -3; k <= 3; k++) {                                // 一排店面：門窗亮著、紅柱、瓦簷、招牌
-  const x = k * 4.6, hgt = 4.6 + 0.7 * ((k * 5 + 21) % 3), r = rnd(50 + k);
-  const face = tex(512, 512, (g, w, h) => { g.fillStyle = '#4a2a1c'; g.fillRect(0, 0, w, h);
-    for (const [wx, wy, ww, wh] of [[40, 40, 190, 150], [282, 40, 190, 150], [40, 270, 120, 200], [196, 250, 120, 262], [352, 270, 120, 200]]) {
-      const d = g.createLinearGradient(0, wy, 0, wy + wh); d.addColorStop(0, '#ffcf7a'); d.addColorStop(1, '#d9772c'); g.globalAlpha = 0.55 + 0.4 * r(); g.fillStyle = d; g.fillRect(wx, wy, ww, wh); g.globalAlpha = 1;
-      g.strokeStyle = '#2c160d'; g.lineWidth = 6; g.strokeRect(wx, wy, ww, wh); g.lineWidth = 3; for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(wx + ww * i / 5, wy); g.lineTo(wx + ww * i / 5, wy + wh); g.moveTo(wx, wy + wh * i / 5); g.lineTo(wx + ww, wy + wh * i / 5); g.stroke(); } } });
-  const b = new THREE.Mesh(new THREE.BoxGeometry(4.4, hgt, 2), [wood, wood, wood, wood, glow({ map: face, color: 0x75676a }), wood]); b.position.set(x, hgt / 2, -6.5); scene.add(b);
-  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, hgt, 12), red); p.position.set(x + s * 2.05, hgt / 2, -5.3); scene.add(p); }
-  for (const [y, d] of [[hgt, 1.6], [hgt * 0.52, 1.0]]) { const e = box(4.9, 0.14, d * 1.4, roof, x, y + 0.2, -5.4); e.rotation.x = 0.42; for (const s of [-1, 1]) { const c = box(0.5, 0.1, 0.5, roof, x + s * 2.5, y + 0.05, -4.8); c.rotation.z = s * 0.6; } }
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.72), glow({ map: tex(400, 144, (g, w, h) => { g.fillStyle = '#1c0f0a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#e0b050'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#ffd780'; g.font = '700 92px "Songti TC","PingFang TC",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(SIGNS[k + 3], w / 2, h / 2 + 4); }) }));
-  sign.position.set(x, hgt * 0.52 + 0.75, -4.95); scene.add(sign);
-}
-const lanterns = [], halo = tex(128, 128, (g) => { const k = g.createRadialGradient(64, 64, 4, 64, 64, 64); k.addColorStop(0, 'rgba(255,170,90,0.8)'); k.addColorStop(1, 'rgba(255,90,30,0)'); g.fillStyle = k; g.fillRect(0, 0, 128, 128); });
-for (let row = 0; row < 2; row++) for (let i = -7; i <= 7; i++) {       // 兩串燈籠
-  const o = new THREE.Group(), l = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 12), glow({ color: 0xff5a32 })); l.scale.y = 1.15; o.add(l);
-  for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12), std({ color: 0xd8a540 })); c.position.y = s * 0.23; o.add(c); }
-  const h_ = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, blending: THREE.AdditiveBlending, depthWrite: false })); h_.scale.setScalar(1.3); o.add(h_);
-  o.position.set(i * 1.5 + row * 0.7, 3.35 + row * 0.9 + 0.012 * i * i, -3.6 - row * 0.9); scene.add(o); lanterns.push(o);
-}
-for (const [x, z] of [[-4.6, -3.2], [-4.1, -3.7], [4.6, -3.3], [5.2, -2.9], [4.9, -3.9]]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 0.95, 18), wood); b.position.set(x, 0.475, z); b.castShadow = true; scene.add(b); for (const y of [0.2, 0.75]) { const h_ = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.02, 6, 24), std({ color: 0x222222 })); h_.rotation.x = Math.PI / 2; h_.position.set(x, y, z); scene.add(h_); } }
+const lanterns = await buildStreet(scene, renderer, { tex, glow });
 
 // ---------------------------------------------------------------- 對手：木人樁（打到會晃，最後一腿散開）
 const foe = new THREE.Group(); foe.position.x = FOE_X; foe.scale.set(0.92, 0.92, 0.92); scene.add(foe); const parts = [];
-{ const m = std({ color: 0xa8713f }), dk = std({ color: 0x6b4426 });
+{ const m = mat('medieval_wood', { color: 0xf0b878, plain: 0xa8713f, normal: 1.5 }), dk = mat('dark_wooden_planks', { color: 0xc89868, plain: 0x6b4426 });
   const add = (geo, mat, x, y, z, rz = 0, rx = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; foe.add(o); parts.push({ o, p: o.position.clone(), r: o.rotation.clone() }); };
   add(new THREE.CylinderGeometry(0.15, 0.17, 0.5, 20), m, 0, 0.35, 0); add(new THREE.CylinderGeometry(0.15, 0.15, 0.5, 20), m, 0, 0.85, 0); add(new THREE.CylinderGeometry(0.15, 0.15, 0.45, 20), m, 0, 1.32, 0);
   add(new THREE.SphereGeometry(0.15, 20, 14), m, 0, 1.62, 0); add(new THREE.CylinderGeometry(0.34, 0.4, 0.1, 24), dk, 0, 0.05, 0);
@@ -269,7 +249,7 @@ function draw(t) {
     const s = warp(t - (i / n) * 0.085); applyAt(s); shake = effects(s);
     for (const [k, l] of lanterns.entries()) l.rotation.z = 0.06 * Math.sin(t * 1.4 + k);
     if (i === 0) cameraAt(t, shake);
-    renderer.render(scene, camera); ctx.globalAlpha = 1 / (i + 1); ctx.drawImage(renderer.domElement, 0, 0); ctx.globalAlpha = 1;
+    composer.render(); ctx.globalAlpha = 1 / (i + 1); ctx.drawImage(renderer.domElement, 0, 0); ctx.globalAlpha = 1;
   }
   ink(t); overlay(t);
 }
@@ -287,7 +267,7 @@ function record(i = 0) {
 }
 document.getElementById('play').onclick = play; document.getElementById('rec').onclick = () => record(0);
 // 姿勢檢查表：__sheet([秒...]) 把那幾格拼成一張送到 frames/sheet
-window.__sheet = (ts, cols = 4) => { playing = false; const c = document.createElement('canvas'), w = 480, h = 270; c.width = cols * w; c.height = Math.ceil(ts.length / cols) * h; const g = c.getContext('2d'); ts.forEach((t, i) => { draw(t); g.drawImage(out, (i % cols) * w, Math.floor(i / cols) * h, w, h); }); return c.toDataURL('image/jpeg', 0.9); };
+window.__sheet = (ts, cols = +params.get('cols') || 4) => { playing = false; const c = document.createElement('canvas'), w = cols < 3 ? 960 : 480, h = w * 9 / 16; c.width = cols * w; c.height = Math.ceil(ts.length / cols) * h; const g = c.getContext('2d'); ts.forEach((t, i) => { draw(t); g.drawImage(out, (i % cols) * w, Math.floor(i / cols) * h, w, h); }); return c.toDataURL('image/jpeg', 0.9); };
 new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   avatar = gltf.scene; scene.add(avatar);
   avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; } if (o.isBone) BONES[o.name] = o; }); avatar.updateMatrixWorld(true);

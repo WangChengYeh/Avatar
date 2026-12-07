@@ -7,6 +7,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { buildStage, townPicture, backPlate } from './ktvstage.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 
 const W = 1280, H = 720, FPS = 30; let SECONDS = 60;
@@ -34,37 +35,25 @@ function fromLrc(s) {                                         // 一行一句 [�
 // ---------------------------------------------------------------- 背景：小城的夜（石橋、河、亮著的窗），畫在大螢幕上
 const BW = 1536, BH = 704, bc = document.createElement('canvas'); bc.width = BW; bc.height = BH; const bg = bc.getContext('2d');
 const town = document.createElement('canvas'); town.width = BW; town.height = BH;
+const street = await townPicture(renderer, BW, 470), plate = backPlate(renderer, W, H);
 (() => {
   const g = town.getContext('2d'), sky = g.createLinearGradient(0, 0, 0, 470); sky.addColorStop(0, '#12123a'); sky.addColorStop(.55, '#3a2560'); sky.addColorStop(1, '#b0566a'); g.fillStyle = sky; g.fillRect(0, 0, BW, 470);
   for (let i = 0; i < 130; i++) { g.fillStyle = `rgba(255,245,220,${.2 + .6 * hash(i)})`; g.fillRect(hash(i * 3) * BW, hash(i * 5) * 260, 2, 2); }
   const mo = g.createRadialGradient(1180, 130, 30, 1180, 130, 190); mo.addColorStop(0, 'rgba(255,240,200,.55)'); mo.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = mo; g.fillRect(900, 0, 636, 420); g.fillStyle = '#fff3cf'; g.beginPath(); g.arc(1180, 130, 46, 0, 7); g.fill();
   for (const [y, a, c] of [[330, 70, '#33204f'], [380, 50, '#261740']]) { g.fillStyle = c; g.beginPath(); g.moveTo(0, 470); for (let x = 0; x <= BW; x += 8) g.lineTo(x, y - a * (Math.sin(x * .004 + y) * .6 + Math.sin(x * .011 + y * 2) * .3)); g.lineTo(BW, 470); g.fill(); }
-  let x = -20; for (let i = 0; x < BW; i++) { const w = 70 + 60 * hash(i + 4), h = 60 + 70 * hash(i + 9), y = 470 - h; g.fillStyle = `hsl(${262 + 20 * hash(i)},30%,${9 + 5 * hash(i + 2)}%)`; g.fillRect(x, y, w, h);
-    g.beginPath(); g.moveTo(x - 14, y + 4); g.quadraticCurveTo(x + w * .2, y - 8, x + w / 2, y - 34); g.quadraticCurveTo(x + w * .8, y - 8, x + w + 14, y + 4); g.fillStyle = '#120a20'; g.fill();
-    for (let k = 0; k < 3; k++) for (let m = 0; m < Math.floor(h / 45); m++) if (hash(i * 31 + k * 7 + m) > .35) { g.fillStyle = `hsl(${34 + 10 * hash(k + i)},95%,${58 + 12 * hash(m + i)}%)`; g.fillRect(x + w * (.15 + .27 * k), y + 16 + m * 42, w * .16, 20); }
-    x += w + 4; }
+  g.drawImage(street, 0, 0);
   const ref = document.createElement('canvas'); ref.width = BW; ref.height = 234; const rg = ref.getContext('2d'); rg.translate(0, 234); rg.scale(1, -1); rg.drawImage(town, 0, 236, BW, 234, 0, 0, BW, 234); g.drawImage(ref, 0, 470); g.fillStyle = 'rgba(14,10,40,.5)'; g.fillRect(0, 470, BW, 234);
-  g.fillStyle = '#4a3a56'; g.beginPath(); g.moveTo(120, 500); g.quadraticCurveTo(350, 350, 580, 500); g.lineTo(580, 520); g.lineTo(490, 520); g.arc(350, 520, 110, 0, Math.PI, true); g.lineTo(120, 520); g.fill();
-  g.strokeStyle = '#8a7088'; g.lineWidth = 5; g.beginPath(); g.moveTo(120, 490); g.quadraticCurveTo(350, 340, 580, 490); g.stroke();
 })();
-const rose = (() => { const c = document.createElement('canvas'); c.width = c.height = 400; const g = c.getContext('2d'); g.translate(200, 200);
-  for (let k = 0; k < 3; k++) { g.save(); g.rotate(k * 2.1 + .5); g.fillStyle = '#1f4a2c'; g.beginPath(); g.moveTo(90, 0); g.quadraticCurveTo(150, -52, 196, 0); g.quadraticCurveTo(150, 52, 90, 0); g.fill(); g.restore(); }
-  for (let ring = 0; ring < 6; ring++) { const n = [7, 6, 5, 4, 3, 2][ring], R_ = 120 - ring * 19, pr = 62 - ring * 7; for (let k = 0; k < n; k++) { g.save(); g.rotate(k / n * 6.283 + ring * .7); g.translate(R_ * .62, 0); const q = g.createRadialGradient(-pr * .5, 0, 4, 0, 0, pr); q.addColorStop(0, `hsl(348,85%,${14 + ring * 2}%)`); q.addColorStop(1, `hsl(350,80%,${44 + ring * 2}%)`); g.fillStyle = q; g.beginPath(); g.ellipse(0, 0, pr * .85, pr, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,170,180,.25)'; g.lineWidth = 2; g.stroke(); g.restore(); } } return c; })();
-const ROSES = []; for (let i = 0; i < 34; i++) { const s = i % 2 ? 1 : -1, u = hash(i * 13 + 3); ROSES.push([768 + s * (170 + 560 * hash(i * 5 + 1)), 690 - 260 * u * Math.pow(hash(i * 9 + 4), .6), 46 + 34 * hash(i * 3)]); } ROSES.sort((a, b) => a[1] - b[1]);
 const bTex = new THREE.CanvasTexture(bc); bTex.colorSpace = THREE.SRGBColorSpace;
-const screen3 = new THREE.Mesh(new THREE.PlaneGeometry(13.1, 6), new THREE.MeshBasicMaterial({ map: bTex, color: 0x9a9a9a })); screen3.position.set(0, 2.9, -4.6); scene.add(screen3);
+const screen3 = new THREE.Mesh(new THREE.PlaneGeometry(13.1, 6), new THREE.MeshBasicMaterial({ map: bTex, color: 0xb0b0b0 })); screen3.position.set(0, 2.15, -4.6); scene.add(screen3);
 function backdrop(t) {
-  const far = clamp((30 - camera.fov) / 10); bg.filter = `blur(${(1 + 7 * far).toFixed(1)}px)`; bg.drawImage(town, 0, 0); bg.filter = 'none';
-  if (far < .2) for (let y = 520; y < BH; y += 2) { const a = 1 + (y - 500) * .02; bg.drawImage(town, 0, y, BW, 2, Math.sin(y * .25 + t * 1.6) * a, y, BW, 2); }
-  ROSES.forEach(([x, y, r], i) => { bg.save(); bg.translate(x, y); bg.rotate(.05 * Math.sin(t * .9 + i)); bg.filter = far > .2 ? `blur(${(6 * far).toFixed(1)}px)` : 'none'; bg.drawImage(rose, -r, -r, 2 * r, 2 * r); bg.restore(); });
+  bg.drawImage(town, 0, 0); for (let y = 520; y < BH; y += 2) { const a = 1 + (y - 500) * .02; bg.drawImage(town, 0, y, BW, 2, Math.sin(y * .25 + t * 1.6) * a, y, BW, 2); }
   bTex.needsUpdate = true;
 }
 // 舞台：會反光的地板、紅布幕、燈籠、小燈泡、光束
 const mirror = new Reflector(new THREE.PlaneGeometry(16, 12), { textureWidth: 1024, textureHeight: 576, color: 0x6a6270 }); mirror.rotation.x = -Math.PI / 2; mirror.position.set(0, 0, -1); scene.add(mirror);
-const veil = new THREE.Mesh(new THREE.PlaneGeometry(40, 30), new THREE.MeshBasicMaterial({ color: 0x140b1e, transparent: true, opacity: 0.72 })); veil.rotation.x = -Math.PI / 2; veil.position.y = 0.004; scene.add(veil);
-for (const s of [-1, 1]) { const g = new THREE.PlaneGeometry(3.4, 7, 120, 1), p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const f = Math.sin(p.getX(i) * 17); p.setZ(i, f * 0.12); const k = 0.10 + 0.09 * (f + 1); c.set([k * 1.25, k * 0.10, k * 0.18], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.position.set(s * 5.6, 3.4, -3.6); scene.add(m); }
-const LAMPS = []; for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const g = new THREE.Group(), b = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16).scale(1, .82, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 0.10, 0.05) })); g.add(b); for (const y of [.16, -.16]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, .04, 16), new THREE.MeshBasicMaterial({ color: 0xb08020 })); c.position.y = y; g.add(c); } const tl = new THREE.Mesh(new THREE.CylinderGeometry(.012, .03, .2, 8), new THREE.MeshBasicMaterial({ color: 0xc89030 })); tl.position.y = -.28; g.add(tl); g.position.set(s * (1.6 + i * .75), 3.0 - .16 * Math.sin(i * 1.4), -3.2 + i * .35); scene.add(g); LAMPS.push(g); }
-const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.035, 8, 8), new THREE.MeshBasicMaterial(), 90); { const m = new THREE.Matrix4(); for (let i = 0; i < 90; i++) { const x = -6 + 12 * i / 89; m.setPosition(x, 0.14, -4.35); bulbs.setMatrixAt(i, m); bulbs.setColorAt(i, new THREE.Color(1, .7, .3)); } } scene.add(bulbs);
+const { stage, lamps: LAMPS } = await buildStage(renderer); scene.add(stage);
+const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.035, 8, 8), new THREE.MeshBasicMaterial(), 90); { const m = new THREE.Matrix4(); for (let i = 0; i < 90; i++) { const x = -6 + 12 * i / 89; m.setPosition(x, 0.36, -4.28); bulbs.setMatrixAt(i, m); bulbs.setColorAt(i, new THREE.Color(1, .7, .3)); } } scene.add(bulbs);
 const BEAMS = []; for (let i = 0; i < 6; i++) { const g = new THREE.ConeGeometry(0.75, 7, 32, 1, true).translate(0, -3.5, 0), m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color([0xff7ab0, 0x7aa8ff, 0xffc070][i % 3]) } }, vertexShader: 'varying float y; varying vec3 n, e; void main(){ y = -position.y / 7.; n = normalMatrix * normal; vec4 q = modelViewMatrix * vec4(position, 1.); e = -q.xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float y; varying vec3 n, e; uniform vec3 c; void main(){ float f = abs(dot(normalize(n), normalize(e))); gl_FragColor = vec4(c * .09 * f * f * f * (1. - y) * smoothstep(0., .05, y), 1.); }' })); m.position.set(-4 + i * 1.6, 6, -3.4); scene.add(m); BEAMS.push(m); }
 const dotTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
 const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, .9), new THREE.MeshBasicMaterial({ map: dotTex, color: 0, transparent: true, opacity: .6, depthWrite: false })); blob.rotation.x = -Math.PI / 2; blob.position.y = .008; scene.add(blob);
@@ -72,6 +61,8 @@ const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3), new THREE.MeshBasic
 const motes = []; for (let i = 0; i < 46; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, color: [0xffc98a, 0xff9ac0, 0x9ab8ff][i % 3], transparent: true, opacity: .3, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.setScalar(.03 + .06 * hash(i)); scene.add(s); motes.push(s); }
 const petalTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 46, 4, 32, 30, 34); q.addColorStop(0, '#7a0a1c'); q.addColorStop(1, '#e8375a'); g.fillStyle = q; g.beginPath(); g.moveTo(32, 62); g.bezierCurveTo(2, 44, 4, 8, 32, 8); g.bezierCurveTo(60, 8, 62, 44, 32, 62); g.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 const PETALS = []; for (let i = 0; i < 90; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.07, .07), new THREE.MeshBasicMaterial({ map: petalTex, transparent: true, side: THREE.DoubleSide, alphaTest: .4 })); scene.add(m); PETALS.push(m); }
+// 舞台在第 1 層，另外畫成一張背景；人和花瓣在第 0 層。燈兩層都照
+for (const o of [stage, screen3, mirror, bulbs, ...BEAMS]) o.traverse((q) => { if (q.isLight) q.layers.enable(1); else q.layers.set(1); }); mirror.camera?.layers.enable(1);
 // 麥克風
 const mic = new THREE.Group(); { const L_ = new THREE.DirectionalLight(0xfff0e0, 2.2); L_.position.set(2, 4, 4); scene.add(L_, new THREE.AmbientLight(0x8890b0, 1.2));
   const body = new THREE.Mesh(new THREE.CylinderGeometry(.0165, .0115, .155, 32), new THREE.MeshStandardMaterial({ color: 0x1a1a20, roughness: .4, metalness: .2 })); body.position.y = -.0775; mic.add(body);
@@ -185,7 +176,7 @@ function draw(t) {
   const c = new THREE.Color(); for (let i = 0; i < 90; i++) { const k = .5 + .5 * Math.sin(i * .7 - t * Math.PI / SONG.beat); bulbs.setColorAt(i, c.setRGB(.4 + 1.2 * k, .25 + .75 * k, .1 + .3 * k)); } bulbs.instanceColor.needsUpdate = true;
   PETALS.forEach((m, i) => { const y = 4.2 - (hash(i * 3) * 4.2 + t * (.28 + .2 * hash(i))) % 4.2; m.position.set(-4 + 8 * hash(i * 7 + 1) + .3 * Math.sin(t * .8 + i), y, -3.4 + 2.7 * hash(i * 11 + 2)); m.rotation.set(t * (.6 + hash(i)) + i, t * .7 + i * 2, t * .4 + i); });
   motes.forEach((s, i) => { const y = (hash(i * 3) * 4 + t * (.05 + .07 * hash(i))) % 4; s.position.set(-4 + 8 * hash(i * 7) + .2 * Math.sin(t * .5 + i), y, -3.2 + 2.4 * hash(i * 11)); s.material.opacity = .32 * Math.sin(Math.PI * y / 4); });
-  composer.render(); ctx.drawImage(renderer.domElement, 0, 0); overlay(t);
+  const near = clamp((30 - camera.fov) / 10); plate(scene, camera, 22 * near); composer.render(); ctx.drawImage(renderer.domElement, 0, 0); overlay(t);
 }
 
 // ---------------------------------------------------------------- 播放和錄影（同 athlete.js）

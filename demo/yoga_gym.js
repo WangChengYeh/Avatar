@@ -2,6 +2,7 @@
 // 開啟：yoga_gym.html?avatar=gemini|chatgpt      錄影：頁面上的按鈕，或 window.__sync(a, b)（一格一格算，送到 server.py 存成 JPEG）
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { occludeScreen } from './scan.js';
 import { buildGym } from './gym3d.js';
 
 const W = 1280, H = 720, FPS = 30, SECONDS = 60;
@@ -46,7 +47,7 @@ shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.016; world.add(shadow);
 const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(2.2, 7, 3.4); sun.castShadow = true;        // 頭頂的燈
 sun.shadow.mapSize.set(4096, 4096); sun.shadow.camera.left = sun.shadow.camera.bottom = -7.5; sun.shadow.camera.right = sun.shadow.camera.top = 7.5;
 sun.shadow.camera.near = 1; sun.shadow.camera.far = 20; sun.shadow.radius = 5; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02; world.add(sun, sun.target);
-buildGym(scene, renderer);
+await buildGym(scene, renderer); const ao = occludeScreen(renderer, scene, camera, W, H, { radius: .35, strength: .7 });
 
 // ---------------------------------------------------------------- 姿勢：每根骨頭繞房間的軸轉幾度（T 字站姿時的讀法；x 她的左手邊，y 上，z 前）
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
@@ -171,7 +172,7 @@ function classOverlay(t) {
     ctx.fillStyle = on ? '#ffffff' : 'rgba(255,255,255,0.5)'; ctx.fillRect(x0 + (x1 - x0) * at / SECONDS, y - 4, 1, 11); if (end - at > 3 || on) ctx.fillText(text, x0 + (x1 - x0) * at / SECONDS + 5, y - 6); });
 }
 function draw(t) {
-  const name = applyAt(t); cameraAt(t); renderer.render(scene, camera);
+  const name = applyAt(t); cameraAt(t); renderer.render(scene, camera); ao();
   ctx.drawImage(renderer.domElement, 0, 0);
   if (CLASS) classOverlay(t);
   ctx.font = '600 30px -apple-system, "PingFang TC", sans-serif'; ctx.textBaseline = 'alphabetic';

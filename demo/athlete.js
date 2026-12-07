@@ -1,6 +1,11 @@
 // 運動選手 demo：three.js 的國際賽場館裡，rigged GLB 用自己的骨架做 60 秒的地板動作。
 // 開啟：athlete.html?avatar=gemini|chatgpt      錄影：頁面上的按鈕，或 window.__sync(a, b)（一格一格算，送到 server.py 存成 JPEG）
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { occlusion } from './scan.js';
+import { buildArena } from './arena.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const W = 1280, H = 720, FPS = 30, SECONDS = 60;
@@ -21,6 +26,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05070d); scene.fog = new THREE.Fog(0x05070d, 30, 80);
 const camera = new THREE.PerspectiveCamera(32, W / H, 0.1, 200);
 
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 })); composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W, H, { radius: .4 })); composer.addPass(new OutputPass());
 function rnd(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 function canvasTexture(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -38,13 +44,13 @@ const fill = new THREE.SpotLight(0x9fc0ff, 300, 60, 0.5, 0.8, 1.6); fill.positio
 // 地板：14 x 14 的台面，裡面 12 x 12 的比賽區（白線），藍色地毯
 const carpet = canvasTexture(1400, 1400, (g, w, h) => {
   g.fillStyle = '#17366e'; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#2a63b8'; g.fillRect(100, 100, w - 200, h - 200);
+  g.fillStyle = '#2a63b8'; g.fillRect(100, 100, w - 200, h - 200); g.globalAlpha = .10; g.fillStyle = '#fff'; g.font = '800 150px "Helvetica Neue",Arial'; g.textAlign = 'center'; g.fillText('AVATAR', w / 2, h / 2 + 20); g.globalAlpha = .06; g.fillStyle = '#001'; for (let i = 1; i < 7; i++) { g.fillRect(i * 200 - 1, 0, 2, h); g.fillRect(0, i * 200 - 1, w, 2); } g.globalAlpha = 1;
   const r = rnd(7); for (let i = 0; i < 26000; i++) { g.fillStyle = `rgba(255,255,255,${0.015 + 0.03 * r()})`; g.fillRect(r() * w, r() * h, 2, 2); }
   g.strokeStyle = '#f4f7ff'; g.lineWidth = 6; g.strokeRect(100, 100, w - 200, h - 200);
 });
 const floor = new THREE.Mesh(new THREE.BoxGeometry(14, 0.9, 14), [
   ...Array(2).fill(new THREE.MeshStandardMaterial({ color: 0x0f2244, roughness: 0.8 })),
-  new THREE.MeshStandardMaterial({ map: carpet, roughness: 0.95 }), new THREE.MeshStandardMaterial({ color: 0x0b1a36 }),
+  new THREE.MeshStandardMaterial({ map: carpet, color: 0xb8bcc8, roughness: 0.95, bumpMap: canvasTexture(256, 256, (g, w, h) => { const r = rnd(3); for (let i = 0; i < w * h; i += 2) { const v = 90 + 130 * r(); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(i % w, Math.floor(i / w), 2, 1); } }), bumpScale: 1 }), new THREE.MeshStandardMaterial({ color: 0x0b1a36 }),
   ...Array(2).fill(new THREE.MeshStandardMaterial({ color: 0x0f2244, roughness: 0.8 }))]);
 floor.position.y = -0.45; floor.receiveShadow = true; scene.add(floor);
 const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.MeshStandardMaterial({ color: 0x1b2333, roughness: 1 }));
@@ -61,32 +67,10 @@ const ribbons = [];
 for (let i = 0; i < 4; i++) {
   const t = ribbon.clone(); t.needsUpdate = true; t.wrapS = THREE.RepeatWrapping; t.repeat.set(0.55, 1);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(14, 0.8), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }));
-  const a = i * Math.PI / 2; m.position.set(Math.sin(a) * 9.2, -0.5, Math.cos(a) * 9.2); m.rotation.y = a; scene.add(m); ribbons.push(t);
+  const a = i * Math.PI / 2; m.position.set(Math.sin(a) * 9.2, -0.5, Math.cos(a) * 9.2); m.rotation.y = a; scene.add(m); const m2 = m.clone(); m2.position.multiplyScalar(.998); m2.position.y = -.5; m2.rotation.y = a + Math.PI; scene.add(m2); ribbons.push(t);
 }
 
-// 看台：三層階梯，一圈；觀眾是幾千個小色塊，另外有閃光燈
-const standMat = new THREE.MeshStandardMaterial({ color: 0x141b2b, roughness: 1 });
-const TIERS = [];
-for (let k = 0; k < 14; k++) {
-  const r0 = 19 + k * 1.25, y = -0.6 + k * 0.62;
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(r0 + 1.25, r0 + 1.25, 0.62, 72, 1, true, 0, Math.PI * 2), standMat);
-  ring.position.y = y - 0.31; ring.material.side = THREE.DoubleSide; scene.add(ring);
-  const step = new THREE.Mesh(new THREE.RingGeometry(r0, r0 + 1.25, 72), standMat); step.rotation.x = -Math.PI / 2; step.position.y = y - 0.62; scene.add(step);
-  TIERS.push([r0 + 0.55, y]);
-}
-const CROWD = 11000, crowd = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.36, 0.5), new THREE.MeshBasicMaterial({ toneMapped: false }), CROWD);
-const flashAt = new Float32Array(CROWD * 3);
-{
-  const r = rnd(42), o = new THREE.Object3D(), c = new THREE.Color();
-  const palette = [0xd9534f, 0xf0ad4e, 0xf7f7f7, 0x5bc0de, 0x5cb85c, 0x8e7cc3, 0xe8a7c8, 0x3b5998, 0x222831, 0xc0c5ce];
-  for (let i = 0; i < CROWD; i++) {
-    const [rad, y] = TIERS[Math.floor(r() * TIERS.length)], a = r() * Math.PI * 2;
-    o.position.set(Math.sin(a) * rad, y - 0.25 + r() * 0.08, Math.cos(a) * rad); o.rotation.set(0, a + Math.PI, 0); o.updateMatrix();
-    crowd.setMatrixAt(i, o.matrix); c.setHex(palette[Math.floor(r() * palette.length)]).multiplyScalar(0.07 + 0.11 * r()); crowd.setColorAt(i, c);
-    flashAt.set([o.position.x, o.position.y + 0.25, o.position.z], i * 3);
-  }
-  scene.add(crowd);
-}
+const CROWD_T = { t: { value: 0 }, cheer: { value: 0 } }, { seats } = await buildArena(scene, renderer, { canvasTexture, time: CROWD_T }), CROWD = seats.length, flashAt = new Float32Array(seats.flat());
 const FLASHES = 26, flashGeo = new THREE.BufferGeometry(); flashGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FLASHES * 3), 3));
 const flashes = new THREE.Points(flashGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.75, transparent: true, opacity: 0.95, depthWrite: false,
   blending: THREE.AdditiveBlending, map: canvasTexture(64, 64, (g, w, h) => { const k = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -94,12 +78,10 @@ const flashes = new THREE.Points(flashGeo, new THREE.PointsMaterial({ color: 0xf
 flashes.frustumCulled = false; scene.add(flashes);
 
 // 天花板的燈架：一圈桁架，上面的燈和往下的光柱
-const truss = new THREE.Mesh(new THREE.TorusGeometry(13, 0.18, 8, 80), new THREE.MeshBasicMaterial({ color: 0x2a3550 })); truss.rotation.x = Math.PI / 2; truss.position.y = 16; scene.add(truss);
-const beamMat = (col) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.03, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+const beamMat = (col) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.008, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
 const beams = [];
 for (let i = 0; i < 16; i++) {
   const a = i * Math.PI / 8, p = new THREE.Vector3(Math.sin(a) * 13, 16, Math.cos(a) * 13);
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xdde9ff : 0xfff0cc, toneMapped: false })); lamp.position.copy(p); scene.add(lamp);
   const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 2.4, 13, 20, 1, true), beamMat(i % 2 ? 0x9fc4ff : 0xffe2a8));
   cone.position.copy(p).multiplyScalar(0.62).setY(9.8); cone.lookAt(p.x * 0.05, -40, p.z * 0.05); cone.rotateX(Math.PI / 2); scene.add(cone); beams.push(cone);
 }
@@ -124,15 +106,6 @@ function drawBoard(t) {
   } else { g.fillStyle = '#7fd1ff'; g.font = '500 40px "Helvetica Neue", Arial, sans-serif'; g.fillText('ON THE FLOOR', 40, 350); }
   boardTex.needsUpdate = true;
 }
-
-// 場邊：裁判席、平衡木、高低槓（遠處的器材，給場館一點樣子）
-const dark = new THREE.MeshStandardMaterial({ color: 0x20293b, roughness: 0.9 }), wood = new THREE.MeshStandardMaterial({ color: 0xc9a46a, roughness: 0.7 }), steel = new THREE.MeshStandardMaterial({ color: 0xb8c2d0, roughness: 0.35, metalness: 0.6 });
-function box(w, h, d, m, x, y, z) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; scene.add(b); return b; }
-box(9, 0.75, 0.9, dark, 0, -0.52, 10.6);                                           // 裁判桌
-for (let i = -3; i <= 3; i++) { box(0.5, 0.34, 0.04, new THREE.MeshBasicMaterial({ color: 0x8fd0ff }), i * 1.2, 0.05, 10.45); box(0.45, 0.6, 0.3, dark, i * 1.2, -0.3, 11.5); const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), new THREE.MeshStandardMaterial({ color: 0xd8b49a })); head.position.set(i * 1.2, 0.2, 11.5); scene.add(head); }
-box(5, 0.16, 0.1, wood, -12.5, 0.35, -3); box(0.12, 1.25, 0.5, steel, -14.3, -0.28, -3); box(0.12, 1.25, 0.5, steel, -10.7, -0.28, -3); box(6.5, 0.2, 2.2, new THREE.MeshStandardMaterial({ color: 0x2a63b8 }), -12.5, -0.8, -3);
-for (const [h, z] of [[1.6, 3], [2.4, 4.6]]) { const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.4, 10), wood); bar.rotation.z = Math.PI / 2; bar.position.set(12.5, h, z); scene.add(bar); box(0.06, h + 0.9, 0.06, steel, 11.3, (h - 0.9) / 2, z); box(0.06, h + 0.9, 0.06, steel, 13.7, (h - 0.9) / 2, z); }
-box(4, 0.2, 6, new THREE.MeshStandardMaterial({ color: 0x2a63b8 }), 12.5, -0.8, 3.8);
 
 // 彩帶：最後幾秒從上面落下
 const CONFETTI = 900, confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.09, 0.16), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), CONFETTI);
@@ -371,8 +344,8 @@ function draw(t) {
   for (const [i, tx] of ribbons.entries()) tx.offset.x = (t * 0.05 + i * 0.25) % 1;
   const r = rnd(1000 + Math.floor(f / 3)), pos = flashGeo.attributes.position, busy = [t1, t3, t4, t5].some((k) => t > k - 2.5 && t < k + 1) || t > 56;
   for (let i = 0; i < FLASHES; i++) { const k = Math.floor(r() * CROWD), on = r() < (busy ? 0.75 : 0.22); pos.setXYZ(i, flashAt[k * 3], on ? flashAt[k * 3 + 1] : -50, flashAt[k * 3 + 2]); }
-  pos.needsUpdate = true;
-  for (const [i, b] of beams.entries()) b.material.opacity = 0.022 + 0.012 * Math.sin(t * 0.9 + i);
+  pos.needsUpdate = true; CROWD_T.t.value = t; CROWD_T.cheer.value = busy ? 1 : 0;
+  for (const [i, b] of beams.entries()) b.material.opacity = 0.007 + 0.003 * Math.sin(t * 0.9 + i);
   confetti.visible = t > 56.4;
   if (confetti.visible) {
     const s = t - 56.4;
@@ -381,7 +354,7 @@ function draw(t) {
       dummy.rotation.set(rot + s * 5 * wob, ph + s * 3, rot * 0.5 + s * 4); dummy.updateMatrix(); confetti.setMatrixAt(i, dummy.matrix); }
     confetti.instanceMatrix.needsUpdate = true;
   }
-  drawBoard(t); cameraAt(t, at3); renderer.render(scene, camera);
+  drawBoard(t); cameraAt(t, at3); composer.render();
   ctx.drawImage(renderer.domElement, 0, 0); overlay(t, name);
 }
 
