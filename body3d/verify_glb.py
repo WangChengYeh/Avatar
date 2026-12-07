@@ -164,6 +164,16 @@ def finger_faults(W, height=1.65):
     return n, sorted(bad)
 
 
+def arm_faults(W, low=0.72, high=1.15):
+    """{side: forearm / upper arm} and the sides out of proportion: W {bone: position, m}"""
+    r = {}
+    for s in ('Left', 'Right'):
+        if all(s + b in W for b in ('Arm', 'ForeArm', 'Hand')):
+            a, e, h = (np.asarray(W[s + b], float) for b in ('Arm', 'ForeArm', 'Hand'))
+            r[s] = float(np.linalg.norm(h - e) / max(np.linalg.norm(e - a), 1e-9))
+    return r, [s for s in r if not low <= r[s] <= high]
+
+
 def verify(path, expect_unlit=False, height=1.65, validator=True, render_dir=None):
     rep = Report()
     print(f'verify_glb {__version__}: {path}')
@@ -245,6 +255,11 @@ def verify(path, expect_unlit=False, height=1.65, validator=True, render_dir=Non
     n_, bad_ = finger_faults(Wj, height)
     if n_:
         rep('FAIL' if bad_ else 'PASS', '手指的關節', '、'.join(bad_) + '：關節不在手上，一握拳手指就被拉長' if bad_ else f'{n_} 個手指的關節都在手上')
+    # the elbow lies where an elbow does (2.66.143): a forearm 62 % of its upper arm bends at the wrong place
+    arm_, off_ = arm_faults(Wj)
+    if arm_:
+        text_ = '、'.join(f"{'左' if s == 'Left' else '右'}手 {v:.2f}" for s, v in arm_.items())
+        rep('FAIL' if off_ else 'PASS', '手臂的比例', f'前臂是上臂的 {text_}' + ('：手肘的位置不對（正常 0.72 到 1.15）' if off_ else ''))
     # ---- rest-pose geometry (world space, skinned with the rest skeleton)
     def skin_positions(Wm):
         out = []

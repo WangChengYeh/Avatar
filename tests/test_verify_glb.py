@@ -281,6 +281,14 @@ def test_a_finger_joint_off_the_hand_fails():
     assert vg.finger_faults({'RightHand': W['RightHand']}) == (0, [])
 
 
+def test_a_forearm_out_of_proportion_is_seen():
+    """the person, 2026-12-08: 「Release 0.12 手臂」: the upper arm 24.5 cm, the forearm 15"""
+    arm = lambda e, h: {'LeftArm': [0.15, 1.35, 0], 'LeftForeArm': [0.15 + e, 1.35, 0], 'LeftHand': [0.15 + e + h, 1.35, 0]}
+    assert vg.arm_faults(arm(0.245, 0.151))[1] == ['Left']
+    assert vg.arm_faults(arm(0.208, 0.186))[1] == []
+    assert vg.arm_faults({}) == ({}, [])
+
+
 def test_a_fist_that_draws_the_fingers_out_is_seen():
     """the person, 2026-12-07: 「手不對」「測試少了？」. The nine poses leave the hands open; a finger joint 20 cm off the hand
     (the fault of 2.66.135) shows only when the hand closes"""
