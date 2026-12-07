@@ -3,6 +3,7 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { load, mat, scatter, light, growPine, plant, leafMat, rnd, occlusion } from './scan.js';
 import * as THREE from 'three';
+import { mu, mouthed, mouthAt, songLines } from './mouth.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -323,10 +324,15 @@ const frost = (() => { const c = document.createElement('canvas'); c.width = W; 
   for (let i = 0; i < 90; i++) { const e = hash(i * 3.3) * (2 * W + 2 * H); let x, y; if (e < W) [x, y] = [e, 0]; else if (e < 2 * W) [x, y] = [e - W, H]; else if (e < 2 * W + H) [x, y] = [0, e - 2 * W]; else [x, y] = [W, e - 2 * W - H]; KIDS.push([x, y, Math.atan2(H / 2 - y, W / 2 - x) + (hash(i) - 0.5) * 0.9, 110 + 130 * hash(i + 5), 3]); }
   while (KIDS.length) fern(...KIDS.shift()); const v = g.createRadialGradient(W / 2, H / 2, 300, W / 2, H / 2, 740); v.addColorStop(0, 'rgba(215,238,255,0)'); v.addColorStop(1, 'rgba(215,238,255,0.75)'); g.fillStyle = v; g.fillRect(0, 0, W, H); return c; })();
 const layer = document.createElement('canvas'); layer.width = W; layer.height = H; const lg = layer.getContext('2d');
+// 歌：ice_song.json（詞曲是這個專案自己的）；歌聲 assets/ice/voice.s16 不進 repo
+const SONG = songLines(await fetch('ice_song.json').then((r) => r.json()));
+function lyrics(t) { const l = SONG.find((q) => t > q.t0 - .5 && t < q.t1 + .35); if (!l) return; ctx.save(); ctx.globalAlpha = smooth(l.t0 - .5, l.t0 - .15, t) * smooth(l.t1 + .35, l.t1 + .05, t); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.font = '500 44px "Songti TC","PingFang TC",serif'; const w = 58; let x = W / 2 - l.notes.length * w / 2; ctx.lineJoin = 'round';
+  for (const n of l.notes) { const k = clamp((t - n.at) / Math.min(n.dur, .6)); ctx.shadowColor = '#0a2a66'; ctx.shadowBlur = 10; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(8,28,74,.75)'; ctx.strokeText(n.ch, x, 652); ctx.fillStyle = 'rgba(255,255,255,.82)'; ctx.fillText(n.ch, x, 652); if (k > 0) { ctx.save(); ctx.beginPath(); ctx.rect(x - 4, 590, (w + 4) * k, 90); ctx.clip(); ctx.shadowColor = '#4fc8ff'; ctx.shadowBlur = 18; ctx.fillStyle = '#7fe0ff'; ctx.fillText(n.ch, x, 652); ctx.restore(); } x += w; } ctx.restore(); }
 function overlay(t) {
   const v = ctx.createRadialGradient(W / 2, H / 2, 380, W / 2, H / 2, 800); v.addColorStop(0, 'rgba(2,6,24,0)'); v.addColorStop(1, 'rgba(2,6,24,0.45)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
   const f = t > 54.3 ? smooth(54.3, 55.6, t) * (1 - 0.75 * smooth(56.4, 57.6, t)) : 0;
   if (f > 0) { lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, W, H); lg.drawImage(frost, 0, 0); lg.globalCompositeOperation = 'destination-out'; const r = 760 - 400 * f, m = lg.createRadialGradient(W / 2, H / 2, r * 0.75, W / 2, H / 2, r); m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(1, 'rgba(0,0,0,0)'); lg.fillStyle = m; lg.fillRect(0, 0, W, H); ctx.drawImage(layer, 0, 0); }
+  lyrics(t);
   const title = t > 0.8 && t < 3.5 ? smooth(0.8, 1.5, t) * smooth(3.5, 2.9, t) : t > 57.2 ? smooth(57.2, 58.0, t) * smooth(59.6, 59.1, t) : 0;
   if (title > 0) { ctx.globalAlpha = title; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = '#4fb8ff'; ctx.shadowBlur = 26; ctx.fillStyle = '#eef9ff'; ctx.font = '300 68px "Songti TC","PingFang TC",serif'; const s = '冰 雪 魔 法'; ctx.fillText(s, t < 10 ? 360 : 640, t < 10 ? 230 : 646); ctx.shadowBlur = 0; ctx.globalAlpha = 1; }
   for (const [a, d] of [[T_FLOOR, 0.35], [40.2, 0.6]]) if (t >= a && t < a + d) { ctx.fillStyle = `rgba(225,243,255,${0.4 * (1 - (t - a) / d)})`; ctx.fillRect(0, 0, W, H); }
@@ -334,7 +340,7 @@ function overlay(t) {
 }
 const back = (u) => { const s = 1.5, k = u - 1; return 1 + (s + 1) * k * k * k + s * k * k; };
 function draw(t) {
-  TIME.value = t; applyAt(t); wear(t); cameraAt(t);
+  TIME.value = t; [mu.mo.value, mu.mr.value] = mouthAt(SONG, t); applyAt(t); wear(t); cameraAt(t);
   AURORA.value = 0.35 + 0.35 * smooth(13.5, 16, t) + 0.5 * smooth(31, 34, t); FLOOR.value = t < T_FLOOR ? 0 : 9 * (1 - Math.exp(-(t - T_FLOOR) * 0.75)); floor.visible = t > T_FLOOR;
   for (const [o, t0, d, s0] of GROW) { const u = clamp((t - t0) / d); o.visible = u > 0; if (o.isMesh) { const n = o.geometry.index.count; o.geometry.setDrawRange(0, Math.floor(n * ease(u) / 3) * 3); } else { const k = Math.max(0.001, back(u)); o.scale.set(0.4 + 0.6 * k, k * s0, 0.4 + 0.6 * k); } }
   HOT.value = t > T_SPIKE ? 0.5 * Math.exp(-(t - T_SPIKE) * 1.2) : 0; HOT2.value = t > T_HALL ? 0.30 * smooth(T_HALL, T_HALL + 2, t) * smooth(34, 29, t) + 0.10 * smooth(48, 50, t) * smooth(54, 52, t) : 0;
@@ -359,7 +365,7 @@ document.getElementById('play').onclick = play; document.getElementById('rec').o
 window.__sheet = (ts, cols = +(params.get('cols') || 4)) => { playing = false; const c = document.createElement('canvas'), w = cols < 3 ? 900 : 480, h = w * 9 / 16; c.width = cols * w; c.height = Math.ceil(ts.length / cols) * h; const g = c.getContext('2d'); ts.forEach((t, i) => { draw(t); g.drawImage(out, (i % cols) * w, Math.floor(i / cols) * h, w, h); g.fillStyle = '#fff'; g.font = '16px sans-serif'; g.fillText(t, (i % cols) * w + 6, Math.floor(i / cols) * h + 18); }); return c.toDataURL('image/jpeg', 0.9); };
 new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   avatar = gltf.scene; scene.add(avatar);
-  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material = frostCloth(o.material); } if (o.isBone) BONES[o.name] = o; }); avatar.updateMatrixWorld(true);
+  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material = mouthed(frostCloth(o.material)); } if (o.isBone) BONES[o.name] = o; }); avatar.updateMatrixWorld(true);
   for (const [n, b] of Object.entries(BONES)) { REST[n] = b.quaternion.clone(); WORLD[n] = b.getWorldQuaternion(new THREE.Quaternion()); WINV[n] = WORLD[n].clone().invert(); }
   for (const f of FEET) floorRest[f] = BONES[f].getWorldPosition(V3()).y;
   for (const [k, p] of Object.entries(POSE)) { PQ[k] = {}; for (const b of Object.keys(BONES)) PQ[k][b] = quat(p[b]); }

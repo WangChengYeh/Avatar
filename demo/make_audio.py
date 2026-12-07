@@ -253,19 +253,30 @@ def crack(size=1.0):
 
 
 def ice():
-    music = np.zeros((N, 2)); fx = np.zeros((N, 2)); bar = 2.4                                      # 25 bars of three beats
-    prog = [[52, 59, 64, 67], [48, 55, 64, 67], [55, 59, 62, 67], [50, 57, 62, 66]]                 # Em C G D
-    tune = [[76, 79, 78], [76, 71, 74], [74, 79, 81], [78, 74, 69], [76, 79, 83], [84, 83, 79], [83, 81, 79], [81, 78, 74]]
+    """The ice song: words and tune of this project (ice_song.json), the chorus where the dress grows; the sung voice is assets/ice/voice.s16 (not in the repo), or the celesta sings it."""
+    import json
+    here = os.path.dirname(os.path.abspath(__file__)); s = json.load(open(os.path.join(here, 'ice_song.json'), encoding='utf-8')); key = s.get('key', 0); beat = 60 / s['bpm']
+    music = np.zeros((N, 2)); fx = np.zeros((N, 2)); voice = np.zeros((N, 2)); bar = 3 * beat                         # 25 bars of three beats
+    Em, C, G, D = [52, 59, 64, 67], [48, 55, 64, 67], [55, 59, 62, 67], [50, 57, 62, 66]
+    prog = [Em, C, Em, C, G, D, Em, C, G, D, C, D, Em, C, D, G, D, Em, C, G, D, C, D, C, G]; sung = os.path.join(here, 'assets', 'ice', 'voice.s16'); tune = []
+    for l in s['lines']:
+        b = l['start']
+        for q in l['notes']:
+            for m, d in q[1]: tune.append((b * beat, m + key, d * beat)); b += d
     for b in range(25):
-        at = b * bar; ch = prog[b % 4]; big = 1.0 if 10 <= b < 22 else 0.55 if b >= 5 else 0.3
-        if b == 24: ch = [55, 62, 67, 71]
+        at = b * bar; ch = [m + key for m in prog[b]]; big = 1.0 if 15 <= b < 23 else 0.75 if 10 <= b < 15 else 0.5
         put(music, strings([m + (12 if big == 1.0 else 0) for m in ch[1:]], bar + 0.7), at, 0.30 * big, pan=0.2); put(music, strings([ch[0] - 12], bar + 0.5), at, 0.32 * big, pan=-0.2)
-        for k in range(6): put(music, celesta(ch[[0, 1, 2, 3, 2, 1][k]] + 24, 1.2), at + k * bar / 6, 0.20 if b >= 2 else 0.1, pan=0.5 * (-1) ** k)
-        if 2 <= b < 24 and not 14 <= b < 15:
-            for k, m in enumerate(tune[(b - 2) % 8]): put(music, celesta(m, 1.8), at + k * bar / 3, 0.42, pan=-0.1)
-            if big == 1.0:
-                for k, m in enumerate(tune[(b - 2) % 8]): put(music, strings([m], bar / 3 + 0.35), at + k * bar / 3, 0.28)
-                put(music, choir(tune[(b - 2) % 8][0], bar), at, 0.22); put(music, kick(), at, 0.35); put(music, bass(ch[0] - 24, bar * 0.8), at, 0.18)
+        for k in range(6): put(music, celesta(ch[[0, 1, 2, 3, 2, 1][k]] + 24, 1.2), at + k * bar / 6, 0.15 if b >= 2 else 0.2, pan=0.5 * (-1) ** k)
+        if 10 <= b < 23: put(music, bass(ch[0] - 24, bar * 0.8), at, 0.18 * big)
+        if 15 <= b < 23:
+            put(music, choir(ch[3], bar), at, 0.16); put(music, kick(), at, 0.35)
+            for k in (1, 2): put(music, hat(), at + k * beat, 0.08, pan=.3)
+    for at, m, d in tune: put(music, strings([m], d + 0.3), at, 0.12 if 36 <= at < 55 else 0.05)
+    for k, m in enumerate((71, 74, 78)): put(music, celesta(m + key, 1.5), k * beat + bar, 0.3)
+    if os.path.exists(sung):
+        x = np.fromfile(sung, '<i2') / 32768; n = int(0.02 * SR); lev = np.sqrt(np.convolve(x ** 2, np.ones(4 * n) / (4 * n), 'same')); x = x * np.minimum(1, (0.16 / (lev + 1e-4))) ** 0.4; put(voice, x / np.abs(x).max(), 0, 1.0)
+    else:
+        for at, m, d in tune: put(voice, celesta(m, 1.8), at, 0.42, pan=-0.1)
     wind = band(rng.standard_normal(N), 250, 900); gust = low(rng.standard_normal(N), 0.35); gust = 0.6 + 0.6 * gust / np.abs(gust).max(); wind *= gust * 0.07 * np.interp(t_(N), [0, 6, 14, 50, 57, 60], [1.3, 0.8, 0.4, 0.3, 0.9, 1.3])
     fx += np.stack([wind, np.roll(wind, 900)], 1)
     for k in range(8): put(fx, band(rng.standard_normal(int(.16 * SR)), 1200, 5000) * np.hanning(int(.16 * SR)), 0.5 + k * 0.55, 0.16)      # steps in the snow
@@ -278,9 +289,9 @@ def ice():
     for k in range(12): put(fx, crack(1.4), 24.0 + k * 0.45, 0.7, pan=0.6 * (-1) ** k); put(fx, thud(), 24.0 + k * 0.45, 0.5)
     for k in range(12): put(fx, crack(0.5), 54.4 + k * 0.1, 0.35, pan=0.7 * (-1) ** k)
     n = int(1.6 * SR); put(fx, whoosh(1.6), 38.8, 1.2); put(music, pad([67, 71, 74, 79], 5.0, 0.5), 40.2, 0.35); put(fx, shimmer(1.8, 50), 40.2, 1.0)
-    wet = music + fx * 0.5; echo = np.zeros_like(wet)                                                # a wide hall
+    music *= 0.6; fx *= 0.55; wet = music + fx * 0.5 + voice * 0.9; echo = np.zeros_like(wet)                                                # a wide hall
     for d, g in ((0.09, .28), (0.17, .22), (0.29, .18), (0.43, .13), (0.61, .09), (0.83, .06)): k = int(d * SR); echo[k:] += wet[:-k][:, ::-1] * g
-    return music + fx + echo
+    return music + fx + voice + echo
 
 
 def song():

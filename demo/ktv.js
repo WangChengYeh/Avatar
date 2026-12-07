@@ -7,6 +7,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mu, mouthed, mouthAt, line, songLines, MOUTH } from './mouth.js';
 import { buildStage, townPicture, backPlate } from './ktvstage.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 
@@ -24,9 +25,8 @@ const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return
 const SONG = { title: '', credit: '', beat: 0.79, lines: [] };
 function fromJson(s) {
   SONG.title = s.title; SONG.credit = s.credit; SONG.beat = 60 / s.bpm;
-  for (const l of s.lines) { let b = l.start; const notes = l.notes.map(([ch, tune, v]) => { const d = tune.reduce((a, x) => a + x[1], 0), n = { ch, at: b * SONG.beat, dur: d * SONG.beat, v }; b += d; return n; }); SONG.lines.push(line(notes)); }
+  SONG.lines.push(...songLines(s));
 }
-const line = (notes) => ({ notes, t0: notes[0].at, t1: notes.at(-1).at + notes.at(-1).dur, text: notes.map((n) => n.ch).join('') });
 function fromLrc(s) {                                         // 一行一句 [分:秒]歌詞：一句的字平均分那一句的時間
   const rows = []; for (const r of s.split(/\r?\n/)) { const ti = r.match(/^\[ti:(.*)\]/); if (ti) SONG.title = ti[1].trim(); const m = r.match(/^\[(\d+):([\d.]+)\](.*)$/); if (m) rows.push([+m[1] * 60 + +m[2], m[3].trim()]); }
   rows.forEach(([t, text], i) => { if (!text) return; const cs = [...text], d = Math.min(cs.length * 0.6, ((rows[i + 1]?.[0] ?? t + 5) - t) * 0.92) / cs.length; SONG.lines.push(line(cs.map((ch, k) => ({ ch, at: t + k * d, dur: d, v: 'aeoaie'[(k * 7 + i) % 6] })))); });
@@ -69,25 +69,6 @@ const mic = new THREE.Group(); { const L_ = new THREE.DirectionalLight(0xfff0e0,
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(.0235, .019, .012, 32), new THREE.MeshStandardMaterial({ color: 0xd9b25c, roughness: .3, metalness: .3 })); mic.add(ring);
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#555a64'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#c8ccd4'; g.lineWidth = 2; for (let i = -128; i < 256; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 128, 128); g.moveTo(i + 128, 0); g.lineTo(i, 128); g.stroke(); }
   const ball = new THREE.Mesh(new THREE.SphereGeometry(.0255, 32, 24), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), roughness: .5, metalness: .2 })); ball.position.y = .022; mic.add(ball); scene.add(mic); }
-
-// ---------------------------------------------------------------- 嘴：下唇和下巴往下，中間露出嘴裡。只在這一頁的材質裡，GLB 沒有改。x、y 是站好時上排牙齒下緣的中間，hw 嘴半寬，up 嘴角高多少（公尺，量自每個 avatar 的成品）
-const MOUTH = { chatgpt: { x: .0018, y: 1.4312, hw: .0318, up: .0122 }, gemini: { x: .0014, y: 1.4412, hw: .030, up: .0085 } }[WHO] || { x: .0016, y: 1.436, hw: .031, up: .01 };
-const mu = { mo: { value: 0 }, mr: { value: 0 }, mp: { value: new THREE.Vector4(MOUTH.x, MOUTH.y, MOUTH.hw, MOUTH.up) } };
-function mouthed(m) {
-  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, mu);
-    s.vertexShader = 'uniform float mo, mr; uniform vec4 mp; varying vec3 vM;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      { float dx = position.x - mp.x, xn = dx / mp.z, b = mp.y + mp.w * xn * xn - position.y; float lip = pow(max(0., 1. - xn * xn), .75);
-        float k = smoothstep(-.0004, .0004, b) * mix(lip, exp(-dx * dx / .0032), smoothstep(.002, .032, b)) * (1. - smoothstep(.05, .10, b)) * smoothstep(.02, .06, position.z);
-        transformed.y -= mo * k; transformed.z -= mo * k * .25; vM = transformed;
-        float q = mr * exp(-(dx * dx + b * b) / .0011) * smoothstep(.04, .07, position.z); transformed.x -= dx * q * .34; transformed.z += q * .004; }`);
-    s.fragmentShader = 'uniform float mo; uniform vec4 mp; varying vec3 vM;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
-      { float xn = (vM.x - mp.x) / mp.z; if (abs(xn) < 1. && vM.z > .05 && mo > .0004) { float top = mp.y + mp.w * xn * xn, h = mo * pow(1. - xn * xn, .75), u = (top - vM.y) / max(h, 1e-4);
-        float in_ = smoothstep(-.0003, .0005, top - vM.y) * smoothstep(-.0003, .0005, vM.y - top + h);
-        vec3 c = mix(vec3(.055, .008, .010), vec3(.36, .085, .085), smoothstep(.45, 1.05, u) * (1. - .7 * xn * xn) * smoothstep(.003, .010, mo)); gl_FragColor.rgb = mix(gl_FragColor.rgb, c, in_); } }`); };
-  return m;
-}
-const VOWEL = { a: [.0135, 0], e: [.0085, 0], i: [.0042, -.25], o: [.0095, .75], u: [.0058, 1] };
-function mouthAt(t) { let o = 0, r = 0; for (const l of SONG.lines) { if (t < l.t0 - .3 || t > l.t1 + .3) continue; for (const n of l.notes) { const k = smooth(n.at - .06, n.at + .10, t) * smooth(n.at + n.dur + .03, n.at + n.dur - Math.min(.13, n.dur * .4), t); if (k > 0) { const [a, b] = VOWEL[n.v] || VOWEL.a; o = Math.max(o, a * k * (1 + .05 * Math.sin(t * 33) * smooth(n.at + .35, n.at + .7, t))); r += b * k; } } } return [o, clamp(r, -.3, 1)]; }
 
 // ---------------------------------------------------------------- 姿勢（寫法同 ice.js）；右手拿麥克風，用算的（hold）
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], L = 'Left', R = 'Right';
@@ -171,7 +152,7 @@ function overlay(t) {
   const f = Math.max(smooth(.8, 0, t), smooth(SECONDS - .7, SECONDS, t)); if (f > 0) { ctx.fillStyle = `rgba(0,0,0,${f})`; ctx.fillRect(0, 0, W, H); }
 }
 function draw(t) {
-  applyAt(params.get('lrc') ? (t % 50) + 2 : t); cameraAt(t); backdrop(t); [mu.mo.value, mu.mr.value] = mouthAt(t);
+  applyAt(params.get('lrc') ? (t % 50) + 2 : t); cameraAt(t); backdrop(t); [mu.mo.value, mu.mr.value] = mouthAt(SONG.lines, t);
   LAMPS.forEach((g, i) => { g.rotation.z = .06 * Math.sin(t * 1.1 + i); }); BEAMS.forEach((b, i) => { b.rotation.z = .32 * Math.sin(t * .45 + i * 1.3); b.rotation.x = .12 * Math.sin(t * .31 + i); });
   const c = new THREE.Color(); for (let i = 0; i < 90; i++) { const k = .5 + .5 * Math.sin(i * .7 - t * Math.PI / SONG.beat); bulbs.setColorAt(i, c.setRGB(.4 + 1.2 * k, .25 + .75 * k, .1 + .3 * k)); } bulbs.instanceColor.needsUpdate = true;
   PETALS.forEach((m, i) => { const y = 4.2 - (hash(i * 3) * 4.2 + t * (.28 + .2 * hash(i))) % 4.2; m.position.set(-4 + 8 * hash(i * 7 + 1) + .3 * Math.sin(t * .8 + i), y, -3.4 + 2.7 * hash(i * 11 + 2)); m.rotation.set(t * (.6 + hash(i)) + i, t * .7 + i * 2, t * .4 + i); });
