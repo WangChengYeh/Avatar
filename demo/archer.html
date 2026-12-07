@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Avatar 精靈弓手 demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #101418; color: #e8ecef; font: 14px/1.4 -apple-system, "PingFang TC", sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { max-width: 100vw; max-height: 100vh; aspect-ratio: 16 / 9; }
+  #hud { position: fixed; left: 12px; bottom: 10px; opacity: .8; }
+  #hud button, #hud a { font: inherit; padding: 4px 10px; margin-right: 6px; color: inherit; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hud"><button id="play">重播</button><button id="rec">錄 60 秒</button><a href="yoga_coach.html">瑜伽教練 demo</a><span id="status">載入中…</span></div>
+<script type="module" src="archer.js"></script>
+</body>
+</html>

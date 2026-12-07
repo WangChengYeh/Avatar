@@ -16,6 +16,7 @@ DEST/Release <N>/ gets (the person, 2026-12-02: "Release 內的file name 要有r
     <agent>_<avatar>_release_<N>_athlete_demo.mp4    the athlete demo, 60 s, with sound (demo/)
     <agent>_<avatar>_release_<N>_fighter_demo.mp4    the fighting demo, 60 s, with sound (demo/)
     <agent>_<avatar>_release_<N>_ice_demo.mp4        the ice magic demo, 60 s, with sound (demo/)
+    <agent>_<avatar>_release_<N>_archer_demo.mp4     the elf archer demo, 60 s, with sound (demo/)
     <agent>_<avatar>_release_<N>_body_compare.jpg    photo beside result, the body from eight sides (run_all's deliver/review)
     <agent>_<avatar>_release_<N>_head_compare.jpg    photo beside result, the head from eight sides
     <agent>_<avatar>_release_<N>_REVIEW.md           Claude's review: what is good, what is wrong and whose it is, what
@@ -53,14 +54,15 @@ GYM = os.path.join(DEMO, 'assets', 'env', 'crossfit_gym_4k.hdr')      # the pano
 
 
 def demo_list():
-    """(name, page, sound, title, crf, note) of the four videos. The yoga coach stands in the real gym when its panorama
+    """(name, page, sound, title, crf, note) of the five videos. The yoga coach stands in the real gym when its panorama
     is there (the person, 2026-12-02, asked which to release: the real one), in the drawn studio when it is not"""
     real = os.path.exists(GYM)
     return (('yoga_coach', 'yoga_gym.html' if real else 'yoga_coach.html', 'yoga', '瑜伽教練 demo', 20 if real else 18,
              '實景：Poly Haven 的 crossfit_gym 全景照（CC0）' if real else '攝影棚版：這台機器沒有實景的全景照（demo/assets/env/README.md）'),
             ('athlete', 'athlete.html', 'athlete', '運動選手 demo', 23, '體操賽的場館'),
             ('fighter', 'fighter.html', 'fighter', '格鬥 demo', 23, '老街的夜市，對手是木人樁'),
-            ('ice', 'ice.html', 'ice', '冰雪魔法 demo', 23, '極光下的雪山：雪花、冰宮、冰的禮服'))
+            ('ice', 'ice.html', 'ice', '冰雪魔法 demo', 23, '極光下的雪山：雪花、冰宮、冰的禮服'),
+            ('archer', 'archer.html', 'archer', '精靈弓手 demo', 23, '月光下的森林：連箭、扇射、大招'))
 FRAMES, FPS = 1800, 30
 CHROME = ('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
           'google-chrome', 'chromium', 'chromium-browser')
@@ -206,7 +208,7 @@ def readme(pre, who, release, out, res, files, missing, below, notes=None):
              '## 檔案', '']
     what = {'rigged.glb': '帶骨架，無光照材質（照片已含光影，建議用這個）', 'rigged_lit.glb': '帶骨架，一般 PBR 材質', 'preview.jpg': '成品四個方向',
             'arms_down.jpg': '手放下來，六個方向（第 4 關）', 'poses.jpg': '九個瑜伽姿勢（第 4 關）', 'yoga_coach_demo.mp4': '瑜伽教練 demo，60 秒，有聲音',
-            'athlete_demo.mp4': '運動選手 demo，60 秒，有聲音', 'fighter_demo.mp4': '格鬥 demo，60 秒，有聲音', 'ice_demo.mp4': '冰雪魔法 demo，60 秒，有聲音', 'QUALITY.md': '品質分數', 'README.md': '這一頁',
+            'athlete_demo.mp4': '運動選手 demo，60 秒，有聲音', 'fighter_demo.mp4': '格鬥 demo，60 秒，有聲音', 'ice_demo.mp4': '冰雪魔法 demo，60 秒，有聲音', 'archer_demo.mp4': '精靈弓手 demo，60 秒，有聲音', 'QUALITY.md': '品質分數', 'README.md': '這一頁',
             'REVIEW.md': 'Claude 的評價：好的地方、毛病是誰的、接下來怎麼做（先看這一份）',
             'body_compare.jpg': '全身 8 個角度，一列一個角度，左邊是照片、右邊是成品', 'head_compare.jpg': '頭 8 個角度，一列一個角度，左邊是照片、右邊是成品'}
     lines += [f'- `{pre}{f}`：{what[f]}' + (f'（{notes[f]}）' if notes and f in notes else '') for f in files]
