@@ -515,6 +515,14 @@ final = conf[:, None] * colr + (1 - conf[:, None]) * fill
 import hems
 hems.even(X, final)                  # the hem of a garment on a lower leg as one line (2.51.0)
 
+# the body's skin brought to her look (2.66.107, decision 50): the lock's "skin" target; none -> as before
+_lock = os.path.join(D, 'mh_model.json')
+_lk = json.load(open(_lock)) if os.path.exists(_lock) else {}
+_skin = _lk.get('skin') or (_lk.get('build') or {}).get('skin')      # model_lock.json: build.skin, from the order's model
+if _skin and os.path.exists(os.path.join(D, 'hull_head.npz')):
+    import skin_tone
+    skin_tone.match(final, X, float(np.load(os.path.join(D, 'hull_head.npz'))['cut']), _skin)
+
 for g, Sg in SIZES.items():
     k_ = tg == g
     tex = np.zeros((Sg, Sg, 3), np.float32); tex[jj[k_], ii[k_]] = final[k_]

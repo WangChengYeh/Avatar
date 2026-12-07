@@ -2627,6 +2627,7 @@ def the_model(build=None, cache=None, front=None):
         wear = model_wear.worn(build)                  # what her model wears: names, beside cup, kg and cm
         tint = model_wear.colours(build); shown = build.pop('colours', None)
         hair_fit = model_wear.fitted(build); build.pop('hair_fit', None); build.pop('hair_fit_base', None)   # the hair made to lie on her photos (decision 20)
+        skin = build.pop('skin', None)                  # the bake's skin target (skin_tone.py, decision 50): not part of the body
         for k in model_wear.KINDS:
             build.pop(k, None)
         npz, record = model_build.ensure(build or None, cache)
@@ -2652,7 +2653,7 @@ def the_model(build=None, cache=None, front=None):
                 model_wear.load(k, n)                  # a name that is not in the repository: no model, said by whoever asked
             shape_guide.use_model(npz, place=place, wear=wear, colours=tint, hair_fit=hair_fit)
         return dict(record, build=dict(record.get('build') or {}, **wear, **({'colours': shown} if shown else {}),
-                                       **({'hair_fit': hair_fit} if hair_fit else {}))) if wear else record
+                                       **({'hair_fit': hair_fit} if hair_fit else {}), **({'skin': skin} if skin else {}))) if wear else record
     except Exception:
         return None
 
