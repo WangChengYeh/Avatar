@@ -7,3 +7,4 @@ audio/
 *.wav
 assets/env/*.hdr
 assets/env/*.exr
+assets/ktv/

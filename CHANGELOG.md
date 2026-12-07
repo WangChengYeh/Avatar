@@ -4,6 +4,10 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## KTV demo（2026-12-07）
+
+`demo/ktv.html`：avatar 拿麥克風唱歌，嘴跟著字開合，歌詞逐字變色。歌不在 repo 裡，`release.py` 不錄這一支。
+
 ## 冰雪魔法 demo（body3d 2.66.138，2026-12-07）
 
 第四支影片：`demo/ice.html`，60 秒。`release.py` 多錄一支 `ice_demo.mp4`。
