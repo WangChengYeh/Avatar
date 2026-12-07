@@ -33,7 +33,28 @@ import verify_glb as vg          # noqa: E402
 JOINTS = ('LeftArm', 'RightArm', 'LeftUpLeg', 'RightUpLeg')   # shoulders and hips (Mixamo names): the weights are smoothed around them
 FULL, NONE = 0.13, 0.24            # metres from the joint: smoothed all the way within FULL, not at all beyond NONE
 ROUNDS, STEP = 40, 0.7             # how many times, and how far toward the neighbours' mean each time
+ELBOW = 0.015, 0.055               # metres either side of the elbow joint over which the skin goes from the upper arm to the forearm: in its
+                                   # crease (the front of the T-pose's arm: wider, a corner of the forearm stood out), on its point (narrower: it was sharp)
+THICK, MIDDLE = 0.08, 0.01         # metres: how thick the arm is there, and how far before the joint its middle lies
 FMT = {5121: 'B', 5123: 'H', 5125: 'I', 5126: 'f'}
+
+
+def elbows(D, G, names, at):
+    """the skin of each arm goes from the upper arm to the forearm at the elbow joint, the same way on both sides of it: D (the
+    weights, one row a place) is changed in place; returns the places changed. The shoulder's smoothing reaches past the elbow
+    (24 cm, the elbow is 21 away) and left a quarter of the forearm's turn 4 cm up the upper arm, none below the joint: the
+    arm bent like rubber, above its elbow (2.66.144; the person, 2026-12-08: 「前臂跟上臂彎曲的關節點不好」)"""
+    changed = np.zeros(len(D), bool)
+    for s in ('Left', 'Right'):
+        if any(s + b not in names for b in ('Arm', 'ForeArm', 'Hand')):
+            continue
+        a, f = names.index(s + 'Arm'), names.index(s + 'ForeArm')
+        axis = at[s + 'Hand'] - at[s + 'Arm']; axis = axis / np.linalg.norm(axis)
+        r = G - at[s + 'ForeArm']; front = np.clip((r[:, 2] - MIDDLE) / THICK + 0.5, 0, 1)
+        t = np.clip(r @ axis / (2 * (ELBOW[0] * front + ELBOW[1] * (1 - front))) + 0.5, 0, 1); t = t * t * (3 - 2 * t)
+        pool = D[:, a] + D[:, f]; changed |= pool * np.abs(D[:, f] - t * pool) > 1e-6
+        D[:, a], D[:, f] = (1 - t) * pool, t * pool
+    return changed
 
 
 def smooth(gl, bin_):
@@ -72,9 +93,11 @@ def smooth(gl, bin_):
     for _ in range(ROUNDS):
         S = np.zeros_like(D); np.add.at(S, e[:, 0], D[e[:, 1]]); S /= deg[:, None]
         D += (STEP * m)[:, None] * (S - D)
+    names = [gl['nodes'][i].get('name') for i in skin['joints']]
+    bent = elbows(D, G, names, {x: world[i][:3, 3] for x, i in zip(names, skin['joints'])})
     out = D[inv]; top = np.argsort(-out, 1)[:, :4]; w4 = np.take_along_axis(out, top, 1); w4 /= w4.sum(1, keepdims=True)
     top[w4 == 0] = 0                                                   # glTF: a joint with no weight is joint 0
-    touched = m[inv] > 0
+    touched = (m > 0)[inv] | bent[inv]
     for k, (at, *_x) in enumerate(prims):
         rows = np.flatnonzero(touched[start[k]:start[k + 1]])
         for idx, arr in ((at['JOINTS_0'], top[start[k]:start[k + 1]]), (at['WEIGHTS_0'], w4[start[k]:start[k + 1]])):
@@ -102,7 +125,7 @@ def main(argv=None):
     n = smooth(gl, bin_)
     if n or dst != src:
         write(gl, bin_, dst)
-    print(f'skin_smooth: {n} 個頂點的骨架權重在肩關節和髖關節周圍抹順了（{FULL * 100:g} 公分內全抹，{NONE * 100:g} 公分外不動；{ROUNDS} 次）' if n
+    print(f'skin_smooth: {n} 個頂點的骨架權重在肩關節和髖關節周圍抹順了，手肘的過渡對準關節（{FULL * 100:g} 公分內全抹，{NONE * 100:g} 公分外不動；{ROUNDS} 次）' if n
           else 'skin_smooth: 這個骨架沒有 LeftArm／RightArm／LeftUpLeg／RightUpLeg，不動')
     return 0
 
