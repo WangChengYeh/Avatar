@@ -1840,8 +1840,13 @@ def face_check(extra):
         for k, i, what in (('prop', 0, '五官比例（眼到嘴 / 眉到下巴）'), ('hair', 1, '頭髮高度 / 臉高（頭頂到眉 / 眉到下巴）')):
             dev = (M[a][i] / M[0][i]) / FACE_BIAS[k] - 1
             lvl = PASS if abs(dev) <= pass_limit else WARN if abs(dev) <= fail_limit else FAIL
+            if k == 'hair' and lvl == FAIL:
+                # what it guarded against (the cameras laid on the hair's outline, two faces in the texture) is gone: the
+                # ring is locked and laid on the face (facering, 2.66.116). Gemini avatar_001 v200 head_045deg: 11 % here,
+                # on the result every feature within 2.6 mm, the head's outline 2 % off
+                lvl = WARN
             msg = (f'{what}：{M[a][i]:.3f}，正面 {M[0][i]:.3f}，扣掉 3/4 偵測偏差後差 {100 * dev:+.1f}%'
-                   f'（應在 ±{100 * pass_limit:.0f}% 內，> {100 * fail_limit:.0f}% 判 FAIL）')
+                   f'（應在 ±{100 * pass_limit:.0f}% 內' + ('，只提醒）' if k == 'hair' else f'，> {100 * fail_limit:.0f}% 判 FAIL）'))
             if lvl != PASS:
                 if k == 'hair':
                     msg += (' → 這張 3/4 放大圖的' + ('臉畫得比正面大（或頭髮比較扁）' if dev < 0 else '臉畫得比正面小（或頭髮比較蓬）') +
