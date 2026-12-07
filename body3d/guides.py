@@ -2037,9 +2037,9 @@ SIDE_WORD = {0: ('正前方', 'directly in front of'), 45: ('左前方（她的�
              270: ('正右方（她的右手那一側）', 'directly right of (her right-hand side)'), 315: ('右前方（她的右手那一側）', 'front right of (her right-hand side)')}
 
 
-TOOL_DONT = ('不要：不要加任何配件（耳機、耳環、項鍊、手錶、髮飾）；不要加陰影、高光或有方向的光；不要把標記、點、線或灰色留在照片上；'
+TOOL_DONT = ('不要：不要加任何配件（耳機、耳環、項鍊、手錶、髮飾）；不要畫第一張沒有的髮髻或辮子（頭頂不要多一個髮髻）；不要加陰影、高光或有方向的光；不要把標記、點、線或灰色留在照片上；'
              '不要改變底圖上人物的位置、大小和姿勢；不要柔焦、不要棚拍的打光。背景純白。')
-TOOL_DONT_EN = ('Do not: add any accessory (earbuds, earrings, necklace, watch, hair ornament); add shadows, highlights or light from '
+TOOL_DONT_EN = ('Do not: add any accessory (earbuds, earrings, necklace, watch, hair ornament); draw any bun or braid the first image does not have (no second bun on top of the head); add shadows, highlights or light from '
                 'one side; leave marks, points, lines or grey in the photo; change the place, size or pose of the person on the base '
                 'image; soften the focus or light it like a studio portrait. Pure white background.')
 # what a check found, said as how to draw it (the person, 2026-12-05: the words for the image tool tell it the scene and
