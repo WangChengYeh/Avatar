@@ -373,6 +373,23 @@ def ears_solid(T, chin_y, brow_y, lo, n):
     return ndi.binary_closing(np.pad(out, 3), iterations=2)[3:-3, 3:-3, 3:-3]
 
 
+def face_solid(T, px, lo, n):
+    """voxels of the template's nose and lips, filled back from what is seen from the front. The lips of a model with an open
+    smile are thinner than the voxels can hold an inside of (solid), as the ears are: they were gone from the side, the
+    mouth 6 mm back and the tip of the nose 2, and the side close-ups, put on that mouth, missed the forehead by 4 mm
+    (Gemini avatar_001 v200; 2.66.129)"""
+    P, _ = trimesh.sample.sample_surface(T, 1200000, seed=1)
+    x_mid, top, low = float(px[:, 0].mean()), float(px[168, 1]), float(px[152, 1]) + 0.012
+    P = P[(np.abs(P[:, 0] - x_mid) < 0.036) & (P[:, 1] > low) & (P[:, 1] < top) & (P[:, 2] > 0)]
+    ijk = np.round((P - lo) / VS).astype(int); ijk = ijk[((ijk >= 0) & (ijk < n)).all(1)]
+    z = np.full((n[0], n[1]), -1); np.maximum.at(z, (ijk[:, 0], ijk[:, 1]), ijk[:, 2])
+    # between the lips the teeth come as far out as they are; the fold under the lower lip stays, or her chin is gone
+    ys = np.arange(n[1]) * VS + lo[1]; mouth = (ys < px[0, 1]) & (ys > px[17, 1])
+    has = z >= 0; z = np.where(has & mouth[None, :], ndi.grey_closing(z, size=(3, 7)), z)
+    iz = np.arange(n[2])[None, None, :]
+    return has[:, :, None] & (iz <= z[:, :, None]) & (iz > z[:, :, None] - 8)
+
+
 def mouth_filled(new, px, lo):
     """the voxels with the folds around the mouth filled from the front. A model locked with a smile has the fold from the
     nose to the chin cut up to 8 mm deep round the mouth (ChatGPT avatar_001 Release 0.7, mouth-corner-puller 0.42): the
@@ -610,7 +627,7 @@ def fuse(work, photos, say=print, hair_fit=True):
         new = solid(trimesh.util.concatenate([Ta, wig]), lo, n) | OT
         new = ndi.binary_closing(np.pad(new, 3), iterations=2)[3:-3, 3:-3, 3:-3]         # between the scalp and the hair
         new = tunnel_filled(bridged(new, (zs < zear - BEHIND_EAR)[None, None, :]), (zs < zear - BEHIND_EAR)[None, None, :])
-        new |= ears_solid(Ta, float(px[152, 1]), float(px[9, 1]), lo, n)
+        new |= ears_solid(Ta, float(px[152, 1]), float(px[9, 1]), lo, n) | face_solid(Ta, px, lo, n)
         new = ndi.binary_fill_holes(ndi.binary_closing(np.pad(new, 3), iterations=1)[3:-3, 3:-3, 3:-3])
         new = mouth_filled(new, px, lo)
     low = ys < ycut + NECK_KEEP
