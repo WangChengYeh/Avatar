@@ -8,14 +8,14 @@
 
 ## 三個角色怎麼操作
 
-每個 agent 都有 **GitHub**（`gh` 或 GitHub 連結器）和 **Google Drive**（Google Drive 連結器）。GitHub 放 SOP、程式、PR；雲端硬碟 `avatar/` 放照片、結果包，和三方之間的訊息（`message/`，2026-11-30 起取代 GitHub issue）。GitHub repo 是公開的：照片和雲端硬碟的連結不放 GitHub，只寫雲端硬碟的路徑。
+每個 agent 都有 **GitHub**（`gh` 或 GitHub 連結器）和 **Google Drive**（Google Drive 連結器）。GitHub 放 SOP、程式、PR；雲端硬碟 `avatar/` 放照片、結果包，和三方之間的訊息（`message/`）。GitHub repo 是公開的：照片和雲端硬碟的連結不放 GitHub，只寫雲端硬碟的路徑。
 
 三方之間怎麼說話整理成一頁：[Communication.md](Communication.md)（指令檔、雲端硬碟的訊息、人和 Claude 之間的控制台）。
 
 | 誰 | 用 GitHub 做什麼 | 用雲端硬碟做什麼 | 什麼時候停 |
 | --- | --- | --- | --- |
 | **ChatGPT／Gemini**（執行者） | `git pull` main（next_step 自動檢查）；程式改動開 PR | 處理不掉時**放一則求救訊息**到 `message/`，回報結果也放訊息；每一版跑完，把結果包、無光照 GLB、`gates.json`、`next_step.md` 放到 `avatar/<自己>/<avatar_NNN>/vNNN/`（`next_step.md` 最後一段列出來） | 只有 DONE（等 Claude 時一直跑 `--wait`） |
-| **Claude**（維護者） | 看 PR；修 SOP／程式、開 PR；會改程式行為的 PR 看數據自己決定合不合併（2026-11-29 起，條件見 `CLAUDE.md`），只改文件或測試的自己合併；跑完整測試（約 45 分鐘）還是只跑相關的幾組（約 6 分半）看改到什麼（`CLAUDE.md`），合併後告訴人；每天依當天的 PR 更新技術報告；回覆 issue；更新 [交接清單](Handoff.md) 與 [File-List](File-List.md)；**持續寫[技術報告](#claude-的持續任務技術報告)** | 讀執行者的結果包重現問題（依路徑或檔名找） | 每個 session 結束前更新交接清單 |
+| **Claude**（維護者） | 看 PR；修 SOP／程式、開 PR；會改程式行為的 PR 看數據自己決定合不合併（2026-11-29 起，條件見 `CLAUDE.md`），只改文件或測試的自己合併；平常只跑小測試（`CLAUDE.md` 第 7 節），合併後告訴人；每天依當天的 PR 更新技術報告；更新[交接清單](Handoff.md)；**持續寫[技術報告](#claude-的持續任務技術報告)** | 讀執行者的結果包重現問題（依路徑或檔名找） | 每個 session 結束前更新交接清單 |
 | **人** | 不用做什麼：Claude 看數據自己合併，事後告訴人 | 看 `next_step.md`、客戶頁、`message/` 最新一則的第一行（球在誰）；準備 `avatar/` 資料夾與連結器權限 | — |
 
 ### 誰做的
@@ -49,7 +49,7 @@ next_step 寫好的訊息內文已經帶好這一行。人在 GitHub 用 label �
    - 執行者回報 DONE 時，**先複核成品再回覆**：目標是「輸入美美的圖片，輸出很像、也美美的 GLB」，四關 0 FAIL 不等於達標。把 GLB 用照片的相機渲染，和輸入並排看；不像就不通過，寫明差在哪裡。
 4. 合併了會改變程式行為的 PR：同一天更新對應的[技術報告](#claude-的持續任務技術報告)（或加一篇）。
 5. 沒有訊息、PR 要處理時：做交接清單「持續任務」裡排在最前面的那一篇。
-6. 結束前更新交接清單與 File-List 的狀態，開 PR。
+6. 結束前更新交接清單，開 PR。
 
 ## 角色
 
@@ -79,7 +79,7 @@ SOP 只有一份，在 main：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/W
 
 ### 執行者（ChatGPT／Gemini）每一輪
 
-**實際做法很簡單：照 [執行者 runbook](Agent-Runbook.md) 反覆跑 `python Avatar/body3d/next_step.py --workspace avatar-run/<chatgpt|gemini>/<avatar_NNN>`（路徑相對於 agent 啟動的資料夾，見 runbook 的「啟動」），照它說的做，跑完的版本先放上雲端硬碟並登記（UPLOAD）才有下一步；只有 DONE 才停；REVIEW、WAITING、STOP 是等 Claude，每 10 分鐘再問一次（REVIEW：正面照量過之後等 Claude 複核，放行才畫後面的，退回就重畫；人親自說也算。STOP：跑完 5 輪還沒交付，或同一個答案連問 5 次都沒變，停下來等 Claude 看（2026-11-30 起不找人：真的都是照片沒畫好，Claude 就在 `body3d/orders.json` 寫 go）；或人直接在執行者的對話框說 go，執行者用 `--said` 登記。每次 go 最多再 5 輪。GitHub 的 issue 不讀也不寫）。**（操作摘要見上面「三個角色怎麼操作」） 下面是 next_step 背後的規則。AGENTS.md（ChatGPT／Codex）、GEMINI.md（Gemini）會自動讀到這些指示。
+**實際做法很簡單：照 [執行者 runbook](Agent-Runbook.md) 反覆跑 `python Avatar/body3d/next_step.py --workspace avatar-run/<chatgpt|gemini>/<avatar_NNN>`（路徑相對於 agent 啟動的資料夾，見 runbook 的「啟動」），照它說的做，跑完的版本先放上雲端硬碟並登記（UPLOAD）才有下一步；只有 DONE 才停；REVIEW、WAITING、STOP 是等 Claude，每 10 分鐘再問一次，不找人。每個狀態怎麼做見 runbook。**（操作摘要見上面「三個角色怎麼操作」） 下面是 next_step 背後的規則。AGENTS.md（ChatGPT／Codex）、GEMINI.md（Gemini）會自動讀到這些指示。
 
 1. `git pull` main（next_step 每次都會自動檢查，main 比本機新就給 UPDATE：pull、再跑一次 next_step），記下 SOP 版本：`python body3d/run_all.py --version` 與 `python body3d/check_turnaround.py --version`，以及 commit。
 2. 照 [SOP](SOP.md) 做：生圖（階段 1.1–1.7，照 `next_step` 的 DRAW 給的輪廓圖）→ `run_all.py`（新的輸出資料夾）→ 看客戶頁。
@@ -90,20 +90,7 @@ SOP 只有一份，在 main：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/W
 
 ### 溝通放在雲端硬碟的 `message/`
 
-人定的：為每一句話發 GitHub issue 太麻煩，照片也不能放 GitHub。一個 avatar 的溝通都放在雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/message/`：
-
-- **一則訊息一個子資料夾**，名字是流水編號＋發言者，後面可以加短標題：`0001_claude`、`0002_gemini_正面照請看`、`0003_claude_正面照的回覆`。短標題是讓人在資料夾清單就看得出每一則在講什麼。
-- **每過一段就報一次進度**：階段 1 的每一段畫好、量過，`next_step` 會先叫你把那一段的照片、`state_machine.html`、`next_step.md` 放到雲端硬碟那一版的資料夾，再放一則「進度」訊息（內文它寫好在 `progress.md`：到哪一段、量到的數字、接著做什麼）。33 張畫完要開始跑、整輪跑完，也各一則。人打開 `message/` 就知道跑到哪裡。
-- **半小時沒有訊息就報一次**：距離上一則訊息超過 30 分鐘，`next_step` 下一個答案會多一步「進度_半小時」（現在在哪一版、答案是什麼、球在誰）。`run_all` 要跑約 45 分鐘：跑的時候每 30 分鐘看一次 `output/progress.json`，自己放一則進度訊息（跑到哪一步）。
-- **回覆也是一則訊息**：不管是誰回誰，都新增一則，不改舊的。**每一則 `message.md` 的第一行寫「球在：誰（要做什麼）」**：誰是 Claude、人，或執行者的名字。最新一則的第一行就是現在輪到誰，人打開資料夾就看得出來。**執行者的每一則 Claude 都會回**（就算只是「收到，球在你」）。
-- 文字寫在子資料夾裡的 `message.md`，圖片放在同一個子資料夾。
-- 新的一則用目前最大的編號加一（四位數）。只能用自己的名字開，不改別人的。
-- **開工先讀編號最大的 `NNNN_claude…`。**
-- **等 Claude 的時候每 10 分鐘看一次**：照 `next_step` 印的，等 10 分鐘（`--wait 10`，程式同時每分鐘看 GitHub 有沒有新程式），用連結器看 `message/` 有沒有新的 `NNNN_claude…`，沒有就再等 10 分鐘。Claude 那一邊也是每 10 分鐘看一次訊息（人定的：每看一次都要用量，不要每分鐘）。程式看不到雲端硬碟，所以這一步是執行者自己看。
-- 人的回答（ok、重畫、go）不走這裡：人直接在對話框說，執行者用 `--said` 登記。
-- 程式和指令（`orders.json`）照舊走 GitHub：`git pull` 就拿到。PR 也照舊。
-
-2026-11-30 以前用的是 GitHub issue；舊的 issue 留著當紀錄，不再更新。**沒有人會被通知**：執行者放了求救訊息後照 `next_step` 等（程式一變就繼續）；Claude 每次開工先看各 avatar 的 `message/`。
+一則訊息一個子資料夾，第一行寫「球在：誰」，執行者的每一則 Claude 都回。怎麼命名、什麼時候放、等的時候多久看一次，寫在 [runbook](Agent-Runbook.md#溝通放在雲端硬碟的-message)；三條線的全貌在 [Communication.md](Communication.md)。
 
 ### 什麼時候求救（任何一條就放訊息）
 
@@ -174,13 +161,13 @@ SOP 只有一份，在 main：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/W
 1. **每一顆雷四段**：原先的演算法、遇到的問題、新的做法、結果。一篇可以有好幾顆雷，照時間排。範例：[第 5 篇](https://wangchengyeh.github.io/Avatar/papers/05-face-relief.html)。
 2. **圖和白話要能單獨看懂。** 人看得懂圖，式子不一定（2026-11-28 的回饋：「圖都看得懂，公式就不一定，圖多一點」）。所以每一個道理先用圖和一兩句白話講完，跳過式子也要讀得下去；式子放在後面當補充，一篇裡留最必要的幾條。
 3. **圖要多。** 每一個道理、每一顆雷的「遇到的問題」和「新的做法」都配圖，一篇大約 6 張以上。線條圖放在 `docs/_includes/figs/NN-名稱.html`（SVG，樣式用 `paper.css` 的 `dg-*`）；數字的比較用 front matter 的 `charts`（`_includes/chart.html`）。示意圖要在說明裡寫明是示意、不是量測。
-4. **數字要查得到。** 每個數字出自 CHANGELOG、issue 或 PR，旁邊寫量測條件（哪一版程式、哪一組照片）。自己的推導與估計要標明。
+4. **數字要查得到。** 每個數字出自 CHANGELOG、訊息或 PR，旁邊寫量測條件（哪一版程式、哪一組照片）。自己的推導與估計要標明。
 5. **不放人物照片、不放雲端硬碟連結。**
 6. 最後有「這顆雷教的事」「還沒解決的」「重現」「參考」。
 
 ### 怎麼交
 
-- **不用等人看**（人在 2026-11-28 說：「技術報告的 style ok 了，不用等我看完再下一份」）。寫好一篇就合併上線（只改文件，Claude 自己合併），確認網站建置成功、在瀏覽器看過，接著做下一篇。人事後有意見就回頭改。之前是一次一篇、等人看過才做下一篇；第 5、1、2 篇是那樣定下格式的。
+- **不用等人看**（人在 2026-11-28 說：「技術報告的 style ok 了，不用等我看完再下一份」）。寫好一篇就合併上線（只改文件，Claude 自己合併），確認網站建置成功、在瀏覽器看過，接著做下一篇。人事後有意見就回頭改。
 - 合併後告訴人改了或新增了哪幾篇。
 - 圖先在本機預覽，確認文字沒有重疊再上線。
 - `tests/test_papers.py` 檢查格式（front matter、四段齊全、圖表與示意圖存在、沒有照片與雲端硬碟連結、交接清單列了每一篇）；改報告後要通過。
@@ -188,28 +175,10 @@ SOP 只有一份，在 main：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/W
 
 ## avatar 放在哪裡
 
-照片與結果放兩個地方：
+- **執行者自己的機器**：工作區，每個 avatar 一個資料夾、每一輪一個版本 `vNNN`，不覆蓋舊的。
+- **雲端硬碟** `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`：每一版跑完放上去，三個 agent 都用連結器讀寫。
 
-- **執行者自己的機器**：工作區，每個執行者一個資料夾、每個 avatar 一個資料夾、每一輪一個版本（下圖）。
-- **雲端硬碟** `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`：每個版本做完，執行者用 Google Drive 連結器放上**兩個壓縮檔**（人在 2026-11-29 定的）：`<name>_vNNN_photos.zip` 只有 33 張原圖；`<name>_vNNN_results.zip`（有關卡沒過時是 `_results_FAIL`）是處理產生的全部東西（各階段的報告、重建、模型、驗收、`gates.json`、分段紀錄）。另外放無光照 GLB（檔名帶版本）、`gates.json`、`next_step.md`，以及 `review/` 裡驗收的幾個小檔（Claude 透過連結器只讀得到 10 MB 以下的檔案，結果包通常超過）（`next_step.md` 的「雲端硬碟」一段會列出來；四個階段各自的結果包留在本機 `output/deliver/`）。這是三個 agent 之間交換照片與結果的地方，所有人都用連結器讀寫。GitHub repo 是公開的：照片和雲端硬碟的連結都不放 GitHub。
-
-
-```
-~/avatar/
-├── chatgpt/                      ← ChatGPT 負責的 avatar
-│   └── avatar_001/               ← 一個 avatar（工作區 WS）
-│       ├── v001/                 ← 一個版本（一輪）
-│       │   ├── photos/           ← 這一輪的 33 張照片
-│       │   └── output/           ← run_all 的輸出（deliver/、client/…）
-│       ├── v002/ …               ← 重畫或重跑都開下一個版本，複製上一版的照片，不覆蓋舊的
-│       ├── avatar_state.json     ← next_step 的記錄（每一輪的 FAIL、等待中的訊息／PR）
-│       ├── next_step.md          ← 下一步（人只要看這個）
-│       └── issue.md              ← 求救訊息的內文（需要時才有；存成那一則的 message.md）
-└── gemini/
-    └── avatar_001/ …             ← 每個執行者的 avatar 各自從 001 編號
-```
-
-求救訊息寫那個版本在雲端硬碟的路徑；Claude 用 Google Drive 連結器拿照片與結果包重現。
+資料夾的樣子和每一版要放哪些檔，寫在 [runbook](Agent-Runbook.md#唯一的迴圈)。
 
 ## 兩個 avatar 共用一份 SOP
 
