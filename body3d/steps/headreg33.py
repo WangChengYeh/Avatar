@@ -124,6 +124,17 @@ if LOCK and len(names) >= 3:
         print('ring %s IoU %.3f phi %.1f s %.0f cu %.0f cv %.0f' % (n, score(c, n), c['phi'], c['s'], c['cu'], c['cv']), flush=True)
     print('head ring: scale %.0f px/m, aim (%+.3f, %.2f, %+.3f) m at (%.0f, %.0f)' %
           (ring['s'], ring['qx'], ring['qy'], ring['qz'], ring['U'], ring['V']), flush=True)
+if LOCK and len(names) >= 3 and len(sys.argv) > 1:
+    # the outlines above are mostly hair, and the hull they are laid on is itself off by a centimetre at the top of the
+    # head: Gemini avatar_001 v196 had every close-up 21 px (9 mm) high and ChatGPT avatar_001 v177 12 px, the same at
+    # every angle. The face says where the close-ups are: seen level at the same angle in the full-body photo
+    import facering
+    off = facering.offset(sys.argv[1], cams)
+    if off is not None:
+        ring['U'] += float(off[0]); ring['V'] += float(off[1])
+        for n in names:
+            cams[n] = camera.ring_apply(cams[n], ring)
+        print('head ring: moved (%+.1f, %+.1f) px onto the faces of the full-body photos' % tuple(off), flush=True)
 rc = json.load(open('ring_consistency.json')) if os.path.exists('ring_consistency.json') else dict(rings={}, free_fit_deviation={})
 rc['rings']['head'] = ring; rc['free_fit_deviation']['head'] = dev; rc['head_locked'] = LOCK
 json.dump(rc, open('ring_consistency.json', 'w'), indent=1)
