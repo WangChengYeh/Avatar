@@ -23,6 +23,8 @@ LEVEL_MAX = 0.05             # metres: an edge that rises and falls by no more t
                              # place differently (Gemini avatar_001: 3.1 and 3.4 cm, her leggings' hems level in all 24 photos)
 PAIR_MAX = 0.03              # metres: two level hems, one on each leg, no further apart than this are one pair at one height
 MOVE_MAX = 0.04              # metres an edge may be moved in one direction
+EDGE = 0.008                 # metres: this near the edge as painted the two colours are mixed
+NEXT = 0.03                  # metres beyond the recoloured band that its new colour is read over
 SOFT = 0.002                 # metres over which the two colours are mixed at the evened edge
 
 
@@ -42,6 +44,22 @@ def edge_heights(theta_bin, y, upper):
         wrong = np.cumsum(up) + (len(up) - np.arange(1, len(up) + 1) - (up.sum() - np.cumsum(up)))    # upper below + lower above, the cut after each texel
         k = int(np.argmin(wrong)); out[b] = yy[k] if k + 1 >= len(yy) else 0.5 * (yy[k] + yy[k + 1])
     return out
+
+
+def at_edge(tb, y, h):
+    """which texels lie on the edge as the photos painted it, its steps from one direction to the next included: the
+    two colours are mixed there, and once the edge is moved what is left is a thin brown line (Gemini avatar_001
+    Release 0.11: an orange line above each hem and a small square on her right ankle)"""
+    three = np.stack([np.roll(h, k) for k in (-1, 0, 1)])
+    lo = np.where(np.isfinite(three), three, np.inf).min(0); hi = np.where(np.isfinite(three), three, -np.inf).max(0)
+    return (y > lo[tb] - EDGE) & (y < hi[tb] + EDGE)
+
+
+def colours(tb, colour, use, whole):
+    """per direction the middle colour of the texels `use`, evened over the directions next to it; `whole` where a
+    direction has none"""
+    out = np.array([np.median(colour[q], 0) if q.sum() >= 20 else whole for q in (use & (tb == b) for b in range(BINS))])
+    return sum(np.roll(out, k, 0) for k in (-1, 0, 1)) / 3
 
 
 def evened(h):
@@ -83,7 +101,8 @@ def edges(points, colour, log=lambda *a: None):
         h = edge_heights(tb, P[:, 1], upper); new = evened(h)
         if new is None:
             log(f'hem {side}: no edge found round the leg, left alone'); continue
-        off = np.linalg.norm(lab - cen[which], axis=1) > 0.5 * np.linalg.norm(cen[0] - cen[1])     # neither colour: the two mixed, or a smudge
+        far = np.linalg.norm(lab - cen[which], axis=1) / np.linalg.norm(cen[0] - cen[1])
+        off = (far > 0.5) | at_edge(tb, P[:, 1], h)     # neither colour: the two mixed, or a smudge
         legs[side] = dict(sel=sel, P=P, upper=upper, tb=tb, h=h, new=new, off=off)
     return legs
 
@@ -104,10 +123,17 @@ def even(points, colour, log=print):
         if move.max() > MOVE_MAX:
             log(f'hem {side}: the edge would have to move {100 * move.max():.1f} cm, left alone'); continue
         up_col = np.median(colour[sel][upper], 0); low_col = np.median(colour[sel][~upper], 0)
+        y = P[:, 1]; reach = move.max() + 0.015; mine = colour[sel]
+        up_col = colours(tb, mine, upper & ~off & (y > new[tb] + reach) & (y < new[tb] + reach + NEXT), up_col)
+        low_col = colours(tb, mine, ~upper & ~off & (y < new[tb] - reach) & (y > new[tb] - reach - NEXT), low_col)
+        axis = np.median(P[:, 0]), np.median(P[:, 2])                                       # between two directions, between their colours
+        t = (np.arctan2(P[:, 2] - axis[1], P[:, 0] - axis[0]) + np.pi) / (2 * np.pi) * BINS - 0.5
+        b0 = np.floor(t).astype(int); t = (t - b0)[:, None]; mix = lambda c: (1 - t) * c[b0 % BINS] + t * c[(b0 + 1) % BINS]
+        up_col, low_col = mix(up_col), mix(low_col)
         f = np.clip((P[:, 1] - new[tb]) / SOFT * 0.5 + 0.5, 0, 1)[:, None]                 # 1 above the evened edge
         band = np.abs(P[:, 1] - new[tb]) < move.max() + 0.015                               # only near the edge: the rest keeps its own colour
         wrong = band & ((upper & (f[:, 0] < 0.5)) | (~upper & (f[:, 0] > 0.5)) | (np.abs(f[:, 0] - 0.5) < 0.5) | off)
-        colour[sel[wrong]] = (f[wrong] * up_col + (1 - f[wrong]) * low_col).astype(colour.dtype)
+        colour[sel[wrong]] = (f[wrong] * up_col[wrong] + (1 - f[wrong]) * low_col[wrong]).astype(colour.dtype)
         changed[side] = int(wrong.sum())
         log(f'hem {side}: the edge was between {100 * (np.nanmin(h) - y0):.1f} and {100 * (np.nanmax(h) - y0):.1f} cm from the floor '
             f'({100 * (np.nanmax(h) - np.nanmin(h)):.1f} cm apart), evened to {100 * (new.min() - y0):.1f}-{100 * (new.max() - y0):.1f} cm; '

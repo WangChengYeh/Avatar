@@ -140,3 +140,49 @@ def clean(work, X, final, group, conf, body=0, log=print):
     final[sel] = C
     log(f'garment_edges: the top and the skin {n:.1f} apart in colour; {100 * (k > 0.5).mean():.1f}% of the texels round the top put on their side of the edge')
     return int((k > 0.5).sum())
+
+
+SPECK_VOX, SPECK_R, SPECK_DARK = 0.001, 3, 5.0      # m; voxels: dark marks narrower than twice this; grey levels of 255
+SPECK_SKIN = 0.6     # of the way from the top's colour (Lab a, b) to the skin's: what is nearer the top is the top's
+
+
+def strap_specks(work, X, final, group, body=0, log=print):
+    """the small dark dashes on the skin above the straps, taken out, in place. The shoulder there is seen only at a
+    glance and partly behind itself, so single texels take a photo's dark strap edge (Gemini avatar_001 Release 0.11).
+    A dark mark less than 6 mm wide is one; the strap and the shade of the neck are wider. It takes the colour round it.
+    Returns how many texels changed"""
+    sel = np.flatnonzero(group == body)
+    try:
+        lab = parts(work, X[sel])
+    except Exception:
+        return 0
+    if lab is None or (lab == 1).sum() < 2000:
+        return 0
+    import cv2
+    ab_ = lambda C: cv2.cvtColor((np.clip(C, 0, 255) / 255).astype(np.float32).reshape(-1, 1, 3), cv2.COLOR_BGR2LAB).reshape(-1, 3)[:, 1:]
+    T = X[sel][lab == 1]; ct = np.median(ab_(final[sel[lab == 1]]), 0); top = float(T[:, 1].max()); wide = float(np.abs(T[T[:, 1] > top - 0.03, 0]).max())
+    sel = sel[(X[sel, 1] > top - 0.03) & (X[sel, 1] < top + 0.03) & (np.abs(X[sel, 0]) < wide + 0.02)]
+    P, C = X[sel], final[sel].astype(np.float32)
+    if len(P) < 500:
+        return 0
+    ijk = np.floor((P - P.min(0)) / SPECK_VOX).astype(int) + SPECK_R + 1; dims = tuple(ijk.max(0) + SPECK_R + 2)
+    at = np.ravel_multi_index(ijk.T, dims); size = int(np.prod(dims)); n = np.bincount(at, minlength=size)
+    ab = ab_(C); cs = np.median(ab[P[:, 1] > top + 0.005], 0) if (P[:, 1] > top + 0.005).any() else ct; d = cs - ct
+    if np.hypot(*d) < APART:
+        return 0
+    cloth = np.bincount(at, (ab - ct) @ d / (d @ d), size) < SPECK_SKIN * n        # the strap's own colour is never a speck, nor fills one
+    full = n > 0; grey = np.bincount(at, C @ np.array([0.114, 0.587, 0.299]), size)[full] / n[full]
+    r = np.arange(-SPECK_R, SPECK_R + 1); ball = (np.add.outer(np.add.outer(r ** 2, r ** 2), r ** 2) <= SPECK_R ** 2)
+    g = np.full(size, -1e6, np.float32); g[full] = grey
+    g = ndi.grey_dilation(g.reshape(dims), footprint=ball)
+    g[~full.reshape(dims)] = 1e6                                                   # only the surface counts
+    g = ndi.grey_erosion(g, footprint=ball).ravel()
+    dark = np.zeros(size, bool); dark[full] = g[full] - grey > SPECK_DARK; dark &= ~cloth
+    dark = (ndi.binary_dilation(dark.reshape(dims), iterations=1).ravel()) & full & ~cloth   # and its soft rim
+    good = full & ~dark & ~cloth; sm = lambda v: ndi.gaussian_filter(v.reshape(dims).astype(np.float32), 2.5).ravel()
+    w = sm(np.where(good, n, 0)); m = dark[at] & (w[at] > 1e-4)
+    for ch in range(3):
+        v = sm(np.where(good, np.bincount(at, C[:, ch], size), 0)); C[m, ch] = v[at[m]] / w[at[m]]
+    final[sel] = C
+    log(f'garment_edges: {int(m.sum())} texels of dark specks above the straps took the colour round them')
+    return int(m.sum())
