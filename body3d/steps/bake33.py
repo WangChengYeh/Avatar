@@ -573,6 +573,8 @@ if _skin and os.path.exists(os.path.join(D, 'hull_head.npz')):
     skin_tone.match(final, X, float(np.load(os.path.join(D, 'hull_head.npz'))['cut']), _skin, top=_top, chin=_chin)
 import arm_light
 arm_light.even(final, X, Ns)         # the top of the arms against their front and back (2.66.117)
+import hand_skin
+hand_skin.even(final, X, Ns, HAND_X, lambda X_, V_: voxel_smooth(X_, V_, 0.006))     # the hands in the wrist's skin (2.66.119)
 
 for g, Sg in SIZES.items():
     k_ = tg == g
