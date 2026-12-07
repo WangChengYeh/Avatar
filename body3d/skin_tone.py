@@ -123,6 +123,40 @@ def match(final, X, cut, target, log=print, top=None, chin=None):
     return dict(L=float(L0), a=float(a0), b=float(b0), gain=gain, da=da, db=db)
 
 
+FACE_NEAR = 0.005      # m: how far round a texel counts
+
+
+def match_face(final, X, cut, target, log=print, chin=None):
+    """the face's skin after match(): where the close-ups were drawn darker and greyer than the body now is, the face is
+    lifted to the target's lightness and colour (Gemini avatar_001 v200: face L* 63 b 12.5 beside
+    a body of L* 71 b 16, in her look the same skin). Never darkened, never made less warm; the light and the features
+    on it stay, all of it moves together. It takes over where match()'s ramp ends."""
+    hi = cut + 0.06 if chin is None else min(cut + 0.06, chin - 0.004)
+    up = smoothstep(min(cut + 0.02, hi - 0.03), hi, X[:, 1]).astype(np.float32)
+    k = np.flatnonzero(up > 0)
+    w = skin_weight(final[k]).astype(np.float32)
+    if (w > 0.5).sum() < 1000:
+        return None
+    # neighbours decide together: the bright strands in the hair are not skin, the lips and the rims of the eyes go along
+    from scipy import ndimage as ndi
+    g = (X[k] - X[k].min(0)) / VOX + 2; ijk = np.floor(g + 0.5).astype(int); dims = tuple(ijk.max(0) + 4)
+    at = np.ravel_multi_index(ijk.T, dims); size = int(np.prod(dims)); blur = lambda v: ndi.gaussian_filter(v, FACE_NEAR / VOX)
+    num = blur(np.bincount(at, w, size).reshape(dims).astype(np.float32)); den = blur(np.bincount(at, minlength=size).reshape(dims).astype(np.float32))
+    read = lambda v: np.concatenate([ndi.map_coordinates(v, c.T, order=1) for c in np.array_split(g, max(1, len(g) // 1_000_000))])
+    skin = smoothstep(0.35, 0.75, read(num) / np.maximum(read(den), 1e-6)).astype(np.float32)
+    sel = (w > 0.5) & (skin > 0.5) & (up[k] > 0.5); w = skin * up[k]
+    if sel.sum() < 1000:
+        return None
+    lab = lab_of(final[k])
+    L0, a0, b0 = np.median(lab[sel], 0)
+    gain = float(np.clip(target['L'] / max(L0, 1.0), 1.0, 1.15))
+    da, db = (float(np.clip(target[c] - v, 0, SHIFT)) for c, v in (('a', a0), ('b', b0)))
+    lab[:, 0] = np.minimum(lab[:, 0] * gain, 97); lab[:, 1] += da; lab[:, 2] += db
+    final[k] = (1 - w[:, None]) * final[k] + w[:, None] * bgr_of(lab)
+    log('膚色：臉 L* %.1f a %.1f b %.1f，亮度 ×%.2f、a %+.1f、b %+.1f' % (L0, a0, b0, gain, da, db))
+    return dict(L=float(L0), a=float(a0), b=float(b0), gain=gain, da=da, db=db)
+
+
 if __name__ == '__main__':
     import argparse
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

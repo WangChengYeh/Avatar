@@ -576,6 +576,9 @@ final = conf[:, None] * colr + (1 - conf[:, None]) * fill
 garment_edges.clean(D, X, final, tg, conf)         # the edges of the top as one line (2.66.115)
 import hems
 hems.even(X, final)                  # the hem of a garment on a lower leg as one line (2.51.0)
+if os.path.exists(os.path.join(D, 'hull_head.npz')):
+    import hair_specks               # the background seen through the hair (2.66.127)
+    hair_specks.even(final, X, float(np.load(os.path.join(D, 'hull_head.npz'))['cut']))
 
 # the body's skin brought to her look (2.66.107, decision 50): the lock's "skin" target; none -> as before
 _lock = os.path.join(D, 'mh_model.json')
@@ -597,6 +600,8 @@ if _skin and os.path.exists(os.path.join(D, 'hull_head.npz')):
 if _chin is not None:
     import face_light
     face_light.even(final, X, _chin)     # one side of the face against the other (2.66.121)
+if _skin and os.path.exists(os.path.join(D, 'hull_head.npz')):      # and its skin in her body's (2.66.127)
+    skin_tone.match_face(final, X, float(np.load(os.path.join(D, 'hull_head.npz'))['cut']), _skin, chin=_chin)
 import arm_light
 arm_light.even(final, X, Ns)         # the top of the arms against their front and back (2.66.117)
 import hand_skin
