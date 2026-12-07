@@ -279,3 +279,29 @@ def test_a_finger_joint_off_the_hand_fails():
     W['RightHandIndex1'] = np.array([-0.522, 1.102, 0.131])
     assert vg.finger_faults(W)[1]
     assert vg.finger_faults({'RightHand': W['RightHand']}) == (0, [])
+
+
+def test_a_fist_that_draws_the_fingers_out_is_seen():
+    """the person, 2026-12-07: 「手不對」「測試少了？」. The nine poses leave the hands open; a finger joint 20 cm off the hand
+    (the fault of 2.66.135) shows only when the hand closes"""
+    import numpy as np
+    import pose_view as pv
+
+    def rig(off):
+        nodes, joints, P, J, W = [], [], [], [], {}
+        for s, g in (('Left', 1), ('Right', -1)):
+            hand = len(nodes); nodes.append(dict(name=s + 'Hand', translation=[g * 0.6, 1.3, 0], children=[]))
+            for f in ('Index', 'Middle', 'Ring', 'Pinky'):
+                up, bone = nodes[hand], np.array([g * 0.6, 1.3, 0])
+                for k in (1, 2, 3):
+                    at = np.array([g * (0.6 + 0.08 + 0.03 * (k - 1)), 1.3, 0]) + (np.array([-g * 0.2, -0.2, 0.1]) if (off, s, f, k) == (True, 'Right', 'Index', 1) else 0)
+                    up['children'].append(len(nodes)); nodes.append(dict(name=f'{s}Hand{f}{k}', translation=list(at - bone), children=[]))
+                    for x in (0.0, 0.03):
+                        P.append([g * (0.68 + 0.03 * (k - 1) + x), 1.3, 0]); J.append(len(nodes) - 1)
+                    up, bone = nodes[-1], at
+        gl = dict(nodes=nodes); Wm, _ = pv.vg.world_matrices(gl); n = len(nodes)
+        return dict(gl=gl, nodes=nodes, joints=list(range(n)), ibm=np.stack([np.linalg.inv(Wm[i]) for i in range(n)]), W=Wm,
+                    local={i: pv.vg.trs_matrix(nd) for i, nd in enumerate(nodes)}, pos=np.array(P), J=np.array(J)[:, None], Wt=np.ones((len(P), 1)))
+    assert pv.fist(rig(False)) < 0 and pv.fist(rig(True)) > pv.FIST_CM
+    bare = rig(False); bare['nodes'][1]['name'] = 'x'
+    assert pv.fist(bare) is None                      # no fingers (the hull template): not measured
