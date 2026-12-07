@@ -1,125 +1,113 @@
-# Avatar · body3d
+# Avatar
 
-用 33 張環繞照片重建人物，輸出帶骨架及 4K 貼圖的 GLB（預設用 MakeHuman 模板：52 根骨頭，含手指；Blender 沒有 MakeHuman 擴充時會自動安裝，裝不了才改用外殼流程，22 根）。預設輸出無光照與 PBR 兩個版本。
+**輸入一張美美的圖片，輸出很像、也美美的 3D 人物（GLB）**：有骨架（52 根骨頭，含手指）、有 4K 貼圖，可以放進 three.js 擺姿勢、做動作。
 
-**技術報告（踩過的雷，每個難題一篇，含理論與量測）：<https://wangchengyeh.github.io/Avatar/>**
+中間的事由 AI 做：畫 33 張環繞照片、建模、檢查、修。**四道關卡都過不等於完成，人看過說可以才算。**
 
-**找檔案先看[重要檔案清單](docs/File-List.md)**：SOP、程式入口、每一輪的結果包。各 avatar 的狀態在[交接清單](docs/Handoff.md)。
+現在做到哪裡看[交接清單](docs/Handoff.md)，每一版發行的分數看[發行版的品質分數](docs/Release-Quality.md#已經發的)。
+
+## 怎麼做出來的
+
+```
+一張她的圖片
+   ↓  階段 1.1–1.3：AI 畫正面、背面、左右側面，模型（身體、頭髮、衣服）照它們調，兩邊一起鎖住
+鎖住的模型
+   ↓  階段 1.4–1.7：照模型畫其他角度和 8 張頭部放大圖，共 33 張；放大圖畫完，模型的頭再微調一次
+33 張照片     → 第 1 關 照片檢查
+   ↓  階段 2 重建：相機、外形、頭和臉
+   |             → 第 2 關 烘焙前檢查
+   ↓  階段 3 模型：貼圖、骨架、GLB
+   |             → 第 3 關 GLB 驗證
+   ↓  階段 4 驗收：成品和照片比，擺九個瑜伽姿勢看有沒有破圖
+   |             → 第 4 關 最終驗收
+GLB → Claude 看成品、寫評價、發行 → 人看
+```
+
+檢查的門檻有三級，從鬆到嚴：係數 4、2、1。每過一級，Claude 都看一次成品，再決定往下走，還是先修程式。門檻都在 `body3d/checks.json`。
+
+## 誰做什麼
+
+| 誰 | 做什麼 |
+| --- | --- |
+| 人 | 給一張圖片，看成品，說可以或不可以 |
+| Claude | 維護這個 repo（程式和做法），複核照片和模型，看成品，發行 |
+| ChatGPT、Gemini | 執行者，各做一個人物：畫照片、跑程式、回報 |
+
+程式在 GitHub，照片和成品在雲端硬碟。**這個 repo 是公開的：人物照片、GLB、雲端硬碟的連結都不放進來。** 細節見[專案迴圈](docs/Project-Loop.md)和[三方怎麼說話](docs/Communication.md)。
 
 ## 快速開始
 
-需要 [uv](https://docs.astral.sh/uv/)、Python 3.14 和 Blender 4.2 以上。在 repo 根目錄執行：
+### 從一張圖片開始（完整的流程）
+
+需要 Claude、會畫圖的執行者和雲端硬碟，照 [AI agent 建置說明書](docs/Agent-Setup.md)做。
+
+### 已經有 33 張照片，只要建模
+
+需要 [uv](https://docs.astral.sh/uv/)、Python 3.14、Blender 4.2 以上。在 repo 根目錄執行：
 
 ```sh
-uv sync --python 3.14          # 建 .venv、裝套件（清單在 pyproject.toml，版本鎖在 uv.lock）
-uv run python body3d/run_all.py ./photos ./output --name body
+uv sync --python 3.14
+uv run python body3d/run_all.py ./photos ./output --name body --model ./model_lock.json
 ```
 
-環境變數 `UV_PYTHON` 設成別的版本時會蓋過 repo 的 `.python-version`，所以指令裡寫明 `--python 3.14`。不用 uv 也可以：`python -m pip install -r requirements.txt`（Python 3.10 以上）。
+- `./photos`：33 張 1024 × 1024 的 `.jpg`（2048 × 2048 也收），檔名和角度見[輸入照片](docs/Workflow-and-Validation.md#輸入照片)。
+- `--model`：這個人物鎖住的模型。沒有的話拿掉這個參數，程式會用預設的身材，成品會比較不像。
+- Blender 裝在別的地方時，加 `--blender /path/to/blender`。
+- 建身體用的 MakeHuman 擴充（MPFB），Blender 裡沒有的話程式會自己裝；裝不了會退回簡化的模型（22 根骨頭，沒有手指）。
 
-`./photos` 放入 33 張 1024 × 1024 的 JPEG（生圖工具直接輸出的大小；2048 × 2048 也收），使用小寫 `.jpg`。完整角度與檔名見[流程與驗收](docs/Workflow-and-Validation.md#輸入照片)，生圖時的相機距離、構圖與提示詞見[生圖規格](docs/Workflow-and-Validation.md#生圖規格)。
+## 輸出
 
-Blender 可從 PATH、Homebrew 或系統應用程式目錄尋找。也可用 `--blender /path/to/blender` 或 `BLENDER` 指定。要額外執行 Khronos glTF Validator，可在 repo 根目錄執行 `npm install gltf-validator`，或以 `GLTF_VALIDATOR_DIR` 指向已安裝該套件的 `node_modules`。
+以 `--name body` 為例，都在 `./output/`：
 
-## 主要輸出
-
-| 路徑 | 用途 |
+| 檔案 | 是什麼 |
 | --- | --- |
-| `output/body_rigged.glb` | 無光照版本，適合保留照片原有光影 |
-| `output/body_rigged_lit.glb` | PBR 版本，會受場景光源影響 |
-| `output/turnaround_report*.png` | 照片初篩與輪廓、頭部複核圖 |
-| `output/view_overlays/` | 正背面回投疊圖與 KPI CSV |
-| `output/v2_*.png` | Blender 預覽圖 |
-| `output/fit_report.json` | 最終驗收：成品投影回 24 張全身原圖的剪影不一致（平均 > 10% 判 FAIL） |
-| `output/run_all.log` | 18 步流程日誌，含檢查結果與可用的峰值記憶體紀錄 |
-| `output/client/index.html` | 給客戶看的中文頁面：製作進度（每一步更新）、各階段圖（照片總覽、頭部對照、模型預覽、原圖對模型）、驗收總表與未通過／需複核清單（[SOP](docs/SOP.md#每個階段給客戶看什麼)） |
-| `output/progress.json` | 18 個步驟的狀態與時間 |
-| `output/deliver/body_stage{1..4}_*.zip` | 每個階段的成果：照片、重建、模型、成品驗收。關卡都通過是好的成果；有 FAIL 時檔名加 `_FAIL`，不能交付。每個 zip 有 SHA-256 manifest 與未通過清單（[SOP](docs/SOP.md#每個階段的成果)） |
-| `output/work/` | 重跑單一步驟或進階檢查用的中間檔 |
+| `body_rigged.glb` | 成品，不受光：照片裡已經有光影，一般用這個 |
+| `body_rigged_lit.glb` | 成品，受場景的光影響 |
+| `client/index.html` | 結果頁，**先看這個**：進度、各階段的圖、沒過的項目 |
+| `arms_down.jpg`、`poses.jpg` | 手放下來、擺瑜伽姿勢的樣子 |
+| `gates.json`、`fit_report.json` | 四道關卡的結果、成品和照片差多少 |
+| `deliver/` | 每個階段一包 zip；檔名有 `_FAIL` 的不能交付 |
+| `run_all.log` | 完整的紀錄 |
+| `work/` | 中間檔，重跑某一步時用 |
 
-關卡（照片檢查、烘焙前檢查、GLB 驗證、成品與原圖比對 `fit`）出現 `FAIL` 時流程停止、結束碼 1，但停下前做出來的東西都會打包到 `output/deliver/`：通過是好的成果，未通過或停在該階段是 `_FAIL.zip`（有多少給多少）。`--force` 讓流程有 FAIL 也做完，只供診斷，成果全部 `_FAIL`。只有全部 0 FAIL 才能交付，見 [SOP](docs/SOP.md)。`--from STEP` 和 `--only STEP` 會使用既有的 `output/work/`。
+有關卡沒過，程式就停在那裡，做好的部分一樣打包。想先看到成品，加 `--force`（只供診斷，不能交付）。
 
 ## 常用指令
 
 ```sh
-# 檢查照片（照片須先經 AI 修正；只有一套門檻）
-python body3d/check_turnaround.py ./photos --out turnaround_report.png
+# 只檢查照片
+uv run python body3d/check_turnaround.py ./photos --out report.png
 
-# 驗證無光照 GLB，另存頭部渲染供複核
-python body3d/verify_glb.py ./output/body_rigged.glb --expect-unlit --renders ./head-renders
+# 從某一步重跑，例如重新上色
+uv run python body3d/run_all.py ./photos ./output --name body --model ./model_lock.json --from bake
 
-# 將重建網格投影回輸入視角，檢查身體剪影
-python body3d/fit_report.py ./output/work --region body
+# 單獨驗證一個 GLB
+uv run python body3d/verify_glb.py ./output/body_rigged.glb --expect-unlit
 
-# 模板：預設是 MakeHuman（乾淨拓樸、含手指的 Mixamo 骨架）。Blender 沒有 MakeHuman 擴充（MPFB）時流程會自動安裝，
-# 裝不了才退回外殼流程並寫明原因。
-# 要指定：--template makehuman（裝不了就停，不退回）或 --template hull
-python body3d/run_all.py ./photos ./output --name body --template hull
-
-# 跑測試；提供 33 張照片可加跑端到端
-python -m pytest -q
-python -m pytest -q --photos=./photos
+# 測試：改哪裡跑哪幾個；全部跑完約 70 分鐘
+uv run python -m pytest -q tests/test_steps.py
 ```
 
-可單獨分享 `check_turnaround.py`。照片初篩基本功能需要 `numpy` 和 `opencv-python`，第 11 / 11b 項的臉部檢查必須安裝 MediaPipe（`mediapipe`，見 `body3d/facemesh.py`），沒裝時判 FAIL。
+## 成品有毛病時
 
-## Loop engineering（Claude 排查問題的方法）
+1. **先分是照片畫的，還是程式造成的**：把成品和同一個角度的照片並排看。
+2. **程式造成的**：照片不動，改程式、重跑，再和修正前並排看。
+3. **照片畫的**：只重畫那幾張，從頭畫，不拿上次畫錯的去改。
+4. **兩個執行者卡在同一種問題**：是程式或做法錯了，不叫他們重畫。
 
-執行者的日常工作照 [runbook](docs/Agent-Runbook.md) 與 `next_step.py` 進行；這一節是 Claude（或任何人）深入排查一個問題時的做法。
-
-**一輪留一份紀錄**：觀察到的差異、輸入與 GLB 版本、重現步驟、驗收條件、試修和回驗。紀錄放在哪裡：
-
-- **改了程式**：那個 PR 和 CHANGELOG 的那一則，寫原因、修正前後的數字、驗收結果。
-- **和執行者之間的往來**（求救、回報、回覆）：雲端硬碟上那個 avatar 的 `message/`。對照圖、渲染、人物照片只能放雲端硬碟；這個 repo 是公開的，照片和雲端硬碟的連結都不放，只寫路徑。
-- **道理和量測**：對應的[技術報告](https://wangchengyeh.github.io/Avatar/)。
-
-下列步驟背後的理由見 [Loop engineering 的理論基礎](docs/Loop-Engineering-Theory.md)：人物是不動的虛擬人物，任何兩張圖對不上，不是 AI 畫錯就是程式估錯。
-
-1. **比對 Three.js 與原圖。** 在 Three.js 載入目前的 GLB，輸出正面 0°、左側面 90°、背面 180°，有疑點時加上 45°／315° 或局部放大圖。把模型擺到與原圖相同的姿勢（例如 T-pose），配對角度、相機投影和尺度，再對照同角度的全身照及頭部放大圖。用疊圖和局部放大標出問題位置，記錄角度、部位、量測值及門檻。可依問題量測五官距離、輪廓偏移、亮度差 P90 或肩臂變形。另以 Yoga2 實際站姿和動作確認使用時的外觀。
-2. **找出差異最早出現在哪一步。** 先比對原圖之間的同角度全身照與頭部放大圖，再看不同角度回投到同一視角後的結果。若原圖已有五官比例、輪廓、色澤或亮度差異，走第 3 步。若原圖一致，以同一組照片逐步核對相機對齊、網格、UV 與貼圖烘焙、骨架權重、GLB 匯出與 Three.js 載入後的結果；修正最早出現差異的步驟，並加入能重現問題的檢查。若兩邊都有問題，分別修正及驗證。
-3. **原圖有問題時，先改 checker，再修圖。** 把規則加到可單獨使用的 [`check_turnaround.py`](body3d/check_turnaround.py)，並先用未修正的照片重跑。如果原圖原本 PASS，先確認新版 checker 能在正確角度和部位報出目標問題。再修照片，用相同指令、門檻和比對條件重跑，確認該項由 FAIL 轉為 PASS，再確認其他角度及既有規則沒有新增 FAIL。保留修圖前後的數值、疊圖與檢查報告。
-4. **重新生成 GLB 並回到 Three.js 驗收。** 用修正後的 33 張照片和最新版腳本，從頭在新的輸出目錄重建（完美合成照片四個階段的成果都是好的，#28）。確認 GLB 驗證通過，再用第 1 步的相同設定輸出三視圖，重測原本失敗的部位和 KPI。涉及肩臂時，另測站姿與抬手，確認貼圖和網格在動作中也符合預期。本輪試修時若仍超出門檻，回到第 2 步繼續排查。
-
-修圖從水平主環開始，先驗證 T-pose、人物比例、相機構圖，以及全身和同角度頭部放大圖。等核心穩定後再修 30° 俯角、−20° 仰角與俯視。每次仍跑完整 33 張並記錄外圍差異。亮度驗收比較回投後共同可見的同一表面，畫面左右亮差和全圖膚色只供複核。
-
-```sh
-python body3d/check_turnaround.py ./photos-before --out report-before.png
-python body3d/check_turnaround.py ./photos-fixed --out report-after.png
-python body3d/run_all.py ./photos-fixed ./output-next --name body
-python body3d/verify_glb.py ./output-next/body_rigged.glb --expect-unlit
-```
-
-### 跑 33 張原圖的同姿勢對照
-
-在 repo 根目錄使用 Node.js 20 以上執行 [`scripts/compare_turnaround.mjs`](scripts/compare_turnaround.mjs)。腳本以 Three.js 載入無光照 GLB，使用 `cams33.json` 裡每張原圖的正交或透視相機投影。主環、俯角、仰角與頂視保留 T-pose，頭部放大圖只將手臂放下，保持頭部、軀幹及世界座標固定。圖像以軟體光柵化輸出。 有原始拍攝或生成的可重現相機設定時，優先將視角、投影、焦距或正交尺度及構圖寫入相機表。若手上只有影像，在紀錄裡標明使用的是估計校準參數。
-
-```sh
-npm install --no-save --package-lock=false three@0.180.0 sharp
-node scripts/compare_turnaround.mjs --photos ./photos \
-  --cameras ./output/work/cams33.json --model ./output/body_rigged.glb \
-  --all-views --out ./comparison
-```
-
-重建時，俯角環固定 +30°，仰角環固定 −20°。重新驗收舊版時，先從相機校準階段重建，再把新 GLB 與同一次重建的 `cams33.json` 一起用於比對。
-
-`--all-views` 輸出五組總覽圖，以及 `pairs/` 內 33 張逐角度 PNG。移除該旗標可快速輸出全身與耳部對照。提供 `--before ./previous/body_rigged.glb` 可加入修正前模型。全量比對的範例見 [Issue #19](https://github.com/WangChengYeh/Avatar/issues/19)。
-
-例如 v1220 左側面曾看到肩膀接上臂處偏灰綠。先查看同角度原圖是否已有這塊色差；如果原圖正常，就沿著 UV／烘焙貼圖、靜止 GLB 到 Three.js 站姿逐步比較，找出色差第一次出現的位置，再決定要修哪一步。
+一項一項怎麼查見[診斷樹](docs/Diagnosis-Tree.md)，道理見 [Loop engineering 的理論基礎](docs/Loop-Engineering-Theory.md)。
 
 ## 文件
 
-- [技術報告](https://wangchengyeh.github.io/Avatar/) · 每個難題一篇（目前 13 篇；第 13 篇是人、Claude、執行者怎麼說話；第 12 篇是全部檢查項目和門檻的總表）：原先的做法、遇到的問題、新的做法、結果、還沒解決的部分（原始檔在 `docs/papers/`）
-- [三方怎麼說話](docs/Communication.md) · 人、Claude、執行者之間的三條線：指令檔、雲端硬碟的訊息、控制台，各怎麼用
-- [交接清單](docs/Handoff.md) · 各 avatar 現在的狀態、還沒做完的事（每個新的 Claude session 先讀）
-- [重要檔案清單](docs/File-List.md) · 要讀哪些文件、程式入口、每一輪產生的檔案
-- [AI agent 建置說明書](docs/Agent-Setup.md) · 從 GitHub 抓下來，要準備什麼、改哪裡、怎麼啟動負責人和執行者，才能重現整套流程
-- [兩個 demo：瑜伽教練、運動選手](demo/README.md) · three.js 的 3D 空間裡，成品的 GLB 用自己的骨架做 60 秒的動作，可以連聲音一格一格錄成影片（GLB 和 mp4 不在 repo 裡）
-- [執行者 runbook](docs/Agent-Runbook.md) · ChatGPT／Gemini 反覆跑 `body3d/next_step.py`、照它說的做，只有 DONE 才停；結果用 Google Drive 連結器放到雲端硬碟 `avatar/`
-- [專案迴圈](docs/Project-Loop.md) · 三個 AI agent：Claude 維護 SOP 與程式、經 GitHub 交付與 review；ChatGPT、Gemini 照 SOP 各開發一個 avatar；處理不掉就在雲端硬碟放一則訊息給 Claude
-- [未通過時的診斷 SOP 與診斷樹](docs/Diagnosis-Tree.md) · 每一個未通過項目問到原因；多個 FAIL 時前面階段、信心高的先修；在所屬階段補檢查再修；照片叫 AI 修圖（含 R14 實例）
-- [標準作業流程（SOP）](docs/SOP.md) · 每個階段的成果（好／_FAIL）、四道關卡、PASS／WARN／FAIL 怎麼處理、交付條件
-- [流程與驗收](docs/Workflow-and-Validation.md) · 輸入規格、重跑步驟、照片與 GLB 檢查、回投 KPI
-- [Loop engineering 的理論基礎](docs/Loop-Engineering-Theory.md) · 為什麼要先改 checker、以原圖為錨、找最早出現差異的步驟；照片對不上時每個部位誰說了算
-- [發行版的品質分數](docs/Release-Quality.md) · 分數怎麼算、每一號的門檻、已經發的
-- [每一條檢查的清單](docs/Checks.md) · 由程式從 `body3d/checks.json` 產生
-- [版本與量測紀錄](CHANGELOG.md) · 重要修正、實測範圍和歷史限制
+| 想知道 | 看這裡 |
+| --- | --- |
+| 現在的狀態、還沒做完的事 | [交接清單](docs/Handoff.md) |
+| 檔案在哪裡 | [重要檔案清單](docs/File-List.md) |
+| 照片怎麼畫、怎麼重建、怎麼驗收 | [流程與驗收](docs/Workflow-and-Validation.md) |
+| 四個階段、四道關卡、交付條件 | [SOP](docs/SOP.md) |
+| 每一條檢查和門檻 | [檢查清單](docs/Checks.md) |
+| 執行者怎麼做 | [執行者 runbook](docs/Agent-Runbook.md) |
+| 發行版怎麼打分數 | [發行版的品質分數](docs/Release-Quality.md) |
+| 瑜伽教練、運動選手的 3D demo | [demo](demo/README.md) |
+| 每個難題怎麼解（13 篇技術報告） | <https://wangchengyeh.github.io/Avatar/> |
+| 每一版改了什麼 | [CHANGELOG](CHANGELOG.md) |
