@@ -289,6 +289,7 @@ def orders():
     "relink": "<any word>": once per word, a small tweak of the model (微整型: an expression, a few targets) keeps the
         photos: the dependency records of the photos are re-linked to the model and the guides of now, and nothing is
         drawn again for that change (guides.stale_photos; the person, 2026-12-07: 「微整型的時候，不重畫照片，只修正照片的依賴」)
+    "hair_set": "<any word>": once per word, the order's model.hair_fit replaces the hair tuned to the photos (decision 51)
     "hold": "<why>": the avatar waits (WAITING, asking again every few minutes) until Claude takes this away
     "through": "<any word>": once per word, a run that stopped at a gate is run again with --force to the end, into
     <version>/output_through, and its four gates are sent to Claude (the whole picture); then the work goes on"""
@@ -720,6 +721,16 @@ def front_frame(guides, P):
     return res
 
 
+def hair_from_order(state, order_):
+    """an order's "hair_set": "<word>": once per word, the hair Claude tuned and the person locked (the order's
+    model.hair_fit) replaces the hair the program tuned to the photos (state['hair_fit'], hair_tune); decision 51,
+    2026-12-07: the bun moved onto the back of the head. Without it the state's hair always won over the order"""
+    word = (order_ or {}).get('hair_set')
+    fit_ = ((order_ or {}).get('model') or {}).get('hair_fit')
+    if state is not None and word and fit_ and state.get('hair_set') != word:
+        state['hair_fit'] = dict(fit_); state['hair_set'] = word
+
+
 def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=None, avatar=None):
     """the DRAW state for version n, or None when its seven parts (階段 1.1-1.7) are drawn and measured"""
     sys.path.insert(0, HERE)
@@ -729,6 +740,7 @@ def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=Non
     face_ = (orders().get(f'{(agent or "").lower()}/{avatar}') or {}).get('face')
     if face_:
         model = dict(model or {}, face=face_)
+    hair_from_order(state, orders().get(f'{(agent or "").lower()}/{avatar}'))
     if state is not None and state.get('hair_fit'):    # the hair tuned to the photos drawn so far (hair_tune, decision 33)
         model = dict(model or {}, hair_fit_base=(model or {}).get('hair_fit'), hair_fit=state['hair_fit'])
     gdir = os.path.join(vdir(ws, n), 'guides')
@@ -1935,6 +1947,7 @@ def figure_model(order_, state):
             model['fitted'] = fitted
     if order_.get('face'):                              # the face Claude tuned on the close-ups: the guides are drawn on the model that carries it
         model['face'] = order_['face']
+    hair_from_order(state, order_)
     if state.get('hair_fit'):                           # the hair tuned to the photos drawn so far (hair_tune, decision 33)
         model['hair_fit_base'] = model.get('hair_fit'); model['hair_fit'] = state['hair_fit']
     return model or None
