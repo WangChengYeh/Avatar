@@ -48,7 +48,7 @@
 | `body3d/release.py`、`body3d/release_score.py` | 組一個發行版的資料夾；算品質分數（[Release-Quality](Release-Quality.md)） |
 | `body3d/hair_tune.py` | 模型的頭髮照畫好的照片微調（一輪的四張；放大圖之後的八張） |
 | `body3d/steps/bake33.py`、`body3d/steps/whopaints.py`、`body3d/steps/hems.py` | 上色：33 張照片貼成一張貼圖；哪一張照片可以畫哪裡；褲腳畫成一條線 |
-| `body3d/skin_tone.py`、`face_light.py`、`arm_light.py`、`hand_skin.py`、`garment_edges.py`、`steps/facealign.py`、`steps/uv_alone.py` | 上色時的修正：膚色照她的原圖、臉的光、手臂的光、手的皮膚、衣服的邊、單張放大圖的對位、貼圖不重疊 |
+| `body3d/skin_tone.py`、`face_light.py`、`arm_light.py`、`hand_skin.py`、`neck_skin.py`、`garment_edges.py`、`steps/facealign.py`、`steps/uv_alone.py` | 上色時的修正：膚色照她的原圖、臉的光、手臂的光、手的皮膚、下巴底下的皮膚、衣服的邊、單張放大圖的對位、貼圖不重疊 |
 | `body3d/facemesh.py` | 臉部特徵點只有這裡找（MediaPipe，468 點） |
 | `body3d/steps/` 其餘的檔 | 18 步重建的每一步（[流程與驗收](Workflow-and-Validation.md#18-步重建)），每個檔最上面寫它做什麼 |
 | `scripts/compare_turnaround.mjs` | 成品和 33 張照片的同姿勢對照圖（Three.js） |
