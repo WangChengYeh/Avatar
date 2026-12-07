@@ -159,7 +159,7 @@ AI 照字面做了。第 31 輪的 16 張斜角照裡，有 15 張幾乎就是�
 
 {% include figs/11-mirror.html %}
 
-{% include figs/11-synth2-guide-back.html %}
+{% include figs/11-synth3-guide-back.html %}
 
 水平一圈的 8 張，兩兩相對（0° 與 180°、45° 與 225°、90° 與 270°、135° 與 315°）。每一對只要畫好一張，另一張的輪廓就定了。現在的流程裡，這件事是畫完之後才檢查的（[第 4 篇]({{ '/papers/04-head-mirror.html' | relative_url }})：兩張側面放大圖翻過來的重合度）。
 
@@ -171,7 +171,7 @@ AI 照字面做了。第 31 輪的 16 張斜角照裡，有 15 張幾乎就是�
 
 {% include figs/11-crop.html %}
 
-{% include figs/11-synth2-guide-head.html %}
+{% include figs/11-synth3-guide-head.html %}
 
 **這三種輪廓到底準不準，可以量。** 拿完美照片（用已知的 3D 人物照規格「拍」出來的）來試：把正面照的輪廓翻過來和背面照比，把全身照的頭放大 4 倍和頭部放大圖比。再拿 Gemini 畫的照片做同樣的事：
 

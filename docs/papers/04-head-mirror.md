@@ -57,11 +57,11 @@ charts:
 
 {% include figs/04-size.html %}
 
-{% include figs/04-synth2-headsize.html %}
+{% include figs/04-synth3-headsize.html %}
 
 所以規格裡有第四圈照片：繞著頭拍 8 張放大圖，每 45° 一張，放大成全身照的 4 倍。臉的形狀和顏色主要靠這 8 張。
 
-{% include figs/04-synth2-heads.html %}
+{% include figs/04-synth3-heads.html %}
 
 麻煩在於 AI 是一張一張畫的。它畫左側面的時候，不記得右側面畫成什麼樣。8 張放大圖，可能是 8 顆「很像」的頭。
 

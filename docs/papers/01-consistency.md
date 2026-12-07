@@ -45,7 +45,7 @@ charts:
 
 規格要的 33 張，實際長這樣：
 
-{% include figs/01-synth2-33.html %}
+{% include figs/01-synth3-33.html %}
 
 相機用的是正交投影，不是一般相機的透視：
 
@@ -73,7 +73,7 @@ AI 畫每一張的時候，並不知道其他張長什麼樣。實際看到的�
 
 {% include figs/01-mirror.html %}
 
-{% include figs/01-synth2-flip.html %}
+{% include figs/01-synth3-flip.html %}
 
 其他幾件道理相同：頭部放大圖一定是全身照的 4 倍；光線固定在人身上時，同一塊皮膚從哪個角度看都一樣亮。整理起來，檢查器量七種「一致」：
 

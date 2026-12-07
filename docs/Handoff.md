@@ -65,7 +65,7 @@
 
 https://wangchengyeh.github.io/Avatar/（`docs/papers/`）。怎麼寫見[專案迴圈](Project-Loop.md#claude-的持續任務技術報告)。這一節不刪。13 篇都是新格式；合併了會改行為的 PR，同一天更新對應那一篇和這張表。
 
-範例圖只放完美照片（synth2）做的，在 `docs/assets/papers/`，檔名登記在 `tests/test_papers.py`。做圖的工具在本機 `~/Documents/Claude/tools/`（`paper_examples.py`、`carve_demo.py`、`face_demo.py`、`insert_figs.py`）。
+範例圖只放完美照片（synth3，ChatGPT avatar_001 Release 1.0 的成品渲染的）做的，在 `docs/assets/papers/`，檔名登記在 `tests/test_papers.py`。做圖的工具在本機 `~/Documents/Claude/tools/`（`paper_examples.py`、`carve_demo.py`、`face_demo.py`、`paper_guides.py`、`insert_figs.py`）。
 
 | 篇 | 題目 | 格式 | 下一步 |
 | --- | --- | --- | --- |

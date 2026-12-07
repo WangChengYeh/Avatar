@@ -155,9 +155,9 @@ charts:
 
 ### 結果
 
-在完美照片 synth2 上，貼合前後長這樣：
+在完美照片 synth3 上，貼合前後長這樣：
 
-{% include figs/08-synth2-template.html %}
+{% include figs/08-synth3-template.html %}
 
 
 {% include chart.html id="fit" %}

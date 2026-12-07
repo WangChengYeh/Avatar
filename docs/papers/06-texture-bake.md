@@ -100,7 +100,7 @@ charts:
 
 {% include figs/06-project.html %}
 
-{% include figs/06-synth2-texture.html %}
+{% include figs/06-synth3-texture.html %}
 
 照片彼此一致時，這一步沒有什麼學問：每張照片對同一點說的顏色都一樣，聽誰的都對。完美照片（用電腦從已知的模型算出來的 33 張）就是這樣，怎麼搬都乾淨。
 
