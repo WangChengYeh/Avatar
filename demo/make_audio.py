@@ -1,12 +1,13 @@
-"""Sound for the two demos, made here: music and effects are synthesized (numpy, scipy), the voice is macOS `say`
+"""Sound for the three demos, made here: music and effects are synthesized (numpy, scipy), the voice is macOS `say`
 (the person, 2026-12-02: "要適合的聲音可以一起放進去mp4?"). Nothing is downloaded.
 
-    python3 make_audio.py yoga|athlete OUT.wav
+    python3 make_audio.py yoga|athlete|fighter OUT.wav
 
 yoga: a quiet pad, a singing bowl at each change of pose, a coach calling the poses in Chinese.
 athlete: floor music at 120 bpm, the murmur of the hall, shutters, a whoosh and a gasp at each leap, a thud at each
 landing, applause after each pass, an announcer at the start and for the score.
-The times follow the two timelines in yoga_coach.js (KEYS) and athlete.js (at(...)): change them together."""
+fighter: fast drums and a pentatonic tune at 150 bpm, a blow at each hit, the moves called out.
+The times follow the timelines in yoga_coach.js (KEYS), athlete.js and fighter.js (at(...), hit(...)): change them together."""
 import os, subprocess, sys, tempfile, wave
 import numpy as np
 from scipy.signal import butter, lfilter
@@ -164,10 +165,59 @@ def athlete():
     return duck(music * 0.9 + fx, voice.mean(1), 0.45) + voice + hall
 
 
+def blow(size=1.0):
+    """a blow of a fighting game: a crack and a short low thump"""
+    n = int(0.22 * SR); t = t_(n); return (band(rng.standard_normal(n), 700, 5000) * np.exp(-t * 45) * 1.2 + np.sin(2 * np.pi * (60 + 120 * np.exp(-t * 35)) * t) * np.exp(-t * 20)) * 0.6 * min(1.6, 0.6 + 0.4 * size)
+def zither(m, dur=0.5):
+    """a plucked string, like a guzheng: bright at first, the pitch settling"""
+    n = int(dur * SR); t = t_(n); f = note(m) * (1 + 0.008 * np.exp(-t * 25)); ph = 2 * np.pi * np.cumsum(f) / SR
+    return sum(np.sin(k * ph) * np.exp(-t * (4 + 3 * k)) / k for k in range(1, 7)) * 0.5
+def gong(dur=3.0):
+    n = int(dur * SR); t = t_(n); return sum(a * np.sin(2 * np.pi * f * t + rng.uniform(0, 6)) * np.exp(-t * d) for f, a, d in ((98, 1, 1.2), (147, .7, 1.5), (211, .6, 1.8), (293, .4, 2.2), (431, .3, 3), (612, .2, 4))) * 0.4
+
+
+def fighter_hits():
+    """(second, size) of each hit, as fighter.js has them"""
+    h = [(5.95, 1), (6.3, 1), (6.65, 1), (7.25, 1.5), (10.48, 1.6), (12.38, 1.6)] + [(14.1 + i * .1, .8) for i in range(0, 26, 2)] + [(17.1, 1.8), (18.75, 1.1)]
+    h += [(23.7 + i * .19, 1) for i in range(7)] + [(27.75 + i * .5, 1.2) for i in range(4)] + [(32.9, 1), (33.25, 1), (33.65, 1.2), (34.0, 1.4), (34.6, 1.2), (34.85, 1.2), (35.1, 1.4)]
+    return h + [(40.85 + i * .0833, .9) for i in range(0, 34, 2)] + [(44.1, 1.3), (44.8, 1.4), (46.02, 3)]           # the last in slow motion: 0.12 s later on the screen
+
+
+def fighter():
+    music = np.zeros((N, 2)); fx = np.zeros((N, 2)); voice = np.zeros((N, 2))
+    beat = 60 / 150; penta = [57, 60, 62, 64, 67, 69, 72, 74, 76]; tune = [5, 6, 7, 5, 4, 5, 2, 3, 5, 7, 8, 7, 6, 5, 4, 5]; roots = [45, 45, 41, 43]
+    b = 0
+    while 4.2 + b * beat < 45.7:
+        at = 4.2 + b * beat; hush = 38.5 < at < 40.2
+        if not hush:
+            if b % 2 == 0: put(music, kick(), at, 0.6)
+            if b % 4 == 2: put(music, snare(), at, 0.45)
+            put(music, hat(), at + beat / 2, 0.28, pan=0.3); put(music, bass(roots[b // 8 % 4] - 12, beat * 0.45), at, 0.4); put(music, bass(roots[b // 8 % 4], beat * 0.45), at + beat / 2, 0.3)
+        m = tune[b % 16]
+        if not hush: put(music, zither(penta[m]), at, 0.42, pan=-0.3)
+        if b % 3 == 0 and not hush: put(music, zither(penta[max(0, m - 2)] + 12, 0.35), at + beat / 2, 0.25, pan=0.4)
+        b += 1
+    for i in range(16): put(music, zither(penta[i % 9] + 12 * (i // 9), 0.6), 0.3 + i * 0.09, 0.3, pan=0.5 - i / 16)
+    for k, m in enumerate([5, 6, 7, 8, 8, 7, 8]): put(music, zither(penta[m] + 12, 1.2), 51.2 + k * 0.4, 0.5); put(music, pad([57, 64, 69], 1.2, 0.5), 51.2 + k * 0.4, 0.12)
+    put(music, pad([57, 64, 69, 73], 5.0, 0.6), 54.0, 0.4)
+    put(fx, gong(), 3.95, 0.8); put(fx, gong(4), 46.1, 0.9)
+    for at, size in fighter_hits(): put(fx, whoosh(0.16), at - 0.1, 0.4); put(fx, blow(size), at, 0.9, pan=0.15)
+    for at in (9.95, 11.85): put(fx, whoosh(0.6), at, 1.0)
+    for k in range(10): put(fx, whoosh(0.25), 22.8 + k * 0.23, 0.7, pan=0.6 * (-1) ** k)
+    n = int(1.7 * SR); put(fx, np.sin(2 * np.pi * np.cumsum(np.linspace(120, 900, n)) / SR) * np.linspace(0, 1, n) ** 2 * 0.3, 38.5, 0.8)      # the charge
+    for at in (8.5, 20.4, 25.6, 30.4, 35.95, 51.75, 52.5, 53.25): put(fx, thud(), at, 0.5)
+    for k in range(9): put(fx, thud(), 46.9 + k * 0.17 + rng.uniform(0, .1), 0.4 * rng.uniform(.5, 1), pan=0.5)
+    for at, text, who, rate in ((3.05, 'Round one', 'Samantha', 190), (3.95, 'Fight!', 'Samantha', 190), (47.3, 'K O!', 'Samantha', 150), (51.3, 'You win!', 'Samantha', 180), (52.4, 'Perfect!', 'Samantha', 180)):
+        put(voice, say(text, who, rate), at, 0.8)
+    for at, text in ((9.6, '氣功拳！'), (11.5, '氣功拳！'), (13.8, '百裂腳！'), (22.0, '迴旋鶴腳蹴！'), (27.1, '喝！'), (34.3, '天昇腳！'), (38.7, '奧義，鳳翼扇！'), (45.5, '喝！'), (55.8, '太好了！謝謝！')):
+        put(voice, say(text, 'Meijia', 230), at, 0.85)
+    return duck(music * 0.8 + fx, voice.mean(1), 0.35) + voice
+
+
 if __name__ == '__main__':
     which, out = sys.argv[1], sys.argv[2]
-    x = {'yoga': yoga, 'athlete': athlete}[which]()
+    x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter}[which]()
     fade = int(0.4 * SR); x[:fade] *= np.linspace(0, 1, fade)[:, None]; x[-fade:] *= np.linspace(1, 0, fade)[:, None]
-    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
+    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
     f = wave.open(out, 'w'); f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR); f.writeframes((x * 32767).astype(np.int16).tobytes()); f.close()
     print(out, 'seconds', len(x) / SR, 'peak %.2f' % np.abs(x).max(), 'rms %.3f' % np.sqrt((x ** 2).mean()))
