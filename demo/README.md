@@ -2,7 +2,7 @@
 
 [返回 README](../README.md)
 
-成品的 rigged GLB 在 three.js 的 3D 空間裡，用它自己的骨架做 60 秒的動作，可以連聲音錄成影片。五個 demo：
+成品的 rigged GLB 在 three.js 的 3D 空間裡，用它自己的骨架做 60 秒的動作，可以連聲音錄成影片。九個 demo：
 
 | demo | 頁面 | 程式 | 內容 |
 | --- | --- | --- | --- |
@@ -13,6 +13,7 @@
 | 冰雪魔法 demo | `ice.html` | `ice.js` | 極光下的雪山：掌心的雪花、天上的大雪花、腳下結冰、冰晶和冰宮長出來、衣服變成冰的禮服和披風；聲音是風、鐘琴和弦樂。人說的：「像冰雪奇緣elsa展現神奇的魔力」：場景、動作、音樂都是自己寫的，沒有用電影的角色名、圖或歌。禮服只在這一頁的材質裡，GLB 沒有改 |
 | 精靈弓手 demo | `archer.html` | `archer.js` | 月光下的森林：扮成精靈弓手，拉弓的兩隻手照弓和弦的位置算；連箭、扇射、大招打影子妖怪和魔王；聲音是弦樂、鼓、弓弦和招式名。人說的：「扮演傳說對決裡的特爾安納斯」：造型、場景、技能名和聲音都是自己做的，沒有用遊戲的素材 |
 | 看房 demo | `house.html` | `house.js` | 一棟有家具、庭院和泳池的現代平房（程式建的）：avatar 走進去，用中文介紹客廳、廚房、主臥、浴室；嘴照聲音大小開合，有字幕和小地圖。人說的：「可以有個房子的3d 模型，然後avatar 可以去介紹房子」 |
+| 沙灘排球 demo | `beach.html` | `beach.js` | 海邊的球場：avatar 換上運動款比基尼（只畫在這一頁的材質裡），和自己的分身打三球；球照重力飛，每次擊球都打在手上；決勝球慢動作，夕陽收尾。人說的：「幫我換比基尼衣服到海邊打排球」 |
 | KTV demo | `ktv.html` | `ktv.js` | 夜景和玫瑰的舞台：拿麥克風唱歌，嘴跟著字開合，歌詞逐字變色。歌（譜和詞）放在 `assets/ktv/song.json`，歌聲放在 `assets/ktv/voice.s16`（60 秒、44.1 kHz、單聲道、16 位元；在本機用歌聲模型 espnet/opencpop_visinger2 唱出來），都不進 GitHub，沒有這個檔就不能開，所以 `release.py` 不錄這一支。格式：`title`、`credit`、`bpm`、`lines`，每一句有 `start`（第幾拍）和 `notes`，每個字是 `[字, [[音（MIDI）, 幾拍]…], 母音 a/e/i/o/u, 合成時唸的字（可省略）]`。自己有權利用的音檔和歌詞檔：`ktv.html?lrc=assets/ktv/song.lrc&audio=assets/ktv/song.mp3`。嘴只在這一頁的材質裡動，GLB 沒有改 |
 
 `index.html` 是 demo 的入口。
@@ -56,6 +57,7 @@ three.js 0.170 是頁面執行時從 jsdelivr 載入的，要連網。網址加 
     python3 demo/make_audio.py ice demo/audio/ice.wav
     python3 demo/make_audio.py archer demo/audio/archer.wav
     python3 demo/make_audio.py house demo/audio/house.wav
+    python3 demo/make_audio.py beach demo/audio/beach.wav
     python3 demo/make_audio.py ktv demo/audio/ktv.wav
 
 ## 合成 mp4（60 秒、1280×720、30 fps）

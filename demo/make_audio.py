@@ -1,7 +1,7 @@
-"""Sound for the seven demos, made here: music and effects are synthesized (numpy, scipy), the voice is macOS `say`
+"""Sound for the eight demos, made here: music and effects are synthesized (numpy, scipy), the voice is macOS `say`
 (the person, 2026-12-02: "要適合的聲音可以一起放進去mp4?"). Nothing is downloaded.
 
-    python3 make_audio.py yoga|athlete|fighter|ice|archer|house|ktv OUT.wav
+    python3 make_audio.py yoga|athlete|fighter|ice|archer|house|beach|ktv OUT.wav
 
 yoga: a quiet pad, a singing bowl at each change of pose, a coach calling the poses in Chinese.
 athlete: floor music at 120 bpm, the murmur of the hall, shutters, a whoosh and a gasp at each leap, a thud at each
@@ -10,8 +10,9 @@ fighter: fast drums and a pentatonic tune at 150 bpm, a blow at each hit, the mo
 ice: wind, a celesta tune over strings that swells when the palace rises, chimes and cracks at each spell.
 archer: a minor-key march, the bow's creak and twang and each hit, the skills called out.
 house: an easy tune, footsteps, birds, and the guide speaking.
+beach: a plucked tune, surf and gulls, a pop at each touch of the ball, the whistle, a commentator.
 ktv: a song given as notes in assets/ktv/song.json (not in the repository), a small dance band; the singing is assets/ktv/voice.s16 (neither is in the repository).
-The times follow the timelines in yoga_coach.js (KEYS), athlete.js, fighter.js, ice.js, archer.js (at(...), hit(...)) and house.js (SAYS): change them together."""
+The times follow the timelines in yoga_coach.js (KEYS), athlete.js, fighter.js, ice.js, archer.js (at(...), hit(...)) , house.js (SAYS) and beach.js (RALLY): change them together."""
 import os, subprocess, sys, tempfile, wave
 import numpy as np
 from scipy.signal import butter, lfilter
@@ -408,10 +409,50 @@ def house():
     return duck(music + fx, voice.mean(1), 0.5) + voice
 
 
+def beach():
+    """Beach volleyball: a sunny plucked tune over a light beat, the surf, gulls, a pop at each touch, sand, the umpire's whistle, the commentator (the times follow RALLY, SL and POINTS in beach.js)."""
+    music = np.zeros((N, 2)); fx = np.zeros((N, 2)); voice = np.zeros((N, 2)); beat = 60 / 116; bar = 4 * beat
+    prog = [[60, 64, 67, 72], [57, 60, 64, 69], [53, 57, 60, 65], [55, 59, 62, 67]]; tune = [[76, 79, 81, 79, 76], [72, 76, 79, 76, 72], [77, 76, 72, 69, 72], [74, 79, 77, 74, 71]]      # C Am F G
+    b = 0
+    while b * bar < SECONDS - bar:
+        at = b * bar; ch = prog[b % 4]; slow = 45.0 < at < 47.6
+        if not slow:
+            for k, (o, up) in enumerate(((0, 0), (1, 0), (1.5, 1), (2.5, 1), (3, 0), (3.5, 1))):                 # a strummed ukulele
+                for j, m in enumerate(ch[::-1] if up else ch): put(music, pluck(m + 12, .28), at + o * beat + j * .012, 0.10, pan=.3)
+            put(music, bass(ch[0] - 24, beat * .9), at, 0.30); put(music, bass(ch[0] - 24, beat * .4), at + 1.5 * beat, 0.22); put(music, bass(ch[0] - 17, beat * .9), at + 2.5 * beat, 0.22)
+            for k in range(4):
+                put(music, hat(), at + (k + .5) * beat, 0.14, pan=.25)
+                if k % 2: put(music, snare(), at + k * beat, 0.16)
+                else: put(music, kick(), at + k * beat, 0.34)
+            if b % 8 >= 2:
+                for k, m in enumerate(tune[b % 4]): put(music, celesta(m, .9), at + (0, .75, 1.5, 2.5, 3.25)[k] * beat, 0.20, pan=-.3)
+        else: put(music, strings([m for m in ch[1:]], bar + .3), at, 0.25)
+        b += 1
+    put(music, strings([60, 64, 67, 72], 3.0), b * bar, 0.25)
+    t = t_(N); swell = .35 + .65 * (.5 + .5 * np.sin(2 * np.pi * .11 * t)) ** 2; surf = low(rng.standard_normal(N), 900) * swell + band(rng.standard_normal(N), 1500, 6000) * .25 * swell ** 3; put(fx, surf, 0, 0.10, -.2)
+    for at in (1.2, 5.5, 19.0, 35.4, 53.5):                                                                    # gulls
+        for q in range(3):
+            n = int(.28 * SR); u = t_(n) / .28; put(fx, (np.sin(2 * np.pi * np.cumsum(1500 - 500 * u + 120 * np.sin(u * 60)) / SR) + .4 * np.sin(4 * np.pi * np.cumsum(1500 - 500 * u) / SR)) * np.hanning(n), at + q * .36, 0.05, .5)
+    def pop(hard):
+        n = int(.16 * SR); u = t_(n); return np.sin(2 * np.pi * (170 + 160 * np.exp(-u * 50)) * u) * np.exp(-u * 30) + (.9 if hard else .25) * band(rng.standard_normal(n), 900, 5000) * np.exp(-u * (45 if hard else 90))
+    def sand(d=.35): n = int(d * SR); return band(rng.standard_normal(n), 400, 3500) * np.exp(-t_(n) * 11)
+    def vid(s): return s if s < 45.35 else 45.35 + (s - 45.35) / .3 if s < 46.25 else s + 2.1
+    hard = (9, 12.75, 15.95, 22.5, 26.3, 29.6, 38.6, 46.0); soft = (10.35, 11.55, 13.4, 14.75, 23.85, 25.1, 26.95, 28.4, 30.25, 31.6, 32.8, 39.95, 41.15, 42.35, 43, 44.6)
+    for s in hard: put(fx, pop(True), vid(s), 1.15 if s != 46.0 else 1.7)
+    for s in soft: put(fx, pop(s == 42.35), vid(s), 0.7 if s != 42.35 else 1.1)
+    for s in (16.5, 33.65, 46.55, 27.0, 43.0): put(fx, sand(), vid(s), 0.6); put(fx, thud(), vid(s), 0.25)
+    put(fx, whoosh(2.0), 45.3, 0.9)
+    for s, d in ((8.0, .5), (16.7, .6), (21.4, .5), (33.9, .6), (37.4, .5), (48.8, 1.1)):                     # the whistle
+        n = int(d * SR); u = t_(n); put(fx, np.sin(2 * np.pi * 2900 * u + 3 * np.sin(2 * np.pi * 38 * u)) * env(n, .02, .06), s, 0.12)
+    for s, d in ((16.8, 2.6), (33.9, 2.4), (48.8, 4.5)): put(fx, applause(d), s, 0.5)
+    for at, text in ((2.0, '陽光、沙灘、排球！'), (17.6, '漂亮的扣球！一比零！'), (34.6, '輕輕一吊，得分！二比零！'), (43.3, '救到了！'), (49.6, '得分！比賽結束，三比零！')): put(voice, say(text, 'Meijia', 205), at, 0.95)
+    return duck(music + fx, voice.mean(1), 0.55) + voice
+
+
 if __name__ == '__main__':
     which, out = sys.argv[1], sys.argv[2]
-    x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter, 'ice': ice, 'archer': archer, 'house': house, 'ktv': ktv}[which]()
+    x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter, 'ice': ice, 'archer': archer, 'house': house, 'beach': beach, 'ktv': ktv}[which]()
     fade = int(0.4 * SR); x[:fade] *= np.linspace(0, 1, fade)[:, None]; x[-fade:] *= np.linspace(1, 0, fade)[:, None]
-    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85, 'ice': 0.8, 'archer': 0.85, 'house': 0.8, 'ktv': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
+    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85, 'ice': 0.8, 'archer': 0.85, 'house': 0.8, 'beach': 0.85, 'ktv': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
     f = wave.open(out, 'w'); f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR); f.writeframes((x * 32767).astype(np.int16).tobytes()); f.close()
     print(out, 'seconds', len(x) / SR, 'peak %.2f' % np.abs(x).max(), 'rms %.3f' % np.sqrt((x ** 2).mean()))
