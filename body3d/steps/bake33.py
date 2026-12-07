@@ -138,6 +138,9 @@ def smoothstep(lo, hi, values):
     return f * f * (3 - 2 * f)
 
 
+EAR_OWN = 50.0               # the side close-up on the ears: no second ear beside it from the diagonals
+
+
 def shoulder_front_weight(points, normal_z):
     lateral, height = np.abs(points[:, 0]), points[:, 1]
     return (smoothstep(0.065, 0.11, lateral) *
@@ -348,6 +351,14 @@ del HEADS
 json.dump({n: round(float(g[0]), 4) for n, g in sorted(GAIN.items())}, open(os.path.join(D, 'colour_gain.json'), 'w'), indent=1)
 json.dump({n: round(v, 4) for n, v in sorted(SIDE.items())}, open(os.path.join(D, 'colour_side.json'), 'w'), indent=1)
 
+EARS = None
+try:
+    _c0 = cams['head_000deg']; _fl = np.load(os.path.join(D, 'face_lm33.npy'))
+    _hy = lambda i: float((_c0['cv'] - _fl[i, 1]) / _c0['s'])
+    EARS = (float(json.load(open(os.path.join(D, 'headfuse.json')))['ear_z_mm']) / 1000, _hy(152), _hy(9))
+except (OSError, KeyError, IndexError, TypeError, ValueError):
+    pass                              # no template head: no ear to tell
+ear_hid = np.zeros(len(X), np.float32)      # on the ears, out of the side close-up's sight: the diagonals paint another ear there
 acc = np.zeros((len(X), 3), np.float32); wsum = np.zeros(len(X)); wconf = np.zeros(len(X), np.float32)
 # the tilted rings and the top view are blended on their own and only fill in what the level ring cannot see
 acc_t = np.zeros((len(X), 3), np.float32); wsum_t = np.zeros(len(X)); level_best = np.zeros(len(X), np.float32)
@@ -424,6 +435,10 @@ for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])
                 allowed = allowed & ~((trunk[sl] if kind != 'main' else chest[sl]) & ~arm[sl])
             w = w * allowed
         headw = np.clip((Xc[:, 1] - 1.36) / 0.05, 0, 1)
+        if EARS and n in ('head_090deg', 'head_270deg'):
+            ez_ = whopaints.ear_zone(Xc, *EARS, 1 if n == 'head_090deg' else -1); own_ = smoothstep(0.05, 0.30, ndot) * vis * inb * edf
+            w = w + EAR_OWN * ez_ * own_
+            ear_hid[sl] = np.maximum(ear_hid[sl], (smoothstep(0.2, 0.6, ez_) * (1 - own_)).astype(np.float32))
         if kind == 'head':
             w *= headw                                # close-ups only on the head / upper neck
             if fm is not None:
@@ -483,6 +498,7 @@ if OWN_I:
     print('frontal close-up owns %d texels (share > 0.5: %d)' % (len(oi), int((ow > 0.5).sum())), flush=True)
     del OWN_I, OWN_W, OWN_C, oi, ow, oc
 conf = (np.clip(wconf / 0.15, 0, 1) * (wsum > 1e-30)).astype(np.float32); del wconf
+conf *= 1 - ear_hid                   # behind the ear: the colour of what lies around it
 # seen by several photos, and by every one of them at a glancing angle, is not seen: the underside of the jaw, turned
 # to the floor, got the chin and the lower lip of the close-ups smeared across it (ChatGPT avatar_001 v109: the ragged
 # reddish line under her chin; the user, 2026-12-02: "脖子破碎"). Such texels take the colour of what lies around them

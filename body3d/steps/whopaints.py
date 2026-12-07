@@ -50,3 +50,11 @@ def arm_shadow(marks, radius_cells):
     radius_cells"""
     r = max(1, int(round(radius_cells)))
     return cv2.dilate(np.asarray(marks, np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))) > 0
+
+
+def ear_zone(points, ear_z, chin, brow, sx):
+    """1 on and round the ear on side sx (+1 her left), fading out over the hair and the cheek: ear_z where the ears are front to
+    back, chin and brow heights (m)"""
+    return (smoothstep(ear_z - 0.080, ear_z - 0.035, points[:, 2]) * (1 - smoothstep(ear_z + 0.015, ear_z + 0.040, points[:, 2]))
+            * smoothstep(chin, chin + 0.035, points[:, 1]) * (1 - smoothstep(brow, brow + 0.045, points[:, 1]))
+            * smoothstep(0.035, 0.045, sx * points[:, 0])) ** 3
