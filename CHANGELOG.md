@@ -4,6 +4,14 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 看房 demo（body3d 2.66.140，2026-12-07）
+
+`demo/house.html`，60 秒。`release.py` 多錄一支 `house_demo.mp4`。
+
+## KTV 的歌聲換成歌聲模型（2026-12-07）
+
+人說原本的「不是人的聲音……像是風琴」。歌聲改用 espnet/opencpop_visinger2 唱（降 3 個半音，再校音準），98 個音有 91 個在 50 音分以內。
+
 ## 精靈弓手 demo（body3d 2.66.139，2026-12-07）
 
 `demo/archer.html`，60 秒。`release.py` 多錄一支 `archer_demo.mp4`。
