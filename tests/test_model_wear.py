@@ -526,6 +526,15 @@ def test_a_close_up_whose_face_is_off_the_models_outline_is_drawn_again(dressed,
     ref = g.head_reference(P, 90)[1]; moved = np.zeros_like(ref); moved[:, :-k] = ref[:, k:]      # the face 8 mm to the left
     far = g.face_outline(P, 90, moved)[0]; near = g.face_outline(P, 90, moved, around=(-8.0, 0.0))[0]
     assert far > 3.5 and near < 1.5, (far, near)
+    # and where its base (the model's head fitted onto that photo's) has it (v200 head_315deg: the base 9.5 mm off)
+    keep = g.model_head; pic = keep(P, 90); d = int(round(0.0095 * px)); base = np.full_like(pic, 255); base[:, :-d] = pic[:, d:]
+    moved = cv2.cvtColor(base, cv2.COLOR_BGR2GRAY) < 245
+    before = g.face_item('head_090deg', P, 90, moved)['value']
+    g.model_head = lambda *_: base
+    try:
+        assert g.face_item('head_090deg', P, 90, moved)['value'] < 1.5 < before
+    finally:
+        g.model_head = keep
     assert "face_dots(im, P, int(n[5:8])" in open(g.__file__, encoding='utf-8').read()     # every close-up's guide
     cv2.imwrite(str(photos / 'head_090deg.jpg'), g.head_reference(P, 90)[0], [cv2.IMWRITE_JPEG_QUALITY, 96]); P = g.Photos(str(photos))
     assert not [r for r in g.check_head(P, 90) if r['item'] == '臉的輪廓（對模型）']      # only a figure drawn on the model (stance)
