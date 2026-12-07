@@ -1182,10 +1182,6 @@ def test_from_four_photos_on_the_diagonals_are_drawn_on_the_photos_laid_on_the_m
     assert '交給生圖工具的話（一字不改' in said and '成品上不可以留下任何灰色、接縫或模型的表面' in said and '怎麼照底圖畫：' in said
     # the tool drew the tilted photos darker than the level ones and put an earbud on her (2026-12-01)
     assert '不要畫暗' in said and 'do not darken' in said and '不要加任何配件' in said and 'Do not add any accessory' in said
-    # the person, 2026-12-06: 「所以就是修45 / 315 全身要露牙，還有放大4倍照」: the front photos smile with their teeth,
-    # 45° and 315° were drawn with a closed mouth, and the one face of the GLB is painted from both
-    assert '露齒的微笑' in said and 'a smile showing the upper teeth' in said
-    assert said.count('smile') == said.count(g.SMILE[1]) and said.count('露齒') == said.count(g.SMILE[0])     # one wording
     guide = cv2.imread(os.path.join(str(tmp_path / 'guides'), g.FULL[45] + '_guide.png'))
     hers = np.abs(guide.astype(int) - (90, 110, 150)).sum(2) < 40          # the colour the four 'photos' were painted in
     assert hers.sum() > 20000                                             # a figure in her colours, not lines on white
@@ -1487,6 +1483,23 @@ def test_a_front_photo_set_aside_is_packed_as_a_fail(tmp_path):
     assert names == ['README.md', 'input_1_01_000deg_front_tool.png', 'output_01_000deg_front.jpg']
     assert '模板的五官 | 49.6 mm | 9' in readme and '站姿' not in readme and 'Lines: only image 1' in readme and '05_180' not in readme
     assert g.record_front_fail(str(gd), str(front), 'abc123', rows) is None          # once
+
+
+def test_every_photo_is_told_who_the_person_is_in_the_words_of_the_models_settings(monkeypatch):
+    """the person, 2026-12-07: 「所有的出圖input text 就要有一段人的描述，這個描述把它寫在模型的setting，下一個人可能沒有露牙齒，
+    就改這個」. The words come from model.person alone, in all 33 texts, and other words are no other model"""
+    monkeypatch.setattr(g, 'PERSON', g.PERSON_PLAIN)
+    images = dict(images=[('Base a', 'the model'), ('b', 'c')])
+    text = lambda n: g.tool_words(n, '畫。', [('底圖 a', '模型（戴著頭髮）'), ('b', 'c')], en=images)
+    for who in (dict(zh='閉著嘴的短髮男人。', en='a short-haired man, mouth closed.'), dict(zh='露齒微笑的女人。', en='a woman, smiling.')):
+        g.the_model(dict(person=who))
+        for n in g.ALL:
+            assert '\n1. 人：' + who['zh'] in text(n) and '\n1. The person: ' + who['en'] + ' The person stands' in text(n)
+            assert 'teeth' not in text(n) and ('露齒' in text(n)) == ('露齒' in who['zh'])
+    g.the_model(None)
+    assert g.PERSON_PLAIN['zh'] in text(g.FULL[0])
+    orders = json.load(open(os.path.join(os.path.dirname(g.__file__), 'orders.json'), encoding='utf-8'))
+    assert all(o['model']['person'][k] for o in orders.values() if isinstance(o, dict) and o.get('model') for k in ('zh', 'en'))
 
 
 def test_the_words_hold_the_lines_to_the_model_picture_alone():

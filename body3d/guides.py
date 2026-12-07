@@ -1873,9 +1873,11 @@ def guide_tilted(P, name, L, hull):
     return im, 'bound'
 
 
-# the expression, one sentence for every photo and every image handed with it (the person, 2026-12-07: 「這種描述應該全部的
-# input text 同一？露齒的笑」). It names no other photo: "as in the front photo" left the closed mouth of a handed photo to choose
-SMILE = ('露齒的微笑，看得到上排牙齒；33 張照片都是同一個表情。', 'a smile showing the upper teeth, the same in all 33 photos.')
+# who is drawn, the same words in every photo's text: her order's model.person, {'zh', 'en'}: face, hair, clothes and
+# expression (the person, 2026-12-07: 「所有的出圖input text 就要有一段人的描述，這個描述把它寫在模型的setting，下一個人可能沒有露
+# 牙齒，就改這個」). the_model sets it; nothing here describes one figure
+PERSON_PLAIN = dict(zh='照片裡的這個人；33 張照片都是同一個人、同一個表情。', en='the person in the photos given; the same person with the same expression in all 33 photos.')
+PERSON = PERSON_PLAIN
 SAY = {
     'curves': '衣服的輪廓用一排很小的紅點標出來（比青色的點密）。這些點是這個人物模型上固定的一組 3D 點，從正面、背面、左側面、右側面的衣服圖找出來的：衣服貼著皮膚的邊上有點，衣服外面只有背景的地方沒有點。每一張輪廓圖都是同一組點從這個角度看。衣服的邊要通過這些點。',
     'model_outline': '青色的一排小點是模型從這個角度看的輪廓：身體的外形照它。',
@@ -2002,23 +2004,22 @@ SAY = {
     # {camera}: this photo's camera, from scene_words
     'plain': '**場景（把這一段也交給生圖工具，一字不改）：**\n\n'
              '這是同一個攝影棚裡拍的 33 張照片中的一張。棚裡的東西都不動，只有相機換位置：\n\n'
-             '1. 人：站在棚正中央的轉軸上，T 字站姿（雙臂向兩側平舉），整組照片都不動。\n'
+             '1. 人：{person}站在棚正中央的轉軸上，T 字站姿（雙臂向兩側平舉），整組照片都不動。\n'
              '2. 光：棚的四面、上方和地面都是固定不動的柔光，從每個方向均勻地照。沒有哪一邊比較亮，沒有高光，沒有投下來的影子；'
              '只有凹進去的地方（下巴下面、腋下、衣服的皺褶）自然地稍微暗一點。同一塊皮膚、同一件衣服，從哪個方向拍亮度都一樣。'
              '畫面裡看不到燈。\n'
              '3. 亮度：{bright}\n'
              '4. 相機：在離人固定距離的圓上繞著人走，遠到沒有透視變形（正交投影）。動的只有相機，光不跟著相機轉。\n'
              '5. 這一張：{camera}\n'
-             '6. 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾；耳朵上什麼都沒有。\n'
-             '7. 表情：' + SMILE[0] + '\n\n'
-             '（One of 33 photos of the same studio shoot. Nothing in the studio moves except the camera. The person stands '
+             '6. 不要加任何配件：沒有耳機、耳環、項鍊、手錶、髮飾；耳朵上什麼都沒有。\n\n'
+             '（One of 33 photos of the same studio shoot. Nothing in the studio moves except the camera. The person: {person_en} The person stands '
              'still in a T-pose on the turntable axis at the centre. The studio walls, ceiling and floor are fixed soft '
              'lights, lighting evenly from every direction: no side brighter than the other, no highlights, no cast '
              'shadows, only recesses (under the chin, armpits, folds) naturally a little darker; the same skin and '
              'clothing brightness from every direction; no lamp in the picture. Brightness: {bright_en} The camera '
              'circles the person at a fixed distance, orthographic, no perspective; the light does not follow the '
              'camera. This photo: {camera_en} Do not add any accessory: no earbuds, earrings, necklace, watch or hair '
-             'ornament; nothing on the ears. Expression: ' + SMILE[1] + '）',
+             'ornament; nothing on the ears.）',
     # the brightness as numbers (the user, 2026-12-02: "亮度要定義！"): "medium, soft" is not a definition. The front
     # photo has nothing to be compared with, so it is told the ends of the scale and the two halves; every later photo
     # is told the front photo is the measure, by the number the program checks it with (gate1.BALANCE_FAIL, 25 / 255)
@@ -2218,8 +2219,8 @@ def scene_en(n):
     showed cut off on the person's screen: 「英文的部分不完整，中文的部分卻完整了」)"""
     w = scene_words(n)
     w = w[w.rfind('（') + 1:w.rfind('）')].strip()
-    for i, k in enumerate(('The person stands', 'The studio walls', 'Brightness:', 'The camera circles', 'This photo:',
-                           'Do not add any accessory', 'Expression:'), 1):
+    for i, k in enumerate(('The person:', 'The studio walls', 'Brightness:', 'The camera circles', 'This photo:',
+                           'Do not add any accessory'), 1):
         w = w.replace(' ' + k, f'\n\n{i}. ' + k if i == 1 else f'\n{i}. ' + k, 1)
     return w
 
@@ -2241,10 +2242,10 @@ LINES_EN = ('Lines: only image 1 (the model picture) sets the lines. The outline
 LINES_FIRST = ('它決定線條：人物、頭、頭髮和髮髻的外輪廓、衣服的邊都和它 100% 一樣，一條線都不差：不畫小、不畫大、不移動。',
                'It sets the lines: the outline of the person, of the head, the hair and the bun, and the edges of the clothes '
                'match it 100 %, line for line: not smaller, not larger, not moved.')
-LINES_OTHER = ('它不決定任何線條和形狀：只拿它的臉、膚色、髮色和髮絲、衣服的顏色和布料；它的頭髮、髮髻、身體或衣服的形狀、大小、位置和第一張不一樣時，照第一張。它的嘴不照：表情是' + SMILE[0],
+LINES_OTHER = ('它不決定任何線條和形狀：只拿它的臉、膚色、髮色和髮絲、衣服的顏色和布料；它的頭髮、髮髻、身體或衣服的形狀、大小、位置和第一張不一樣時，照第一張。它的表情也不照：表情照場景第 1 條對人的描述。',
                'It sets no line and no shape: take from it only the face, skin, hair colour and strands, and the colour and '
                'fabric of the clothes; where its hair, bun, body or clothes have another shape, size or place than the first '
-               'image, follow the first image. Not its mouth; the expression: ' + SMILE[1])
+               'image, follow the first image. Not its expression either: that is the one described in item 1 of the scene.')
 
 
 def model_first(images):
@@ -2383,7 +2384,7 @@ def scene_words(n):
                        'towards the camera and both arms are seen at an angle, shorter than in the front photo (fingertip to '
                        "fingertip about 70 % of the front photo's); the outline of the body as in the base image.")
     bz, be = SAY['bright_first'] if n == FULL[0] else SAY['bright_next']
-    return SAY['plain'].format(camera=zh, camera_en=en, bright=bz, bright_en=be)
+    return SAY['plain'].format(camera=zh, camera_en=en, bright=bz, bright_en=be, person=PERSON['zh'], person_en=PERSON['en'])
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -2630,10 +2631,12 @@ def the_model(build=None, cache=None, front=None):
     once in `cache`), or, for a figure whose model follows its front photo ({'follow': True} in the build), the model
     fitted to that photo once it was made (model_build.fit, by next_step when the photo is released). Returns its
     record ({'build', 'measured', ..., 'fitted_to' when it is the fitted one}) or None when it cannot be had"""
+    global PERSON
+    build = dict(build or {}); person = build.pop('person', None); PERSON = person or PERSON_PLAIN   # words, not shape
     try:
         import model_build
         import shape_guide
-        build = dict(build or {}); follow = bool(build.pop('follow', False)); fitted = build.pop('fitted', None)
+        follow = bool(build.pop('follow', False)); fitted = build.pop('fitted', None)
         face = build.pop('face', None)                  # a tuned face laid over the model (model_build.with_face)
         import model_wear
         wear = model_wear.worn(build)                  # what her model wears: names, beside cup, kg and cm
@@ -2665,7 +2668,7 @@ def the_model(build=None, cache=None, front=None):
                 model_wear.load(k, n)                  # a name that is not in the repository: no model, said by whoever asked
             shape_guide.use_model(npz, place=place, wear=wear, colours=tint, hair_fit=hair_fit)
         return dict(record, build=dict(record.get('build') or {}, **wear, **({'colours': shown} if shown else {}),
-                                       **({'hair_fit': hair_fit} if hair_fit else {}), **({'skin': skin} if skin else {}))) if wear else record
+                                       **({'hair_fit': hair_fit} if hair_fit else {}), **({'skin': skin} if skin else {}), **({'person': person} if person else {}))) if wear else record
     except Exception:
         return None
 
@@ -2795,14 +2798,15 @@ def status(photos, log=None, stance=False, model=None, cache=None, released=(), 
     # make those photos "drawn on another model": the fingerprint is the model with the order's hair. A record written
     # with the tuned hair in it is taken too (ChatGPT avatar_001 v160, 2026-12-06: its released back photo was sent back
     # as 「前面的照片改了」 right after the hair was tuned to it)
-    base_ = {k: v for k, v in (model or {}).items() if k != 'hair_fit_base'}
+    model_ = {k: v for k, v in (model or {}).items() if k != 'person'}    # other words about her are no other model
+    base_ = {k: v for k, v in model_.items() if k != 'hair_fit_base'}
     if model and 'hair_fit_base' in model:
         if model['hair_fit_base'] is None:
             base_.pop('hair_fit', None)
         else:
             base_['hair_fit'] = model['hair_fit_base']
     model_key = key_(base_)
-    model_keys = {model_key, key_({k: v for k, v in (model or {}).items() if k != 'hair_fit_base'})}
+    model_keys = {model_key, key_({k: v for k, v in model_.items() if k != 'hair_fit_base'})}
     deps = log.setdefault(DEPENDS, {}) if depend else {}
     import tempfile
     _ctxs, _work = {}, []                              # one shape and one set of lines a stage, made when first needed
