@@ -292,6 +292,7 @@ def arm_widths_to(X, tris, cams, photos, height, most=0.15, rounds=2):
         sg = s if round(c['phi']) % 360 == 0 else -s
         col = np.clip(np.round(c['cu'] + sg * c['s'] * at).astype(int), 0, mask.shape[1] - 1)
         return np.array([run(mask[:, j]) for j in col])
+    g = np.ones(1)
     for _ in range(rounds):
         own = {}
         for n, c in level:
