@@ -458,7 +458,10 @@ for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])
         best_nd[sl] = np.maximum(best_nd[sl], (np.clip(ndot, 0, 1) * vis * inb * (edf > 0) * ((headw > 0) if kind == 'head' else (headw < 1))
                                                * (allowed if end_on else 1)).astype(np.float32))
         w = np.where(NEAR[sl], w ** garment_edges.EDGE_SHARP, w)
-        sel = np.nonzero(w > 1e-12)[0]
+        # a weight that brings no colour may not count either: 1e-12 was the floor for the colour alone, and a texel every
+        # photo sees at a glance came out black (ChatGPT avatar_001 Release 0.7: specks on the strap and the bun)
+        w = np.where(w > 1e-30, w, 0.0)
+        sel = np.nonzero(w > 0)[0]
         if len(sel):
             (acc_t if fills else acc)[a0 + sel] += (w[sel, None] * remap(img, col[sel], row[sel]) * gain[sel]).astype(np.float32)
         (wsum_t if fills else wsum)[sl] += w
@@ -547,6 +550,7 @@ for it in range(300):
 fill = vc[inv]
 final = conf[:, None] * colr + (1 - conf[:, None]) * fill
 
+garment_edges.clean(D, X, final, tg, conf)         # the edges of the top as one line (2.66.115)
 import hems
 hems.even(X, final)                  # the hem of a garment on a lower leg as one line (2.51.0)
 

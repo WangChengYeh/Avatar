@@ -34,6 +34,11 @@ import camera
 
 VS = 0.0025            # voxel, m
 HAIR_GAP = 0.010       # m: half the widest gap between the model's bun and her head that is filled (bridged)
+EAR_OUT = 0.014        # m: the template's ears are moved out to the photos' width by this much at most (ears_out)
+EAR_IN = 0.022         # m: how far inside the rim of the ear that move dies out
+FOLD_WIDE = 0.028      # m: folds round the mouth narrower than this are filled (mouth_filled)
+LIPS = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185]      # MediaPipe's outer lip line
+FOLD_MAX = 0.008       # m: by this much at most
 FADE = (0.03, 0.08)    # the landmark warp is whole up to 3 cm from the nearest landmark and gone at 8 cm
 SKIN_Y, SKIN_CR = 105, (135, 180)      # luma and red-difference of skin in the close-ups (YCrCb)
 HAIR_VOTE = 120        # neighbours on the carved surface that vote on hair or skin (about 9 mm around a point)
@@ -319,6 +324,90 @@ def bridged(new, where, reach=HAIR_GAP):
     return new | (closed[p:-p, p:-p, p:-p] & where)
 
 
+def ears_out(T, carved, chin_y, brow_y):
+    """the template's ears moved out to the photos' width, in place; {mm moved left, right}. Seen from the front the
+    sides of the head between brow and upper lip end in the ears, and the carved head has their width. ChatGPT avatar_001
+    Release 0.7: the model's ears drew in toward the lobe, 8-13 mm a side short, and the hair above hung past them
+    (it read as hair too wide). Only outward, at most EAR_OUT, whole at the rim of the ear and nothing EAR_IN inside it"""
+    V = np.asarray(T.vertices).copy(); C = np.asarray(carved.vertices); used = np.unique(T.faces)
+    ys = np.arange(chin_y + 0.5 * (brow_y - chin_y), brow_y - 0.005, 0.004); out = {}
+    for side, name in ((-1, 'left'), (1, 'right')):
+        wide = lambda P: np.array([(side * P[np.abs(P[:, 1] - y) < 0.005, 0]).max(initial=-1.0) for y in ys])
+        skin, seen = wide(V[used]), wide(C); ok = (skin > 0) & (seen > 0)
+        if ok.sum() < 5:
+            continue
+        # one straight tilt, so the ear keeps its shape: pushed height by height it came apart
+        gap = np.clip(np.polyval(np.polyfit(ys[ok], np.clip(seen - skin, 0, EAR_OUT)[ok], 1), ys), 0, EAR_OUT)
+        rim = np.interp(V[:, 1], ys, skin); w = np.clip(1 - (rim - side * V[:, 0]) / EAR_IN, 0, 1)
+        top = used[(V[used, 1] > ys[len(ys) // 2]) & (V[used, 1] < ys[-1])]             # the ear is the widest there
+        ze = float(np.median(V[top[np.argsort(-side * V[top, 0])[:30]], 2]))
+        w = w * np.clip((0.028 - np.abs(V[:, 2] - ze)) / 0.012, 0, 1)                  # not the cheek before it
+        w = w * w * (3 - 2 * w) * np.clip((V[:, 1] - ys[0]) / 0.012, 0, 1) * np.clip((ys[-1] + 0.01 - V[:, 1]) / 0.012, 0, 1)
+        V[:, 0] += side * w * np.interp(V[:, 1], ys, gap)
+        out[name] = round(1000 * float(gap.max()), 1)
+    T.vertices = V
+    return out
+
+
+def ears_solid(T, chin_y, brow_y, lo, n):
+    """voxels of the template's ears, rim and all. An ear is thinner than the voxels can hold an inside of (solid), and the
+    head lost most of both: ChatGPT avatar_001 Release 0.7, the ears flat against the head"""
+    P, _ = trimesh.sample.sample_surface(T, 1200000, seed=1)
+    y0 = chin_y + 0.4 * (brow_y - chin_y); ok = (P[:, 1] > y0) & (P[:, 1] < brow_y + 0.01); keep = np.zeros(len(P), bool)
+    for side in (-1, 1):
+        q = np.flatnonzero(ok & (side * P[:, 0] > 0) & (P[:, 1] > 0.5 * (y0 + brow_y)))
+        if len(q) < 500:
+            continue
+        ze = float(np.median(P[q[np.argsort(-side * P[q, 0])[:400]], 2]))
+        keep |= ok & (side * P[:, 0] > 0.055) & (np.abs(P[:, 2] - ze) < 0.035)
+    out = np.zeros(n, bool); ijk = np.round((P[keep] - lo) / VS).astype(int); ijk = ijk[((ijk >= 0) & (ijk < n)).all(1)]
+    out[tuple(ijk.T)] = True
+    return ndi.binary_closing(np.pad(out, 3), iterations=2)[3:-3, 3:-3, 3:-3]
+
+
+def mouth_filled(new, px, lo):
+    """the voxels with the folds around the mouth filled from the front. A model locked with a smile has the fold from the
+    nose to the chin cut up to 8 mm deep round the mouth (ChatGPT avatar_001 Release 0.7, mouth-corner-puller 0.42): the
+    photos show a soft one, and from the side the painted lips fell into the cut. The face's depth is closed over
+    FOLD_WIDE, by FOLD_MAX at most, between the nose and the chin"""
+    x_mid, under_nose, chin = float(px[:, 0].mean()), float(px[2, 1]), float(px[152, 1])
+    n = new.shape; xs = np.arange(n[0]) * VS + lo[0]; ys = np.arange(n[1]) * VS + lo[1]
+    z = np.where(new.any(2), n[2] - 1 - new[:, :, ::-1].argmax(2), 0).astype(np.float32)
+    k = int(FOLD_WIDE / VS) | 1
+    yy, xx = np.ogrid[-(k // 2):k // 2 + 1, -(k // 2):k // 2 + 1]
+    c = ndi.gaussian_filter(ndi.grey_closing(z, footprint=xx ** 2 + yy ** 2 <= (k // 2) ** 2), 1.2)
+    ramp = lambda v: np.clip(v, 0, 1)
+    w = ramp((0.052 - np.abs(xs - x_mid)) / 0.012)[:, None] * (ramp((under_nose + 0.004 - ys) / 0.008) * ramp((ys - chin) / 0.008))[None, :]
+    # the lips and the groove above them stay: filled as well, the lips were gone from the side
+    lips = (px[LIPS] * 10000).astype(np.int32)
+    far = np.array([[-cv2.pointPolygonTest(lips, (float(x * 10000), float(y * 10000)), True) / 10000 for y in ys] for x in xs])
+    middle = ramp((np.abs(xs - x_mid) - 0.010) / 0.010)[:, None]
+    w = w * ramp((far - 0.002) / 0.006) * np.maximum(middle, 0.6 * (ys < px[17, 1])[None, :])
+    add = np.clip(c - z, 0, FOLD_MAX / VS) * w
+    iz = np.arange(n[2])[None, None, :]
+    return new | ((iz > z[:, :, None] - 6) & (iz <= np.round(z + add)[:, :, None]) & (add > 0.3)[:, :, None])
+
+
+def neck_ring(work, V, ycut):
+    """hull_neck.npz (mh_fit's carved neck, which mh_build draws the body's neck onto) with the fused head's own outline
+    at the cut instead, so that the head and the body meet in one line. True when written"""
+    f = os.path.join(work, 'hull_neck.npz')
+    if not os.path.exists(f):
+        return False
+    d = np.load(f); R = V[(V[:, 1] < ycut + 0.005)][:, [0, 2]]; nd = d['neck_r'].shape[1]
+    if len(R) < nd:
+        return False
+    c = (R.min(0) + R.max(0)) / 2; q = R - c; r = np.hypot(q[:, 0], q[:, 1])
+    j = np.floor((np.arctan2(q[:, 1], q[:, 0]) + np.pi) / (2 * np.pi) * nd).astype(int) % nd
+    ring = np.array([np.percentile(r[j == k], 80) if (j == k).any() else np.nan for k in range(nd)]); ok = np.isfinite(ring)
+    if ok.sum() < nd / 2:
+        return False
+    at = np.arange(nd); ring = np.interp(at, np.r_[at[ok] - nd, at[ok], at[ok] + nd], np.tile(ring[ok], 3))
+    ring = ndi.gaussian_filter1d(ring, 1.0, mode='wrap')
+    np.savez(f, neck_y=d['neck_y'], neck_r=np.tile(ring, (len(d['neck_y']), 1)), neck_c=np.tile(c, (len(d['neck_y']), 1)))
+    return True
+
+
 def hair_kept(new, wig, lo, n, samples=20000):
     """the share of the hair's surface that is part of the head kept (voxels new, box lo, n): under WIG_KEPT the hair
     has come off the head and been dropped with the smaller pieces"""
@@ -416,6 +505,7 @@ def fuse(work, photos, say=print, hair_fit=True):
             import model_wear
             wv, wf = model_wear.on('hair', model_hair(work), np.asarray(Ta.vertices), fit=model_hair_fit(work) if hair_fit else None)
             wig = trimesh.Trimesh(wv, wf, process=False)
+            how['ears_out_mm'] = ears_out(Ta, H, float(px[152, 1]), float(px[9, 1]))
             # front to back, the template's head was put where the carved face is (fit_template's dz), and that face
             # is pushed in. With its hair on, the model's head has an outline of its own from the side: it goes where
             # that outline lies best on the carved head's, which is what the side photos show (Gemini avatar_001
@@ -512,8 +602,15 @@ def fuse(work, photos, say=print, hair_fit=True):
         new = solid(trimesh.util.concatenate([Ta, wig]), lo, n) | OT
         new = ndi.binary_closing(np.pad(new, 3), iterations=2)[3:-3, 3:-3, 3:-3]         # between the scalp and the hair
         new = bridged(new, (zs < zear - BEHIND_EAR)[None, None, :])
+        new |= ears_solid(Ta, float(px[152, 1]), float(px[9, 1]), lo, n)
+        new = ndi.binary_fill_holes(ndi.binary_closing(np.pad(new, 3), iterations=1)[3:-3, 3:-3, 3:-3])
+        new = mouth_filled(new, px, lo)
     low = ys < ycut + NECK_KEEP
-    new[:, low, :] = OH[:, low, :]
+    if wig is None:
+        new[:, low, :] = OH[:, low, :]
+    # with the model's hair on, the head is the model's down to the cut. The carved cross-section kept there is up to
+    # 10 mm wider than the model's neck: a flange round her neck, seen as small bumps (ChatGPT avatar_001 Release 0.7);
+    # the body's neck is drawn onto the model's instead (neck_ring)
     new = ndi.binary_closing(new, iterations=1)
     lab, k = ndi.label(new)
     if k > 1:
@@ -544,6 +641,7 @@ def fuse(work, photos, say=print, hair_fit=True):
         shutil.copyfile(keep_, need[2]); return None
     np.savez(need[2], v=bl(np.asarray(M.vertices)), f=np.asarray(M.faces), cut=HH['cut'])
     if wig is not None:
+        how['neck_ring'] = neck_ring(work, np.asarray(M.vertices), ycut)
         how['side_cams_mm'] = register_sides(np.asarray(M.vertices), cams, work, float(px[152, 1]), float(px[1, 1]), say)
     json.dump(how, open(os.path.join(work, 'headfuse.json'), 'w'), indent=1)
     if wig is not None:
