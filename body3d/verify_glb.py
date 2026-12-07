@@ -24,7 +24,7 @@ verify_glb.py — 用純 Python 驗證附骨架的人物 GLB（取代 three.js �
 import argparse, json, os, shutil, struct, subprocess, sys, tempfile
 import numpy as np
 
-__version__ = '1.2.0'
+__version__ = '1.3.0'
 REQ = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand',
        'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase',
        'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase']
@@ -152,6 +152,18 @@ def run_validator(path, rep):
     rep(level, 'Khronos 驗證器', f"{r['e']} 個錯誤、{r['w']} 個警告" + ('；' + '；'.join(r['m'][:5]) if r['m'] else ''))
 
 
+def finger_faults(W, height=1.65):
+    """(how many finger joints, the names of those not in the hand): W {bone: position, m}"""
+    k, n, bad = height / 1.65, 0, set()
+    for s in ('Left', 'Right'):
+        for b, p in W.items():
+            if b.startswith(s + 'Hand') and b[-1:] in ('1', '2', '3') and s + 'Hand' in W:
+                n += 1; up = b[:-1] + str(int(b[-1]) - 1)
+                if np.linalg.norm(p - W[s + 'Hand']) > 0.2 * k or (up in W and np.linalg.norm(p - W[up]) > 0.07 * k):
+                    bad.add(b)
+    return n, sorted(bad)
+
+
 def verify(path, expect_unlit=False, height=1.65, validator=True, render_dir=None):
     rep = Report()
     print(f'verify_glb {__version__}: {path}')
@@ -227,6 +239,12 @@ def verify(path, expect_unlit=False, height=1.65, validator=True, render_dir=Non
     left = [(n, c) for n, c in left if c]
     rep('FAIL' if left else 'PASS', '頂點都跟著骨架', ('、'.join(f'{c} 個頂點掛在 {n}' for n, c in left) + '：這根骨頭不在 Hips 底下，身體動的時候它不動，'
         '這些頂點會留在原地被拉長（沒有權重的頂點被匯出程式掛到這裡）') if left else f'{nv} 個頂點的權重都在 Hips 底下的骨頭上')
+    # the finger joints lie in the hand (2.66.136): two of them were 20 cm off it in every figure; with the hand open nothing
+    # shows, a fist draws the fingers out. No pose the file is tried in closes the hand
+    Wj = {n: np.linalg.inv(m)[:3, 3] for n, m in zip(names, ibm)} if ibm is not None else {}
+    n_, bad_ = finger_faults(Wj, height)
+    if n_:
+        rep('FAIL' if bad_ else 'PASS', '手指的關節', '、'.join(bad_) + '：關節不在手上，一握拳手指就被拉長' if bad_ else f'{n_} 個手指的關節都在手上')
     # ---- rest-pose geometry (world space, skinned with the rest skeleton)
     def skin_positions(Wm):
         out = []

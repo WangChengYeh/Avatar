@@ -270,3 +270,12 @@ def test_head_stripes_fail_and_normal_texture_passes(rigged_glb, tmp_path):
     rc, out = verify(bad, '--renders', tmp_path / 'bad')
     assert rc == 1 and any('頭部貼圖條紋' in l for l in lines(out, 'FAIL'))
     assert (tmp_path / 'bad' / 'head_front.png').exists()
+
+
+def test_a_finger_joint_off_the_hand_fails():
+    """the user, 2026-12-07, of the fighting demo: 「手不對」. Two right finger joints lay 20 cm off the hand: seen only in a fist"""
+    W = {'RightHand': np.array([-0.556, 1.273, -0.024]), 'RightHandIndex1': np.array([-0.645, 1.28, 0.008]), 'RightHandIndex2': np.array([-0.668, 1.282, 0.009])}
+    assert vg.finger_faults(W) == (2, [])
+    W['RightHandIndex1'] = np.array([-0.522, 1.102, 0.131])
+    assert vg.finger_faults(W)[1]
+    assert vg.finger_faults({'RightHand': W['RightHand']}) == (0, [])

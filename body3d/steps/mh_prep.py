@@ -58,6 +58,23 @@ for v in h.data.vertices:
             Mv[v.index] += g.weight * Mb[name]; wsum[v.index] += g.weight
             if g.weight > domw[v.index]:
                 domw[v.index], dom[v.index] = g.weight, name
+# a joint's cube goes where its bone goes. MPFB's Mixamo weights hang the cubes of two right finger joints (index, middle)
+# half on the shoulder: in the T-pose those joints lay 20 cm off the hand and a fist drew the fingers out (2.66.136; the
+# user, 2026-12-07: 「手不對」). A cube weighted to a bone more than two above its own follows its own bone instead
+import json as _j
+_rigdef = _j.load(open(os.path.join(os.path.dirname(importlib.import_module(pkg).__file__), 'data', 'rigs', 'standard', 'rig.mixamo.json')))['bones']
+_cube = {g.name: g.index for g in h.vertex_groups}
+for name, spec in _rigdef.items():
+    if spec['head']['strategy'] != 'CUBE' or name not in Mb:
+        continue
+    up, b = [], rig.data.bones[name]
+    while b:
+        up.append(b.name); b = b.parent
+    ids = [v.index for v in h.data.vertices if any(g.group == _cube[spec['head']['cube_name']] and g.weight > 0 for g in v.groups)]
+    if any(gname[g.group] in up[3:] and g.weight > 0 for i in ids for g in h.data.vertices[i].groups):
+        for i in ids:
+            posed[i] = (Mb[name] @ np.r_[rest[i], 1.0])[:3]; Mv[i], wsum[i] = Mb[name], 1.0
+        print('mh_prep: the joint of', name, 'follows its own bone')
 nz = wsum > 0
 Mv[nz] /= wsum[nz][:, None, None]; Mv[~nz] = np.eye(4)
 for i, name in enumerate(dom):          # 1 hands (fingers kept from the template), 2 feet
