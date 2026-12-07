@@ -571,6 +571,8 @@ if _skin and os.path.exists(os.path.join(D, 'hull_head.npz')):
     if os.path.exists(os.path.join(D, 'face_lm33.npy')) and 'head_000deg' in cams:
         _c0 = cams['head_000deg']; _chin = float((_c0['cv'] - np.load(os.path.join(D, 'face_lm33.npy'))[152, 1]) / _c0['s'])
     skin_tone.match(final, X, float(np.load(os.path.join(D, 'hull_head.npz'))['cut']), _skin, top=_top, chin=_chin)
+import arm_light
+arm_light.even(final, X, Ns)         # the top of the arms against their front and back (2.66.117)
 
 for g, Sg in SIZES.items():
     k_ = tg == g
