@@ -2,7 +2,7 @@
 
 [返回 README](../README.md)
 
-成品的 rigged GLB 在 three.js 的 3D 空間裡，用它自己的骨架做 60 秒的動作，可以連聲音錄成影片。三個 demo：
+成品的 rigged GLB 在 three.js 的 3D 空間裡，用它自己的骨架做 60 秒的動作，可以連聲音錄成影片。四個 demo：
 
 | demo | 頁面 | 程式 | 內容 |
 | --- | --- | --- | --- |
@@ -10,6 +10,7 @@
 | 瑜伽教練 demo（實景） | `yoga_gym.html` | `yoga_gym.js` | 同樣的動作和聲音，場景換成一間真實健身房的全景照（Poly Haven crossfit_gym，CC0）：照片同時是背景和光源，人在地上有影子。相機留在拍照的位置附近（離開那個點，近處的東西會被拉歪）。全景照要自己下載，見 [assets/env/README.md](assets/env/README.md) |
 | 運動選手 demo | `athlete.html` | `athlete.js` | 國際體操賽的場館，地板項目：會在地板上移動，有劈腿跳、單足旋轉、轉體跳；轉播的鏡頭和字卡；聲音是地板音樂、觀眾、掌聲和播報 |
 | 格鬥 demo | `fighter.html` | `fighter.js` | 老街的夜市，格鬥遊戲的側面鏡頭：連環踢、氣功、倒立迴旋踢、踩頭、昇天踢，對手是木人樁；血條、連擊數、招式名；聲音是鼓和古箏的音樂、打擊聲、喊招。人說的：「模仿快打旋風的春麗…使用相似的打法」：動作是自己寫的，沒有用遊戲的角色名、圖或音樂 |
+| 冰雪魔法 demo | `ice.html` | `ice.js` | 極光下的雪山：掌心的雪花、天上的大雪花、腳下結冰、冰晶和冰宮長出來、衣服變成冰的禮服和披風；聲音是風、鐘琴和弦樂。人說的：「像冰雪奇緣elsa展現神奇的魔力」：場景、動作、音樂都是自己寫的，沒有用電影的角色名、圖或歌。禮服只在這一頁的材質裡，GLB 沒有改 |
 
 `index.html` 是 demo 的入口。
 
@@ -49,15 +50,16 @@ three.js 0.170 是頁面執行時從 jsdelivr 載入的，要連網。網址加 
     python3 demo/make_audio.py yoga demo/audio/yoga.wav
     python3 demo/make_audio.py athlete demo/audio/athlete.wav
     python3 demo/make_audio.py fighter demo/audio/fighter.wav
+    python3 demo/make_audio.py ice demo/audio/ice.wav
 
 ## 合成 mp4（60 秒、1280×720、30 fps）
 
     ffmpeg -framerate 30 -i demo/frames/gemini_yoga_coach/%05d.jpg -i demo/audio/yoga.wav -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -b:a 192k -shortest demo/out/yoga_coach_demo_60s.mp4
     ffmpeg -framerate 30 -i demo/frames/gemini_athlete/%05d.jpg -i demo/audio/athlete.wav -c:v libx264 -pix_fmt yuv420p -crf 23 -c:a aac -b:a 192k -shortest demo/out/athlete_demo_60s.mp4
 
-## Release 裡的兩支影片
+## Release 裡的影片
 
-發 release 的時候不用照上面手動做：`body3d/release.py` 會用那個 release 的 GLB 把兩支影片錄好、配好聲音、放進 release 資料夾（見 [docs/Release-Quality.md](../docs/Release-Quality.md)）。它開無頭 Chrome 載入 `yoga_coach.html?record=1` 和 `athlete.html?record=1`：網址有 `record=1` 時頁面載入完就自己開始錄，錄完通知 `server.py`。
+發 release 的時候不用照上面手動做：`body3d/release.py` 會用那個 release 的 GLB 把每一支影片錄好、配好聲音、放進 release 資料夾（見 [docs/Release-Quality.md](../docs/Release-Quality.md)）。它開無頭 Chrome 載入 `yoga_coach.html?record=1` 和 `athlete.html?record=1`：網址有 `record=1` 時頁面載入完就自己開始錄，錄完通知 `server.py`。
 
 ## 注意
 
