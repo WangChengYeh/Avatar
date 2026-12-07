@@ -550,7 +550,7 @@ for it in range(300):
 fill = vc[inv]
 final = conf[:, None] * colr + (1 - conf[:, None]) * fill
 
-garment_edges.clean(D, X, final, tg, conf)         # the edges of the top as one line (2.66.114)
+garment_edges.clean(D, X, final, tg, conf)         # the edges of the top as one line (2.66.115)
 import hems
 hems.even(X, final)                  # the hem of a garment on a lower leg as one line (2.51.0)
 

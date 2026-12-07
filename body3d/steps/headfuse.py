@@ -322,6 +322,8 @@ def bridged(new, where, reach=HAIR_GAP):
     grown = ndi.distance_transform_edt(~a) <= r
     closed = ndi.distance_transform_edt(grown) > r
     return new | (closed[p:-p, p:-p, p:-p] & where)
+
+
 def ears_out(T, carved, chin_y, brow_y):
     """the template's ears moved out to the photos' width, in place; {mm moved left, right}. Seen from the front the
     sides of the head between brow and upper lip end in the ears, and the carved head has their width. ChatGPT avatar_001

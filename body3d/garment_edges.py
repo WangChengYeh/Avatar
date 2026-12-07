@@ -108,7 +108,12 @@ def clean(work, X, final, group, conf, body=0, log=print):
     read = lambda f: np.concatenate([ndi.map_coordinates(f, q.T, order=1) for q in np.array_split(g, max(1, len(g) // 1_000_000))])
     w = c + PRIOR
     num = ndi.gaussian_filter(grid(c * t + PRIOR * (lab != 1)), 1.8); den = ndi.gaussian_filter(grid(w), 1.8)
-    e = read(num) / np.maximum(read(den), 1e-6); a = np.clip((e - 0.42) / 0.16, 0, 1); a = (a * a * (3 - 2 * a)).astype(np.float32)
+    e = read(num) / np.maximum(read(den), 1e-6)
+    # under the arm the photos tear the edge into teeth 1-2 cm long (the arm hides it from one photo, the chest from the
+    # next): there neighbours twice as far away decide
+    pit_ = np.clip((np.abs(P[:, 0]) - 0.075) / 0.02, 0, 1) * np.clip((ytop.max() - 0.07 - P[:, 1]) / 0.02, 0, 1)
+    wide = read(ndi.gaussian_filter(grid(c * t + PRIOR * (lab != 1)), 5.0)) / np.maximum(read(ndi.gaussian_filter(grid(w), 5.0)), 1e-6)
+    e = e + pit_ * (wide - e); a = np.clip((e - 0.42) / 0.16, 0, 1); a = (a * a * (3 - 2 * a)).astype(np.float32)
     def field(m):                                                                  # the colour of one side, carried over to what is not painted so
         out = np.zeros_like(C); left = np.ones(len(P), np.float32)
         for sg in (2.0, 5.0, 14.0):
