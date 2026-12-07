@@ -4,6 +4,10 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## Release 1.0 的檢查表（2026-12-08）
+
+人說「把release 1.0 之後找到的issue, 都列為release 1.0 要查的」。[Release-Quality.md](docs/Release-Quality.md) 多一張表，1.0 以後的評價要逐項回答，少一項 `release.py` 不發。demo 場景的細緻度也在表裡（人：「Avatar 都這麼細緻、搭配的很簡化」）。
+
 ## 手臂照照片的長度和粗細，皇冠（body3d 2.66.150，2026-12-08）
 
 人說「ChatGPT 的手粗度都調對了？」「兩個avatar 整個修完都release 新版」「Elsa 的皇冠太弱了」。
