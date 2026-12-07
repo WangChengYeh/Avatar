@@ -169,6 +169,11 @@ nv, nf = len(me.vertices), len(me.polygons)
 vn = np.zeros(nv * 3); me.vertices.foreach_get('normal', vn); vn = vn.reshape(-1, 3)
 lv = np.zeros(nf * 3, np.int64); me.loops.foreach_get('vertex_index', lv)
 uv = np.zeros(nf * 3 * 2); me.uv_layers.active.data.foreach_get('uv', uv)
+import uv_alone                                  # no two faces on the same texels (2.66.117)
+uv = uv.reshape(-1, 3, 2); t3_ = co[lv.reshape(-1, 3)]
+for g in (0, 1):
+    f_ = np.flatnonzero(grp == g); uv[f_] = uv_alone.spread(uv[f_], t3_[f_])
+me.uv_layers.active.data.foreach_set('uv', uv.astype(np.float32).ravel()); me.update()
 gl = lambda a: np.c_[a[:, 0], a[:, 2], -a[:, 1]]
 np.savez(os.path.join(D, 'uvmesh.npz'), pos=gl(co), nrm=gl(vn), tri=lv.reshape(-1, 3), uv=uv.reshape(-1, 3, 2), grp=grp)
 with open(os.path.join(D, 'body_mh.ply'), 'w') as f:      # ASCII PLY, pipeline frame (for fit_report.py)
