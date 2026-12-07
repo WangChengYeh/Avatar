@@ -27,3 +27,11 @@ def test_figure_model_uses_the_order_hair():
     state = {'hair_fit': {'bun_scale': 1.02}}
     m = next_step.figure_model(ORDER, state)
     assert m['hair_fit'] == ORDER['model']['hair_fit']
+
+
+def test_locked_hair_stays_at_the_head_closeups(monkeypatch):
+    import hair_tune
+    monkeypatch.setattr(hair_tune, 'fit', lambda *a, **k: (_ for _ in ()).throw(AssertionError('tuned')))
+    state = {'hair_set': 'bun-1', 'hair_fit': {'bun_scale': 1.2}}
+    assert next_step.tune_hair('', 1, '', state, None, 'heads', 'd1') == ''
+    assert state['hair_fit'] == {'bun_scale': 1.2} and state['hair_tuned'] == {'heads': 'd1'}

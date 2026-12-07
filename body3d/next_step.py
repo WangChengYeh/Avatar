@@ -570,7 +570,12 @@ ROUND_REVIEW = True
 
 def tune_hair(ws, n, photos, state, model, key, digest):
     """the model's hair tuned to the photos of this step (hair_tune.STAGES[key]); kept in state['hair_fit'], which
-    goes with the model from here on. A line for the review message, or '' when nothing could be tuned"""
+    goes with the model from here on. A line for the review message, or '' when nothing could be tuned.
+    Hair set by an order (hair_set: locked, decision 51) stays at the head close-ups: 'heads' starts from the asset's bun
+    (hair_tune.HEADS_START) and would put it over the locked one"""
+    if key == 'heads' and state.get('hair_set') and state.get('hair_fit'):
+        state.setdefault('hair_tuned', {})[key] = digest
+        return ''
     try:
         sys.path.insert(0, HERE)
         import guides, hair_tune, shape_guide
