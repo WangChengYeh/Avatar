@@ -74,7 +74,7 @@ const POSE = {
   down: { name: '預備', ...ARMS_DOWN },
   bow: { name: '敬禮', ...ARMS_DOWN, Spine: [[X, 25]], Spine1: [[X, 20]], Neck: [[X, 15]] },
   up: { name: '手臂上舉', ...ARMS_UP },
-  sideL: { name: '側彎', Spine: [[Z, -14]], Spine1: [[Z, -14]], Spine2: [[Z, -14]], LeftArm: [[Z, -75]], RightArm: [[Z, -85]] },
+  sideL: { name: '側彎', Spine: [[Z, -14]], Spine1: [[Z, -14]], Spine2: [[Z, -14]], LeftArm: [[Z, -38]], RightArm: [[Z, -85]] },
   fold: { name: '前彎', Spine: [[X, 35]], Spine1: [[X, 35]], Spine2: [[X, 25]], Neck: [[X, 10]], ...ARMS_UP },
   back: { name: '後彎', Spine: [[X, -15]], Spine1: [[X, -20]], Spine2: [[X, -20]], Neck: [[X, -20]], ...ARMS_UP },
   warriorL: { name: '戰士二', LeftUpLeg: [[Y, 90], [Z, 60]], LeftLeg: [[X, 60]], RightUpLeg: [[Z, -30]], Neck: [[Y, 45]] },

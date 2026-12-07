@@ -1,19 +1,17 @@
-// 瑜伽教練 demo（實景版）：一間真的健身房的全景照裡，rigged GLB 用自己的骨架做 60 秒的動作，人站在原地。
-// 開啟：yoga_coach.html?avatar=gemini|chatgpt      錄影：頁面上的按鈕，或 window.__sync(a, b)（一格一格算，送到 server.py 存成 JPEG）
+// 瑜伽教練 demo：一間 3D 建的健身房（gym3d.js）裡，rigged GLB 用自己的骨架做 60 秒的動作，人站在原地。
+// 開啟：yoga_gym.html?avatar=gemini|chatgpt      錄影：頁面上的按鈕，或 window.__sync(a, b)（一格一格算，送到 server.py 存成 JPEG）
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { GroundedSkybox } from 'three/addons/objects/GroundedSkybox.js';
+import { buildGym } from './gym3d.js';
 
 const W = 1280, H = 720, FPS = 30, SECONDS = 60;
 const params = new URLSearchParams(location.search);
 const WHO = params.get('avatar') || 'gemini';
 const statusEl = document.getElementById('status');
 const num = (k, d) => (params.get(k) === null ? d : parseFloat(params.get(k)));
-const EXPOSURE = num('exposure', 0.9), TURN = num('turn', 120), TINT = num('tint', 0.94), PLACE = [num('px', 0), num('pz', -3.9)], DIST = num('dist', 4.0), SWAY = num('sway', 0.11), EYE = num('eye', 1.6), FACE = num('face', 0);   // 調場景用的參數
+const EXPOSURE = num('exposure', 0.95), TINT = num('tint', 1), PLACE = [0, 0], DIST = num('dist', 4.0), SWAY = num('sway', 0.5), FACE = 0;   // 調場景用的參數
 
-// ---------------------------------------------------------------- 場景：一間真的健身房（Poly Haven 的全景照 crossfit_gym，CC0）
-// 全景照同時是背景和光源：投影到地面和圓頂上（GroundedSkybox），人站在拍照的位置附近；人物用受光的 GLB，吃場景的光
+// ---------------------------------------------------------------- 場景：3D 建的健身房（gym3d.js）；人物用不受光的 GLB
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1); renderer.setSize(W, H, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = EXPOSURE;
@@ -37,9 +35,7 @@ const mat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.012, 0.75), new THREE.Me
     g.fillStyle = 'rgba(0,0,0,0.07)'; for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 2, h);
   }) }));
 mat.position.y = 0.006; mat.receiveShadow = true; world.add(mat);
-// 地上的影子：一片只收影子的透明平面，加上腳下一塊柔的暗圈（天花板的日光燈是一整片，影子很散）
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ opacity: 0.28 }));
-ground.rotation.x = -Math.PI / 2; ground.position.y = 0.001; ground.receiveShadow = true; world.add(ground);
+// 腳下一塊柔的暗圈
 const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false,
   map: canvasTexture(256, 256, (g, w, h) => {
     const k = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
@@ -47,10 +43,10 @@ const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasic
     g.fillStyle = k; g.fillRect(0, 0, w, h);
   }) }));
 shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.016; world.add(shadow);
-const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(1.2, 6, 2.0); sun.castShadow = true;        // 頭頂的燈
-sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = sun.shadow.camera.bottom = -2.5; sun.shadow.camera.right = sun.shadow.camera.top = 2.5;
-sun.shadow.camera.near = 1; sun.shadow.camera.far = 12; sun.shadow.radius = 9; sun.shadow.bias = -0.0005; world.add(sun, sun.target);
-let skybox = null;
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(2.2, 7, 3.4); sun.castShadow = true;        // 頭頂的燈
+sun.shadow.mapSize.set(4096, 4096); sun.shadow.camera.left = sun.shadow.camera.bottom = -7.5; sun.shadow.camera.right = sun.shadow.camera.top = 7.5;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 20; sun.shadow.radius = 5; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02; world.add(sun, sun.target);
+buildGym(scene, renderer);
 
 // ---------------------------------------------------------------- 姿勢：每根骨頭繞房間的軸轉幾度（T 字站姿時的讀法；x 她的左手邊，y 上，z 前）
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
@@ -61,7 +57,7 @@ const POSE = {
   down: { name: '預備', ...ARMS_DOWN },
   bow: { name: '敬禮', ...ARMS_DOWN, Spine: [[X, 25]], Spine1: [[X, 20]], Neck: [[X, 15]] },
   up: { name: '手臂上舉', ...ARMS_UP },
-  sideL: { name: '側彎', Spine: [[Z, -14]], Spine1: [[Z, -14]], Spine2: [[Z, -14]], LeftArm: [[Z, -75]], RightArm: [[Z, -85]] },
+  sideL: { name: '側彎', Spine: [[Z, -14]], Spine1: [[Z, -14]], Spine2: [[Z, -14]], LeftArm: [[Z, -38]], RightArm: [[Z, -85]] },
   fold: { name: '前彎', Spine: [[X, 35]], Spine1: [[X, 35]], Spine2: [[X, 25]], Neck: [[X, 10]], ...ARMS_UP },
   back: { name: '後彎', Spine: [[X, -15]], Spine1: [[X, -20]], Spine2: [[X, -20]], Neck: [[X, -20]], ...ARMS_UP },
   warriorL: { name: '戰士二', LeftUpLeg: [[Y, 90], [Z, 60]], LeftLeg: [[X, 60]], RightUpLeg: [[Z, -30]], Neck: [[Y, 45]] },
@@ -137,16 +133,21 @@ function applyAt(t) {
 // 頭部的鏡頭（人，2026-12-02：「我要有頭部特寫」）：相機不動，鏡頭拉近到頭，再拉回來。[開始, 結束] 秒
 const CLOSE = [[-2, 2.5], [27.0, 30.6], [43.6, 47.2], [57.9, 62]];
 const head = new THREE.Vector3();
+function level(x, y, z) {
+  const p = camera.position; camera.lookAt(x, p.y, z); const e = camera.projectionMatrix.elements;
+  e[9] = e[5] * (y - p.y) / Math.hypot(x - p.x, z - p.z); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+}
 function cameraAt(t) {
-  // 全景照是從一個點拍的，離那個點越遠背景歪得越厲害：相機留在拍照的位置附近，只小幅左右移；人站在前面幾公尺
+  // 場景是立體的：相機慢慢繞到左右兩邊
   const az = THREE.MathUtils.degToRad(FACE) + SWAY * Math.sin(2 * Math.PI * t / 24);
   const dist = DIST - 0.15 * Math.sin(2 * Math.PI * t / 30), h = 1.4 + 0.08 * Math.sin(2 * Math.PI * t / 17);
   camera.position.set(PLACE[0] + Math.sin(az) * dist, h, PLACE[1] + Math.cos(az) * dist);
   let z = 0; for (const [t0, t1] of CLOSE) z = Math.max(z, ease(Math.min(1, Math.max(0, Math.min(t - t0, t1 - t) / 0.9))));
   BONES.Head.getWorldPosition(head); head.y += 0.07;                                  // 頭骨在脖子上面：往上一點是臉的中間
   camera.fov = 38 + (11.5 - 38) * z; camera.updateProjectionMatrix();
-  camera.lookAt(PLACE[0] + (head.x - PLACE[0]) * z, 1.0 + (head.y - 1.0) * z, PLACE[1] + (head.z - PLACE[1]) * z);
-  if (params.get('zoom')) { camera.fov = num('zoom', 12); camera.updateProjectionMatrix(); camera.lookAt(PLACE[0], num('aimy', 1.4), PLACE[1]); }   // 看細部用：?zoom=視角&aimy=高度
+  // 鏡頭永遠水平，用移軸對準要看的高度：往下看的鏡頭會讓柱子往外斜（人：「後面的設備是傾斜的」）
+  level(PLACE[0] + (head.x - PLACE[0]) * z, 1.0 + (head.y - 1.0) * z, PLACE[1] + (head.z - PLACE[1]) * z);
+  if (params.get('zoom')) { camera.fov = num('zoom', 12); camera.updateProjectionMatrix(); level(PLACE[0], num('aimy', 1.4), PLACE[1]); }   // 看細部用：?zoom=視角&aimy=高度
 }
 // 跟練課（?class=1，頁面 yoga_class.html）：畫面上多三樣東西——教練的口令、呼吸的圈（4 秒吸、4 秒吐）、整堂課的進度
 const CLASS = params.get('class') === '1' || document.body.dataset.class === '1';
@@ -176,10 +177,10 @@ function draw(t) {
   ctx.font = '600 30px -apple-system, "PingFang TC", sans-serif'; ctx.textBaseline = 'alphabetic';
   const by = CLASS ? 68 : 0;
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText(name, 42, H - 40 - by); ctx.fillStyle = '#ffffff'; ctx.fillText(name, 40, H - 42 - by);
-  ctx.font = '16px -apple-system, "PingFang TC", sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.7)';
-  ctx.fillText(`${WHO} avatar_001 · three.js · HDRI: Poly Haven crossfit_gym (CC0)`, 40, 40);
+  ctx.font = '16px -apple-system, "PingFang TC", sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 5;
+  ctx.fillText(`${WHO} avatar_001 · three.js`, 40, 40);
   const m = Math.floor(t / 60), s = Math.floor(t % 60); ctx.textAlign = 'right';
-  ctx.fillText(`${m}:${String(s).padStart(2, '0')} / 1:00`, W - 40, 40); ctx.textAlign = 'left';
+  ctx.fillText(`${m}:${String(s).padStart(2, '0')} / 1:00`, W - 40, 40); ctx.textAlign = 'left'; ctx.shadowBlur = 0;
 }
 
 // ---------------------------------------------------------------- 播放和錄影
@@ -205,9 +206,6 @@ document.getElementById('play').onclick = play;
 document.getElementById('rec').onclick = () => record(0);
 
 world.position.set(PLACE[0], 0, PLACE[1]); world.rotation.y = THREE.MathUtils.degToRad(FACE);
-new RGBELoader().load('assets/env/crossfit_gym_4k.hdr', (env) => {
-  env.mapping = THREE.EquirectangularReflectionMapping; scene.environment = env; scene.environmentRotation.y = THREE.MathUtils.degToRad(TURN);
-  skybox = new GroundedSkybox(env, EYE, 40, 96); skybox.position.y = EYE; skybox.rotation.y = THREE.MathUtils.degToRad(TURN); scene.add(skybox);
   // 人物用不受光的 GLB：它的光影是照片裡的。受光的那一個在場景的光底下，眼睛那一帶會出現一條暗帶（頭部的法線）
   new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
     avatar = gltf.scene; world.add(avatar);
@@ -218,6 +216,10 @@ new RGBELoader().load('assets/env/crossfit_gym_4k.hdr', (env) => {
     for (const f of FEET) footRest[f] = BONES[f].getWorldPosition(new THREE.Vector3()).y;
     for (const [k, p] of Object.entries(POSE)) { POSE_Q[k] = {}; for (const b of Object.keys(BONES)) POSE_Q[k][b] = poseQuat(p[b]); }
     window.__ready = true; window.__draw = draw; statusEl.textContent = '載入完成';
-    if (params.get('record') === '1') record(0); else play();
+    if (params.get('sheet')) {                                       // sheet=秒,秒：那幾格拼成一張，送到 frames/sheet
+      const ts = params.get('sheet').split(',').map(Number), n = +(params.get('cols') || 4), w = 640, h = 360, c = document.createElement('canvas'); c.width = n * w; c.height = Math.ceil(ts.length / n) * h;
+      ts.forEach((t, i) => { draw(t); c.getContext('2d').drawImage(out, (i % n) * w, Math.floor(i / n) * h, w, h); });
+      const d = atob(c.toDataURL('image/jpeg', 0.92).split(',')[1]), u = new Uint8Array(d.length); for (let k = 0; k < d.length; k++) u[k] = d.charCodeAt(k);
+      const x = new XMLHttpRequest(); x.open('POST', '/frame?i=0&run=sheet', false); x.send(u); fetch('/done?run=sheet', { method: 'POST' });
+    } else if (params.get('record') === '1') record(0); else play();
   }, undefined, (e) => { statusEl.textContent = '載入失敗（assets/ 裡要有這個 avatar 的 GLB：' + WHO + '.glb）：' + e; window.__error = String(e); });
-}, undefined, (e) => { statusEl.textContent = '載入失敗（assets/env/ 裡要有 crossfit_gym_4k.hdr）：' + e; window.__error = String(e); });
