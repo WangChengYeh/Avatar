@@ -58,3 +58,15 @@ def ear_zone(points, ear_z, chin, brow, sx):
     return (smoothstep(ear_z - 0.080, ear_z - 0.035, points[:, 2]) * (1 - smoothstep(ear_z + 0.015, ear_z + 0.040, points[:, 2]))
             * smoothstep(chin, chin + 0.035, points[:, 1]) * (1 - smoothstep(brow, brow + 0.045, points[:, 1]))
             * smoothstep(0.035, 0.045, sx * points[:, 0])) ** 3
+
+
+def from_near(points, seen, colour, k=48, most=60000):
+    """the colour at each of points, from the k nearest of the seen points, the nearer the more: smooth, where the 6 mm
+    grid of the fill leaves squares"""
+    from scipy.spatial import cKDTree
+    step = max(1, len(seen) // most); seen, colour = seen[::step], colour[::step]
+    k = min(k, len(seen))
+    d, i = cKDTree(seen).query(points, k=k)
+    d, i = d.reshape(len(points), k), i.reshape(len(points), k)
+    w = 1 / (d + 0.003) ** 2
+    return ((colour[i] * w[..., None]).sum(1) / w.sum(1)[:, None]).astype(np.float32)

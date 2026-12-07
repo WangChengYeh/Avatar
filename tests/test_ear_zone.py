@@ -12,3 +12,9 @@ def test_the_ear_is_the_side_photos_and_the_face_and_the_other_ear_are_not():
     assert at(0.05, 1.46, z + 0.06) == 0                     # the cheek
     assert at(0.07, 1.60, z) == 0 and at(0.05, 1.37, z) == 0    # the hair above, the neck below
     assert at(0.06, 1.46, z - 0.09) == 0                     # the bun
+
+
+def test_behind_the_ear_takes_the_colour_seen_nearest():
+    seen = np.array([[0, 0, 0], [0, 0, 1.0]]); colour = np.array([[200, 150, 120], [40, 30, 20]], np.float32)
+    got = whopaints.from_near(np.array([[0.004, 0, 0], [0, 0, 0.99]]), seen, colour)
+    assert got[0, 0] > 190 and got[1, 0] < 60

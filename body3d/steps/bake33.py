@@ -358,7 +358,7 @@ try:
     EARS = (float(json.load(open(os.path.join(D, 'headfuse.json')))['ear_z_mm']) / 1000, _hy(152), _hy(9))
 except (OSError, KeyError, IndexError, TypeError, ValueError):
     pass                              # no template head: no ear to tell
-ear_hid = np.zeros(len(X), np.float32)      # on the ears, out of the side close-up's sight: the diagonals paint another ear there
+ear_hid = np.zeros(len(X), np.float32); ear_own = np.zeros(len(X), np.float32)      # on the ears, out of the side close-up's sight: the diagonals paint another ear there
 acc = np.zeros((len(X), 3), np.float32); wsum = np.zeros(len(X)); wconf = np.zeros(len(X), np.float32)
 # the tilted rings and the top view are blended on their own and only fill in what the level ring cannot see
 acc_t = np.zeros((len(X), 3), np.float32); wsum_t = np.zeros(len(X)); level_best = np.zeros(len(X), np.float32)
@@ -439,6 +439,7 @@ for n, c in sorted(cams.items(), key=lambda kv: (kv[1]['kind'] != 'main', kv[0])
             ez_ = whopaints.ear_zone(Xc, *EARS, 1 if n == 'head_090deg' else -1); own_ = smoothstep(0.05, 0.30, ndot) * vis * inb * edf
             w = w + EAR_OWN * ez_ * own_
             ear_hid[sl] = np.maximum(ear_hid[sl], (smoothstep(0.2, 0.6, ez_) * (1 - own_)).astype(np.float32))
+            ear_own[sl] = np.maximum(ear_own[sl], (ez_ * own_).astype(np.float32))
         if kind == 'head':
             w *= headw                                # close-ups only on the head / upper neck
             if fm is not None:
@@ -498,7 +499,12 @@ if OWN_I:
     print('frontal close-up owns %d texels (share > 0.5: %d)' % (len(oi), int((ow > 0.5).sum())), flush=True)
     del OWN_I, OWN_W, OWN_C, oi, ow, oc
 conf = (np.clip(wconf / 0.15, 0, 1) * (wsum > 1e-30)).astype(np.float32); del wconf
-conf *= 1 - ear_hid                   # behind the ear: the colour of what lies around it
+if (ear_own > 0.6).any() and (ear_hid > 0.01).any():      # behind the ear: what the side close-up put nearest to it
+    h_ = np.flatnonzero(ear_hid > 0.01)
+    c_ = whopaints.from_near(X[h_], X[ear_own > 0.6], colr[ear_own > 0.6])
+    e_ = ear_hid[h_, None]; colr[h_] = e_ * c_ + (1 - e_) * colr[h_]; conf[h_] = np.maximum(conf[h_], ear_hid[h_])
+    del h_, c_, e_
+del ear_own
 # seen by several photos, and by every one of them at a glancing angle, is not seen: the underside of the jaw, turned
 # to the floor, got the chin and the lower lip of the close-ups smeared across it (ChatGPT avatar_001 v109: the ragged
 # reddish line under her chin; the user, 2026-12-02: "脖子破碎"). Such texels take the colour of what lies around them
