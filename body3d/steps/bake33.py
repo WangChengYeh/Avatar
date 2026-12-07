@@ -558,6 +558,9 @@ hems.even(X, final)                  # the hem of a garment on a lower leg as on
 _lock = os.path.join(D, 'mh_model.json')
 _lk = json.load(open(_lock)) if os.path.exists(_lock) else {}
 _skin = _lk.get('skin') or (_lk.get('build') or {}).get('skin')      # model_lock.json: build.skin, from the order's model
+_chin = None
+if os.path.exists(os.path.join(D, 'face_lm33.npy')) and 'head_000deg' in cams:
+    _c0 = cams['head_000deg']; _chin = float((_c0['cv'] - np.load(os.path.join(D, 'face_lm33.npy'))[152, 1]) / _c0['s'])
 if _skin and os.path.exists(os.path.join(D, 'hull_head.npz')):
     import skin_tone
     _top = None                      # which texels lie under her model's top: the skin is told from its colour (2.66.113)
@@ -567,10 +570,10 @@ if _skin and os.path.exists(os.path.join(D, 'hull_head.npz')):
             _top = np.zeros(len(X), bool); _top[_b[_pt == 1]] = True
     except (OSError, KeyError, ValueError, ImportError) as _e:
         print('膚色：讀不到模型的上衣，只照顏色分：', _e)
-    _chin = None
-    if os.path.exists(os.path.join(D, 'face_lm33.npy')) and 'head_000deg' in cams:
-        _c0 = cams['head_000deg']; _chin = float((_c0['cv'] - np.load(os.path.join(D, 'face_lm33.npy'))[152, 1]) / _c0['s'])
     skin_tone.match(final, X, float(np.load(os.path.join(D, 'hull_head.npz'))['cut']), _skin, top=_top, chin=_chin)
+if _chin is not None:
+    import face_light
+    face_light.even(final, X, _chin)     # one side of the face against the other (2.66.121)
 import arm_light
 arm_light.even(final, X, Ns)         # the top of the arms against their front and back (2.66.117)
 import hand_skin
