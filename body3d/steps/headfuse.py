@@ -380,7 +380,7 @@ def mouth_filled(new, px, lo):
     lips = (px[LIPS] * 10000).astype(np.int32)
     far = np.array([[-cv2.pointPolygonTest(lips, (float(x * 10000), float(y * 10000)), True) / 10000 for y in ys] for x in xs])
     middle = ramp((np.abs(xs - x_mid) - 0.010) / 0.010)[:, None]
-    w = w * ramp((far - 0.003) / 0.006) * middle
+    w = w * ramp((far - 0.002) / 0.006) * np.maximum(middle, 0.6 * (ys < px[17, 1])[None, :])
     add = np.clip(c - z, 0, FOLD_MAX / VS) * w
     iz = np.arange(n[2])[None, None, :]
     return new | ((iz > z[:, :, None] - 6) & (iz <= np.round(z + add)[:, :, None]) & (add > 0.3)[:, :, None])

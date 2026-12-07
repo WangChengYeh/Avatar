@@ -90,8 +90,8 @@ def clean(work, X, final, group, conf, body=0, log=print):
         return 0
     if lab is None or (lab == 1).sum() < 2000:
         return 0
-    ytop = X[sel][lab == 1, 1]
-    near = (X[sel, 1] > np.percentile(ytop, 1) - 0.02) & (X[sel, 1] < ytop.max() + 0.05) & (np.abs(X[sel, 0]) < np.abs(X[sel][lab == 1, 0]).max() + 0.06)
+    ytop = X[sel][lab == 1, 1]; sel0, lab0 = sel, lab
+    near = (X[sel, 1] > np.percentile(ytop, 1) - 0.02) & (X[sel, 1] < ytop.max() + 0.02) & (np.abs(X[sel, 0]) < np.abs(X[sel][lab == 1, 0]).max() + 0.06)
     sel, lab = sel[near], lab[near]; P = X[sel]; C = final[sel].astype(np.float32); c = np.clip(conf[sel], 0.02, 1).astype(np.float32)
     ab = cv2.cvtColor((np.clip(C, 0, 255) / 255).reshape(-1, 1, 3), cv2.COLOR_BGR2LAB).reshape(-1, 3)[:, 1:]
     g = (P - P.min(0)) / GRID + 8; ijk = np.round(g).astype(int); dims = tuple(ijk.max(0) + 9); at = np.ravel_multi_index(ijk.T, dims); size = int(np.prod(dims))
@@ -119,7 +119,19 @@ def clean(work, X, final, group, conf, body=0, log=print):
         return out, 1 - left
     ft, ht = field(t < 0.2); fs, hs = field(t > 0.8)
     off = np.abs(t - a); k = np.clip((off - 0.12) / 0.2, 0, 1) * np.minimum(ht, hs).clip(0, 1)
+    # the strip ends softly toward the neck: it took the chin's paler skin for half a garment (tried, 2.66.115)
+    k *= np.clip((ytop.max() + 0.02 - P[:, 1]) / 0.015, 0, 1)
     want = a[:, None] * fs + (1 - a[:, None]) * ft
-    final[sel] = C + k[:, None] * (want - C)
+    C = C + k[:, None] * (want - C)
+    # the skin in and round the armpit, which no photo of a T-pose sees squarely: patches off the skin around them are
+    # brought to it (seen with the arms down)
+    lab3 = cv2.cvtColor((np.clip(C, 0, 255) / 255).reshape(-1, 1, 3).astype(np.float32), cv2.COLOR_BGR2LAB).reshape(-1, 3)
+    ref = np.median(lab3[skin], 0); dist = np.linalg.norm(lab3 - ref, axis=1)
+    good = ((dist < 10) & (a > 0.95)).astype(np.float32); dn = read(ndi.gaussian_filter(grid(good), 10.0))
+    smooth = np.stack([read(ndi.gaussian_filter(grid(good * C[:, ch]), 10.0)) for ch in range(3)], 1) / np.maximum(dn, 1e-9)[:, None]
+    pit = np.clip((np.abs(P[:, 0]) - 0.09) / 0.02, 0, 1) * np.clip((dist - 7) / 6, 0, 1) * np.clip((a - 0.8) / 0.2, 0, 1) * (dn > 1e-4)
+    end = np.abs(X[sel0][lab0 == 1, 0]).max() + 0.06; pit *= np.clip((end - np.abs(P[:, 0])) / 0.03, 0, 1)
+    C = C + pit[:, None] * (smooth - C)
+    final[sel] = C
     log(f'garment_edges: the top and the skin {n:.1f} apart in colour; {100 * (k > 0.5).mean():.1f}% of the texels round the top put on their side of the edge')
     return int((k > 0.5).sum())
