@@ -27,76 +27,84 @@
    "legs/r-lowerleg-fat-incr": 0.154,
    "eyes/l-eye-trans-down": 1.0,
    "eyes/r-eye-trans-down": 1.0,
-   "eyes/l-eye-trans-out": 0.6,
-   "eyes/r-eye-trans-out": 0.6,
-   "eyes/l-eye-scale-decr": 0.29,
-   "eyes/r-eye-scale-decr": 0.29,
-   "eyebrows/eyebrows-trans-up": 0.94,
-   "nose/nose-trans-down": 0.176,
-   "nose/nose-scale-vert-incr": 1.0,
-   "mouth/mouth-scale-horiz-incr": 0.254,
-   "chin/chin-height-incr": 0.145,
+   "eyes/l-eye-trans-out": 0.439,
+   "eyes/r-eye-trans-out": 0.439,
+   "eyes/l-eye-scale-incr": 0.71,
+   "eyes/r-eye-scale-incr": 0.71,
+   "eyebrows/eyebrows-trans-up": 1.0,
+   "nose/nose-trans-down": 0.633,
+   "nose/nose-scale-vert-incr": 0.624,
+   "mouth/mouth-trans-up": 0.718,
+   "mouth/mouth-scale-horiz-incr": 0.854,
+   "chin/chin-height-decr": 0.252,
    "head/head-scale-vert-incr": 0.833,
    "head/head-scale-horiz-incr": 1.0,
    "head/head-trans-up": 0.393,
-   "chin/chin-width-incr": 0.082,
-   "chin/chin-jaw-drop-incr": 0.104,
-   "chin/chin-bones-incr": 0.024,
-   "chin/chin-prominent-decr": 0.179,
-   "chin/chin-prognathism-decr": 0.4,
-   "cheek/l-cheek-bones-decr": 0.046,
-   "cheek/r-cheek-bones-decr": 0.046,
-   "cheek/l-cheek-inner-decr": 0.231,
-   "cheek/r-cheek-inner-decr": 0.231,
-   "forehead/forehead-trans-forward": 0.4,
-   "forehead/forehead-temple-decr": 0.061,
-   "nose/nose-scale-depth-incr": 0.084,
-   "nose/nose-trans-backward": 0.15,
-   "nose/nose-point-up": 0.4,
-   "nose/nose-base-up": 0.4,
-   "nose/nose-hump-decr": 0.318,
-   "nose/nose-curve-convex": 0.4,
-   "nose/nose-greek-incr": 0.4,
-   "nose/nose-scale-horiz-decr": 0.034,
-   "nose/nose-volume-incr": 0.348,
-   "nose/nose-width3-decr": 0.4,
-   "mouth/mouth-scale-depth-decr": 0.221,
-   "mouth/mouth-trans-backward": 0.4,
-   "mouth/mouth-scale-vert-decr": 0.031,
-   "mouth/mouth-upperlip-volume-incr": 0.271,
-   "mouth/mouth-lowerlip-volume-decr": 0.315,
-   "mouth/mouth-philtrum-volume-incr": 0.249,
-   "mouth/mouth-upperlip-height-incr": 0.4,
-   "mouth/mouth-lowerlip-height-incr": 0.305,
-   "mouth/mouth-upperlip-middle-up": 0.4,
-   "mouth/mouth-lowerlip-middle-down": 0.031,
-   "mouth/mouth-angles-up": 0.171,
+   "chin/chin-width-incr": 0.223,
+   "chin/chin-jaw-drop-decr": 0.225,
+   "chin/chin-bones-decr": 0.828,
+   "chin/chin-prominent-decr": 0.174,
+   "chin/chin-prognathism-decr": 0.683,
+   "cheek/l-cheek-bones-decr": 0.579,
+   "cheek/r-cheek-bones-decr": 0.579,
+   "forehead/forehead-temple-decr": 1.0,
+   "nose/nose-scale-depth-decr": 0.142,
+   "nose/nose-trans-backward": 0.332,
+   "nose/nose-point-down": 0.055,
+   "nose/nose-base-up": 0.864,
+   "nose/nose-hump-decr": 0.191,
+   "nose/nose-curve-concave": 0.066,
+   "nose/nose-greek-decr": 0.134,
+   "nose/nose-scale-horiz-incr": 0.049,
+   "nose/nose-volume-decr": 0.039,
+   "nose/nose-width3-decr": 0.265,
+   "mouth/mouth-scale-depth-incr": 0.212,
+   "mouth/mouth-trans-backward": 1.0,
+   "mouth/mouth-scale-vert-incr": 0.931,
+   "mouth/mouth-upperlip-volume-decr": 0.08,
+   "mouth/mouth-lowerlip-volume-incr": 0.502,
+   "mouth/mouth-philtrum-volume-incr": 0.068,
+   "mouth/mouth-upperlip-height-incr": 1.0,
+   "mouth/mouth-lowerlip-height-incr": 0.134,
+   "mouth/mouth-upperlip-middle-up": 0.771,
+   "mouth/mouth-lowerlip-middle-down": 0.215,
+   "mouth/mouth-angles-up": 0.303,
    "neck/neck-scale-depth-decr": 0.4,
-   "neck/neck-back-scale-depth-decr": 0.333,
-   "neck/neck-scale-horiz-decr": 0.031,
-   "neck/neck-trans-up": 0.195,
-   "eyes/l-eye-push1-in": 0.4,
-   "eyes/r-eye-push1-in": 0.4,
-   "eyes/l-eye-push2-in": 0.034,
-   "eyes/r-eye-push2-in": 0.034,
-   "eyebrows/eyebrows-trans-forward": 0.143,
-   "eyebrows/eyebrows-angle-up": 0.176,
-   "expression/units/asian/mouth-retraction": 0.35,
-   "head/head-invertedtriangular": 0.365,
+   "neck/neck-back-scale-depth-incr": 0.135,
+   "neck/neck-scale-horiz-incr": 0.322,
+   "neck/neck-trans-up": 0.934,
+   "eyes/l-eye-push1-in": 1.0,
+   "eyes/r-eye-push1-in": 1.0,
+   "eyes/l-eye-push2-in": 0.086,
+   "eyes/r-eye-push2-in": 0.086,
+   "eyebrows/eyebrows-trans-backward": 0.406,
+   "eyebrows/eyebrows-angle-down": 0.189,
+   "expression/units/asian/mouth-retraction": 0.7,
+   "head/head-invertedtriangular": 0.624,
    "head/head-round": 0.21,
-   "head/head-diamond": 0.215,
-   "ears/l-ear-scale-incr": 0.698,
-   "ears/r-ear-scale-incr": 0.698,
-   "ears/l-ear-scale-vert-decr": 0.701,
-   "ears/r-ear-scale-vert-decr": 0.701,
-   "ears/l-ear-trans-up": 0.398,
-   "ears/r-ear-trans-up": 0.398,
-   "ears/l-ear-rot-forward": 0.8,
-   "ears/r-ear-rot-forward": 0.8,
-   "ears/l-ear-wing-decr": 0.38,
-   "ears/r-ear-wing-decr": 0.38,
-   "ears/l-ear-lobe-decr": 0.075,
-   "ears/r-ear-lobe-decr": 0.075
+   "head/head-diamond": 1.0,
+   "ears/l-ear-scale-incr": 1.0,
+   "ears/r-ear-scale-incr": 1.0,
+   "ears/l-ear-scale-vert-decr": 1.0,
+   "ears/r-ear-scale-vert-decr": 1.0,
+   "ears/l-ear-trans-up": 0.48,
+   "ears/r-ear-trans-up": 0.48,
+   "ears/l-ear-rot-forward": 1.0,
+   "ears/r-ear-rot-forward": 1.0,
+   "ears/l-ear-wing-decr": 0.808,
+   "ears/r-ear-wing-decr": 0.808,
+   "ears/l-ear-lobe-decr": 0.323,
+   "ears/r-ear-lobe-decr": 0.323,
+   "cheek/l-cheek-trans-down": 0.214,
+   "cheek/r-cheek-trans-down": 0.214,
+   "forehead/forehead-nubian-incr": 0.12,
+   "nose/nose-width1-incr": 0.097,
+   "neck/neck-trans-forward": 0.053,
+   "neck/neck-scale-vert-decr": 0.086,
+   "ears/l-ear-trans-backward": 0.987,
+   "ears/r-ear-trans-backward": 0.987,
+   "expression/units/asian/mouth-corner-puller": 0.422,
+   "neck/neck-double-decr": 0.074
   },
   "build": {
    "cup": "F",
@@ -111,48 +119,66 @@
     "bottom": "#454449"
    },
    "hair_fit": {
-    "scale": 1.0875,
+    "scale": [
+     1.1475,
+     1.0875,
+     1.0875
+    ],
     "shift_mm": [
      0.0,
-     -6.75,
-     -1.5
+     -9.0,
+     3.0
     ],
     "bun_mm": [
      0.0,
-     -13.5,
-     10.5
+     0.0,
+     0.0
     ],
-    "bun_scale": 0.865,
+    "bun_scale": 1.0,
     "hold_mm": [
      40,
      90
     ],
     "bun_turn_deg": 0.0,
-    "bun_depth": 1.4
+    "bun_depth": 1.0,
+    "bun_soft_mm": [
+     0,
+     25
+    ],
+    "bun_near_mm": 60
    }
   },
   "fitted_to": "176b52f97b5a",
-  "face": "c7+ears"
+  "face": "v173S-2026-12-07"
  },
  "hair_fit": {
-  "scale": 1.0875,
+  "scale": [
+   1.1475,
+   1.0875,
+   1.0875
+  ],
   "shift_mm": [
    0.0,
-   -6.75,
-   -1.5
+   -9.0,
+   3.0
   ],
   "bun_mm": [
    0.0,
-   -13.5,
-   10.5
+   0.0,
+   0.0
   ],
-  "bun_scale": 0.865,
+  "bun_scale": 1.0,
   "hold_mm": [
    40,
    90
   ],
   "bun_turn_deg": 0.0,
-  "bun_depth": 1.4
+  "bun_depth": 1.0,
+  "bun_soft_mm": [
+   0,
+   25
+  ],
+  "bun_near_mm": 60
  },
  "hair_log": [
   {
@@ -378,6 +404,117 @@
     "bun_depth": 1.4
    },
    "at": "2026-12-07T05:11:33+08:00"
+  },
+  {
+   "key": "heads",
+   "version": 173,
+   "digest": "3f60fc4199de,238bef25dd31,f59c43374ca1,1f369288ab59,375fa11bfb89",
+   "before": 0.9187,
+   "after": 0.9275,
+   "fit": {
+    "scale": [
+     1.1025,
+     1.0875,
+     1.0875
+    ],
+    "shift_mm": [
+     0.0,
+     -6.75,
+     4.5
+    ],
+    "bun_mm": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "bun_scale": 1.0,
+    "hold_mm": [
+     40,
+     90
+    ],
+    "bun_turn_deg": 0.0,
+    "bun_depth": 1.0,
+    "bun_soft_mm": [
+     0,
+     25
+    ],
+    "bun_near_mm": 60
+   },
+   "at": "2026-12-07T07:58:49+08:00"
+  },
+  {
+   "key": "heads",
+   "version": 173,
+   "digest": "505e52c3800c,73e32255010e,33f238432cfc,12d56b7a986c,0f18e231fb09",
+   "before": 0.9343,
+   "after": 0.9382,
+   "fit": {
+    "scale": [
+     1.14,
+     1.0875,
+     1.0875
+    ],
+    "shift_mm": [
+     0.0,
+     -7.5,
+     3.0
+    ],
+    "bun_mm": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "bun_scale": 1.0,
+    "hold_mm": [
+     40,
+     90
+    ],
+    "bun_turn_deg": 0.0,
+    "bun_depth": 1.0,
+    "bun_soft_mm": [
+     0,
+     25
+    ],
+    "bun_near_mm": 60
+   },
+   "at": "2026-12-07T08:32:50+08:00"
+  },
+  {
+   "key": "heads",
+   "version": 173,
+   "digest": "0b8496ac4777,311a33769370,246d2883067f,d74697096378,99ee2952eee2",
+   "before": 0.939,
+   "after": 0.9402,
+   "fit": {
+    "scale": [
+     1.1475,
+     1.0875,
+     1.0875
+    ],
+    "shift_mm": [
+     0.0,
+     -9.0,
+     3.0
+    ],
+    "bun_mm": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "bun_scale": 1.0,
+    "hold_mm": [
+     40,
+     90
+    ],
+    "bun_turn_deg": 0.0,
+    "bun_depth": 1.0,
+    "bun_soft_mm": [
+     0,
+     25
+    ],
+    "bun_near_mm": 60
+   },
+   "at": "2026-12-07T09:27:52+08:00"
   }
  ],
  "released": {
@@ -385,5 +522,5 @@
   "back_ok": "1193fd59df56",
   "round_ok": "176b52f97b5a,a25a1174cbfe,472ccd01d4cf,49263e58478f"
  },
- "version": 173
+ "version": 180
 }
