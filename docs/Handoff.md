@@ -30,7 +30,8 @@
    - 上衣下緣、腋下的小碎塊。
 2. **Gemini 225° 耳朵多一圈**：照片的耳朵和模型的耳朵位置不同。
 
-3. **demo 場景的細緻度提升 5 倍**（人，2026-12-08），八支都要；列在 [1.0 的檢查表](Release-Quality.md#release-10-的檢查表) D1。分支 `claude/scenes`。
+3. **兩個 avatar 用新場景重錄**：ChatGPT Release 1.2（評價要答完 [1.0 的檢查表](Release-Quality.md#release-10-的檢查表)）、Gemini Release 0.15。
+4. **冰雪 demo 加一首中文歌**（人，2026-12-08），詞曲自己寫，副歌接在變身。
 
 ## 等人決定
 
