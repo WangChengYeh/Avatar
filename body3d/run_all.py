@@ -47,7 +47,7 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
 """
 import argparse, json, os, shutil, subprocess, sys, time
 
-__version__ = '2.66.115'
+__version__ = '2.66.116'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUTOFIX_ROUNDS = 3                 # photo-stage fix-and-check rounds (autofix.py)
 STEPS_DIR = os.path.join(HERE, 'steps')
@@ -214,7 +214,7 @@ def code_hash(root=HERE, control=False):
 STEP_SCRIPTS = {
     'check': ['check_turnaround.py'], 'cams': ['steps/cams33.py'], 'refine': ['steps/refine33.py'],
     'arms': ['steps/arms33.py'], 'round': ['steps/round33.py'], 'legs': ['steps/legs33.py'], 'mesh': ['steps/mesh33s.py'],
-    'headreg': ['steps/headreg33.py', 'steps/headsil33.py'], 'face': ['steps/face_landmarks.py'],
+    'headreg': ['steps/headreg33.py', 'steps/facering.py', 'steps/headsil33.py'], 'face': ['steps/face_landmarks.py'],
     'face3d': ['steps/face33.py'], 'uv': ['steps/bl_uv33s.py', 'steps/mh33.py'],
     'bake': ['check_turnaround.py', 'steps/bake33.py'],
     'export': ['steps/bl_export.py', 'steps/mh_export.py', 'steps/bl_client_render.py', 'steps/skin_smooth.py'],
@@ -779,7 +779,7 @@ def main(argv=None):
         hull = os.path.join(work, 'body33s_hull.ply')
         if os.path.exists(hull):
             shutil.copy(hull, os.path.join(work, 'body33s.ply'))
-        run([py, S('headreg33.py')], work, log)
+        run([py, S('headreg33.py'), img], work, log)
         run([py, S('headsil33.py')], work, log)
 
     actions = {
