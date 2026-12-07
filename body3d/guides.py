@@ -2115,7 +2115,7 @@ USES_EN = [
     ('同角度的頭部放大圖（之前畫好的）', "the close-up of the head from the same angle (drawn before): only this person's face, skin, "
      'hair colour and strands as in it; it is an enlarged head: not its framing, size or camera; the whole body follows the base image'),
     ('同角度的全身照（最接近的、之前畫好的圖）', 'the full-body photo of the same angle (the nearest drawing made before): '
-     "this person's face, skin, hair colour and strands at this angle as in it; it is a full-body photo: not its framing or "
+     "this person's face, skin, hair colour and strands at this angle as in it, but not its mouth: the smile showing the upper teeth is the front photo\'s; it is a full-body photo: not its framing or "
      'size, those follow the base image (draw the head only)'),
     ('同一個俯仰角、最接近的角度', 'a photo from the same tilt, the nearest angle already drawn: how she looks from this height, the skin, '
      'the colour and fabric of the clothes as in it; not its turn, place or size: those follow the base image'),
@@ -3364,7 +3364,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             # then the full-body photo of the same angle and the frontal close-up (the person: 「放大圖：全身圖+正面放大圖」)
                             full_ = os.path.join(os.path.abspath(photos), FULL[int(n[5:8])] + '.jpg')
                             if os.path.isfile(full_):
-                                hand[n].insert(1, (full_, '同角度的全身照（最接近的、之前畫好的圖）：這個人在這個角度的臉、膚色、髮色和髮絲照它；'
+                                hand[n].insert(1, (full_, '同角度的全身照（最接近的、之前畫好的圖）：這個人在這個角度的臉、膚色、髮色和髮絲照它；嘴的表情不照它，照正面照（露齒的微笑）；'
                                                           '它是全身照，構圖和大小不要照它，照底圖（只畫頭）'))
                             seen_ = set(); hand[n] = [h for h in hand[n] if not (h[0] in seen_ or seen_.add(h[0]))]
                             hand[n] = [h for h in hand[n] if os.path.basename(h[0]) not in ('head_000deg.jpg',) or n != 'head_000deg']
