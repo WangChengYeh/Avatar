@@ -40,7 +40,7 @@
 3. **側臉偏白、五官淡**（兩個人物都有）：主因是形狀對不上（照片的側臉在模型前面約 2 公分，眼睛和嘴被貼到臉頰上）。整組重畫完重建後再看；還偏白，再查 `whopaints.py`、`bake33.py`。
 4. **頭髮和耳朵的配法、模型同步工具不在 repo**：本機 `~/Documents/Claude/runs/hairfit/`、`runs/facefit/chatgpt/ears.json`、`~/Documents/Claude/tools/lock_sync.py`（同步 `body3d/model_locks/`）。要給別的人物用，先搬進 repo。
 5. **鎖模型的把關還沒接上程式**：`face_points.review_gaps` 寫好了，`next_step` 鎖模型時還不會要那張對照圖和 Claude 的 review；每一輪的擬合由 Claude 手動跑 `python body3d/model_face.py <work> <out.json> [起點.json] [輪數] [photos]`。
-6. **技術報告**：第 9 或 13 篇加：生圖工具照抄參考圖（俯仰角交回水平照的原樣，2.66.71–2.66.82）、生圖工具把圖整張放大（1254，2.66.75–2.66.81）。第 6 篇加：照片的膚色畫深了，上色時調到原圖（skin_tone.py，2.66.108，決定 50）。
+6. **技術報告**：第 9 或 13 篇加：生圖工具照抄參考圖（俯仰角交回水平照的原樣，2.66.71–2.66.82）、生圖工具把圖整張放大（1254，2.66.75–2.66.81）。
 7. **交給生圖工具的話**：英文和中文是兩份各自寫的，改其中一份要記得改另一份（`USES_EN`、`FIX_WORDS`、`BASES_EN`、`MARKS_EN`）。
 
 ### 等人決定
