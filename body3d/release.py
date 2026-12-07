@@ -156,7 +156,7 @@ def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900)
             raise RuntimeError(f'這台機器沒有 {need}')
     work = tempfile.mkdtemp(prefix='release_demo_')                 # a copy of demo/ with this avatar's GLB in it: the repo's stays clean
     try:
-        site = os.path.join(work, 'demo'); shutil.copytree(DEMO, site, ignore=shutil.ignore_patterns('frames', 'out', 'audio', '*.glb', '*.mp4', '*.wav'))
+        site = os.path.join(work, 'demo'); shutil.copytree(DEMO, site, symlinks=True, ignore=shutil.ignore_patterns('frames', 'out', 'audio', '*.glb', '*.mp4', '*.wav'))
         os.makedirs(os.path.join(site, 'assets'), exist_ok=True); shutil.copyfile(glb, os.path.join(site, 'assets', f'{agent}.glb'))
         port = free_port(); run = f'{agent}_{name}'; frames = os.path.join(site, 'frames', run)
         server = subprocess.Popen([sys.executable, os.path.join(site, 'server.py'), str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

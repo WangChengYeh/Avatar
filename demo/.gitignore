@@ -8,3 +8,5 @@ audio/
 assets/env/*.hdr
 assets/env/*.exr
 assets/ktv/
+assets/scene
+assets/scene/
