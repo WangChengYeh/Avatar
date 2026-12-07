@@ -45,6 +45,35 @@ def skin_weight(bgr):
     return (band(h, HUE[0], HUE[1], 2) * band(s, SAT[0], SAT[1], 12) * np.clip((v - VAL + 15) / 15, 0, 1)).reshape(np.shape(bgr)[:-1])
 
 
+NEAR_TOP = 8.0         # a, b: a top this close to the skin in colour cannot be told from it by colour
+VOX = 0.003            # m: neighbours on this grid decide together
+
+
+def against_top(bgr, X, top, low):
+    """0..1 per texel: skin and not the top, or None when the two cannot be told apart. `top`: the texels under the
+    model's top. A fixed hue band called part of a warm pink strap skin, texel by texel, and lightened it in patches
+    (Gemini avatar_001 Releases 0.9, 0.10). Here each texel lies somewhere between the top's own colour and the skin's
+    (Lab a, b: shading does not count), and neighbours decide together, so an edge stays one line."""
+    from scipy import ndimage as ndi
+    w = skin_weight(bgr); sure = (w > 0.5) & (low > 0.5) & ~top
+    if top.sum() < 500 or sure.sum() < 1000:
+        return None
+    ab = lab_of(bgr)[:, 1:]; cs = np.median(ab[sure], 0); ct = np.median(ab[top], 0); d = cs - ct; n = float(np.hypot(*d))
+    if n < NEAR_TOP:
+        return None
+    t = np.clip((ab - ct) @ d / n ** 2, 0, 1)                        # 0 the top's colour, 1 the skin's
+    k = np.flatnonzero(low > 0); g = (X[k] - X[k].min(0)) / VOX + 2; ijk = np.floor(g + 0.5).astype(int); dims = tuple(ijk.max(0) + 4)
+    at = np.ravel_multi_index(ijk.T, dims); size = int(np.prod(dims))
+    num = ndi.gaussian_filter(np.bincount(at, t[k], size).reshape(dims).astype(np.float32), 1.0, truncate=2.5)
+    den = ndi.gaussian_filter(np.bincount(at, minlength=size).reshape(dims).astype(np.float32), 1.0, truncate=2.5)
+    # read between the grid's points: read at the nearest one, the edge of the strap came out in steps
+    near = np.concatenate([ndi.map_coordinates(num, c.T, order=1) / np.maximum(ndi.map_coordinates(den, c.T, order=1), 1e-6)
+                           for c in np.array_split(g, max(1, len(g) // 1_000_000))])
+    out = np.zeros(len(bgr), np.float32); out[k] = smoothstep(0.3, 0.7, near)
+    v = cv2.cvtColor(np.clip(bgr, 0, 255).astype(np.uint8).reshape(-1, 1, 3), cv2.COLOR_BGR2HSV).reshape(-1, 3)[:, 2].astype(np.float32)
+    return out * np.clip((v - VAL + 15) / 15, 0, 1)                  # dark hair and the trousers stay
+
+
 def measure(img, below=0.0):
     """median Lab of the skin in a picture below `below` of its height -> dict(L, a, b, n)"""
     w = skin_weight(img)
@@ -62,12 +91,17 @@ def smoothstep(lo, hi, x):
     return t * t * (3 - 2 * t)
 
 
-def match(final, X, cut, target, log=print):
+def match(final, X, cut, target, log=print, top=None):
     """final: (N, 3) BGR 0-255 texel colours (changed in place); X: (N, 3) texel positions, y up, metres;
     cut: height of the neck cut (hull_head.npz). Skin below the chin is brought to target; the face is not touched:
-    the ramp runs from 2 cm to 6 cm above the neck cut (Gemini avatar_001: neck cut 1.38 m, chin about 1.44 m)."""
+    the ramp runs from 2 cm to 6 cm above the neck cut (Gemini avatar_001: neck cut 1.38 m, chin about 1.44 m).
+    top: which texels lie under the model's top (garment_edges.parts == 1), to tell the skin from it (against_top)"""
     low = (1 - smoothstep(cut + 0.02, cut + 0.06, X[:, 1])).astype(np.float32)
     w = skin_weight(final).astype(np.float32) * low
+    if top is not None:
+        t = against_top(final, X, top, low)
+        if t is not None:
+            w = t * low
     sel = w > 0.5
     if sel.sum() < 1000:
         log('膚色：下巴以下找不到皮膚，不調')

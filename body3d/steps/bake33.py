@@ -556,7 +556,14 @@ _lk = json.load(open(_lock)) if os.path.exists(_lock) else {}
 _skin = _lk.get('skin') or (_lk.get('build') or {}).get('skin')      # model_lock.json: build.skin, from the order's model
 if _skin and os.path.exists(os.path.join(D, 'hull_head.npz')):
     import skin_tone
-    skin_tone.match(final, X, float(np.load(os.path.join(D, 'hull_head.npz'))['cut']), _skin)
+    _top = None                      # which texels lie under her model's top: the skin is told from its colour (2.66.113)
+    try:
+        _b = np.flatnonzero(tg == 0); _pt = garment_edges.parts(D, X[_b])
+        if _pt is not None:
+            _top = np.zeros(len(X), bool); _top[_b[_pt == 1]] = True
+    except (OSError, KeyError, ValueError, ImportError) as _e:
+        print('膚色：讀不到模型的上衣，只照顏色分：', _e)
+    skin_tone.match(final, X, float(np.load(os.path.join(D, 'hull_head.npz'))['cut']), _skin, top=_top)
 
 for g, Sg in SIZES.items():
     k_ = tg == g
