@@ -398,7 +398,7 @@ w = {k: 0.0 for k in names}
 if len(_a) > 3 and _a[3] != '-': w.update({k: v for k, v in json.load(open(_a[3]))['weights'].items() if k in w})
 # a drawn "45 deg" close-up is not exactly at 45 deg: find how far each diagonal photo is turned, and look at the model from there
 TURN_MAX = float(os.environ.get('FACE_TURN_MAX', 6))   # degrees; v130's close-ups pushed a search of 15 to its ends (-11, +15) and put the model 10 mm beside the face
-_Ws = place(fr.mesh(w, S), dz_of(w)); _Hc = _Ws[face].mean(0)[None]; TURNED = {}
+_Ws = place(fr.mesh(w, S), dz_of(w)); _Hc = _Ws[face].mean(0)[None]; TURNED = {}; _CAM0 = {k: dict(v) for k, v in cams.items()}
 def _cam(c, dphi):
     c2 = dict(c, phi=c['phi'] + dphi); c2['cu'] = c['cu'] + float(camera.project(_Hc, c)[0][0] - camera.project(_Hc, c2)[0][0]); return c2
 _Ls = landmarks(_Ws); _inner = np.setdiff1d(np.arange(468), np.r_[np.unique(fd['oval']), np.unique(fd['lips'])])
@@ -424,6 +424,24 @@ if os.environ.get('FACE_SHIFT', '1') != '0':
     for _n, (_c, _m) in side.items():
         _dirn, _rows, _ph = INFO[_n]; _mo = side_edge_model(_Ws, cams[_n], _rows, _dirn); _dx = float(np.nanmedian(_ph - _mo))
         cams[_n] = dict(cams[_n], cu=cams[_n]['cu'] + _dx); SHIFTED[_n] = _dx / cams[_n]['s'] * 1000
+# the diagonals' turn by their outline, with the face as it starts (the person, 2026-12-07: 「整個線跑掉的要檢查角度對不對」).
+# The turn found from the features inside the face went the wrong way at 315: Gemini Release 0.8 and ChatGPT v173 both
+# came out -6 deg (the end of the search), where the whole line stood off the photo (5.0 and 15.7 mm median); turned
+# by 0 and +6 instead the same locked face lay 1.6 and 2.0 mm from it, and 045 (+2, +6) was already right. The outline
+# is what the fit moves, so the turn is chosen once, before the rounds, from the starting face, and then kept
+TURN_BY = os.environ.get('FACE_TURN_BY', 'outline')
+if TURN_BY == 'outline':
+    _Ws = place(fr.mesh(w, S), dz_of(w)); _Ls = landmarks(_Ws)
+    for _n in ('head_045deg', 'head_315deg'):
+        if _n not in vis45 or _n not in PLAN:
+            continue
+        _best = None
+        for _d in np.arange(-TURN_MAX, TURN_MAX + 0.01, 1.0):
+            _c = _cam(_CAM0[_n], _d); _col, _row = camera.project(_Ls[_near[_n]], _c); _dx = float(np.median(vis45[_n][_near[_n], 0] - _col))
+            cams[_n] = dict(_c, cu=_c['cu'] + _dx); _cost = float(np.median(np.abs(outl(_Ws, _n))))
+            if _best is None or _cost < _best[0]: _best = (_cost, float(_d), cams[_n], _dx / _c['s'] * 1000)
+        cams[_n] = _best[2]; TURNED[_n] = _best[1]; SHIFTED[_n] = _best[3]
+    print('by their outline the diagonal photos are turned by ' + ', '.join(f'{k[5:8]}: {TURNED[k]:+.0f} deg' for k in ('head_045deg', 'head_315deg') if k in TURNED), flush=True)
 # the same for the side close-ups (2026-12-07): the eye's and the mouth's corner and the brow's tail stand 30-60 mm to
 # the side of the profile line, so how far the photo is turned moves them along the face against the line; ChatGPT
 # v173's cameras stood at 100 and 280 deg and the three points came out 15-20 mm apart between the two sides. The turn
