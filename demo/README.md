@@ -2,7 +2,7 @@
 
 [返回 README](../README.md)
 
-成品的 rigged GLB 在 three.js 的 3D 空間裡，用它自己的骨架做 60 秒（格鬥是 30 秒、60 fps）的動作，可以連聲音錄成影片。九個 demo：
+成品的 rigged GLB 在 three.js 的 3D 空間裡，用它自己的骨架做 30 秒的動作，可以連聲音錄成影片。九個 demo：
 
 | demo | 頁面 | 程式 | 內容 |
 | --- | --- | --- | --- |
@@ -53,11 +53,11 @@ three.js 0.170 是頁面執行時從 jsdelivr 載入的，要連網。網址加 
 
 ## 錄影
 
-不是螢幕錄影：一格一格算（第 i 格是 i／30 秒），每一格轉成 JPEG 送給 `server.py` 存進 `frames/<名字>/`。頁面上的「錄 60 秒」按鈕會算完 1800 格；也可以在主控台分批呼叫 `window.__sync(第幾格, 到第幾格, '資料夾名')`。送出用同步的方式：頁面在背景時瀏覽器會把非同步的工作放慢，同步的不會。
+不是螢幕錄影：一格一格算（第 i 格是 i／60 秒；頁面的時間表是 60 秒，`cuts.json` 寫影片留哪幾段，接成 30 秒），每一格轉成 JPEG 送給 `server.py` 存進 `frames/<名字>/`。頁面上的「錄 30 秒」按鈕會算完 1800 格；也可以在主控台分批呼叫 `window.__sync(第幾格, 到第幾格, '資料夾名')`。送出用同步的方式：頁面在背景時瀏覽器會把非同步的工作放慢，同步的不會。
 
 ## 聲音
 
-`make_audio.py` 產生 60 秒的聲音：音樂和音效是程式合成的（numpy、scipy），說話的人聲是 macOS 內建的 `say`（中文美佳、英文 Samantha）。除了 KTV 和冰雪的歌聲，沒有下載任何音樂或素材。口令和音效的時間照兩個時間表排，改動作的時間要一起改。
+`make_audio.py` 產生聲音，照 `cuts.json` 剪成 30 秒：音樂和音效是程式合成的（numpy、scipy），說話的人聲是 macOS 內建的 `say`（中文美佳、英文 Samantha）。除了 KTV 和冰雪的歌聲，沒有下載任何音樂或素材。口令和音效的時間照兩個時間表排，改動作的時間要一起改。
 
     python3 demo/make_audio.py yoga demo/audio/yoga.wav
     python3 demo/make_audio.py athlete demo/audio/athlete.wav
@@ -68,10 +68,10 @@ three.js 0.170 是頁面執行時從 jsdelivr 載入的，要連網。網址加 
     python3 demo/make_audio.py beach demo/audio/beach.wav
     python3 demo/make_audio.py ktv demo/audio/ktv.wav
 
-## 合成 mp4（60 秒、1280×720、30 fps）
+## 合成 mp4（30 秒、1920×1080、60 fps）
 
-    ffmpeg -framerate 30 -i demo/frames/gemini_yoga_coach/%05d.jpg -i demo/audio/yoga.wav -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -b:a 192k -shortest demo/out/yoga_coach_demo_60s.mp4
-    ffmpeg -framerate 30 -i demo/frames/gemini_athlete/%05d.jpg -i demo/audio/athlete.wav -c:v libx264 -pix_fmt yuv420p -crf 23 -c:a aac -b:a 192k -shortest demo/out/athlete_demo_60s.mp4
+    ffmpeg -framerate 60 -i demo/frames/gemini_yoga_coach/%05d.jpg -i demo/audio/yoga.wav -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -b:a 192k -shortest demo/out/yoga_coach_demo.mp4
+    ffmpeg -framerate 60 -i demo/frames/gemini_athlete/%05d.jpg -i demo/audio/athlete.wav -c:v libx264 -pix_fmt yuv420p -crf 23 -c:a aac -b:a 192k -shortest demo/out/athlete_demo.mp4
 
 ## Release 裡的影片
 

@@ -64,9 +64,7 @@ def demo_list():
             ('archer', 'archer.html', 'archer', '精靈弓手 demo', 23, '月光下的森林：連箭、扇射、大招'),
             ('house', 'house.html', 'house', '看房 demo', 23, '走進一棟現代平房，用中文一間一間介紹'),
             ('beach', 'beach.html', 'beach', '沙灘排球 demo', 23, '海邊：換上比基尼，和自己的分身打沙灘排球'))
-FRAMES, FPS = 1800, 30
-LENGTH = {'fighter': 30}      # seconds of a demo that is not FRAMES / FPS long (the person, 2026-12-08: 「30 sec ok」)
-SMOOTH = {'fighter': 60}      # frames a second of a demo that needs more than FPS (the person, 2026-12-08: 「影片流暢度有差 FPS？」)
+FRAMES, FPS = 1800, 60        # every video: 30 seconds, 60 frames a second, 1080 lines (the person, 2026-12-08: 「改成30 sec 可以放到YouTube」); demo/cuts.json says which
 CHROME = ('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
           'google-chrome', 'chromium', 'chromium-browser')
 
@@ -162,10 +160,10 @@ def fit_size(path, limit=VIDEO_MAX, seconds=FRAMES / FPS, hevc=False):
     return True
 
 
-def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900, rival=None):
+def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=1800, rival=None):
     """render one demo with this GLB in a headless Chrome and put its sound on it; returns dest. rival: the GLB she fights
     in the fighting demo (none: herself in the other suit)"""
-    browser = chrome(); fps = SMOOTH.get(name, FPS); seconds = LENGTH.get(name, FRAMES // FPS); need_n = seconds * fps; timeout = timeout * fps // FPS
+    browser = chrome(); fps, need_n, seconds = FPS, FRAMES, FRAMES // FPS
     for need, have in (('Chrome（無頭瀏覽器）', browser), ('ffmpeg', shutil.which('ffmpeg')), ('say（macOS 的語音）', shutil.which('say'))):
         if not have:
             raise RuntimeError(f'這台機器沒有 {need}')
@@ -208,7 +206,7 @@ def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900,
         subprocess.run([sys.executable, os.path.join(site, 'make_audio.py'), sound, wav], check=True, stdout=subprocess.DEVNULL)
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(fps), '-i', os.path.join(frames, '%05d.jpg'), '-i', wav, '-c:v', 'libx264',
                         '-pix_fmt', 'yuv420p', '-crf', str(crf), '-preset', 'slow', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', dest], check=True)
-        fit_size(dest, seconds=seconds, hevc=fps > FPS)
+        fit_size(dest, seconds=seconds, hevc=True)
         return dest
     finally:
         shutil.rmtree(work, ignore_errors=True)
