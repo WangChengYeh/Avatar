@@ -230,10 +230,28 @@ def shoulder_tops(X, near, height, rounds=40):
     return out
 
 
+def under_cloth(X, tips):
+    """the model's bare-skin tips of the chest made round, as under clothes (2.67.2): they stood 3 mm proud through the top
+    wherever a light falls on the body (no photo shows them). Each side takes the height, along its own outward direction,
+    of a curved sheet through the skin 2 to 4 cm round it. tips: the vertices of each side"""
+    out = X.copy()
+    for ids in tips:
+        c = X[ids].mean(0); d = X - c; r = np.linalg.norm(d, axis=1); ring = (r > 0.020) & (r < 0.040)
+        if (ids < 0).any() or ring.sum() < 12:
+            continue
+        o = np.linalg.svd(d[ring] - d[ring].mean(0))[2][2]; o = o if o[2] > 0 else -o
+        u = np.cross([0., 1, 0], o); u /= np.linalg.norm(u); v = np.cross(o, u); a, b, h = d @ u, d @ v, d @ o
+        M = np.c_[np.ones(len(a)), a, b, a * a, a * b, b * b]; sheet = M @ np.linalg.lstsq(M[ring], h[ring], rcond=None)[0]
+        out += ((1 - soft(r, 0.016, 0.026)) * (h > -0.02) * (sheet - h))[:, None] * o
+    return out
+
+
+TIPS_BARE = np.r_[1778:1794], np.r_[8450:8466]   # MakeHuman's base mesh: every model has these numbers
 SHOULDER, ARM_ROOT = 0.094, 0.063         # the shoulder joint (share of the height: arm_length's); how much fuller
 X = arm_widths_to(X, tri_, cams_, {n: sdfs[n] < 0 for n in sdfs}, HEIGHT)
 X = arm_roots(X, HEIGHT, ARM_ROOT)
 X = shoulder_tops(X, sp.diags(1 / np.maximum(deg, 1)) @ A, HEIGHT)
+X1 = X; X = under_cloth(X, [loc[i] for i in TIPS_BARE]); print('the chest under the clothes: %d vertices moved, at most %.1f mm' % ((X != X1).any(1).sum(), 1000 * np.linalg.norm(X - X1, axis=1).max()))
 fold = (vnormals(X) * vnormals(X0)).sum(1) < 0; far = 1000 * np.linalg.norm(X - X0, axis=1)
 print('vertices turned over (normal > 90 deg from the model): %d; the model moved %.1f mm on average, p90 %.1f, at most %.1f' % (fold.sum(), far.mean(), np.percentile(far, 90), far.max()))
 # --- helpers follow the nearest body vertices
