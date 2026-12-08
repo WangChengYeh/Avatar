@@ -59,7 +59,7 @@ def demo_list():
     """(name, page, sound, title, crf, note) of the seven videos"""
     return (('yoga_coach', 'yoga_gym.html', 'yoga', '瑜伽教練 demo', 20, '3D 建的健身房'),
             ('athlete', 'athlete.html', 'athlete', '運動選手 demo', 23, '體操賽的場館'),
-            ('fighter', 'fighter.html', 'fighter', '格鬥 demo', 23, '老街的夜市，對手是木人樁'),
+            ('fighter', 'fighter.html', 'fighter', '格鬥 demo', 23, '老街的夜市，和另一個 avatar 對打'),
             ('ice', 'ice.html', 'ice', '冰雪魔法 demo', 23, '極光下的雪山：雪花、冰宮、冰的禮服'),
             ('archer', 'archer.html', 'archer', '精靈弓手 demo', 23, '月光下的森林：連箭、扇射、大招'),
             ('house', 'house.html', 'house', '看房 demo', 23, '走進一棟現代平房，用中文一間一間介紹'),
@@ -148,8 +148,9 @@ def fit_size(path, limit=VIDEO_MAX, seconds=FRAMES / FPS):
     return True
 
 
-def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900):
-    """render one demo with this GLB in a headless Chrome and put its sound on it; returns dest"""
+def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900, rival=None):
+    """render one demo with this GLB in a headless Chrome and put its sound on it; returns dest. rival: the GLB she fights
+    in the fighting demo (none: herself in the other suit)"""
     browser = chrome()
     for need, have in (('Chrome（無頭瀏覽器）', browser), ('ffmpeg', shutil.which('ffmpeg')), ('say（macOS 的語音）', shutil.which('say'))):
         if not have:
@@ -158,6 +159,8 @@ def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900)
     try:
         site = os.path.join(work, 'demo'); shutil.copytree(DEMO, site, symlinks=True, ignore=shutil.ignore_patterns('frames', 'out', 'audio', '*.glb', '*.mp4', '*.wav'))
         os.makedirs(os.path.join(site, 'assets'), exist_ok=True); shutil.copyfile(glb, os.path.join(site, 'assets', f'{agent}.glb'))
+        if rival:
+            shutil.copyfile(rival, os.path.join(site, 'assets', 'rival.glb'))
         port = free_port(); run = f'{agent}_{name}'; frames = os.path.join(site, 'frames', run)
         server = subprocess.Popen([sys.executable, os.path.join(site, 'server.py'), str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         view = None
