@@ -183,9 +183,8 @@ def gong(dur=3.0):
 
 def fighter_hits():
     """(second, size) of each hit, as fighter.js has them"""
-    h = [(5.95, 1), (6.3, 1), (6.65, 1), (7.25, 1.5), (10.48, 1.6), (12.38, 1.6)] + [(14.1 + i * .2, .8) for i in range(5)] + [(15.4, 1.3), (15.85, 1.1), (16.2, 1.3), (16.55, 1), (17.1, 1.8), (18.75, 1.1)]
-    h += [(31.3, 1.3), (31.7, 1.2)] + [(23.7 + i * .19, 1) for i in range(7)] + [(27.75 + i * .5, 1.2) for i in range(4)] + [(32.9, 1), (33.25, 1), (33.65, 1.2), (34.0, 1.4), (34.6, 1.2), (34.85, 1.2), (35.1, 1.4)]
-    return h + [(40.85 + i * .17, .9) for i in range(6)] + [(42.08, 1.3), (42.5, 1), (42.8, 1), (43.1, 1.1), (43.4, 1.1), (43.72, 1.4), (44.1, 1.3), (44.8, 1.4), (46.02, 3)]           # the last in slow motion: 0.12 s later on the screen
+    return [(5.95, .6), (6.3, 1.1), (6.75, 1.1), (7.1, 1.2), (7.58, 1.5), (14.15, 1.1), (14.5, 1.4), (14.98, .6), (15.2, .9), (15.42, .9), (15.9, 1.6), (17.05, 1.5), (17.46, 1), (17.98, .6), (18.55, 1.2),
+            (31.3, 1.3), (31.7, 1.2), (32.85, .6), (33.2, 1.1), (33.6, 1.2), (34.08, 1.4), (34.65, 1.6), (40.85, .6), (41.05, 1), (41.25, 1), (41.45, 1), (42.15, 1.5), (43.58, .6), (43.92, 1.2), (44.42, 2), (46.02, 3)]      # the last in slow motion: 0.12 s later on the screen
 
 
 # the parts of fighter.js's timeline that the film shows, joined (CUTS there)
@@ -220,14 +219,13 @@ def fighter():
     for k, m in enumerate([5, 6, 7, 8, 8, 7, 8]): on(music, zither(penta[m] + 12, 1.2), 51.2 + k * 0.4, 0.5); on(music, pad([57, 64, 69], 1.2, 0.5), 51.2 + k * 0.4, 0.12)
     on(fx, gong(), 3.95, 0.8); on(fx, gong(4), 46.1, 0.9)
     for at, size in fighter_hits(): on(fx, whoosh(0.16), at - 0.1, 0.4); on(fx, blow(size), at, 0.9, pan=0.15)
-    for at in (9.95, 11.85): on(fx, whoosh(0.6), at, 1.0)
-    for k in range(10): on(fx, whoosh(0.25), 22.8 + k * 0.23, 0.7, pan=0.6 * (-1) ** k)
+    for at in (13.75, 16.7, 32.25, 41.8, 45.4): on(fx, whoosh(0.25), at, 0.8)       # kicks that miss
     n = int(1.7 * SR); on(fx, np.sin(2 * np.pi * np.cumsum(np.linspace(120, 900, n)) / SR) * np.linspace(0, 1, n) ** 2 * 0.3, 38.5, 0.8)      # the charge
-    for at in (8.5, 20.4, 25.6, 30.4, 35.95, 51.75, 52.5, 53.25): on(fx, thud(), at, 0.5)
-    for at, loud in ((19.2, 0.9), (25.55, 1.0), (35.9, 1.0), (47.65, 1.2), (47.82, 0.6)): on(fx, thud(), at, loud, pan=0.4)       # the opponent falls
+    for at in (35.75, 42.6, 51.75, 52.5, 53.25): on(fx, thud(), at, 0.5)
+    for at, loud in ((19.0, 0.9), (35.55, 1.0), (47.65, 1.2), (47.82, 0.6)): on(fx, thud(), at, loud, pan=0.4)       # the opponent falls
     for at, text, who, rate in ((3.0, 'Round one', 'Samantha', 190), (3.95, 'Fight!', 'Samantha', 190), (47.3, 'K O!', 'Samantha', 150), (51.3, 'You win!', 'Samantha', 180)):
         on(voice, say(text, who, rate), at, 0.8)
-    for at, text in ((9.6, '氣功拳！'), (11.5, '氣功拳！'), (13.8, '百裂腳！'), (22.0, '迴旋鶴腳蹴！'), (27.1, '喝！'), (34.3, '天昇腳！'), (38.7, '奧義，鳳翼扇！'), (45.5, '喝！'), (55.8, '太好了！謝謝！')):
+    for at, text in ((14.5, '百裂腳！'), (34.3, '天昇腳！'), (38.7, '奧義，鳳翼扇！'), (45.5, '喝！'), (55.8, '太好了！謝謝！')):
         on(voice, say(text, 'Meijia', 230), at, 0.85)
     return (duck(music * 0.8 + fx, voice.mean(1), 0.35) + voice)[:round(SR * sum(b - a for a, b in FIGHT_CUTS))]
 

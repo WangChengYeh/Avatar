@@ -1,4 +1,4 @@
-// 格鬥 demo：老街的夜市，rigged GLB 用自己的骨架打 30 秒的中國功夫腿法（連環踢、氣功、倒立迴旋踢、踩頭、昇天踢），對手是另一個 avatar（assets/rival.glb；沒有就用她自己），穿黑紅的戰鬥服，被打會後仰、彎腰、倒地，也會還手。
+// 格鬥 demo：老街的夜市，rigged GLB 用自己的骨架打 30 秒的中國功夫腿法（連環拳、百裂腳、後旋踢、掃堂腿、昇天踢），對手是另一個 avatar（assets/rival.glb；沒有就用她自己），穿黑紅的戰鬥服，兩邊有來有回：會擋、會躲、會反擊，兩邊都會被打倒。
 // 開啟：fighter.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -9,6 +9,7 @@ import { buildStreet } from './street.js';
 import { FACES, faceUniforms, faced } from './face.js';
 import { tails } from './tails.js';
 import { boots, SOLE } from './boots.js';
+import { buns } from './buns.js';
 import { spacing } from './contact.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -96,9 +97,9 @@ const POSE = {
   trip: { Hips: [[X, -58]], Spine: [[X, 14]], ...leg(L, 4, 34, { out: 4 }), ...leg(R, -14, 26, { out: 6 }), ...arm(L, -30, -30, 20), ...arm(R, -34, -36, 24), Neck: [[X, 20]], open: 1 },
   lie: { Hips: [[X, -89]], ...leg(L, 34, 66, { out: 6, foot: 20 }), ...leg(R, 2, 6, { out: 12, foot: 25 }), ...arm(L, -30, -4, 24, 0), ...arm(R, 16, -4, 40, 0), Neck: [[Y, 36]], open: 1 },
   sit: { Hips: [[X, -44]], Spine: [[X, 34]], ...leg(L, 92, 106, { out: 8, foot: 0 }), ...leg(R, 70, 60, { out: 10, foot: 0 }), ...arm(L, -50, -40, 10), ...arm(R, -50, -40, 10), Neck: [[X, 12]], open: 1 },
-  win: { ...leg(L, 2, 4), ...leg(R, 2, 4), ...arm(L, 62, 14, 12, 40), ...arm(R, 62, 14, 12, 40), Spine2: [[X, -8]], Neck: [[X, -4]], open: 1 },
-  winUp: { ...leg(L, -6, 70, { foot: 30 }), ...leg(R, -14, 88, { foot: 30 }), ...arm(L, 68, 10, 6, 40), ...arm(R, 68, 10, 6, 40), Spine2: [[X, -10]], Neck: [[X, -8]], open: 1 },
-  winLow: { ...leg(L, 46, 82), ...leg(R, 46, 82), Spine: [[X, 14]], ...arm(L, -50, 30, 70), ...arm(R, -50, 30, 70) },
+  win: { ...leg(L, 2, 4, { out: 10 }), ...leg(R, 2, 4, { out: 10 }), ...arm(L, 98, 12, 8, 40), ...arm(R, 98, 12, 8, 40), Spine2: [[X, -8]], Neck: [[X, -4]], open: 1 },
+  winUp: { ...leg(L, -6, 70, { foot: 30 }), ...leg(R, -14, 88, { foot: 30 }), ...arm(L, 104, 10, 6, 40), ...arm(R, 104, 10, 6, 40), Spine2: [[X, -10]], Neck: [[X, -8]], open: 1 },
+  winLow: { ...leg(L, 46, 82), ...leg(R, 46, 82), Spine: [[X, 14]], ...arm(L, -62, 30, 125), ...arm(R, -62, 30, 125) },
   wave: { ...leg(L, 2, 4, { out: 3 }), ...leg(R, 6, 14, { out: 3 }), ...arm(L, -62, -14, 78, 20), ...arm(R, 30, 22, 70, 75), Neck: [[Z, -8]], open: 1 },
   wave2: { ...leg(L, 2, 4, { out: 3 }), ...leg(R, 6, 14, { out: 3 }), ...arm(L, -62, -14, 78, 20), ...arm(R, 34, 22, 44, 75), Neck: [[Z, -8]], open: 1 },
 };
@@ -118,81 +119,66 @@ let last = { x: -1.3, yaw: 72 }, flast = { x: 1.2, yaw: -72 };
 function at(t, pose, o = {}) { last = { ...last, hip: undefined, snap: 0, linear: 0, ...o }; KEYS.push([t, pose, { ...last }]); }
 function fat(t, pose, o = {}) { flast = { ...flast, hip: undefined, snap: 0, linear: 0, ...o }; FOEKEYS.push([t, pose, { ...flast }]); }
 const hit = (t, limb, part, d, size = 1, by = 'A') => HITS.push({ t, limb, part, d, size, by });
-const call = (t, name, d = 2) => CALLS.push([t, name, d]);
-const REEL = { head: ['hurtHi', 'hurtHi2'], chest: ['hurtMid', 'bent'], leg: ['hurtLow', 'hurtLow'] }; let reels = 0, reelAt = -9, reelPose = 'guard', beaten = 0;
-function struck(t, part, x, o = {}) {                            // 對手挨一下：從上一下的樣子接著往後折，被推到 x；連著挨越多下，站得越低
-  beaten = t - reelAt < 0.9 ? beaten + 1 : 0; const was = t - reelAt < 0.28 ? reelPose : t - reelAt < 0.9 ? (beaten > 2 ? 'daze2' : 'daze') : o.from || 'guard';
-  fat(t, was, flast.hip && t - reelAt < 0.2 ? { hip: flast.hip } : { yaw: -72 }); reelPose = o.pose || (beaten > 2 && part !== 'head' ? (part === 'leg' ? 'hurtLow' : 'bent') : REEL[part][reels++ % 2]);
-  fat(t + 0.06, reelPose, { x, snap: 1, yaw: o.yaw ?? -72, hip: o.hip }); if (o.hip) fat(t + 0.24, 'daze2', { x: x + 0.05 }); reelAt = t; }
-function whirl(t, x, o = {}) { at(t - 0.3, 'coil', { x: x - 0.1, yaw: 72 }); at(t - 0.12, 'sideCh', { yaw: -215, linear: 1, x: x - 0.04, ...o }); at(t, 'side', { yaw: -348, snap: 1, x, ...o }); at(t + 0.12, 'side', { yaw: -348, ...o }); last.yaw = 72; }      // 轉一圈的後旋踢；之後 turnBack 把角度接回來
-const turnBack = (t, pose, o = {}) => { at(t - 0.01, pose, { yaw: -288, ...o }); at(t, pose, { yaw: 72, ...o }); };
+const call = (t, name, d = 2, by = 'A') => CALLS.push([t, name, d, by]);
+// 兩邊有來有回：A 是她，B 是對手，同一套招兩邊都能用。x 往對方的方向 dir；yaw 面向對方 face；側踢的面向 side
+const WHO_ = { A: { go: at, now: () => last, dir: 1, face: 72, side: 12, spin: [-215, -348, -288] }, B: { go: fat, now: () => flast, dir: -1, face: -72, side: -168, spin: [-377, -528, -432] } };
+const REEL = { head: ['hurtHi', 'hurtHi2'], chest: ['hurtMid', 'bent'], leg: ['hurtLow', 'hurtLow'] }, reel = { A: { n: 0, t: -9, pose: 'guard' }, B: { n: 0, t: -9, pose: 'guard' } };
+function struck(v, t, part, x, o = {}) {                         // v 挨一下：從上一下的樣子接著往後折，被推到 x
+  const w = WHO_[v], r = reel[v], was = t - r.t < 0.28 ? r.pose : t - r.t < 0.7 ? 'daze' : o.from || 'guard';
+  w.go(t, was, { yaw: w.face, hip: t - r.t < 0.2 ? w.now().hip : undefined }); r.pose = o.pose || REEL[part][r.n++ % 2];
+  w.go(t + 0.06, r.pose, { x, snap: 1, yaw: w.face + (o.turn || 0), hip: o.hip }); if (o.hip) w.go(t + 0.24, 'daze2', { yaw: w.face }); r.t = t; }
+function land(by, t, limb, part, d, size, x, o) { hit(t, limb, part, d, size, by); struck(by === 'A' ? 'B' : 'A', t, part, x, o); }                // by 打中對方，對方退到 x
+function guard(by, t, limb, x) { const v = by === 'A' ? 'B' : 'A', w = WHO_[v]; HITS.push({ t, limb, part: 'guard', d: 0, size: 0.6, by, block: 1 }); w.go(t - 0.1, 'block', { snap: 1 }); w.go(t + 0.07, 'block', { x, snap: 1 }); }      // 對方擋住
+function whirl(by, t, x) { const w = WHO_[by], [a, b] = w.spin; w.go(t - 0.3, 'coil', { x: x - 0.1 * w.dir, yaw: w.face }); w.go(t - 0.12, 'sideCh', { yaw: a, linear: 1, x: x - 0.04 * w.dir }); w.go(t, 'side', { yaw: b, snap: 1, x }); w.go(t + 0.12, 'side', { yaw: b }); w.go(t + 0.34, 'guard', { yaw: w.spin[2] }); w.go(t + 0.35, 'guard', { yaw: w.face }); }      // 轉一圈的後旋踢
 at(0, 'rest', { yaw: 10 }); at(1.2, 'rest'); at(1.8, 'bow'); at(2.8, 'bow'); at(3.4, 'guard', { yaw: 72 });
 fat(0, 'rest', { yaw: -40 }); fat(1.2, 'rest'); fat(1.9, 'bow', { yaw: -60 }); fat(2.8, 'bow'); fat(3.4, 'guard', { yaw: -72 });
 for (let i = 0; i < 4; i++) { at(3.8 + i * 0.35, i % 2 ? 'guard' : 'guard2'); fat(3.9 + i * 0.37, i % 2 ? 'guard' : 'guard2'); }
-at(5.3, 'walk', { x: -0.4 }); at(5.7, 'guard', { x: 0.5 });                           // 近身：拳、拳、踢
-call(5.9, '連環拳', 1.6);
-at(5.95, 'jab', { snap: 1 }); hit(5.95, 'LeftHand', 'head', 2); at(6.15, 'guard'); at(6.3, 'jab', { snap: 1, x: 0.55 }); hit(6.3, 'LeftHand', 'head', 2); at(6.45, 'guard'); at(6.65, 'cross', { snap: 1, x: 0.6 }); hit(6.65, 'RightHand', 'chest', 3); at(6.9, 'guard', { x: 0.45 });
-struck(5.95, 'head', 1.2); struck(6.3, 'head', 1.26); struck(6.65, 'chest', 1.36);
-at(7.1, 'sideCh', { x: 0.42, yaw: 12 }); at(7.25, 'side', { snap: 1 }); hit(7.25, 'LeftFoot', 'chest', 4, 1.5); at(7.5, 'side'); at(7.75, 'sideCh'); at(7.95, 'guard', { yaw: 72 }); at(8.25, 'jump', { x: -0.5, hip: 1.2 }); at(8.6, 'low', { x: -1.1 }); at(8.9, 'guard', { x: -1.2 });
-struck(7.25, 'chest', 1.7); fat(7.7, 'daze', { x: 1.95 }); fat(8.3, 'daze'); fat(8.8, 'guard', { x: 1.8 }); fat(9.4, 'walk', { x: 1.6 }); fat(9.9, 'guard2', { x: 1.5 }); fat(10.25, 'guard'); fat(10.4, 'block', { snap: 1 });
-for (const t of [9.2, 11.1]) { at(t, 'charge'); at(t + 0.7, 'charge'); at(t + 0.82, 'palm', { snap: 1 }); at(t + 1.35, 'palm'); at(t + 1.75, 'guard'); }   // 氣功：第一發擋住，第二發打中
-hit(10.48, null, 'chest', 2, 1.4); hit(12.38, null, 'chest', 6, 1.8);
-fat(10.48, 'block'); fat(10.56, 'block', { x: 1.75, snap: 1 }); fat(11.0, 'guard'); fat(11.6, 'walk', { x: 1.4 }); fat(12.2, 'guard', { x: 1.3 }); struck(12.38, 'chest', 1.6); fat(12.7, 'hurtMid', { x: 1.85 }); fat(13.2, 'daze', { x: 1.75 }); fat(13.7, 'guard', { x: 1.6 });
-call(9.9, '氣功拳', 1.4); call(11.8, '氣功拳', 1.4);
-at(13.3, 'walk', { x: -0.2 }); at(13.7, 'guard', { x: 0.55 }); at(14.0, 'chamber', { x: 0.65 }); call(13.9, '百裂腳', 3.2);              // 百裂腳：五腿，接後旋踢、低拳、上勾拳、勾拳、側踢
-['kickMid', 'kickHigh', 'kickLow', 'kickHigh', 'kickMid'].forEach((k, i) => { const t = 14.1 + i * 0.2, x = 0.68 + i * 0.05, part = k === 'kickHigh' ? 'head' : k === 'kickLow' ? 'leg' : 'chest'; at(t - 0.07, 'chamber', { x }); at(t, k, { x, snap: 1 }); at(t + 0.07, k, { x }); hit(t, 'LeftFoot', part, 1.4, 0.8); struck(t, part, x + 1.0); });
-whirl(15.4, 1.0); hit(15.4, 'LeftFoot', 'head', 2.5, 1.3); struck(15.4, 'head', 2.05, { pose: 'hurtHi2', yaw: -150 });
-turnBack(15.7, 'coil', { x: 1.2 }); at(15.85, 'lowPunch', { snap: 1, x: 1.35 }); hit(15.85, 'RightHand', 'chest', 2, 1.1); struck(15.85, 'chest', 2.12, { pose: 'bent' });
-at(16.05, 'coil', { x: 1.45 }); at(16.2, 'upper', { snap: 1, x: 1.5 }); hit(16.2, 'RightHand', 'head', 2.5, 1.3); struck(16.2, 'head', 2.2, { pose: 'hurtUp', hip: 1.08 });
-at(16.4, 'hookCh', { x: 1.52 }); at(16.55, 'hook', { snap: 1, x: 1.58 }); hit(16.55, 'LeftHand', 'head', 2, 1); struck(16.55, 'head', 2.3, { pose: 'hurtHi', yaw: -20 });
-at(16.75, 'coil', { x: 1.4 }); at(16.95, 'sideCh', { x: 1.38, yaw: 12 }); at(17.1, 'side', { snap: 1 }); hit(17.1, 'LeftFoot', 'chest', 4, 1.8); at(17.4, 'side'); at(17.6, 'sideCh'); at(17.85, 'guard', { yaw: 72, x: 1.6 });
-struck(17.1, 'chest', 2.75, { pose: 'bent' }); fat(17.5, 'daze2', { x: 2.95 }); fat(18.4, 'daze2');
-at(18.4, 'low', { x: 2.12 }); at(18.75, 'sweep', { snap: 1 }); hit(18.75, 'LeftFoot', 'leg', 3, 1.1); call(18.6, '掃堂腿', 1.2); at(19.1, 'low'); at(19.5, 'guard');
-fat(18.75, 'daze2'); fat(18.95, 'trip', { x: 3.2, hip: 0.6, snap: 1 }); fat(19.2, 'lie', { x: 3.35, hip: 0.11 }); FALLS.push([19.2, 3.4]); fat(20.3, 'lie', { hip: 0.11 }); fat(20.8, 'sit', { hip: 0.2, x: 3.2 }); fat(21.3, 'low', { x: 2.8 }); fat(21.8, 'guard');
-at(19.9, 'jump', { x: 0.8, hip: 1.3 }); at(20.4, 'low', { x: 0.1 }); at(20.8, 'guard', { x: 0 }); at(21.2, 'guard2'); at(21.6, 'guard');
-call(22.0, '迴旋鶴腳蹴', 3.6); at(21.9, 'low'); at(22.2, 'jump', { hip: 1.15, x: 0.1 }); at(22.45, 'flip1', { hip: 1.3, x: 0.2 }); at(22.75, 'bird', { hip: 1.28, x: 0.35 });   // 倒立迴旋踢
-at(25.0, 'bird', { hip: 1.3, x: 1.7, yaw: 72 + 360 * 5, linear: 1 }); fat(22.6, 'guard2', { x: 2.3 }); fat(23.2, 'walk', { x: 2.0 }); fat(23.6, 'block', { x: 1.9 });
-for (let i = 0; i < 7; i++) { const t = 23.7 + i * 0.19, x = 0.35 + 0.6 * (t - 22.75); hit(t, null, i % 2 ? 'chest' : 'head', 1.6, i === 6 ? 1.5 : 0.9); if (i) struck(t, i % 2 ? 'chest' : 'head', x + 0.82); }
-fat(25.1, 'fly', { x: 2.9, hip: 1.25, snap: 1 }); fat(25.4, 'fall', { x: 3.2, hip: 0.5 }); fat(25.55, 'lie', { x: 3.3, hip: 0.11 }); FALLS.push([25.55, 3.35]); fat(26.1, 'lie', { hip: 0.11 }); fat(26.5, 'sit', { hip: 0.2, x: 3.2 }); fat(26.9, 'low', { x: 3.0 }); fat(27.3, 'guard', { x: 2.6 }); fat(27.7, 'block', { x: 2.3 });
-at(25.3, 'flip2', { hip: 1.2, x: 1.5, yaw: 72 + 1800 }); at(25.6, 'low', { x: 1.3, yaw: 72 + 1800 }); last.yaw = 72; at(25.61, 'low', { yaw: 72 }); at(26.0, 'guard', { x: 1.2 });
-at(26.6, 'guard2'); at(27.0, 'low'); call(27.1, '鷹爪腳', 2.6);                                                  // 踩頭
-at(27.4, 'stompUp', { x: 1.8, hip: 2.35 });
-for (let i = 0; i < 4; i++) { const t = 27.75 + i * 0.5; at(t, 'stomp', { x: 2.18, hip: 2.2, snap: 1 }); hit(t, 'LeftFoot', 'top', 2, 1.0); at(t + 0.25, 'stompUp', { x: 2.16, hip: 2.5 }); fat(t + 0.07, 'low', { snap: 1 }); fat(t + 0.42, 'daze'); }
-at(30.0, 'jump', { x: 1.2, hip: 1.7 }); at(30.4, 'low', { x: 0.5 }); at(30.8, 'guard'); at(31.15, 'guard2');           // 對手還手：衝過來一腿一拳，第三下躲開
-fat(30.3, 'guard'); fat(30.7, 'low'); fat(30.95, 'dash', { x: 1.9 }); fat(31.15, 'chamber', { x: 1.5 }); fat(31.3, 'kickMid', { snap: 1 }); hit(31.3, 'LeftFoot', 'chest', 8, 1.3, 'B'); at(31.3, 'guard2'); at(31.37, 'hurtMid', { x: 0.35, snap: 1 });
-fat(31.5, 'guard', { x: 1.1 }); fat(31.7, 'cross', { x: 1.02, snap: 1 }); hit(31.7, 'RightHand', 'head', 7, 1.2, 'B'); at(31.7, 'daze'); at(31.77, 'hurtHi', { x: 0.1, snap: 1 }); fat(31.95, 'guard'); fat(32.15, 'chamber', { x: 1.05 }); fat(32.35, 'kickHigh', { snap: 1 }); at(32.1, 'daze'); at(32.28, 'low', { snap: 1 }); fat(32.6, 'guard2', { x: 1.0 });
-at(32.55, 'low', { x: 0.2 }); at(32.75, 'guard', { x: 0.32 });                                                  // 連段 → 天昇腳
-at(32.9, 'jab', { snap: 1 }); hit(32.9, 'LeftHand', 'head', 1.5); struck(32.9, 'head', 1.05); at(33.05, 'guard'); at(33.25, 'cross', { snap: 1, x: 0.4 }); hit(33.25, 'RightHand', 'chest', 2); struck(33.25, 'chest', 1.2); at(33.5, 'chamber', { x: 0.22 }); at(33.65, 'kickMid', { snap: 1 }); hit(33.65, 'LeftFoot', 'chest', 2.5, 1.2); struck(33.65, 'chest', 1.25); at(33.85, 'chamber');
-at(34.0, 'axe', { snap: 1, x: 0.4 }); hit(34.0, 'LeftFoot', 'head', 3, 1.4); struck(34.0, 'head', 1.3); at(34.35, 'low', { x: 0.55 }); call(34.4, '天昇腳', 1.8); fat(34.4, 'daze', { x: 1.35 });
-at(34.6, 'rise1', { hip: 1.15, x: 0.6, snap: 1 }); hit(34.6, 'LeftFoot', 'chest', 2, 1.2); at(34.85, 'rise2', { hip: 1.55, x: 0.68, snap: 1 }); hit(34.85, 'RightFoot', 'chest', 2, 1.2); at(35.1, 'rise1', { hip: 1.8, x: 0.75, snap: 1 }); hit(35.1, 'LeftFoot', 'chest', 2, 1.4);
-fat(34.6, 'daze'); fat(34.84, 'fly', { x: 1.5, hip: 1.75, snap: 1 }); fat(35.1, 'fly', { x: 1.6, hip: 2.1 }); fat(35.5, 'fall', { x: 2.0, hip: 1.8 }); fat(35.9, 'lie', { x: 2.2, hip: 0.11 }); FALLS.push([35.9, 2.25]); fat(36.9, 'lie', { hip: 0.11 }); fat(37.4, 'sit', { hip: 0.2 }); fat(37.9, 'low', { x: 2.0 }); fat(38.4, 'guard', { x: 1.8 }); fat(39.6, 'guard2'); fat(40.5, 'block', { x: 1.75 });
-at(35.55, 'jump', { hip: 1.5, x: 0.3 }); at(35.95, 'low', { x: -0.1 }); at(36.4, 'guard'); at(37.0, 'walk', { x: -0.8 }); at(37.5, 'guard', { x: -1.2 });
-at(38.2, 'charge'); at(40.2, 'charge'); call(38.6, '奧義・鳳翼扇', 2.2);                                          // 超必殺：閃光停格 → 衝 → 連踢 → 收尾
-at(40.35, 'dash', { x: -0.9, snap: 1 }); at(40.65, 'dash', { x: 0.5 }); at(40.75, 'chamber', { x: 0.75 });
-['kickMid', 'kickLow', 'kickHigh', 'kickMid', 'kickHigh', 'kickLow'].forEach((k, i) => { const t = 40.85 + i * 0.17, x = 0.78 + i * 0.04, part = k === 'kickHigh' ? 'head' : k === 'kickLow' ? 'leg' : 'chest'; if (i) at(t - 0.06, 'chamber', { x }); at(t, k, { x, snap: 1 }); at(t + 0.06, k, { x }); hit(t, 'LeftFoot', part, 1, 0.9); struck(t, part, x + 1.0); });
-whirl(42.08, 1.05); hit(42.08, 'LeftFoot', 'head', 2, 1.3); struck(42.08, 'head', 2.12, { pose: 'hurtHi2', yaw: -150 });                    // 後旋踢、低拳、勾拳、肘、膝、上勾拳、直拳、飛踢
-turnBack(42.36, 'coil', { x: 1.25 }); at(42.5, 'lowPunch', { snap: 1, x: 1.42 }); hit(42.5, 'RightHand', 'chest', 1.5, 1); struck(42.5, 'chest', 2.2, { pose: 'bent' });
-at(42.66, 'hookCh', { x: 1.5 }); at(42.8, 'hook', { snap: 1, x: 1.55 }); hit(42.8, 'LeftHand', 'head', 1.5, 1); struck(42.8, 'head', 2.28, { pose: 'hurtHi', yaw: -20 });
-at(42.95, 'coil', { x: 1.6 }); at(43.1, 'elbow', { snap: 1, x: 1.78 }); hit(43.1, null, 'chest', 1.5, 1.1); struck(43.1, 'chest', 2.36, { pose: 'hurtMid' });
-at(43.25, 'guard', { x: 1.8 }); at(43.4, 'knee', { snap: 1, x: 1.9 }); hit(43.4, null, 'chest', 1.5, 1.1); struck(43.4, 'chest', 2.44, { pose: 'bent' });
-at(43.56, 'coil', { x: 1.8 }); at(43.72, 'upper', { snap: 1, x: 1.8 }); hit(43.72, 'RightHand', 'head', 2, 1.4); struck(43.72, 'head', 2.5, { pose: 'hurtUp', hip: 1.15 });
-at(43.95, 'hookCh', { x: 1.8 }); at(44.1, 'cross', { snap: 1, x: 1.86 }); hit(44.1, 'RightHand', 'chest', 2, 1.3); struck(44.1, 'chest', 2.65, { pose: 'hurtMid' }); at(44.5, 'low', { x: 1.85 });
-at(44.8, 'rise1', { hip: 1.1, x: 1.8, snap: 1 }); hit(44.8, 'LeftFoot', 'head', 2, 1.4); struck(44.8, 'head', 2.8, { pose: 'hurtUp', hip: 1.05 }); fat(45.5, 'daze2', { x: 2.9 }); at(45.1, 'low', { x: 1.6 });
-const KO = 45.9; at(45.3, 'coil', { x: 1.55 }); at(45.5, 'jump', { hip: 1.1, x: 1.7 }); at(45.75, 'sideCh', { hip: 1.32, yaw: -215, linear: 1, x: 1.9 }); at(KO, 'side', { hip: 1.28, yaw: -348, snap: 1, x: 2.0 }); hit(KO, 'LeftFoot', 'head', 99, 2.0);      // 跳起來轉一圈踢出去，落地蹲住，站起來背對
-at(KO + 0.18, 'side', { hip: 1.22, x: 2.08 }); at(KO + 0.42, 'land', { x: 2.2, yaw: -320 }); at(47.5, 'land'); at(48.3, 'low', { yaw: -350 }); at(49.2, 'rest', { yaw: -340 }); last.yaw = 20; at(49.21, 'rest', { yaw: 20 });
-fat(KO, 'daze2'); fat(KO + 0.06, 'hurtHi', { x: 3.0, snap: 1 }); fat(KO + 0.36, 'fly', { x: 3.5, hip: 1.12, yaw: -100 }); fat(KO + 0.72, 'fall', { x: 4.1, hip: 0.6 }); fat(KO + 0.92, 'lie', { x: 4.4, hip: 0.11 }); FALLS.push([KO + 0.92, 4.45]); fat(KO + 1.08, 'lie', { x: 4.55, hip: 0.28 }); fat(KO + 1.24, 'lie', { x: 4.7, hip: 0.11 }); FALLS.push([KO + 1.24, 4.75]); fat(60, 'lie', { hip: 0.11 });
-at(50.6, 'rest', { yaw: 20, x: 2.1 }); at(51.0, 'winLow', { yaw: 12 });                                               // 贏了：跳起來
+// 一：試探。她的刺拳被擋、直拳打中；對手一勾一直打回來；她一腳側踢
+call(5.9, '連環拳', 1.4); at(5.3, 'walk', { x: -0.4 }); at(5.7, 'guard', { x: 0.45 }); fat(5.3, 'guard2'); fat(5.6, 'guard', { x: 1.15 });
+at(5.95, 'jab', { snap: 1 }); guard('A', 5.95, 'LeftHand', 1.18); at(6.12, 'guard', { x: 0.52 }); at(6.3, 'cross', { snap: 1, x: 0.58 }); land('A', 6.3, 'RightHand', 'head', 3, 1.1, 1.25);
+fat(6.55, 'hookCh', { x: 1.15 }); at(6.5, 'guard', { x: 0.52 }); fat(6.75, 'hook', { snap: 1, x: 1.08 }); land('B', 6.75, 'LeftHand', 'head', 3, 1.1, 0.42); fat(6.95, 'guard', { x: 1.02 }); fat(7.1, 'cross', { snap: 1, x: 0.96 }); land('B', 7.1, 'RightHand', 'chest', 3, 1.2, 0.3); fat(7.35, 'guard', { x: 1.1 });
+at(7.4, 'sideCh', { x: 0.3, yaw: 12 }); at(7.58, 'side', { snap: 1, x: 0.34 }); land('A', 7.58, 'LeftFoot', 'chest', 4, 1.5, 1.6); at(7.8, 'side'); at(8.0, 'sideCh'); at(8.2, 'guard', { yaw: 72 }); fat(8.1, 'daze', { x: 1.85 });
+// 二：對手的回合。她高踢落空，對手低拳、上勾拳、百裂腳、後旋踢；她蹲過一腳，上勾拳、勾拳、掃堂腿
+at(13.4, 'guard', { x: 0.35 }); fat(13.4, 'guard', { x: 1.5 }); at(13.65, 'chamber', { x: 0.45 }); at(13.85, 'kickHigh', { snap: 1, x: 0.5 }); fat(13.6, 'guard2', { x: 1.45 }); fat(13.78, 'low', { snap: 1 }); fat(13.95, 'coil', { x: 1.3 }); at(14.05, 'guard');
+fat(14.15, 'lowPunch', { snap: 1, x: 1.15 }); land('B', 14.15, 'RightHand', 'chest', 3, 1.1, 0.42); fat(14.32, 'coil', { x: 1.08 }); fat(14.5, 'upper', { snap: 1, x: 1.0 }); land('B', 14.5, 'RightHand', 'head', 4, 1.4, 0.32, { pose: 'hurtUp', hip: 1.08 });
+call(14.6, '百裂腳', 1.6, 'B'); fat(14.75, 'chamber', { x: 1.2 }); at(14.8, 'guard', { x: 0.28 });
+['kickMid', 'kickHigh', 'kickMid'].forEach((k, i) => { const t = 14.98 + i * 0.22; fat(t - 0.08, 'chamber', { x: 1.2 - i * 0.06 }); fat(t, k, { snap: 1 }); if (i) land('B', t, 'LeftFoot', i === 1 ? 'head' : 'chest', 2, 0.9, 0.24 - i * 0.05); else guard('B', t, 'LeftFoot', 0.24); fat(t + 0.07, k); });
+whirl('B', 15.9, 0.95); at(15.7, 'daze'); land('B', 15.9, 'LeftFoot', 'head', 5, 1.6, -0.12, { pose: 'hurtHi2', turn: -40 }); at(16.25, 'daze2', { x: -0.2, yaw: 72 }); at(16.55, 'daze');
+fat(16.45, 'walk', { x: 0.85 }); fat(16.6, 'chamber', { x: 0.75 }); fat(16.8, 'kickHigh', { snap: 1 }); at(16.72, 'low', { snap: 1, x: -0.12 }); at(16.9, 'coil', { x: 0.1 }); fat(16.95, 'guard');       // 蹲過去
+at(17.05, 'upper', { snap: 1, x: 0.26 }); land('A', 17.05, 'RightHand', 'head', 4, 1.5, 0.85, { pose: 'hurtUp', hip: 1.1 }); at(17.3, 'hookCh', { x: 0.3 }); at(17.46, 'hook', { snap: 1, x: 0.34 }); land('A', 17.46, 'LeftHand', 'head', 2, 1, 0.95);
+at(17.75, 'guard', { x: 0.25 }); fat(17.8, 'guard', { x: 0.92 }); fat(17.98, 'cross', { snap: 1, x: 0.85 }); guard('B', 17.98, 'RightHand', 0.2); fat(18.2, 'guard');       // 對手的直拳被擋
+at(18.3, 'low', { x: 0.2 }); call(18.4, '掃堂腿', 1.1); at(18.55, 'sweep', { snap: 1 }); hit(18.55, 'LeftFoot', 'leg', 4, 1.2); at(18.9, 'low'); at(19.3, 'guard');
+fat(18.55, 'guard'); fat(18.75, 'trip', { x: 1.2, hip: 0.6, snap: 1 }); fat(19.0, 'lie', { x: 1.35, hip: 0.11 }); FALLS.push([19.0, 1.4]); fat(20, 'lie', { hip: 0.11 }); fat(20.6, 'guard', { x: 2.4 });
+// 三：對手衝過來一腿一拳，第三下躲開；她直拳，對手再一腿；她下壓腿接天昇腳
+at(30.4, 'low', { x: 0.5 }); at(30.8, 'guard'); at(31.15, 'guard2'); fat(30.3, 'guard'); fat(30.7, 'low'); fat(30.95, 'dash', { x: 1.9 }); fat(31.15, 'chamber', { x: 1.5 }); fat(31.3, 'kickMid', { snap: 1 }); land('B', 31.3, 'LeftFoot', 'chest', 4, 1.3, 0.35);
+fat(31.5, 'guard', { x: 1.1 }); fat(31.7, 'cross', { x: 1.02, snap: 1 }); land('B', 31.7, 'RightHand', 'head', 3, 1.2, 0.1); fat(31.95, 'guard'); fat(32.15, 'chamber', { x: 1.05 }); fat(32.35, 'kickHigh', { snap: 1 }); at(32.1, 'daze'); at(32.28, 'low', { snap: 1 }); fat(32.6, 'guard2', { x: 1.0 });
+at(32.55, 'low', { x: 0.2 }); at(32.7, 'guard', { x: 0.35 }); at(32.85, 'jab', { snap: 1 }); guard('A', 32.85, 'LeftHand', 1.02); at(33.0, 'guard', { x: 0.4 }); at(33.2, 'cross', { snap: 1, x: 0.45 }); land('A', 33.2, 'RightHand', 'head', 3, 1.1, 1.15); at(33.4, 'guard');
+fat(33.42, 'chamber', { x: 1.15 }); fat(33.6, 'kickMid', { snap: 1 }); land('B', 33.6, 'LeftFoot', 'chest', 4, 1.2, 0.25); fat(33.8, 'guard', { x: 1.15 }); at(33.9, 'chamber', { x: 0.32 });
+at(34.08, 'axe', { snap: 1, x: 0.42 }); land('A', 34.08, 'LeftFoot', 'head', 4, 1.4, 1.2); at(34.35, 'low', { x: 0.55 }); call(34.4, '天昇腳', 1.4); fat(34.5, 'daze2', { x: 1.25 });
+at(34.65, 'rise1', { hip: 1.15, x: 0.62, snap: 1 }); hit(34.65, 'LeftFoot', 'chest', 5, 1.6); at(34.95, 'rise2', { hip: 1.5, x: 0.68, snap: 1 }); at(35.3, 'jump', { hip: 1.3, x: 0.4 }); at(35.75, 'low', { x: 0.1 }); at(36.2, 'guard');
+fat(34.65, 'daze2'); fat(34.88, 'fly', { x: 1.6, hip: 1.35, snap: 1 }); fat(35.25, 'fall', { x: 2.0, hip: 1.0 }); fat(35.55, 'lie', { x: 2.2, hip: 0.11 }); FALLS.push([35.55, 2.25]); fat(36.9, 'lie', { hip: 0.11 }); fat(37.4, 'sit', { hip: 0.2 }); fat(37.9, 'low', { x: 2.0 }); fat(38.4, 'guard', { x: 1.8 }); fat(39.6, 'guard2'); fat(40.3, 'guard', { x: 1.75 });
+// 四：她的奧義打到一半，對手蹲過高踢，掃倒她；起身，互換一拳；最後對手掃腿，她跳過去
+at(37.0, 'walk', { x: -0.8 }); at(37.5, 'guard', { x: -1.2 }); at(38.2, 'charge'); at(40.2, 'charge'); call(38.6, '奧義・鳳翼扇', 2.2); at(40.35, 'dash', { x: -0.9, snap: 1 }); at(40.65, 'dash', { x: 0.5 }); at(40.75, 'chamber', { x: 0.75 });
+['kickMid', 'kickLow', 'kickHigh', 'kickMid'].forEach((k, i) => { const t = 40.85 + i * 0.2, x = 0.78 + i * 0.05; if (i) at(t - 0.07, 'chamber', { x }); at(t, k, { x, snap: 1 }); if (i) land('A', t, 'LeftFoot', ['', 'leg', 'head', 'chest'][i], 2, 1, x + 1.0); else guard('A', t, 'LeftFoot', x + 1.0); at(t + 0.07, k, { x }); });
+at(41.7, 'chamber', { x: 1.0 }); at(41.9, 'kickHigh', { snap: 1 }); fat(41.65, 'daze', { x: 1.95 }); fat(41.82, 'low', { snap: 1, x: 1.9 }); fat(42.0, 'low', { x: 1.8 }); call(42.0, '掃堂腿', 1.1, 'B'); at(42.02, 'chamber'); at(42.14, 'guard2');
+fat(42.15, 'sweep', { snap: 1, x: 1.75 }); hit(42.15, 'LeftFoot', 'leg', 5, 1.5, 'B'); at(42.16, 'guard2'); at(42.35, 'trip', { x: 0.85, hip: 0.6, snap: 1 }); at(42.6, 'lie', { x: 0.75, hip: 0.11 }); FALLS.push([42.6, 0.7]); at(42.85, 'lie', { hip: 0.11 }); at(43.1, 'sit', { hip: 0.2 }); at(43.35, 'low', { x: 0.9 });
+fat(42.5, 'low'); fat(42.9, 'guard', { x: 2.1 }); fat(43.25, 'dash', { x: 1.95 }); fat(43.42, 'chamber', { x: 1.85 }); fat(43.58, 'kickMid', { snap: 1 }); guard('B', 43.58, 'LeftFoot', 0.88); fat(43.75, 'hookCh', { x: 1.6 }); fat(43.92, 'hook', { snap: 1, x: 1.5 }); land('B', 43.92, 'LeftHand', 'head', 4, 1.2, 0.85); fat(44.15, 'guard', { x: 1.48 });
+at(44.18, 'coil', { x: 0.9 }); fat(44.25, 'hookCh', { x: 1.5 }); at(44.42, 'cross', { snap: 1, x: 0.95 }); fat(44.42, 'cross', { snap: 1, x: 1.45 }); hit(44.42, 'RightHand', 'head', 4, 1.6); hit(44.42, 'RightHand', 'head', 4, 1.6, 'B');      // 同時打中
+at(44.5, 'cross'); fat(44.5, 'cross'); at(44.6, 'hurtHi', { x: 0.75, snap: 1 }); fat(44.6, 'hurtHi', { x: 1.75, snap: 1 }); at(45.0, 'daze'); fat(45.0, 'daze', { x: 1.85 }); fat(45.3, 'low', { x: 1.8 });
+const KO = 45.9; at(45.28, 'coil', { x: 0.85 }); at(45.5, 'jump', { hip: 1.25, x: 0.85 }); fat(45.5, 'sweep', { snap: 1, x: 1.75 }); fat(45.68, 'low'); fat(45.82, 'guard', { x: 1.9 });
+at(45.75, 'sideCh', { hip: 1.4, yaw: -215, linear: 1, x: 0.95 }); at(KO, 'side', { hip: 1.28, yaw: -348, snap: 1, x: 1.05 }); hit(KO, 'LeftFoot', 'head', 99, 2.0);      // 跳過掃腿，轉一圈踢出去，落地蹲住，站起來背對
+at(KO + 0.18, 'side', { hip: 1.22, x: 1.12 }); at(KO + 0.42, 'land', { x: 1.25, yaw: -320 }); at(47.5, 'land'); at(48.3, 'low', { yaw: -350 }); at(49.2, 'rest', { yaw: -340 }); last.yaw = 20; at(49.21, 'rest', { yaw: 20 });
+fat(KO, 'guard'); fat(KO + 0.06, 'hurtHi', { x: 2.05, snap: 1 }); fat(KO + 0.36, 'fly', { x: 2.55, hip: 1.12, yaw: -100 }); fat(KO + 0.72, 'fall', { x: 3.1, hip: 0.6 }); fat(KO + 0.92, 'lie', { x: 3.4, hip: 0.11 }); FALLS.push([KO + 0.92, 3.45]); fat(KO + 1.08, 'lie', { x: 3.55, hip: 0.28 }); fat(KO + 1.24, 'lie', { x: 3.7, hip: 0.11 }); FALLS.push([KO + 1.24, 3.75]); fat(60, 'lie', { hip: 0.11 });
+at(50.6, 'rest', { yaw: 20, x: 1.15 }); at(51.0, 'winLow', { yaw: 12 });                                               // 贏了：跳起來
 for (let i = 0; i < 3; i++) { at(51.35 + i * 0.75, 'winUp', { hip: 1.28 }); at(51.75 + i * 0.75, 'winLow'); }
 at(53.9, 'win'); at(55.4, 'win'); for (let i = 0; i < 6; i++) at(55.9 + i * 0.4, i % 2 ? 'wave2' : 'wave', { yaw: 6 }); at(58.6, 'win'); at(60, 'win');
 // 片子只放時間表的這幾段，接起來 30 秒（make_audio.py 的 FIGHT_CUTS 要一樣）；沒放的那幾段打中的不算
 const CUTS = [[3.0, 4.7], [5.3, 8.2], [13.5, 19.5], [30.6, 35.9], [38.4, 49.4], [51.0, 54.1]];
 const timeline = (s) => { for (const [a, b] of CUTS) { if (s < b - a) return a + s; s -= b - a; } return CUTS[CUTS.length - 1][1]; };
 KEYS.sort((a, b) => a[0] - b[0]); FOEKEYS.sort((a, b) => a[0] - b[0]); HITS.sort((a, b) => a.t - b.t); HITS.splice(0, HITS.length, ...HITS.filter((h) => CUTS.some(([a, b]) => h.t >= a && h.t < b)));
-const BALLS = [9.2, 11.1].map((t) => [t + 0.84, t + 1.28]);
-const MINE = HITS.filter((h) => h.by === 'A'), total = MINE.filter((h) => h.d < 50).reduce((s, h) => s + h.d, 0), DMG = 88 / total;
-const hp = (t) => t >= KO ? 0 : Math.max(0, 100 - DMG * MINE.reduce((s, h) => s + (h.t <= t && h.d < 50 ? h.d : 0), 0));
-const hpA = (t) => 100 - 2 * HITS.reduce((s, h) => s + (h.by === 'B' && h.t <= t ? h.d : 0), 0);
-function combo(t) { let n = 0, lt = -9; for (const h of MINE) { if (h.t > t) break; n = h.t - lt < 0.75 ? n + 1 : 1; lt = h.t; } return t - lt < 0.9 ? [n, t - lt] : [0, 9]; }
+const health = (by, left) => { const hs = HITS.filter((h) => h.by === by && h.d < 50), k = (100 - left) / hs.reduce((s, h) => s + h.d, 0); return (t) => 100 - k * hs.reduce((s, h) => s + (h.t <= t ? h.d : 0), 0); };
+const hpB = health('A', 10), hpA = health('B', 14), hp = (t) => t >= KO ? 0 : hpB(t);      // 兩邊都打到快沒血
+function combo(t, by) { let n = 0, lt = -9; for (const h of HITS) { if (h.by !== by || h.block) continue; if (h.t > t) break; n = h.t - lt < 0.75 ? n + 1 : 1; lt = h.t; } return t - lt < 0.9 ? [n, t - lt] : [0, 9]; }
 // 收尾那一腿放慢：畫面的時間 → 動作的時間
 const SLOW = [KO - 0.1, KO + 1.6];
 const FREEZE = [38.9, 40.0];
@@ -202,6 +188,10 @@ const FEET = ['LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase'], q1 = new 
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const quat = (turns) => { const q = new THREE.Quaternion(); for (const [a, d] of turns || []) q.premultiply(q1.setFromAxisAngle(v1.set(...a), THREE.MathUtils.degToRad(d))); return q; };
 const ease = (u) => u * u * u * (u * (u * 6 - 15) + 10), fast = (u) => 1 - (1 - u) ** 3;
+// 臉：照片自己的顏色為主，場景的燈只照四成（全照的話，額頭會照出皺紋、臉色發灰，看起來老）；皮膚亮一點、暖一點，臉頰粉一點
+const YOUNG = `{ float f = smoothstep(1.37, 1.41, vR.y) * (1. - suitOn) * smoothstep(-.03, .01, vR.z); vec3 ph = texture2D(emissiveMap, vEmissiveMapUv).rgb; float skin = f * smoothstep(.10, .26, ph.r) * smoothstep(.0, .12, ph.r - ph.b + .08);
+  diffuseColor.rgb *= 1. - .6 * f; totalEmissiveRadiance = mix(totalEmissiveRadiance, ph * .74, f); totalEmissiveRadiance *= mix(vec3(1.), vec3(1.14, 1.06, 1.03), skin);
+  float bl = exp(-(pow(abs(vR.x - fM.x) - .046, 2.) + pow((vR.y - fE.y + .036) * 1.25, 2.)) / .00036) * skin; totalEmissiveRadiance *= mix(vec3(1.), vec3(1.08, .86, .87), bl * .75); }`;
 // 照片貼圖換成吃光的材質（場景的燈和影子照到人）；留一點自己的亮，臉才不會黑。對手的戰鬥服照綁骨架時的座標畫（只在這一頁，GLB 不動）
 function lit(m, foe, face) {
   const n = new THREE.MeshStandardMaterial({ map: m.map, side: m.side, roughness: 0.72, metalness: 0, emissive: 0xffffff, emissiveMap: m.map, emissiveIntensity: 0.3 });
@@ -219,7 +209,7 @@ function lit(m, foe, face) {
         k = mix(k, vec3(.5, .36, .12), max(smoothstep(.02, .017, abs(y - .985)) * (1. - arm), smoothstep(.006, .004, abs(ny + .006)) * (1. - arm))); k = mix(k, blk * 1.6, smoothstep(.40, .395, y)); k = mix(k, red, smoothstep(.009, .006, abs(y - .40)));
         diffuseColor.rgb = mix(c, k, on); suitOn = on; }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .36, suitOn);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= (1. - suitOn) * (1. + .9 * smoothstep(1.36, 1.42, vR.y));'); };
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= (1. - suitOn) * (1. + .9 * smoothstep(1.36, 1.42, vR.y));\n' + (face ? YOUNG : '')); };
   n.customProgramCacheKey = () => 'lit' + foe + !!face; return n; }
 function actor(root, keys, foe, f) {
   const a = { root, keys, BONES: {}, REST: {}, WORLD: {}, WINV: {}, PQ: {}, floorRest: {}, HIP: V(), HEAD: V(), foe, face: f && faceUniforms(f) }; scene.add(root);
@@ -242,7 +232,7 @@ function applyAt(a, t) {
   a.BONES.Hips.getWorldPosition(a.HIP); a.BONES.Head.getWorldPosition(a.HEAD); a.HEAD.y += 0.07;
 }
 // 打中的地方：對手那一段身體靠攻擊者的那一面
-const PART = { head: ['Head', 0.04, 0.10], chest: ['Spine1', 0.05, 0.13], leg: ['LeftLeg', 0.02, 0.06], top: ['Head', 0.2, 0.02] };
+const PART = { head: ['Head', 0.04, 0.10], chest: ['Spine1', 0.05, 0.13], leg: ['LeftLeg', 0.02, 0.06], top: ['Head', 0.2, 0.02], guard: ['LeftForeArm', 0.02, 0.06] };
 function where(h) { const to = h.by === 'A' ? B_ : A_, by = h.by === 'A' ? A_ : B_, [bone, up, out] = PART[h.part], p = to.BONES[bone].getWorldPosition(V()); p.y += up; p.x += out * Math.sign(by.HIP.x - to.HIP.x || -1); return p; }
 const touch = (h) => h.spot ? where(h).sub(h.was).multiplyScalar(0.5).add(h.spot) : where(h);      // 打中的點（contact.js 量的）：火花在手腳碰到的地方，跟著身體走一半
 const spin = (bone, q) => { const pq = bone.parent.getWorldQuaternion(Q()); bone.quaternion.premultiply(pq.clone().invert().multiply(q).multiply(pq)); bone.updateMatrixWorld(true); };      // 世界座標轉 q
@@ -255,12 +245,12 @@ function reach(a, h, w) {                                       // 兩段骨頭�
   if (ax.lengthSq() < 1e-8) ax.set(0, 0, 1).applyQuaternion(Lo.getWorldQuaternion(Q())); ax.normalize(); spin(Lo, Q().setFromAxisAngle(ax, was - now));
   const c2 = E.getWorldPosition(V()).sub(A).normalize(); spin(U, Q().setFromUnitVectors(c2, goal.sub(A).normalize())); }
 function mood(a, t) {                                           // 打的時候板著臉；挨打閉眼張嘴；贏了才笑
-  if (!a.face) return; const by = a === A_ ? 'B' : 'A'; let p = 0; for (const h of HITS) { const d = t - h.t; if (h.by === by && d >= -0.02 && d < 0.5) p = Math.max(p, Math.min(1, (d + 0.02) / 0.05) * Math.min(1, (0.5 - d) / 0.25)); }
+  if (!a.face) return; const by = a === A_ ? 'B' : 'A'; let p = 0; for (const h of HITS) { const d = t - h.t; if (h.by === by && !h.block && d >= -0.02 && d < 0.5) p = Math.max(p, Math.min(1, (d + 0.02) / 0.05) * Math.min(1, (0.5 - d) / 0.25)); }
   if (a === B_ && t > KO) p = Math.max(p, Math.min(1, (t - KO) / 0.05) * (t > KO + 2 ? 0.95 : 1)); a.face.pain.value = p; a.face.stern.value = a === A_ && t > 50 ? 0 : 1; }
 function strike(t) { for (const a of [A_, B_]) { const by = a === A_ ? 'A' : 'B', h = HITS.filter((x) => x.by === by && x.limb && t > x.t - 0.08 && t < x.t + 0.12).sort((x, y) => Math.abs(x.t - t) - Math.abs(y.t - t))[0]; if (h) { const u = t < h.t ? (t - h.t + 0.08) / 0.08 : Math.min(1, 1 - (t - h.t - 0.06) / 0.06); reach(a, h, u * u * (3 - 2 * u)); } } }
 function fight(t) {
   A_.cloth.remember(t, applyAt); B_.cloth.remember(t, applyAt); mood(A_, t); mood(B_, t);
-  strike(t); A_.cloth.drape(t); B_.cloth.drape(t);
+  strike(t); A_.cloth.drape(t); B_.cloth.drape(t); A_.ribbons(t, Math.abs(xAt(KEYS, t + 0.05) - xAt(KEYS, t - 0.05)) * 10);
   const m = (A_.HIP.x + B_.HIP.x) / 2; rimL.position.set(m - 1.6, 2.1, -1.5); rimR.position.set(m + 1.8, 2.2, -1.3); key.position.set(m - 3, 7, 6); key.target.position.set(m, 0, 0); key.target.updateMatrixWorld();
 }
 function bracelets({ BONES }) {                                         // 護腕：黑色的環加釘
@@ -277,11 +267,9 @@ const spark = tex(256, 256, (g) => { g.translate(128, 128); const r = rnd(5); fo
 const puff = tex(128, 128, (g) => { const r = rnd(8); for (let i = 0; i < 26; i++) { const x = 64 + 34 * (r() - .5) * 2 * r(), y = 64 + 34 * (r() - .5) * 2 * r(), k = g.createRadialGradient(x, y, 0, x, y, 24); k.addColorStop(0, 'rgba(235,225,215,0.13)'); k.addColorStop(1, 'rgba(235,225,215,0)'); g.fillStyle = k; g.fillRect(x - 24, y - 24, 48, 48); } });
 const soft = tex(128, 128, (g) => { const k = g.createRadialGradient(64, 64, 0, 64, 64, 64); k.addColorStop(0, 'rgba(255,255,255,1)'); k.addColorStop(0.35, 'rgba(140,210,255,0.85)'); k.addColorStop(1, 'rgba(40,110,255,0)'); g.fillStyle = k; g.fillRect(0, 0, 128, 128); });
 const sprite = (map) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending })); s.visible = false; scene.add(s); return s; };
-const sparks = Array.from({ length: 6 }, () => sprite(spark)), puffs = Array.from({ length: 8 }, () => { const s = sprite(puff); s.material.blending = THREE.NormalBlending; s.material.depthTest = true; return s; }), ball = sprite(soft), ballCore = sprite(soft);
+const sparks = Array.from({ length: 6 }, () => sprite(spark)), puffs = Array.from({ length: 8 }, () => { const s = sprite(puff); s.material.blending = THREE.NormalBlending; s.material.depthTest = true; return s; });
 const ringTex = tex(128, 128, (g) => { const k = g.createRadialGradient(64, 64, 34, 64, 64, 63); k.addColorStop(0, 'rgba(255,255,255,0)'); k.addColorStop(0.75, 'rgba(255,240,215,0.9)'); k.addColorStop(1, 'rgba(255,240,215,0)'); g.fillStyle = k; g.fillRect(0, 0, 128, 128); }), airTex = tex(256, 128, (g) => { const r = rnd(21); g.lineCap = 'round'; for (let i = 0; i < 26; i++) { const y = 20 + 88 * r(), x = 10 + 120 * r(), l = 50 + 70 * r(), k = g.createLinearGradient(x, 0, x + l, 0); k.addColorStop(0, 'rgba(255,250,240,0)'); k.addColorStop(0.7, 'rgba(255,250,240,0.35)'); k.addColorStop(1, 'rgba(255,250,240,0)'); g.strokeStyle = k; g.lineWidth = 1 + 3.5 * r(); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y + (y - 64) * 0.15, x + l, y + (y - 64) * 0.4); g.stroke(); } });
 const shock = sprite(ringTex), streak = sprite(airTex); const dropGeo = new THREE.BufferGeometry(); dropGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(66 * 3), 3)); const drops = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: 0xffd8a0, size: 0.018, transparent: true, opacity: 0.85, depthWrite: false })); drops.frustumCulled = false; scene.add(drops);      // 打重時：一圈震波、往後的氣流、飛出去的汗珠
-const ringMat = new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.95, 64, 1, 0, Math.PI * 1.5), ringMat); ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
 const aura = sprite(soft); aura.material.depthTest = true;
 function effects(t) {
   const on = HITS.filter((h) => t >= h.t && t < h.t + 0.16).slice(-6); flash.intensity = 0;
@@ -291,13 +279,6 @@ function effects(t) {
   { const pa = dropGeo.attributes.position, hs = HITS.filter((h) => h.size > 0.95 && t >= h.t && t < h.t + 0.55).slice(-3); let k = 0; for (const h of hs) { h.p ||= touch(h); const d = t - h.t, r = rnd(Math.round(h.t * 977)), dir = h.by === 'A' ? 1 : -1; for (let i = 0; i < 22; i++, k++) { const vx = dir * (0.6 + 2.2 * r()), vy = 0.2 + 2.2 * r(), vz = (r() - 0.3) * 1.6; pa.setXYZ(k, h.p.x + vx * d, Math.max(0.01, h.p.y + vy * d - 4.9 * d * d), h.p.z + vz * d); } } for (; k < pa.count; k++) pa.setXYZ(k, 0, -9, 0); pa.needsUpdate = true; }
   const dust = [...HITS.filter((h) => h.size > 1.1).map((h) => [h.t, h.p || touch(h), h.size * 0.42]), ...FALLS.map(([a, x]) => [a, new THREE.Vector3(x, 0.15, 0.1), 1.3])].filter(([a]) => t >= a && t < a + 0.7).slice(-8);      // 打重的地方、倒地的地方揚起灰
   puffs.forEach((s, i) => { const d = dust[i]; s.visible = !!d; if (!d) return; const u = (t - d[0]) / 0.7; s.position.copy(d[1]); s.position.y += 0.12 * u; s.scale.setScalar(d[2] * (0.6 + 1.1 * Math.sqrt(u))); s.material.opacity = 0.4 * (1 - u); s.material.rotation = i + u * 0.5; });
-  ball.visible = ballCore.visible = false;
-  for (const [a, b] of BALLS) { const g = (t - (a - 0.8)) / 0.75;                // 先在手邊聚氣，再飛過去
-    const fly = t >= a && t < b; if (!fly && !(g > 0.1 && g < 1.05)) continue; ball.visible = ballCore.visible = true;
-    if (fly) { const u = (t - a) / (b - a); ball.position.set(-0.75 + u * (B_.HIP.x + 0.6), 1.22, 0.1); ball.scale.setScalar(0.85 + 0.12 * Math.sin(t * 60)); }
-    else { A_.BONES.RightHand.getWorldPosition(ball.position); ball.position.z += 0.12; ball.scale.setScalar(0.15 + 0.4 * g); }
-    ballCore.position.copy(ball.position); ballCore.scale.copy(ball.scale).multiplyScalar(0.5); ball.material.rotation = t * 9; }
-  const spin = t > 22.75 && t < 25.05; ring.visible = spin; if (spin) { ring.position.set(A_.HIP.x, A_.HIP.y + 0.08, 0); ring.rotation.z = t * 22; ringMat.opacity = 0.34; }
   const sup = t > 38.4 && t < 40.5; aura.visible = sup; if (sup) { aura.position.set(A_.HIP.x, 1.1, -0.9); aura.scale.setScalar(2.6 + 0.3 * Math.sin(t * 25)); aura.material.opacity = Math.min(0.75, (t - 38.4) * 1.2); }
   let sh = 0; for (const h of HITS) { const d = t - h.t; if (d >= 0 && d < 0.2) sh += h.size * 0.012 * (1 - d / 0.2); }
   return Math.min(0.05, sh);
@@ -317,7 +298,7 @@ const SHOTS = [
   [40.25, null],
   [KO - 0.45, (s) => ({ pos: [B_.HIP.x + 1.25 - 0.1 * s, 0.75, 1.75], look: [(A_.HIP.x + B_.HIP.x) / 2 - 0.1, 1.2, 0], fov: 44 })],
   [KO + 0.95, (s) => ({ pos: [A_.HIP.x - 1.5 + 0.12 * s, 0.42, 1.9], look: [A_.HIP.x + 1.1, 0.8 + 0.4 * Math.min(1, Math.max(0, (s - 1.3) / 1)), 0], fov: 46 + 6 * Math.min(1, Math.max(0, (s - 1.3) / 1)) })],
-  [49.6, (s) => ({ pos: [A_.HIP.x + 0.3, 1.15, 5.6 - 0.15 * s], look: [A_.HIP.x, 1.28, 0], fov: 32 })],
+  [49.6, (s) => ({ pos: [A_.HEAD.x + 0.35, 1.2, 3.9 - 0.22 * s], look: [A_.HEAD.x, 1.32, 0], fov: 32 })],
   [55.3, (s) => ({ pos: [A_.HEAD.x + 0.25, A_.HEAD.y - 0.05, A_.HEAD.z + 2.5 - 0.1 * s], look: [A_.HEAD.x, A_.HEAD.y - 0.15, A_.HEAD.z], fov: 26 })],
   [58.4, (s) => ({ pos: [A_.HIP.x - 1 - s * 0.5, 1.6 + s * 0.6, 5 + s * 1.2], look: [A_.HIP.x, 1.2, 0], fov: 32 })],
 ];
@@ -350,9 +331,9 @@ function overlay(t, s) {
   }
   const pop = (a, d) => t >= a && t < a + d ? Math.min(1, (t - a) / 0.12) : 0;
   let k; if ((k = pop(3.1, 0.75))) text('ROUND 1', 640, 320, 110 * (1.6 - 0.6 * k), '#ffe66d', { it: 1 }); if ((k = pop(3.95, 0.8))) text('FIGHT!', 640, 320, 140 * (1.6 - 0.6 * k), '#ff5a3c', { it: 1 });
-  const [n, age] = combo(t); if (n > 1 && t < KO) { const z = 1 + 0.5 * Math.max(0, 1 - age / 0.12); text(String(n), 116, 160, 58 * z, '#fff', { it: 1, al: 'right' }); text('HIT COMBO!', 124, 168, 26, '#fff', { it: 1, al: 'left' }); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(40, 190, 240, 2); }
+  for (const by of ['A', 'B']) { const [n, age] = combo(t, by); if (n < 2 || t >= KO) continue; const z = 1 + 0.5 * Math.max(0, 1 - age / 0.12), x = by === 'A' ? 0 : W - 320; text(String(n), x + 116, 160, 58 * z, '#fff', { it: 1, al: 'right' }); text('HIT COMBO!', x + 124, 168, 26, '#fff', { it: 1, al: 'left' }); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(x + 40, 190, 240, 2); }
   const big = HITS.filter((h) => h.size >= 1.3 && t >= h.t && t < h.t + 0.9).slice(-1)[0]; if (big) { const A = big.by === 'A'; tag('CRITICAL HIT', A ? 0 : W, 214, !A, '#c02038'); if (!A === false && big.size >= 1.4) tag('FATAL STUN', W, 214, true, '#b8860b'); }
-  for (const [a, name, d] of CALLS) if ((k = pop(a, d))) { ctx.globalAlpha = Math.min(1, (a + d - t) / 0.2); text(name, 800 - 260 * (1 - k), 660, name.length > 5 ? 60 : 54, '#fff', { it: 1, st: '#a01f3a' }); ctx.globalAlpha = 1; }
+  for (const [a, name, d, by] of CALLS) if ((k = pop(a, d))) { ctx.globalAlpha = Math.min(1, (a + d - t) / 0.2); text(name, by === 'B' ? 900 + 260 * (1 - k) : 480 - 260 * (1 - k), 660, name.length > 5 ? 60 : 54, '#fff', { it: 1, st: by === 'B' ? '#a01f3a' : '#1a3f9a' }); ctx.globalAlpha = 1; }
   if (t > KO + 1.5 && t < KO + 3.6) { const u = Math.min(1, (t - KO - 1.5) / 0.15); text('K.O.', 800, 200, 190 * (1.8 - 0.8 * u), '#ff4a3c', { it: 1, st: '#fff3d0' }); }
   if (t > 51.2 && t < 55.2) text(`${HERO} WINS`, 640, 600, 92, '#ffe66d', { it: 1 });
   if (s > SECONDS - 0.5) { ctx.fillStyle = `rgba(8,4,16,${(s - SECONDS + 0.5) * 1.8})`; ctx.fillRect(0, 0, W, H); }
@@ -362,9 +343,9 @@ function ink(t) {                                               // 氣勢線：�
   for (const [a, d] of [[38.5, 0.25], [KO, 0.3]]) if (t >= a && t < a + d) { ctx.fillStyle = `rgba(255,255,255,${0.85 * (1 - (t - a) / d)})`; ctx.fillRect(0, 0, W, H); }
 }
 const koWarp = (t) => t > SLOW[0] && t < SLOW[1] ? SLOW[0] + (t - SLOW[0]) * 0.45 : t >= SLOW[1] && t < 48.6 ? SLOW[0] + (SLOW[1] - SLOW[0]) * 0.45 + (t - SLOW[1]) * (48.6 - SLOW[0] - (SLOW[1] - SLOW[0]) * 0.45) / (48.6 - SLOW[1]) : t;
-const STOPS = [[5.95, .06, .2], [6.65, .08, .3], [7.25, .16, .5], [12.38, .12, .4], [15.4, .1, .28], [15.85, .06, .18], [16.2, .1, .28], [17.1, .18, .6], [18.75, .1, .3], [24.84, .14, .4], [31.3, .1, .3], [31.7, .13, .4], [33.65, .08, .25], [35.1, .18, .5], [42.08, .1, .26], [43.72, .1, .3], [44.1, .12, .4], [44.8, .16, .5]];      // 打中停一下：[秒, 停多久, 到這時趕上]
+const STOPS = HITS.filter((h) => h.size >= 1.1 && h.d < 50).map((h) => [h.t, 0.075 * h.size, Math.min(0.28 * h.size, (HITS.find((g) => g.t > h.t + 0.01)?.t ?? 99) - h.t - 0.03)]).filter(([, d, e]) => e > d + 0.08);      // 打中停一下：[秒, 停多久, 到這時趕上]
 const warp = (t) => { for (const [a, d, e] of STOPS) if (t > a && t < a + e) { const u = t - a, k = 0.12; return u < d ? a + u * k : a + d * k + (u - d) * (e - d * k) / (e - d); } return koWarp(t); };
-const SHUTTER = 1 / 100, quick = (t) => (t > 22.7 && t < 25.1) || HITS.some((h) => t > h.t - 0.14 && t < h.t + 0.16);      // 有人出招的時候：一格疊八個很近的時刻，是模糊不是殘影
+const SHUTTER = 1 / 100, quick = (t) => HITS.some((h) => t > h.t - 0.14 && t < h.t + 0.16);      // 有人出招的時候：一格疊八個很近的時刻，是模糊不是殘影
 function draw(screen) {
   const t = timeline(screen), n = quick(t) ? 8 : 1; let shake = 0;
   for (let i = 0; i < n; i++) {
@@ -395,7 +376,7 @@ Promise.all([load(`assets/${WHO}.glb`), fetch('assets/rival.glb', { method: 'HEA
   A_ = actor(a.scene, KEYS, false, FACES[WHO]); B_ = actor(b.scene, FOEKEYS, true, FACES[WHO === 'gemini' ? 'chatgpt' : 'gemini']);
   A_.cloth = tails(scene, A_, { color: '#123a8c', trim: '#d9b04a', panels: [{ x: 0, w: .075, y: .975, z: .115, len: .52 }, { x: 0, w: .095, y: .975, z: -.14, len: .6 }] });
   B_.cloth = tails(scene, B_, { color: '#15161b', trim: '#a01424', panels: [{ x: -.085, w: .07, y: .975, z: -.135, len: .62 }, { x: .085, w: .07, y: .975, z: -.135, len: .62 }] });
-  boots(A_, { color: 0xd8dce4, trim: 0xb8862a, sole: 0x3a3f4c }); boots(B_, { color: 0x1a1b21, trim: 0x8a1020, sole: 0x0c0c0f }); spacing({ use: (m) => { space = m; }, A: A_, B: B_, applyAt, strike, where, HITS, from: CUTS[0][0] - .2, to: CUTS[CUTS.length - 1][1], cuts: CUTS });
+  A_.ribbons = buns(A_, { cloth: 0xf4f4f8, ribbon: 0x1f56c8, gold: 0xd9b04a }); boots(A_, { color: 0xd8dce4, trim: 0xb8862a, sole: 0x3a3f4c }); boots(B_, { color: 0x1a1b21, trim: 0x8a1020, sole: 0x0c0c0f }); spacing({ use: (m) => { space = m; }, A: A_, B: B_, applyAt, strike, where, HITS, from: CUTS[0][0] - .2, to: CUTS[CUTS.length - 1][1], cuts: CUTS });
   bracelets(A_); bracelets(B_); if (params.get('sheet')) console.log(JSON.stringify(space.report)); window.__ready = true; window.__draw = draw; statusEl.textContent = '載入完成';
   if (params.get('sheet')) { const x = new XMLHttpRequest(); x.open('POST', '/frame?i=0&run=sheet', false); const d = atob(window.__sheet(params.get('sheet').split(',').map(Number)).split(',')[1]), u = new Uint8Array(d.length); for (let k = 0; k < d.length; k++) u[k] = d.charCodeAt(k); x.send(u); fetch('/done?run=sheet', { method: 'POST' }); }
   else if (params.get('t')) draw(+params.get('t')); else if (params.get('record') === '1') record(0); else play();
