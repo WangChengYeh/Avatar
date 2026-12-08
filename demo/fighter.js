@@ -75,6 +75,7 @@ const POSE = {
   daze: { Spine: [[X, 14]], Spine1: [[Y, 8]], ...leg(L, 28, 44, { out: 8 }), ...leg(R, -8, 40, { out: 10, foot: -18 }), ...arm(L, -58, 30, 50), ...arm(R, -64, 18, 40), Neck: [[X, 18]], open: 1 },
   fly: { Hips: [[X, -52]], Spine: [[X, 20]], ...leg(L, 52, 24), ...leg(R, 34, 34), ...arm(L, -8, 72, 12), ...arm(R, -2, 66, 18), Neck: [[X, 14]], open: 1 },
   fall: { Hips: [[X, -84]], Spine: [[X, 10]], ...leg(L, 58, 40), ...leg(R, 40, 50), ...arm(L, 30, 12, 20), ...arm(R, 24, 18, 26), Neck: [[X, 18]], open: 1 },
+  trip: { Hips: [[X, -58]], Spine: [[X, 14]], ...leg(L, 4, 34, { out: 4 }), ...leg(R, -14, 26, { out: 6 }), ...arm(L, -30, -30, 20), ...arm(R, -34, -36, 24), Neck: [[X, 20]], open: 1 },
   lie: { Hips: [[X, -89]], ...leg(L, 34, 66, { out: 6, foot: 20 }), ...leg(R, 2, 6, { out: 12, foot: 25 }), ...arm(L, -30, -4, 24, 0), ...arm(R, 16, -4, 40, 0), Neck: [[Y, 36]], open: 1 },
   sit: { Hips: [[X, -44]], Spine: [[X, 34]], ...leg(L, 92, 106, { out: 8, foot: 0 }), ...leg(R, 70, 60, { out: 10, foot: 0 }), ...arm(L, -50, -40, 10), ...arm(R, -50, -40, 10), Neck: [[X, 12]], open: 1 },
   win: { ...leg(L, 2, 4), ...leg(R, 2, 4), ...arm(L, 62, 14, 12, 40), ...arm(R, 62, 14, 12, 40), Spine2: [[X, -8]], Neck: [[X, -4]], open: 1 },
@@ -120,7 +121,7 @@ for (let i = 0; i < 26; i++) { const t = 14.1 + i * 0.1, k = (i / 2) % 3, x = 0.
 at(16.75, 'guard', { x: 1.0 }); at(16.95, 'sideCh', { x: 1.02, yaw: 12 }); at(17.1, 'side', { snap: 1 }); hit(17.1, 'LeftFoot', 'chest', 4, 1.8); at(17.45, 'side'); at(17.7, 'sideCh'); at(17.95, 'guard', { yaw: 72, x: 1.3 });
 struck(17.1, 'chest', 2.3); fat(17.5, 'daze', { x: 2.55 }); fat(18.4, 'daze');
 at(18.4, 'low', { x: 1.75 }); at(18.75, 'sweep', { snap: 1 }); hit(18.75, 'LeftFoot', 'leg', 3, 1.1); call(18.6, '掃堂腿', 1.2); at(19.1, 'low'); at(19.5, 'guard');
-fat(18.75, 'daze'); fat(18.95, 'fall', { x: 2.65, hip: 0.62, snap: 1 }); fat(19.2, 'lie', { x: 2.75, hip: 0.11 }); FALLS.push([19.2, 2.8]); fat(20.3, 'lie', { hip: 0.11 }); fat(20.8, 'sit', { hip: 0.2, x: 2.7 }); fat(21.3, 'low', { x: 2.6 }); fat(21.8, 'guard');
+fat(18.75, 'daze'); fat(18.95, 'trip', { x: 2.85, hip: 0.6, snap: 1 }); fat(19.2, 'lie', { x: 3.05, hip: 0.11 }); FALLS.push([19.2, 3.1]); fat(20.3, 'lie', { hip: 0.11 }); fat(20.8, 'sit', { hip: 0.2, x: 2.9 }); fat(21.3, 'low', { x: 2.65 }); fat(21.8, 'guard');
 at(19.9, 'jump', { x: 0.8, hip: 1.3 }); at(20.4, 'low', { x: 0.1 }); at(20.8, 'guard', { x: 0 }); at(21.2, 'guard2'); at(21.6, 'guard');
 call(22.0, '迴旋鶴腳蹴', 3.6); at(21.9, 'low'); at(22.2, 'jump', { hip: 1.15, x: 0.1 }); at(22.45, 'flip1', { hip: 1.3, x: 0.2 }); at(22.75, 'bird', { hip: 1.28, x: 0.35 });   // 倒立迴旋踢
 at(25.0, 'bird', { hip: 1.3, x: 1.7, yaw: 72 + 360 * 5, linear: 1 }); fat(22.6, 'guard2', { x: 2.3 }); fat(23.2, 'walk', { x: 2.0 }); fat(23.6, 'block', { x: 1.9 });
