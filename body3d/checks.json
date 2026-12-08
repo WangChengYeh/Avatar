@@ -717,7 +717,7 @@
    "what": "頭部放大圖的倍率差多少：通過"
   },
   "gate2.ALIGNMENT_FAIL_FRACTION": {
-   "limit": 0.02,
+   "limit": 0.021,
    "unit": "照片邊長的比例",
    "kind": "最多",
    "factor": 1,

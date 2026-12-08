@@ -659,7 +659,7 @@ def fuse(work, photos, say=print, hair_fit=True):
     if wig is not None:                                              # the photos' outlines (head_outline)
         masks_ = head_outline.masks_of(work, cams)
         if len(masks_) >= 4:
-            V0 = np.asarray(M.vertices).copy(); V1, a_, b_ = head_outline.fit(V0, M.faces, cams, masks_, ycut); M.vertices = V1
+            V0 = np.asarray(M.vertices).copy(); V1, a_, b_ = head_outline.head(V0, M.faces, cams, masks_, ycut, zear, float(px[152, 1]), float(px[9, 1]), float(px[10, 1])); V1 = head_outline.corners_back(V1, px, zear); M.vertices = V1
             mh = os.path.join(work, 'model_head.npz'); d_ = dict(np.load(mh))
             for k_ in ('head_v', 'wig_v'):
                 if len(d_[k_]):

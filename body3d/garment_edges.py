@@ -73,6 +73,8 @@ def near_edges(work, X, group, body=0, near=0.02):
 
 APART = 8.0          # Lab a, b: a top nearer the skin in colour than this cannot be told from it
 GRID = 0.003         # m
+EDGE_WIDE = 3.0      # grid cells: neighbours this far away (sigma) decide where the edge of the top lies (2.66.151; 1.8: teeth and corners)
+FLAT, FLAT_WIDE = 0.7, 2.5   # how much of what is finer than FLAT_WIDE cells goes on the top: the outlines of the photos' patches
 PRIOR = 0.12         # how much her model's garments count beside what the photos painted (which counts 0-1)
 
 
@@ -107,7 +109,7 @@ def clean(work, X, final, group, conf, body=0, log=print):
     t = np.clip((ab - ct) @ d / n ** 2, 0, 1)                                  # 0 the top, 1 the skin
     read = lambda f: np.concatenate([ndi.map_coordinates(f, q.T, order=1) for q in np.array_split(g, max(1, len(g) // 1_000_000))])
     w = c + PRIOR
-    num = ndi.gaussian_filter(grid(c * t + PRIOR * (lab != 1)), 1.8); den = ndi.gaussian_filter(grid(w), 1.8)
+    num = ndi.gaussian_filter(grid(c * t + PRIOR * (lab != 1)), EDGE_WIDE); den = ndi.gaussian_filter(grid(w), EDGE_WIDE)
     e = read(num) / np.maximum(read(den), 1e-6)
     # under the arm the photos tear the edge into teeth 1-2 cm long (the arm hides it from one photo, the chest from the
     # next): there neighbours twice as far away decide
@@ -127,7 +129,14 @@ def clean(work, X, final, group, conf, body=0, log=print):
     # the strip ends softly toward the neck: it took the chin's paler skin for half a garment (tried, 2.66.115)
     k *= np.clip((ytop.max() + 0.02 - P[:, 1]) / 0.015, 0, 1)
     want = a[:, None] * fs + (1 - a[:, None]) * ft
+    # the dark line a photo drew along the edge (its shade): broken where photos meet, it looked like dashes (2.66.151)
+    grey = np.array([0.114, 0.587, 0.299], np.float32); dark = np.clip((want @ grey - C @ grey - 6) / 10, 0, 1) * np.clip((0.47 - np.abs(e - 0.5)) / 0.1, 0, 1)
+    k = np.maximum(k, dark * np.minimum(ht, hs).clip(0, 1) * np.clip((ytop.max() + 0.02 - P[:, 1]) / 0.015, 0, 1))
     C = C + k[:, None] * (want - C)
+    # the top itself is plain cloth: patches of it from different photos, each in its own shade, meet in hard lines (2.66.151)
+    own = (a < 0.2) & (np.abs(t - a) < 0.5); dn = read(ndi.gaussian_filter(grid(own.astype(np.float32)), FLAT_WIDE))
+    flat = np.stack([read(ndi.gaussian_filter(grid(own * C[:, ch]), FLAT_WIDE)) for ch in range(3)], 1) / np.maximum(dn, 1e-6)[:, None]
+    kf = FLAT * np.clip((0.15 - a) / 0.15, 0, 1) * (dn > 1e-3); C = C + kf[:, None] * (flat - C)
     # the skin in and round the armpit, which no photo of a T-pose sees squarely: patches off the skin around them are
     # brought to it (seen with the arms down)
     lab3 = cv2.cvtColor((np.clip(C, 0, 255) / 255).reshape(-1, 1, 3).astype(np.float32), cv2.COLOR_BGR2LAB).reshape(-1, 3)

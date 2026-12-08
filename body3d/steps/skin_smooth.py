@@ -99,6 +99,22 @@ def armpits(D, G, names, at):
     return changed
 
 
+COLLAR = 0.03, 0.10                # metres from the middle of the body over which the upper arms take hold of the skin of the chest
+
+
+def collar(D, G, names, at):
+    """the skin at the middle of the chest and of the back follows no arm: D is changed in place; returns the places changed.
+    The smoothing carried the arms' hold to within a centimetre of the middle, where a vertex has five bones and the GLB keeps
+    four: with the arms raised the collar was pulled flat, a tip standing up in its middle (ChatGPT avatar_001 1.3)"""
+    own = np.array([x.startswith(('LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm')) for x in names])
+    if 'Spine2' not in names or 'LeftArm' not in at:
+        return np.zeros(len(D), bool)
+    t = np.clip((np.abs(G[:, 0]) - COLLAR[0]) / (COLLAR[1] - COLLAR[0]), 0, 1); t = t * t * (3 - 2 * t)
+    take = np.where(np.abs(G[:, 1] - at['LeftArm'][1]) < 0.25, 1 - t, 0.0)[:, None]; give = (D[:, own] * take).sum(1)
+    D[:, own] *= 1 - take; D[:, names.index('Spine2')] += give
+    return give > 1e-6
+
+
 def smooth(gl, bin_):
     """smooth in the buffer (a bytearray); returns the number of vertices whose weights were smoothed (0: no such rig)"""
     prims = []
@@ -138,6 +154,7 @@ def smooth(gl, bin_):
     names = [gl['nodes'][i].get('name') for i in skin['joints']]
     at_ = {x: world[i][:3, 3] for x, i in zip(names, skin['joints'])}
     bent = upper_arms(D, G, names, at_); bent |= armpits(D, G, names, at_); bent |= elbows(D, G, names, at_)
+    bent |= collar(D, G, names, at_)
     out = D[inv]; top = np.argsort(-out, 1)[:, :4]; w4 = np.take_along_axis(out, top, 1); w4 /= w4.sum(1, keepdims=True)
     top[w4 == 0] = 0                                                   # glTF: a joint with no weight is joint 0
     touched = (m > 0)[inv] | bent[inv]

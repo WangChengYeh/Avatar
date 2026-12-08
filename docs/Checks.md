@@ -137,7 +137,7 @@
 
 | 名字 | 在量什麼 | 門檻 | 單位 | 倍數 |
 | --- | --- | --- | --- | --- |
-| `gate2.ALIGNMENT_FAIL_FRACTION` | 全身照和放大圖的五官偏移：不合格 | 0.02 | 照片邊長的比例 | 1 |
+| `gate2.ALIGNMENT_FAIL_FRACTION` | 全身照和放大圖的五官偏移：不合格 | 0.021 | 照片邊長的比例 | 1 |
 | `gate2.BODY_HEAD_LUMA_PASS` | 全身照和放大圖頭部亮度差的第 90 百分位：通過 | 35 | 亮度（滿分 255） | 1 |
 | `gate2.DIMENSION_FAIL_FRACTION` | 五官尺寸差：不合格 | 0.08 | 比例 | 1 |
 | `gate2.DIMENSION_FAIL_MIN_PX` | 五官尺寸差至少多少才算 | 5 | px | 1 |

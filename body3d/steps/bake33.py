@@ -620,6 +620,12 @@ armpit_skin.even(final, X, top=_top)     # the armpits' shade, a ring with the a
 import hand_skin
 hand_skin.even(final, X, Ns, HAND_X, lambda X_, V_: voxel_smooth(X_, V_, 0.006))     # the hands in the wrist's skin (2.66.119)
 
+if _chin is not None:                # one skin: the face, the neck all round and the body (2.66.151)
+    import skin_even
+    _wig = None
+    if os.path.exists(os.path.join(D, 'model_head.npz')):
+        _m = np.load(os.path.join(D, 'model_head.npz')); _wig = np.r_[_m['wig_v'], _m['wig_v'][_m['wig_f'].astype(int)].mean(1)] if len(_m['wig_v']) else None
+    skin_even.even(final, X, _chin, target=_skin, top=_top, ear_z=EARS[0] if EARS else None, hair=_wig)
 for g, Sg in SIZES.items():
     k_ = tg == g
     tex = np.zeros((Sg, Sg, 3), np.float32); tex[jj[k_], ii[k_]] = final[k_]
