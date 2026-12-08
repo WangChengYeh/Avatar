@@ -28,6 +28,12 @@ shapes = {pb.custom_shape for o in bpy.context.scene.objects if o.type == 'ARMAT
 for o in shapes:
     o.hide_render = True
 meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH' and o not in shapes]
+for o in meshes:                                    # Workbench draws the see-through eyelashes as solid black cards
+    cards = [i for i, m in enumerate(o.data.materials) if m and m.name.startswith('Lashes')]
+    if cards:
+        import bmesh
+        bm = bmesh.new(); bm.from_mesh(o.data)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in cards], context='FACES'); bm.to_mesh(o.data); bm.free()
 dg = bpy.context.evaluated_depsgraph_get()          # deformed vertices: a skinned mesh's bound_box is not reliable
 pts = [ev.matrix_world @ v.co for o in meshes for ev in [o.evaluated_get(dg)] for v in ev.to_mesh().vertices]
 zs = [p.z for p in pts]

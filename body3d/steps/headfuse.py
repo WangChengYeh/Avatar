@@ -32,6 +32,8 @@ INSIDE = (('eyes', 'high-poly'), ('teeth', 'teeth_base'))       # MakeHuman's ac
 EYE_IN = 0.0           # m: the eyeballs this far back
 EYES_WIDE = 0.054      # face_back at the eyes: as wide as they are
 RIM_WIDE, RIM_MOST, RIM_TURNS = 0.016, 0.006, 60   # hair_rim, rim_eased
+MOUTH_MOST, MOUTH_WIDE = 0.005, 0.028     # mouth_seen: how far (m) and how wide from the middle (m)
+INNER_LIPS = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95]      # MediaPipe
 FACE_BACK, FACE_WIDE = 0.004, 0.030   # face_back: how far (m) and how wide from the middle (m)
 SMOOTH_MOVE = 0.004    # the smoothing moves a vertex this far at most (m); 99.9 % of them move under 2 mm (Gemini avatar_001, Release 0.7 photos)
 SIDE_MAX = 0.012       # the line of the face from the side moves the template's face by this much at most (m)
@@ -488,25 +490,33 @@ def smoothed(M, ycut):
     return dict(smooth_capped=int((far > SMOOTH_MOVE).sum()), smooth_p999_mm=round(1000 * float(np.percentile(far, 99.9)), 2))
 
 
-def face_back(M, T, px):
+def face_back(M, T, px, seen=None):
     """the fused head's nose, lips and chin put back on the template's own surface, in place; the largest move, mm. The
     voxels are VS wide, closed and smoothed: they drew the line from the nose to the chin straight, the lips and the
     fold under them gone from the side (ChatGPT avatar_001 Release 1.6). Only the depth, at most FACE_BACK, whole in the
     middle and nothing at FACE_WIDE; the folds beside the mouth stay filled (mouth_filled) and the gap between the lips
     is closed as face_solid closes it"""
-    step = 0.0008; mid, top, low = float(px[:, 0].mean()), float(px[168, 1]) + 0.01, float(px[152, 1])
+    teeth = None; step = 0.0008; mid, top, low = float(px[:, 0].mean()), float(px[168, 1]) + 0.01, float(px[152, 1])
     xs = np.arange(mid - EYES_WIDE - 0.01, mid + EYES_WIDE + 0.01, step); ys = np.arange(low - 0.01, top + 0.01, step)
     P = trimesh.sample.sample_surface(T, 3000000, seed=1)[0]
     if len(T.vertices) > 19000:                                          # the model's eyeballs and teeth, laid on it as its hair is
         import model_wear
         for kind, name in INSIDE:
             v, f = model_wear.on(kind, name, np.asarray(T.vertices))
-            P = np.vstack([P, trimesh.sample.sample_surface(trimesh.Trimesh(v, f, process=False), 600000, seed=1)[0] - [0, 0, EYE_IN * (kind == 'eyes')]])
-    P = P[P[:, 2] > 0.0]
-    i, j = np.round((P[:, 0] - xs[0]) / step).astype(int), np.round((P[:, 1] - ys[0]) / step).astype(int)
-    ok = (i >= 0) & (i < len(xs)) & (j >= 0) & (j < len(ys)); H = np.full((len(xs), len(ys)), -1.0); np.maximum.at(H, (i[ok], j[ok]), P[ok, 2])
-    H = ndi.grey_closing(H, size=(5, 5)); mouth = (ys < px[0, 1]) & (ys > px[17, 1])
+            q = trimesh.sample.sample_surface(trimesh.Trimesh(v, f, process=False), 600000, seed=1)[0]
+            if kind == 'teeth':
+                teeth = q
+            else:
+                P = np.vstack([P, q - [0, 0, EYE_IN]])
+
+    def front(P):                                                        # the front-most surface, over x and y
+        P = P[P[:, 2] > 0.0]; i, j = np.round((P[:, 0] - xs[0]) / step).astype(int), np.round((P[:, 1] - ys[0]) / step).astype(int)
+        ok = (i >= 0) & (i < len(xs)) & (j >= 0) & (j < len(ys)); H = np.full((len(xs), len(ys)), -1.0); np.maximum.at(H, (i[ok], j[ok]), P[ok, 2])
+        return ndi.grey_closing(H, size=(5, 5))
+    H = front(P); mouth = (ys < px[0, 1]) & (ys > px[17, 1])
     H = np.where(mouth[None, :], ndi.gaussian_filter(ndi.grey_closing(H, size=(7, 9)), 2), H); H = ndi.gaussian_filter(H, 1.6)
+    if seen is not None and teeth is not None:
+        H = mouth_seen(H, front(teeth), xs, ys, px, seen)
     ey = px[[33, 133, 263, 362], 1].mean(); soft = ndi.gaussian_filter(ndi.grey_closing(H, size=(9, 9)), 2.6)
     far = np.clip((np.abs(xs - mid) - 0.010) / 0.004, 0, 1)[:, None] * np.clip((0.017 - np.abs(ys - ey)) / 0.005, 0, 1)[None, :]; H = H + far * (soft - H)      # the nose keeps its edge
     V = np.asarray(M.vertices); h = ndi.map_coordinates(H, [(V[:, 0] - xs[0]) / step, (V[:, 1] - ys[0]) / step], order=1, cval=-1.0)
@@ -520,6 +530,30 @@ def face_back(M, T, px):
         e = M.edges_unique; n_ = np.bincount(e.ravel(), minlength=len(V)); d = 0.5 * d + 0.5 * (np.bincount(e[:, 0], d[e[:, 1]], len(V)) + np.bincount(e[:, 1], d[e[:, 0]], len(V))) / np.maximum(n_, 1)
     M.vertices = V + np.c_[np.zeros((len(V), 2)), d]
     return round(1000 * float(np.abs(d).max()), 2)
+
+
+def mouth_seen(H, B, xs, ys, px, seen):
+    """H (the face's depth over xs, ys) with the mouth matched to her side close-ups: the line from under the nose to the
+    chin is theirs, and between her lips (the front close-up's inner edge) are the teeth (B: the model's teeth's depth),
+    at the depth their line has there. The model's teeth lay 10 mm behind its lips and its lips were nearly shut, where the
+    photos smile with the teeth 6 mm behind the upper lip and 1 behind the lower: from the side one straight slope (ChatGPT
+    avatar_001; the person, 2026-12-09: 「牙齒的match 要重做」)"""
+    ramp = lambda a: np.clip(a, 0, 1); m = float(px[[0, 13, 14, 17], 0].mean()); at = np.abs(xs - m) < 0.0025; line = H[at].mean(0)
+    s = np.asarray(seen(ys), float); span = (ys < px[2, 1] + 0.004) & (ys > px[152, 1] + 0.004); ok = np.isfinite(s) & (line > 0)
+    if (ok & span).sum() < 30:
+        return H
+    s = np.interp(ys, ys[ok], s[ok]); gap = s - line; gap = gap - np.median(gap[span & ok])     # how it lies, not how far out the head is
+    gap = np.clip(ndi.gaussian_filter1d(gap, 0.8), -MOUTH_MOST, MOUTH_MOST) * ramp((px[2, 1] + 0.004 - ys) / 0.006) * ramp((ys - px[152, 1] - 0.004) / 0.008)
+    inner = px[INNER_LIPS]; hole = np.array([[cv2.pointPolygonTest((inner * 1e5).astype(np.int32), (float(x * 1e5), float(y * 1e5)), True) / 1e5 for y in ys] for x in xs])
+    hole = ramp(hole / 0.0012 + 0.5)
+    lips = H + gap[None, :] * (0.5 * (1 + np.cos(np.pi * ramp(np.abs(xs - m) / MOUTH_WIDE))))[:, None]
+    # the teeth: their own curve across, as far out as her side line is between the lips
+    k = (ys < px[13, 1] - 0.001) & (ys > px[14, 1] + 0.001); arch = np.where(B[:, k].max(1) > 0, B[:, k].max(1), np.nan) if k.any() else None
+    if arch is None or not np.isfinite(arch[at]).any():
+        return lips
+    good = np.isfinite(arch); arch = ndi.gaussian_filter1d(np.interp(xs, xs[good], arch[good]), 2)
+    out = float(np.median((line + gap)[k])) - float(arch[at].mean())
+    return lips + hole * (np.minimum((arch + out)[:, None], lips) - lips)
 
 
 def hair_rim(M, T, wig, px, ear_z):
@@ -660,7 +694,7 @@ def fuse(work, photos, say=print, hair_fit=True):
     M.vertices[:, 1] = np.maximum(M.vertices[:, 1], ycut)
     how.update(smoothed(M, ycut))
     if wig is not None:
-        how['face_back_mm'] = face_back(M, Ta, px); rim = hair_rim(M, Ta, wig, px, zear)
+        how['face_back_mm'] = face_back(M, Ta, px, seen_profile(cams, work, float(px[:, 0].mean()))); rim = hair_rim(M, Ta, wig, px, zear)
     if True:
         if len(masks_) >= 4:                                         # the photos' outlines (head_outline)
             V0 = np.asarray(M.vertices).copy(); V1, a_, b_ = head_outline.head(V0, M.faces, cams, masks_, ycut, zear, float(px[152, 1]), float(px[9, 1]), float(px[10, 1])); V1 = head_outline.corners_back(V1, px, zear); M.vertices = V1
