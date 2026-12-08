@@ -21,7 +21,6 @@ ROUNDS = 5
 MOST = 0.015           # m: a vertex moves this far at most
 REACH = 0.03           # m: an outline farther than this is another thing's
 SMOOTH = 8000.0        # how stiff the surface is against bending (20: the bun came out pointed, a tip on the crown)
-SIDES = 4000.0       # ... and the sides of the face
 EARS = 60.0            # ... and the ears, in a pass of their own
 EDGE = 3               # px at half size: this close to the head's own outline counts as on it
 RIM = (0.004, 0.02)    # m above the neck's cut: no move up or down below the first, all of it above the second
@@ -80,11 +79,6 @@ def head(V, F, cams, masks, cut, ear_z, chin_y, brow_y, hair_y):
     ears = (t(0.04, 0.025, np.abs(V[:, 2] - ear_z)) * t(chin_y + 0.01, chin_y + 0.025, V[:, 1]) * t(brow_y + 0.02, brow_y + 0.005, V[:, 1])
             * t(0.05, 0.065, np.abs(V[:, 0] - xm)))
     X, _, b = fit(X, F, cams, masks, cut, rounds=3, hold=1 - ears, stiff=EARS)
-    # the sides of the face, the temples to the cheekbones, belong to the face, which stays, but no feature is on them: held,
-    # they stood in behind the brow and the hair, a notch in the outline from the diagonals (ChatGPT avatar_001, 45 deg)
-    sides = t(0.040, 0.056, np.abs(V[:, 0] - xm)) * t(brow_y - 0.065, brow_y - 0.035, V[:, 1]) * t(hair_y + 0.05, hair_y + 0.03, V[:, 1]) * t(ear_z + 0.005, ear_z + 0.025, V[:, 2])
-    diagonal = {k: c for k, c in cams.items() if abs(np.sin(2 * np.radians(c['phi']))) > 0.5}
-    X, _, b = fit(X, F, diagonal, {k: m for k, m in masks.items() if k in diagonal}, cut, rounds=4, hold=1 - sides, stiff=SIDES)
     return X, a, fit(X, F, cams, masks, cut, rounds=0, hold=face(V, ear_z, chin_y, hair_y))[2]
 
 
@@ -142,7 +136,7 @@ def placed(V, F, cams, masks, cut, eye_y):
     return out
 
 
-EYE_BACK, MOUTH_BACK = 0.004, 0.005    # m: how much further back the outer corners of the eyes and of the mouth go
+EYE_BACK, MOUTH_BACK = 0.004, 0.011    # m: how much further back the outer corners of the eyes and of the mouth go
 
 
 def corners_back(V, px, ear_z):
@@ -189,3 +183,55 @@ def jaw_seen(V, cams, masks, cut, ear_z, px):
     d = np.clip(ndi.gaussian_filter1d(np.interp(zs, zs[ok], d[ok]), 2), -JAW, JAW)
     w = s(chin + 0.016, chin + 0.002, V[:, 1]) * s(cut + 0.004, cut + 0.012, V[:, 1]) * s(zs[ok][0] - 0.012, zs[ok][0], V[:, 2]) * s(0.060, 0.040, np.abs(V[:, 0] - xm))
     return V + np.c_[np.zeros(len(V)), np.interp(V[:, 2], zs, d) * w, np.zeros(len(V))]
+
+
+EDGE_OF_EYE = {'head_045deg': 33, 'head_315deg': 263}     # the eye on the far side: MediaPipe's outer corner
+EDGE_MOST, EDGE_UP, EDGE_DOWN = 0.010, 0.042, 0.045       # m: moved by this much at most; this far above and below the corner
+
+
+def eye_gap(m, q, s, d):
+    """(heights, gap): how far outside the far eye's outer corner (q: column, row) the photo's outline m lies at each height above
+    it, m. d: -1, the far side is to the left; +1, to the right"""
+    ys = np.arange(-EDGE_DOWN, EDGE_UP + 1e-9, 0.001); out = np.full(len(ys), np.nan)
+    for i, y in enumerate(ys):
+        r = int(round(q[1] - y * s)); xs = np.flatnonzero(m[r]) if 0 <= r < m.shape[0] else []
+        if len(xs):
+            out[i] = d * ((xs[0] if d < 0 else xs[-1]) - q[0]) / s
+    ok = np.isfinite(out)
+    if ok.sum() < 30:
+        return ys, None
+    out = ndi.median_filter(np.interp(ys, ys[ok], out[ok]), 7, mode='nearest')                # no eyelash, no loose hair
+    return ys, np.maximum(ndi.gaussian_filter1d(out, 2, mode='nearest'), 0)
+
+
+def eye_edge(V, F, cams, masks, marks, px, ear_z):
+    """the outline beside the far eye, from the forehead to the cheek, as far outside the eye's outer corner as in the photo, at 45
+    and 315 deg (the person, 2026-12-09: 「45度的時候眼睛的邊要跟輪廓的邊對上」「眼睛的眼尖要跟輪廓的凹對上」). Measured from
+    the corner, so it does not matter where in the picture the head was drawn. Only front to back: from the front nothing
+    moves. marks: {close-up: its 468 landmarks, px}. (the vertices moved, {close-up: mm off before, after})"""
+    X = np.asarray(V, float).copy(); said = {}; t = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1); xm = float(px[[1, 4, 168], 0].mean())
+    E = trimesh.Trimesh(X, F, process=False).edges_unique; n = len(X); deg = np.maximum(np.bincount(E.ravel(), minlength=n), 1)
+    for k, o in EDGE_OF_EYE.items():
+        if k not in cams or k not in masks or marks.get(k) is None:
+            continue
+        r = camera.axes(cams[k]['phi'], cams[k]['th'])[0]; sg = np.sign(px[o, 0] - xm); d = int(np.sign(sg * r[0])); per = d * r[2]      # per: outward for each metre forward
+        ys, gap = eye_gap(masks[k], marks[k][o], cams[k]['s'], d)
+        if gap is None or per <= 0.3:
+            continue
+        x = sg * (X[:, 0] - xm); y = X[:, 1] - px[o, 1]; ahead = X[:, 2] > ear_z; at = np.hypot(X[:, 0] - px[o, 0], y); near = at < 0.0035
+        if near.sum() < 3:
+            continue
+        corner = d * (px[o, 0] * r[0]) + per * np.percentile(X[near & ahead, 2], 70); ox = sg * (px[o, 0] - xm); side = t(ox + 0.001, ox + 0.009, x)
+        fade = t(EDGE_UP, EDGE_UP - 0.016, y) * t(-EDGE_DOWN, -EDGE_DOWN + 0.030, y); X0 = X.copy(); said[k] = []
+        for it in range(7):
+            ext = d * (X[:, 0] * r[0] + X[:, 2] * r[2]) - corner; most = np.array([ext[ahead & (np.abs(y - b) < 0.002) & (x > 0)].max(initial=-1) for b in ys]); most = np.interp(ys, ys[most > -1], most[most > -1])
+            over = most - gap; mid = (ys > -0.015) & (ys < 0.010); said[k].append(round(1000 * float(np.abs(over[mid]).mean()), 1))
+            if it == 6:
+                break
+            top = np.interp(y, ys, most); w = side * fade * ahead * (x > 0) * t(top - 0.016, top, ext)
+            dz = -np.interp(y, ys, ndi.gaussian_filter1d(over, 1.5)) / per * w * 0.7
+            for _ in range(6):
+                dz = 0.5 * dz + 0.5 * (np.bincount(E[:, 0], dz[E[:, 1]], n) + np.bincount(E[:, 1], dz[E[:, 0]], n)) / deg
+            X[:, 2] = np.clip(X[:, 2] + dz, X0[:, 2] - EDGE_MOST, X0[:, 2] + EDGE_MOST)
+        said[k] = (said[k][0], said[k][-1])
+    return X, said

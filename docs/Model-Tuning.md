@@ -202,6 +202,8 @@ python body3d/head_sheet.py <out>/work <photos> outline.jpg
 | 頭和頭髮的外緣（最多移 15 mm） | `steps/head_outline.py` | 八張頭部放大圖的外緣 |
 | 鼻子、嘴、下巴融合後回到模型的面 | `headfuse.face_back` | 模型自己 |
 | 嘴唇和牙齒的前後 | `headfuse.mouth_seen` | 兩張側面放大圖 |
+| 眼角、嘴角往後 | `head_outline.corners_back` | 固定 4、11 mm |
+| 45°、315° 遠的那隻眼旁邊的輪廓 | `head_outline.eye_edge` | 照片裡外眼角到輪廓的距離 |
 | 眼睛的前後 | `headfuse.eyes_out` | 模型裡的 `eyes_out` |
 | 下巴底 | `head_outline.jaw_seen` | 兩張側面放大圖 |
 | 睫毛、眉毛 | `steps/lashes.py` | 正面放大圖 |
