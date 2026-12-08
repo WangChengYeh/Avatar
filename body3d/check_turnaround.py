@@ -3516,7 +3516,7 @@ def review_head_photos(head_views, out):
                 report(WARN, '頭部疑似重複',
                        f'{head_views[a]["name"]} 與 {head_views[b]["name"]} 影像很接近，請複核拍攝角度')
 
-    tiles = []
+    tiles, crops = [], []
     for angle in (315, 0, 45):
         if angle not in head_views:
             continue
@@ -3529,14 +3529,18 @@ def review_head_photos(head_views, out):
         padding = max(8, round(0.04 * (bottom - top)))
         image = view['im'][max(0, top - padding):last + 1,
                            max(0, cols[0] - padding):cols[-1] + 1 + padding]
+        crops.append((view['name'], image))
+    # one scale for the three: each filling its own tile drew the front head 1.2 x the side ones (the bun is wider),
+    # and the person read it as heads of different sizes
+    scale = min((min(360 / c.shape[1], 430 / c.shape[0]) for _, c in crops), default=1)
+    for name, image in crops:
         height, width = image.shape[:2]
-        scale = min(360 / width, 430 / height)
         crop = cv2.resize(image, (max(1, round(width * scale)), max(1, round(height * scale))),
                           interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR)
         tile = np.full((480, 380, 3), 255, np.uint8)
         left = (tile.shape[1] - crop.shape[1]) // 2
         tile[42:42 + crop.shape[0], left:left + crop.shape[1]] = crop
-        cv2.putText(tile, view['name'], (12, 27), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (30, 30, 30), 1, cv2.LINE_AA)
+        cv2.putText(tile, name, (12, 27), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (30, 30, 30), 1, cv2.LINE_AA)
         tiles.append(tile)
     if tiles:
         path = str(Path(out).with_suffix(''))
