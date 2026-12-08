@@ -4,6 +4,13 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 調模型的程式進 repo，寫成文件（2026-12-09，結果不變）
+
+- 人：「模型的參數 matching 有程式？」「要做成code / 文件 怎麼調」。
+- 調側臉的程式原本只在本機：現在是 `body3d/model_profile.py`。同一份輸入重跑，和 `avatars/chatgpt/avatar_001/model_lock_release_1.6.json` 完全一樣（側臉的線平均差 090：1.15 → 0.92 mm，270：1.39 → 0.82 mm；正面平均動 0.20 mm）。八個角度的輪廓圖是 `body3d/head_sheet.py`；拉桿表搬到 `body3d/face_sliders.py`。
+- 怎麼調：[docs/Model-Tuning.md](docs/Model-Tuning.md)。
+- 這幾支和 `model_face.py` 不影響重建的結果，改它們不會叫執行者重跑（`run_all.CONTROL_FILES`）。
+
 ## 睫毛、眉毛，牙齒重新對位，嘴角、下巴、髮髻（body3d 2.67.12，2026-12-09）
 
 - 人：「缺睫毛」「牙齒的match 要重做」「所以要用眉毛套件」「繼續修」。
