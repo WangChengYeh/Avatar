@@ -1,5 +1,5 @@
-"""MakeHuman template: the head is the model's own head and hair, fitted to this face. Runs between mh_fit.py (model_head.npz:
-the neck's cut) and mh_build.py (which puts model_head.npz on the body).
+"""MakeHuman template: the head is the model's own head and hair, fitted to this face. Runs between mh_fit.py (fused_head.npz:
+the neck's cut) and mh_build.py (which puts fused_head.npz on the body).
     python headfuse.py WORK_DIR PHOTO_DIR
 
   1. the template's head onto this face: the 468 landmarks of the frontal close-up (face_lm33.npy) against the same
@@ -484,7 +484,7 @@ def smoothed(M, ycut):
 
 
 def fuse(work, photos, say=print, hair_fit=True):
-    need = [os.path.join(work, f) for f in ('face_lm33.npy', 'mh_prep.npz', 'model_head.npz', 'cams33.json')]
+    need = [os.path.join(work, f) for f in ('face_lm33.npy', 'mh_prep.npz', 'fused_head.npz', 'cams33.json')]
     lost = [os.path.basename(f) for f in need if not os.path.exists(f)]
     if lost:
         raise SystemExit(f'headfuse: {", ".join(lost)} missing: no head without it')

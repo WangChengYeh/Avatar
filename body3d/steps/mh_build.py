@@ -1,5 +1,5 @@
 """MakeHuman template, step 3 (Blender): make the photo T-pose the rest pose, put the fitted body on the mesh, move
-the bones to the joints the moved helpers define (rolls kept), remove the helper geometry, replace the head by the fitted one (model_head.npz, bridged at the neck, skin weights
+the bones to the joints the moved helpers define (rolls kept), remove the helper geometry, replace the head by the fitted one (fused_head.npz, bridged at the neck, skin weights
 transferred), drop the 'mixamorig:' prefix, split body / head bake groups and
 unwrap them like bl_uv33s.py. Writes uvmesh.npz / uvmesh.blend (the bake33.py inputs) and body_mh.ply.
     blender -b --python mh_build.py -- WORK_DIR"""
@@ -54,7 +54,7 @@ ExportService.bake_modifiers_remove_helpers(h, bake_masks=True, remove_helpers=T
 # --- the head (headfuse.py made it): cut the template at the neck, put the head on, bridge the
 # two cut loops and give the new head the template head's skin weights (nearest surface)
 import bmesh
-HH = np.load(os.path.join(D, 'model_head.npz'))
+HH = np.load(os.path.join(D, 'fused_head.npz'))
 zcut = float(HH['cut'])                                     # pipeline y = Blender z
 src = h.copy(); src.data = h.data.copy(); bpy.context.collection.objects.link(src)
 bm = bmesh.new(); bm.from_mesh(h.data)

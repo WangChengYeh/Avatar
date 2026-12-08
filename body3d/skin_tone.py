@@ -93,7 +93,7 @@ def smoothstep(lo, hi, x):
 
 def match(final, X, cut, target, log=print, top=None, chin=None):
     """final: (N, 3) BGR 0-255 texel colours (changed in place); X: (N, 3) texel positions, y up, metres;
-    cut: height of the neck cut (model_head.npz). Skin below the chin is brought to target; the face is not touched:
+    cut: height of the neck cut (fused_head.npz). Skin below the chin is brought to target; the face is not touched:
     the ramp runs from 2 cm to 6 cm above the neck cut (Gemini avatar_001: neck cut 1.38 m, chin about 1.44 m).
     top: which texels lie under the model's top (garment_edges.parts == 1), to tell the skin from it (against_top)
     chin: the height of her chin, m: the ramp ends under it (a chin nearer the neck cut came out pale)"""

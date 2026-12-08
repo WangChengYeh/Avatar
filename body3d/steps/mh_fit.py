@@ -3,7 +3,7 @@ the photos, then the body on the 24 full-body silhouettes (silfit.py; hands and 
 thickness; the displacement is carried to the helper vertices (they define the joints) and back to the rest pose (inverse
 linear blend skinning). Nothing is carved (the person, 2026-12-08: 「把雕刻都移除、都用調整模型去補」).
     python mh_fit.py WORK_DIR        (reads mh_prep.npz, model33.json, cams33.json, mask_*.png; writes mh_fit.npz and
-                                      model_head.npz / model_neck.npz: the model's own head and neck, for headfuse)
+                                      fused_head.npz / model_neck.npz: the model's own head and neck, for headfuse)
 Pipeline frame: X her left, Y up, Z toward the front camera. Blender: (x, y, z)_bl -> (x, z, -y)."""
 import os, sys
 import numpy as np, trimesh, scipy.sparse as sp
@@ -284,6 +284,6 @@ for k_, y_ in enumerate(ys_):
     ok_ = ~np.isnan(neck_r[k_])
     if ok_.sum() >= NECK_DIRS // 2:                       # the empty directions from their neighbours, round the circle
         idx_ = np.arange(NECK_DIRS); neck_r[k_] = np.interp(idx_, np.r_[idx_[ok_] - NECK_DIRS, idx_[ok_], idx_[ok_] + NECK_DIRS], np.tile(neck_r[k_][ok_], 3))
-np.savez(os.path.join(WORK, 'model_head.npz'), v=gl2bl(X[used]), f=remap_[tri_[keepf]], cut=ycut)
-np.savez(os.path.join(WORK, 'model_neck.npz'), neck_y=ys_, neck_r=neck_r, neck_c=neck_c)       # its own file: headfuse writes model_head.npz again
+np.savez(os.path.join(WORK, 'fused_head.npz'), v=gl2bl(X[used]), f=remap_[tri_[keepf]], cut=ycut)
+np.savez(os.path.join(WORK, 'model_neck.npz'), neck_y=ys_, neck_r=neck_r, neck_c=neck_c)       # its own file: headfuse writes fused_head.npz again
 print('mh_fit: the model\'s head: %d vertices above %.3f m' % (len(used), ycut))
