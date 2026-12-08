@@ -49,7 +49,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.15.7'
+__version__ = '1.16.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -148,7 +148,7 @@ def unchanged(P, n):
     return d if d is not None and d < UNCHANGED else None
 # items added after photos had been tried for others: their tries start with the item (decision 30 B, 2026-12-06: the
 # full-body heads of Gemini avatar_001 v181 were eased 1.73 times on the first look, 45° passing at 8.1 % for 5)
-FRESH_ITEMS = ('頭對模型的頭', '碰到畫面邊緣', '地面陰影', '輪廓清晰度', '翻轉複製', '腳踝（她的右腳）', '腳踝（她的左腳）', '腳踝（兩腳）',
+FRESH_ITEMS = ('相機角度', '頭對模型的頭', '碰到畫面邊緣', '地面陰影', '輪廓清晰度', '翻轉複製', '腳踝（她的右腳）', '腳踝（她的左腳）', '腳踝（兩腳）',
                '耳朵位置', '放大圖鏡像')   # gate 1's, measured on each photo from 2.66.92
 # items that send back a photo even when it is locked (released, kept, or passed gate 1 before: next_step.locked_photos),
 # the front photo always excepted. Decision 30 B (the person, 2026-12-06: 「讓六張全身照照模型的髮髻重畫」): Gemini
@@ -1446,6 +1446,17 @@ def head_items(P, a):
             out.append(_item(n, '放大圖鏡像', 'FAIL' if d > lim else 'PASS',
                              f'和 head_{b:03d}deg 左右鏡像後不重合的部分 {d:.1f}%（應 ≤ {lim:.0f}%）：從正對面看是同一顆頭，'
                              '頭的大小、後腦勺、髮髻、鼻尖和下巴的高度照它', d, lim, '%'))
+    if model_only():                                   # where its camera really stood (photo_angle: measured once, then written down)
+        try:
+            import photo_angle
+            r = photo_angle.check(P, a)
+        except Exception as error:                     # said, never silently: the comparisons rest on it
+            print(f'{n}：相機角度量不了（{type(error).__name__}: {error}）', flush=True); r = None
+        if r and r['turn'] is not None:
+            d = abs(r['turn'])
+            out.append(_item(n, '相機角度', 'FAIL' if d > photo_angle.MOST else 'PASS',
+                             f'{photo_angle.said(a, r["turn"])}：頭朝正前方、和身體同方向，只有相機繞著轉到 {a}°',
+                             d, photo_angle.MOST, '°'))
     if a in (0, 45, 315):
         def mine(rows):
             return [_item(n, lab, lvl, msg) for lvl, lab, msg in rows if lab.startswith(f'head {a}°')]

@@ -41,7 +41,8 @@ def sheet(work, photos, out):
     if not glb:
         raise SystemExit(f'{work} 旁邊沒有成品（*_rigged.glb）')
     import face_sheet
-    red = drawn_face(glb[0], cams, photos, work); tiles, said = [], {}; beside = {x['angle']: face_sheet.frames(x) for x in face_sheet.read(os.path.dirname(os.path.abspath(work)), photos, turned=False) if x['side']}
+    seen = list(face_sheet.read(os.path.dirname(os.path.abspath(work)), photos)); cams.update({f'head_{x["angle"]:03d}deg': x['cam'] for x in seen})      # from where each photo's camera really stood
+    red = drawn_face(glb[0], cams, photos, work); tiles, said = [], {}; beside = {x['angle']: face_sheet.frames(x) for x in seen if x['side']}
     for a in ANGLES:
         n = f'head_{a:03d}deg'; c = cams[n]; m = cv2.imread(at(f'mask_{n}.png'), 0); im = cv2.imread(os.path.join(photos, n + '.jpg'))
         if im is None:
@@ -50,7 +51,7 @@ def sheet(work, photos, out):
         to = lambda X: (np.stack(camera.project(X, c), 1) * K).round().astype(np.int32)
         q = to(V); g = np.zeros(m.shape, np.uint8)
         for t in q[F]: cv2.fillConvexPoly(g, t, 255)
-        g = cv2.morphologyEx(g, cv2.MORPH_CLOSE, np.ones((3, 3))); r = int((c['cv'] - (cut + .004) * c['s']) * K)     # down to the neck's cut
+        g = cv2.morphologyEx(g, cv2.MORPH_CLOSE, np.ones((3, 3))); r = int(camera.project(np.array([[0, cut + .004, 0]]), c)[1][0] * K)     # down to the neck's cut
         line = []
         for x in (m > 127, g > 0):
             x = x.astype(np.uint8); x[r:] = 0; line.append(max(cv2.findContours(x, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=len)[:, 0])

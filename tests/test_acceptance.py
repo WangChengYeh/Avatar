@@ -61,14 +61,43 @@ def test_the_face_is_held_to_5_mm_point_by_point():
     assert acceptance.FACE_POINTS == len(face_sheet.MARKS) * 3 + len(face_sheet.EDGE) * 2 + len(face_sheet.PROFILE) * 2
 
 
-def test_the_model_is_tipped_as_the_camera_was():
-    import photo_angle
-    im = np.zeros((200, 200), np.uint8); im[98:103, 178:183] = 255; p = dict(pivot=[100., 100.], roll=5.0)
-    y, x = (v.mean() for v in np.nonzero(photo_angle.tipped(im, p, False))); a = np.radians(5)
-    assert abs(x - (100 + 80 * np.cos(a))) < 1 and abs(y - (100 + 80 * np.sin(a))) < 1          # pose(): found = drawn + roll * (-y, x)
-
-
 def test_where_the_camera_stood_is_said_but_fails_nothing():
     v = dict(points=[['鼻尖', 1.0]], outline={})
-    got = [acceptance.face({45: dict(v, turn=t)})[-1] for t in ((1., 2., 0.), (-4.6, 6.4, 0.), None)]
-    assert [lv for lv, _ in got] == ['PASS', 'WARN', 'WARN'] and '-4.6°' in got[1][1]; assert len(acceptance.face({0: v})) == 1
+    got = [acceptance.face({45: dict(v, turn=t)})[-1] for t in (1., -4.6, None, 0.)]
+    assert [lv for lv, _ in got] == ['PASS', 'WARN', 'WARN', 'PASS'] and '-4.6°' in got[1][1]; assert len(acceptance.face({0: v})) == 1
+
+
+def test_the_angle_of_a_photo_is_written_down_once(tmp_path, monkeypatch):
+    import cv2, photo_angle as pa
+    monkeypatch.setattr(pa, 'HERE', str(tmp_path / 'repo' / 'body3d')); photos = tmp_path / 'v012' / 'photos'; photos.mkdir(parents=True)
+    for i, n in enumerate(('head_000deg', 'head_045deg')): cv2.imwrite(str(photos / f'{n}.jpg'), np.full((8, 8, 3), 60 * i, np.uint8))
+    asked = []
+    class P:
+        folder = str(photos)
+        def has(self, n): return (photos / f'{n}.jpg').exists()
+    monkeypatch.setattr(pa, 'drawn', lambda P, a: asked.append(a) or dict(turn=-3.74, spread=.1, points=200, before=3., after=2., outline=[4., 2.]))
+    assert pa.check(P(), 45)['turn'] == -3.7 and pa.check(P(), 45)['turn'] == -3.7 and asked == [45]       # once
+    assert (tmp_path / pa.FILE).exists()                                                                    # beside the versions: the next one has it too
+    assert pa.check(P(), 135) is None and pa.check(P(), 315) is None
+    cv2.imwrite(str(photos / 'head_000deg.jpg'), np.full((8, 8, 3), 200, np.uint8)); assert pa.recorded(P.folder, 'head_045deg') is None    # the front drawn again
+    monkeypatch.setattr(pa, 'drawn', lambda P, a: dict(turn=-3.74, spread=9., points=200, before=3., after=2., outline=[4., 2.]))
+    assert pa.check(P(), 45)['turn'] is None                                                                # not sure: said as that
+
+
+def test_a_close_up_from_too_far_off_is_drawn_again(monkeypatch):
+    import guides, photo_angle as pa
+    monkeypatch.setattr(guides, 'model_only', lambda: True)
+    class P:
+        def image(self, n): return None
+        def mask(self, n): return None
+        def has(self, n): return n == 'head_090deg'
+    for t, want in ((-3.7, 'PASS'), (12., 'FAIL'), (None, None)):
+        monkeypatch.setattr(pa, 'check', lambda P, a: dict(turn=t)); got = [r for r in guides.head_items(P(), 90) if r['item'] == '相機角度']
+        assert [r['level'] for r in got] == ([want] if want else [])
+    assert '相機角度' in guides.FRESH_ITEMS
+
+
+def test_the_camera_of_a_turned_head_is_found():
+    import camera, photo_angle as pa
+    V = np.array([[x, 1.5 + y, z] for x in (-.07, .07) for y in (-.1, .1) for z in (-.16, .09)]); F = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+    c = dict(phi=45., th=0., s=1000., cu=200., cv=1700.); d = pa.silhouette([(V, F)], c, 400, 400); assert d[200, 200] > 50 and d[5, 5] < -50
