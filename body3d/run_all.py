@@ -11,23 +11,17 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
 
 步驟（每一步都是 Python；Blender 步驟以 `blender -b --python` 執行 Python 腳本）:
    1 check     check_turnaround.py 檢查照片規範；打包階段 1 成果（33 張照片）
-   2 cams      去背、建立正交相機（cams33.py）
-   3 refine    聯合微調相機 + 視覺外殼（refine33.py）
-   4 arms      T-pose 手臂重建為橢圓柱（arms33.py）
-   5 round     3D 開運算讓外形圓滑（round33.py）
-   6 legs      腿部嚴格雕刻：兩腿之間的外殼殘留；軀幹前後厚度以水平側面照為準（legs33.py）
-   7 mesh      Marching cubes + 平滑 + 減面 → body33s.ply（mesh33s.py）
-   8 headreg   頭部放大圖相機對位（headreg33.py），再把頭修到 8 張放大圖的輪廓（headsil33.py）
-   9 face      MediaPipe 臉部特徵點（face_landmarks.py，必要）
-  10 face3d    用臉部特徵點對齊 3/4 頭部放大圖相機、補出鼻子 / 眼窩（face33.py，必要）
-  11 uv        Blender 展 UV（bl_uv33s.py）；--template makehuman：擬合 MakeHuman 人體（mh33.py）
-  12 bake      頭部投影重疊檢查、多視角貼圖烘焙（bake33.py）
-  13 export    Blender 匯出有貼圖的 GLB + 預覽圖（bl_export.py）
-  14 joints    從網格量測關節位置（joints.py）
-  15 rig       Blender 建 22 根骨頭、自動權重、匯出（rig.py）；makehuman 版跳過 14、15，第 13 步直接匯出含骨架 GLB
-  16 unlit     材質標為 KHR_materials_unlit（glb_unlit.py）
-  17 verify    verify_glb.py 驗證兩個 GLB（有 FAIL 時結束碼 1）
-  18 fit       最終驗收：成品網格以最終相機投影回 24 張全身原圖，剪影平均不一致 > 10% 判 FAIL（fit_report.py --accept）；
+   2 cams      去背、建立正交相機，把鎖住的模型擺成照片的姿勢（cams33.py、model33.py）
+   3 refine    聯合微調相機，把模型移到照片的人身上（refine33.py）
+   4 headreg   頭部放大圖相機對位（headreg33.py）
+   5 face      MediaPipe 臉部特徵點（face_landmarks.py，必要）
+   6 face3d    用臉部特徵點對齊 3/4 頭部放大圖相機（face33.py，必要）
+   7 uv        把模型調到照片的輪廓、臉型，展 UV（mh33.py）
+   8 bake      頭部投影重疊檢查、多視角貼圖烘焙（bake33.py）
+   9 export    Blender 匯出含骨架、貼圖的 GLB（mh_export.py）
+  10 unlit     材質標為 KHR_materials_unlit（glb_unlit.py）
+  11 verify    verify_glb.py 驗證兩個 GLB（有 FAIL 時結束碼 1）
+  12 fit       最終驗收：成品網格以最終相機投影回 24 張全身原圖，剪影平均不一致 > 10% 判 FAIL（fit_report.py --accept）；
                再把成品 GLB 和 8 張水平全身圖、8 張頭部放大圖做差異，依關節分區（part_compare.py）
                ；手放下來的樣子：圖一張，和手臂外側的亮度（pose_view.py）
                ；九個瑜伽姿勢和握拳有沒有破圖（pose_view.py）
@@ -47,12 +41,12 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
 """
 import argparse, json, os, shutil, subprocess, sys, time
 
-__version__ = '2.66.151'
+__version__ = '2.67.0'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUTOFIX_ROUNDS = 3                 # photo-stage fix-and-check rounds (autofix.py)
 STEPS_DIR = os.path.join(HERE, 'steps')
-STEPS = ['check', 'cams', 'refine', 'arms', 'round', 'legs', 'mesh', 'headreg', 'face', 'face3d', 'uv', 'bake', 'export',
-         'joints', 'rig', 'unlit', 'verify', 'fit']
+STEPS = ['check', 'cams', 'refine', 'headreg', 'face', 'face3d', 'uv', 'bake', 'export',
+         'unlit', 'verify', 'fit']
 
 
 MPFB_PROBE = ("import addon_utils; "
@@ -93,42 +87,20 @@ def install_mpfb(blender, timeout=300):
 INSTALL_HINT = 'blender --online-mode --command extension install -s -e mpfb'
 
 
-def pick_template(asked, blender, work, resuming, probe=has_mpfb, install=install_mpfb):
-    """(template, why, {'mpfb': Blender has the MakeHuman extension, 'mpfb_install': what an install attempt did}).
-    The default is the MakeHuman template (asked None or 'auto'). Without the extension it is installed; only when
-    that fails is the hull used instead, and the reason is kept with the run. A resumed output folder keeps the
-    template it was built with. Asked for by name: 'hull' is the hull; 'makehuman' without the extension, when it
-    cannot be installed either, is an error"""
-    info = dict(mpfb=None, mpfb_install=None)
-    if asked == 'hull':
-        return 'hull', '', info
-    if asked in (None, 'auto') and resuming:
-        note = os.path.join(work, 'template.txt')
-        if os.path.exists(note):
-            t = open(note).read().strip()
-            if t in ('makehuman', 'hull'):
-                return t, '接續這個輸出資料夾原本用的模板', info
-        if os.path.exists(os.path.join(work, 'uvmesh.npz')):
-            # a folder built before 2.34.0 has no note: its files say which template it was (the MakeHuman path
-            # leaves body_mh.ply). Without this a hull folder resumed on a machine with MPFB was taken for
-            # MakeHuman and the last step looked for a mesh that was never made
-            t = 'makehuman' if os.path.exists(os.path.join(work, 'body_mh.ply')) else 'hull'
-            return t, '接續這個輸出資料夾原本用的模板（依資料夾裡的檔案判斷）', info
-    info['mpfb'] = bool(probe(blender))
-    if info['mpfb']:
-        return 'makehuman', '預設' if asked in (None, 'auto') else '', info
+def need_model(blender, probe=has_mpfb, install=install_mpfb):
+    """what is recorded with a run: {'template': 'makehuman', 'mpfb': True, 'mpfb_install': what an install attempt
+    did}. The body is the MakeHuman model: without Blender's extension for it, it is installed, and a run that
+    cannot have it stops here"""
+    if probe(blender):
+        return dict(template='makehuman', mpfb=True, mpfb_install=None)
     if os.environ.get('BODY3D_NO_INSTALL'):
         ok, what = False, '沒有嘗試安裝（BODY3D_NO_INSTALL）'
     else:
-        print(f'模板：這台機器的 Blender 沒有 MakeHuman 擴充（MPFB），自動安裝：{INSTALL_HINT}')
+        print(f'這台機器的 Blender 沒有 MakeHuman 擴充（MPFB），自動安裝：{INSTALL_HINT}')
         ok, what = install(blender)
-    info['mpfb'] = bool(ok); info['mpfb_install'] = ('installed: ' if ok else 'failed: ') + what
-    if ok:
-        return 'makehuman', f'預設；MakeHuman 擴充原本沒有，{what}', info
-    if asked == 'makehuman':
-        raise RuntimeError(f'--template makehuman 需要 Blender 的 MakeHuman 擴充（MPFB），{what}。手動安裝：{INSTALL_HINT}')
-    return 'hull', (f'預設是 MakeHuman，但這台機器的 Blender 沒有 MakeHuman 擴充（MPFB），{what}，所以這一次退回外殼流程'
-                    f'（22 根骨頭、手是一塊）。手動安裝：{INSTALL_HINT}'), info
+    if not ok:
+        raise RuntimeError(f'模型需要 Blender 的 MakeHuman 擴充（MPFB），{what}。手動安裝：{INSTALL_HINT}')
+    return dict(template='makehuman', mpfb=True, mpfb_install='installed: ' + what)
 
 
 def find_blender(given):
@@ -213,21 +185,19 @@ def code_hash(root=HERE, control=False):
 # the scripts each step runs; what they import or call (found in their source) counts too
 STEP_SCRIPTS = {
     'check': ['check_turnaround.py'], 'cams': ['steps/cams33.py'], 'refine': ['steps/refine33.py'],
-    'arms': ['steps/arms33.py'], 'round': ['steps/round33.py'], 'legs': ['steps/legs33.py'], 'mesh': ['steps/mesh33s.py'],
-    'headreg': ['steps/headreg33.py', 'steps/facering.py', 'steps/headsil33.py'], 'face': ['steps/face_landmarks.py'],
-    'face3d': ['steps/face33.py'], 'uv': ['steps/bl_uv33s.py', 'steps/mh33.py'],
+    'headreg': ['steps/headreg33.py', 'steps/facering.py'], 'face': ['steps/face_landmarks.py'],
+    'face3d': ['steps/face33.py'], 'uv': ['steps/mh33.py'],
     'bake': ['check_turnaround.py', 'steps/bake33.py', 'steps/facealign.py', 'steps/facematch.py'],
-    'export': ['steps/bl_export.py', 'steps/mh_export.py', 'steps/bl_client_render.py', 'steps/skin_smooth.py'],
-    'joints': ['steps/joints.py'], 'rig': ['steps/rig.py'], 'unlit': ['steps/glb_unlit.py'],
+    'export': ['steps/mh_export.py', 'steps/bl_client_render.py', 'steps/skin_smooth.py'],
+    'unlit': ['steps/glb_unlit.py'],
     'verify': ['verify_glb.py'], 'fit': ['fit_report.py'],
 }
 # a run can be taken up again at these steps and give what a run from the start gives. Measured (luna, MakeHuman
 # template, 2026-11-28): two runs from the start are the same byte for byte, the GLBs included; a copy of the first
 # run taken up at each of these steps ends with every file the same again (work/*.npy / .json / .ply / .png, the
 # GLBs, gates.json, fit_report.json). 'refine' leaves another work/ring_consistency.json and is not in the list;
-# arms / round / legs / mesh / joints / rig / unlit were not tried: a change there goes back to the safe step before.
+# unlit was not tried: a change there goes back to the safe step before.
 SAFE_FROM = ('check', 'cams', 'headreg', 'face', 'face3d', 'uv', 'bake', 'export', 'verify', 'fit')
-SAFE_TEMPLATES = ('makehuman',)          # measured with this template only; the hull flow starts over
 
 
 def _code_files(root=HERE):
@@ -335,7 +305,7 @@ def resume_point(prev_out, photos, root=HERE):
     step, done = first_changed(prev_out, photos, root)
     if step is None and len(done) == len(STEPS):
         return None
-    if ((load_checkpoint(prev_out) or {}).get('opts') or {}).get('template') not in SAFE_TEMPLATES:
+    if ((load_checkpoint(prev_out) or {}).get('opts') or {}).get('template') != 'makehuman':
         return 'check'
     limit = STEPS.index(step) if step is not None else len(done)      # an unfinished run: go on where it stopped
     limit = min(limit, len(done))
@@ -359,11 +329,6 @@ def main(argv=None):
     ap.add_argument('--reuse', metavar='上一版的輸出資料夾',
                     help='同一組照片換了程式重跑：沿用上一版裡程式沒有變的那幾步，從第一個有變的步驟開始（輸出資料夾要是新的）')
     ap.add_argument('--pose', choices=['tpose', 'apose'], default='tpose')
-    ap.add_argument('--template', choices=['makehuman', 'hull', 'auto'], default=None,
-                    help='預設是 makehuman：把 MakeHuman 人體擬合到外殼，用它的拓樸、Mixamo 骨架（52 根，含手指）與權重，'
-                         '頭用外殼的。Blender 沒有 MakeHuman 擴充（MPFB）時會自動安裝；裝不了才退回 hull 並寫明原因'
-                         '（寫出 --template makehuman 時裝不了就停）。hull：剪影外殼網格＋自動權重（22 根骨頭）。'
-                         'auto 和不寫一樣（舊的寫法）')
     ap.add_argument('--model', metavar='model_lock.json', help='這個人物鎖住的模型（預設找 avatar 資料夾裡的 model_lock.json）')
     ap.add_argument('--version', action='version', version=f'body3d {__version__}')
     a = ap.parse_args(argv)
@@ -384,8 +349,7 @@ def main(argv=None):
         po = (load_checkpoint(prev) or {}).get('opts') or {}
         same = (po and not (os.path.isdir(out) and os.listdir(out))            # a new, empty output folder
                 and (po.get('name'), po.get('pose'), po.get('force'), po.get('no_autofix'), float(po.get('ease') or 1))
-                == (a.name, a.pose, bool(a.force), bool(a.no_autofix), EASE)   # another coefficient: every gate is measured again
-                and a.template in (None, 'auto', po.get('template')))
+                == (a.name, a.pose, bool(a.force), bool(a.no_autofix), EASE))  # another coefficient: every gate is measured again
         at = resume_point(prev, photos0) if same else 'check'
         if at != 'check':
             shutil.copytree(prev, out, dirs_exist_ok=True)
@@ -402,26 +366,15 @@ def main(argv=None):
     S = lambda f: os.path.join(STEPS_DIR, f)
     blender = find_blender(a.blender)
     todo = [] if nothing_to_run else [a.only] if a.only else STEPS[STEPS.index(a.start):]
-    made_with = dict(template='hull', mpfb=None, mpfb_install=None)      # recorded with every run (gates.json)
-    if any(STEPS.index(step) >= STEPS.index('uv') for step in todo):      # the steps before 'uv' are the same for both
-        a.template, why, info = pick_template(a.template, blender, work, a.start != 'check' or bool(a.only))
-        if info['mpfb'] is None:                                          # resumed or the hull by name: still recorded
-            info['mpfb'] = has_mpfb(blender)
-        print(f'模板：{a.template}' + (f'（{why}）' if why else '')
-              + f'；這台機器的 Blender {"有" if info["mpfb"] else "沒有"} MakeHuman 擴充（MPFB）')
-        open(os.path.join(work, 'template.txt'), 'w').write(a.template + '\n')
-        made_with = dict(template=a.template, **info)
+    made_with = dict(template='makehuman', mpfb=None, mpfb_install=None)  # recorded with every run (gates.json)
+    if any(step in ('cams', 'uv', 'export') for step in todo):
+        made_with = need_model(blender)
     elif nothing_to_run:                                                  # every step reused: as the last run recorded
         try:
             pg = json.load(open(os.path.join(out, 'gates.json'), encoding='utf-8'))
         except (OSError, ValueError):
             pg = {}
         made_with = {k: pg.get(k) for k in ('template', 'mpfb', 'mpfb_install')}
-        a.template = made_with['template'] or 'hull'
-    else:
-        a.template = 'hull'                                               # not used by these steps
-        made_with['template'] = None
-    glb_tex = os.path.join(work, 'textured.glb')
     lit = os.path.join(out, f'{a.name}_rigged_lit.glb'); unlit = os.path.join(out, f'{a.name}_rigged.glb')
 
     def need_blender():
@@ -437,7 +390,7 @@ def main(argv=None):
     diagnosis = []                 # leaves of the diagnosis tree for the FAILs (diagnose.py, docs/Diagnosis-Tree.md)
 
     # --- one record per step (work/checkpoint.json): its fingerprint, what it left, where the log stood -----------
-    opts = dict(name=a.name, pose=a.pose, template=a.template, force=bool(a.force), no_autofix=bool(a.no_autofix), ease=EASE)
+    opts = dict(name=a.name, pose=a.pose, template='makehuman', force=bool(a.force), no_autofix=bool(a.no_autofix), ease=EASE)
     # the model this figure is locked with (the user, 2026-12-01: "重建成品時要改用鎖住的模型"): next_step keeps it beside
     # the versions as model_lock.json ({'sliders', 'targets'}); the MakeHuman body of the result starts from it, not
     # from the sliders mh_prep.py had of its own. No such file (photos run by hand): as before
@@ -541,7 +494,7 @@ def main(argv=None):
         """what a stage produces (whatever of it exists when it is packed)"""
         if stage == 2:
             ov = os.path.join(out, 'view_overlays')
-            return {'cams33.json': os.path.join(work, 'cams33.json'), os.path.basename(mesh_ply): mesh_ply,
+            return {'cams33.json': os.path.join(work, 'cams33.json'), 'body_mh.ply': os.path.join(work, 'body_mh.ply'),
                     'turnaround_report_head_review.png': os.path.join(out, 'turnaround_report_head_review.png'),
                     **{f'view_overlays/{f}': os.path.join(ov, f) for f in (os.listdir(ov) if os.path.isdir(ov) else [])}}
         if stage == 3:
@@ -723,12 +676,6 @@ def main(argv=None):
             print('     烘焙前頭部檢查有 FAIL，--force 繼續：之後的成果都標 _FAIL')
         run([py, S('bake33.py'), work, img], work, log)
 
-    def step_export():
-        run(need_blender() + [S('bl_export.py'), '--', work, glb_tex], work, log)
-        for f in os.listdir(work):
-            if f.startswith('v2_') and f.endswith('.png'):
-                shutil.copy(os.path.join(work, f), os.path.join(out, f))
-
     def step_verify():
         bad = 0
         for g, extra in ((unlit, ['--expect-unlit']), (lit, [])):
@@ -743,13 +690,10 @@ def main(argv=None):
         if bad:
             print('     GLB 驗證有 FAIL，--force 繼續：之後的成果都標 _FAIL')
 
-    mh = a.template == 'makehuman'
-    mesh_ply = os.path.join(work, 'body_mh.ply' if mh else 'body33s.ply')
-
-    def step_mh_export():
+    def step_export():
         run(need_blender() + [S('mh_export.py'), '--', work, lit], work, log)
         run([py, S('skin_smooth.py'), lit], work, log)       # the weights around the shoulder joints, smoothed (2.56.0: the notch with the arms raised)
-        # previews for stage 3 (the hull path gets them from bl_export): the spec cameras of the level ring
+        # previews for stage 3: the spec cameras of the level ring
         rdir = os.path.join(work, 'previews')
         run(need_blender() + [S('bl_client_render.py'), '--', lit, rdir, '900'], work, log)
         for phi, v in (('000', 'front'), ('045', 'three_q'), ('090', 'side'), ('180', 'back')):
@@ -757,11 +701,8 @@ def main(argv=None):
             if os.path.exists(src):
                 shutil.copy(src, os.path.join(out, f'v2_{v}_FLAT.png'))
 
-    def skip(msg):
-        return lambda: print('     ' + msg)
-
     def step_fit():
-        mesh = ['--mesh', 'body_mh.ply'] if mh else []
+        mesh = ['--mesh', 'body_mh.ply']
         parts = (['--glb', unlit, '--photos', img, '--parts-picture', os.path.join(out, 'parts_compare.jpg')]
                  if os.path.exists(unlit) else [])           # part by part: the finished model beside every photo
         rc = run([py, os.path.join(HERE, 'fit_report.py'), work, '--accept', '--json', os.path.join(out, 'fit_report.json')]
@@ -776,43 +717,20 @@ def main(argv=None):
         if rc:
             print('     成品和原圖對不上，--force 繼續：成果標 _FAIL')
 
-    def step_headreg():
-        # register the head close-ups on the untrimmed hull, then trim the head to their outlines (headsil33)
-        hull = os.path.join(work, 'body33s_hull.ply')
-        if os.path.exists(hull):
-            shutil.copy(hull, os.path.join(work, 'body33s.ply'))
-        run([py, S('headreg33.py'), img], work, log)
-        run([py, S('headsil33.py')], work, log)
-
     actions = {
         'check': step_check,
-        'cams': lambda: run([py, S('cams33.py'), img], work, log),
+        'cams': lambda: run([py, S('cams33.py'), img, need_blender()[0]], work, log),
         'refine': lambda: run([py, S('refine33.py')], work, log),
-        'arms': lambda: run([py, S('arms33.py'), '0.20'], work, log),
-        'round': lambda: run([py, S('round33.py'), 'occ33b.npy', 'occ33c.npy', '3'], work, log),
-        'legs': lambda: run([py, S('legs33.py'), 'occ33c.npy', 'occ33d.npy'], work, log),
-        'mesh': lambda: ([os.remove(os.path.join(work, f)) for f in ('body33s_noface.ply', 'body33s_hull.ply')
-                          if os.path.exists(os.path.join(work, f))],
-                         run([py, S('mesh33s.py'), 'occ33d.npy', 'body33s.ply'], work, log)),
-        'headreg': step_headreg,
+        'headreg': lambda: run([py, S('headreg33.py'), img], work, log),
         'face': step_face,
         'face3d': lambda: run([py, S('face33.py'), img], work, log, ok_codes=(0, 2) if go_on else (0,)),
-        'uv': lambda: run(need_blender() + [S('bl_uv33s.py'), '--', work], work, log),
+        'uv': lambda: run([py, S('mh33.py'), work, need_blender()[0], img], work, log),
         'bake': step_bake,
         'export': step_export,
-        'joints': lambda: run([py, S('joints.py'), 'body33s.ply'], work, log),
-        'rig': lambda: run(need_blender() + [S('rig.py'), '--', glb_tex, os.path.join(work, 'joints.json'), lit], work, log),
         'unlit': lambda: run([py, S('glb_unlit.py'), lit, unlit], work, log),
         'verify': step_verify,
         'fit': step_fit,
     }
-    if mh:                                   # MakeHuman body replaces the hull mesh from the UV step on
-        actions.update({
-            'uv': lambda: run([py, S('mh33.py'), work, need_blender()[0], img], work, log),
-            'export': step_mh_export,
-            'joints': skip('MakeHuman 骨架（mh33.py 已擬合關節）'),
-            'rig': skip('MakeHuman Mixamo 骨架與權重（52 根骨頭，含手指）'),
-        })
     todo = [] if nothing_to_run else [a.only] if a.only else STEPS[STEPS.index(a.start):]
     print(f'body3d {__version__}  照片: {img}  輸出: {out}  Blender: {blender or "(找不到)"}')
     t0 = time.time()

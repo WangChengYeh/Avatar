@@ -66,7 +66,7 @@ def test_a_change_moves_the_fingerprints_from_its_own_step_on(tmp_path):
     assert after('fit_report.py') == 'fit' and after('part_compare.py') == 'fit'     # the last step only (2.35.0)
     assert after('steps/bake33.py') == 'bake' and after('steps/whopaints.py') == 'bake'
     assert after('steps/silfit.py') == 'uv'               # mh33.py starts mh_fit.py, which imports it (2.37.0)
-    assert after('steps/headsil33.py') == 'headreg'
+    assert after('steps/model33.py') == 'cams'
     assert after('steps/facemask.py') == 'headreg'        # the head trim and the bake use it: the earlier one
     assert after('steps/camera.py') == 'cams'
     assert after('check_turnaround.py') == 'check'
@@ -107,9 +107,9 @@ def test_where_a_run_is_taken_up_again(tmp_path, monkeypatch):
     # ... and one stopped at the pre-bake check (inside 'bake') is touched by it
     record(out, fps, S[:S.index('bake')], failed='bake')
     assert not run_all.still_valid(out, ph, root) and run_all.resume_point(out, ph, root) == 'headreg'
-    # a run killed after 'mesh', nothing changed since: go on from the last safe step, not from the start
+    # a run killed after 'refine', nothing changed since: go on from the last safe step, not from the start
     fps2 = run_all.step_fingerprints(ph, OPTS, root)
-    record(out, fps2, S[:S.index('mesh') + 1])
+    record(out, fps2, S[:S.index('refine') + 1])
     assert run_all.resume_point(out, ph, root) == 'headreg'
     # the hull flow was not measured: from the start
     json.dump(dict(opts=dict(OPTS, template='hull'), steps={s: dict(fp='x', status='done') for s in S}),
@@ -133,7 +133,7 @@ def old_version(ws, fail=True):
 
 def test_next_step_reruns_with_reuse_only_when_the_change_touches_the_run(tmp_path, monkeypatch):
     ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; v = old_version(ws)
-    go = lambda: ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, {})
+    go = lambda: ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})
     monkeypatch.setattr(run_all, 'still_valid', lambda out, photos, root=None: False)
     r = go()
     assert r['state'] == 'RUN' and '沿用' in r['why']

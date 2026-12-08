@@ -37,13 +37,13 @@ MAIN = ['01_000deg_front', '02_045deg_front_left', '03_090deg_left', '04_135deg_
 ANGLES = list(range(0, 360, 45))
 WHITE = (255, 255, 255)
 # the 18 steps of run_all.py, in Chinese, and the client stage each belongs to
-STEP_ZH = {'check': '照片檢查', 'cams': '去背、建立相機', 'refine': '微調相機與外形', 'arms': '重建手臂',
-           'round': '外形圓滑', 'legs': '雕刻腿部', 'mesh': '產生網格', 'headreg': '頭部放大圖對位',
-           'face': '臉部特徵點', 'face3d': '臉部立體與對位', 'uv': '展開貼圖座標', 'bake': '烘焙前檢查、烘焙貼圖',
-           'export': '匯出模型', 'joints': '量測關節', 'rig': '建立骨架', 'unlit': '無光照材質',
+STEP_ZH = {'check': '照片檢查', 'cams': '去背、建立相機', 'refine': '微調相機、擺放模型',
+           'headreg': '頭部放大圖對位',
+           'face': '臉部特徵點', 'face3d': '臉部立體與對位', 'uv': '調整模型、展開貼圖座標', 'bake': '烘焙前檢查、烘焙貼圖',
+           'export': '匯出模型', 'unlit': '無光照材質',
            'verify': '模型檔驗證', 'fit': '成品與原圖比對'}
-STAGE_OF = {'check': 1, 'cams': 2, 'refine': 2, 'arms': 2, 'round': 2, 'legs': 2, 'mesh': 2, 'headreg': 2, 'face': 2,
-            'face3d': 2, 'uv': 2, 'bake': 3, 'export': 3, 'joints': 3, 'rig': 3, 'unlit': 3, 'verify': 3, 'fit': 4}
+STAGE_OF = {'check': 1, 'cams': 2, 'refine': 2, 'headreg': 2, 'face': 2,
+            'face3d': 2, 'uv': 2, 'bake': 3, 'export': 3, 'unlit': 3, 'verify': 3, 'fit': 4}
 STAGES = {1: ('照片', '1 照片檢查', '成果：33 張照片。照片檢查全部通過才是好的成果；有未通過時流程停在這裡，照片照樣打包（標 _FAIL），要重畫照片。'),
           2: ('重建', '2 烘焙前檢查', '成果：相機與人體形狀。由照片算出相機和外形，再確認全身照和頭部放大圖的頭部對得上（五官位置、亮度）。'),
           3: ('模型', '3 GLB 驗證', '成果：兩個模型檔（GLB）。烘焙貼圖、建立骨架、匯出，並驗證檔案結構、骨架與材質。'),

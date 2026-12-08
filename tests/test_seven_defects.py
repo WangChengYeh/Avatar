@@ -46,7 +46,7 @@ def test_a_thin_ear_is_kept_and_the_cheek_is_not():
 
 
 def test_the_neck_takes_the_heads_outline_at_the_cut(tmp_path):
-    f = tmp_path / 'hull_neck.npz'
+    f = tmp_path / 'model_neck.npz'
     np.savez(f, neck_y=np.array([1.3, 1.35]), neck_r=np.full((2, 36), .09), neck_c=np.zeros((2, 2)))
     a = np.linspace(0, 2 * np.pi, 720, endpoint=False)
     V = np.c_[.01 + .05 * np.cos(a), np.full(720, 1.35), .05 * np.sin(a)]

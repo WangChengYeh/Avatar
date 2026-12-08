@@ -44,30 +44,30 @@ G1 = {'1 照片檢查': dict(FAIL=1, WARN=0, PASS=9)}
 
 def test_states(tmp_path):
     ws = avatar(tmp_path); state = {}
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] == 'DRAW' and '階段 1.1' in r['why'] and '01_000deg_front' in r['steps'][0]   # the front photo first
     for n in ALL33:
         (ws / 'v001' / 'photos' / f'{n}.jpg').write_bytes(b'x')
     state = {}                                     # an avatar drawn the old way: 33 photos, no stages
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] == 'RUN' and 'v001/output' in r['steps'][0]
     (ws / 'v001' / 'output').mkdir()
     json.dump(dict(gates=G0, deliverable=True, code=dict(commit='abc1234')), open(ws / 'v001' / 'output' / 'gates.json', 'w'))
-    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)['state'] == 'DONE'
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)['state'] == 'DONE'
 
 
 def test_same_fail_without_progress_escalates(tmp_path):
     """the same FAIL after two redraws with no progress (3 runs) -> escalate; after one redraw, not yet"""
     ws = avatar(tmp_path); state = {}
     version(ws, 1, G1, ['head 45° 臉部位置'])
-    r1 = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r1 = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r1['state'] == 'ESCALATE' and '診斷' in r1['why']                # a FAIL with no diagnosis
     version(ws, 2, G1, ['head 45° 臉部位置'])
-    r2 = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r2 = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert '2 輪' not in r2['why'], r2
     version(ws, 3, G1, ['head 45° 臉部位置'])
-    r3 = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r3 = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     issue = (ws / 'issue.md').read_text(encoding='utf-8')
     assert r3['state'] == 'ESCALATE' and '2 輪沒進步' in r3['why'] and '雲端硬碟 `avatar/chatgpt/avatar_001/v003`' in issue   # the Drive path, not a release
     # Claude answers it with a fix: the same v003 results are not escalated again (ChatGPT avatar_001 v159, 2026-12-06:
@@ -75,7 +75,7 @@ def test_same_fail_without_progress_escalates(tmp_path):
     state['waiting'] = dict(kind='message', number=0, code='old')
     import unittest.mock as um
     with um.patch.object(ns, 'current_code', lambda: 'new'):
-        r4 = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+        r4 = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert not (r4['state'] == 'ESCALATE' and '2 輪沒進步' in r4['why']), r4
     assert state.get('answered_out', '').endswith('v003/output') and not state.get('waiting')
 
@@ -108,26 +108,26 @@ def test_update_when_main_is_newer(tmp_path, monkeypatch):
     monkeypatch.delenv('NEXT_STEP_OFFLINE', raising=False)
     monkeypatch.setattr(ns, 'behind_main', lambda: (2, ['abc123 photo check 1.42', 'def456 docs']))
     ws = avatar(tmp_path); version(ws, 1, G0, deliverable=True)
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', 'hull', {})
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', {})
     assert r['state'] == 'UPDATE' and 'git pull origin main' in r['steps'][0]
     # pull, then ask again: a rerun is decided after the pull (only when the code that makes results changed), so a
     # docs-only merge no longer makes every executor rerun its photos in a new version (Gemini v014 -> v015)
     assert len(r['steps']) == 2 and 'next_step.py' in r['steps'][1] and not any('v002' in s for s in r['steps'])
     monkeypatch.setattr(ns, 'behind_main', lambda: (None, 'no network'))
     st = {}
-    assert ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', 'hull', st)['state'] == 'DONE' and '查不到' in st['update_check']
+    assert ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', st)['state'] == 'DONE' and '查不到' in st['update_check']
 
 
 def test_rerun_when_code_changed(tmp_path, monkeypatch):
     monkeypatch.setattr(ns, 'code_changed_since', lambda commit: commit == 'abc1234')
     ws = avatar(tmp_path); version(ws, 1, G0, deliverable=True)
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})
     assert r['state'] == 'RUN' and '舊的程式' in r['why'] and 'v002/photos' in r['steps'][0]
 
 
 def test_incomplete_run_is_run_again(tmp_path):
     ws = avatar(tmp_path); version(ws, 1, {'1 照片檢查': dict(FAIL=0, WARN=2, PASS=9)})
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})
     assert r['state'] == 'RUN' and '沒有跑完' in r['why'] and 'v002' in r['steps'][0]
 
 
@@ -152,7 +152,7 @@ def test_issue_points_at_the_drive(tmp_path):
     """results are exchanged on the Drive (docs/SOP.md): the issue names the version's Drive folder, and
     next_step says which files go there; nothing is uploaded to the public data repo unless asked"""
     ws = avatar(tmp_path); version(ws, 1, G1, ['x'])
-    ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+    ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})
     issue = (ws / 'issue.md').read_text(encoding='utf-8')
     assert '雲端硬碟 `avatar/chatgpt/avatar_001/v001`' in issue and 'releases' not in issue
     where, files = ns.drive_files(str(ws))
@@ -180,15 +180,15 @@ def test_wait_ends_when_the_fix_arrives(tmp_path, monkeypatch):
     ws = avatar(tmp_path)
     version(ws, 1, G1, ['el30_000deg 斜角照是外殼形狀'])
     state = dict(waiting=dict(kind='issue', number=65, code='new'))
-    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)['state'] == 'WAITING'
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)['state'] == 'WAITING'
     state = dict(waiting=dict(kind='issue', number=65, code='old'))
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] != 'WAITING' and state['waiting'] is None and state['report_to']['number'] == 65
     # a wait registered before the fingerprint: the code of the last run before the wait decides
     v = ws / 'v001' / 'output'
     g = json.load(open(v / 'gates.json')); g['code']['hash'] = 'old'; json.dump(g, open(v / 'gates.json', 'w'))
     state = dict(waiting=dict(kind='issue', number=65), runs=[dict(out=str(v), fail=[])])
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] != 'WAITING' and state['report_to']['number'] == 65
 
 
@@ -198,9 +198,9 @@ def test_escalate_is_a_message_on_the_drive(tmp_path, monkeypatch):
     connector and registers the wait; it does not stop and wait for a person"""
     monkeypatch.setattr(ns, 'gh', lambda *a: None)
     ws = avatar(tmp_path); state = {}
-    version(ws, 1, G1, ['0° 全視角外殼覆蓋']); ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    version(ws, 1, G1, ['0° 全視角外殼覆蓋']); ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     version(ws, 2, G1, ['0° 全視角外殼覆蓋'])
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] == 'ESCALATE' and not r.get('stop')
     assert 'avatar/chatgpt/avatar_001/message/' in r['steps'][0] and 'NNNN_chatgpt' in r['steps'][0] and 'message.md' in r['steps'][0]
     assert not any('gh issue' in s for s in r['steps']) and any('--waiting-message' in s for s in r['steps'])
@@ -211,7 +211,7 @@ def test_escalate_is_a_message_on_the_drive(tmp_path, monkeypatch):
     assert body.startswith('球在：Claude') and '> 由 **ChatGPT**' in body
     # the wait on a message ends as a wait on an issue does: when the code changes
     waiting = dict(waiting=dict(kind='message', number=0, code='x'), runs=state.get('runs', []))
-    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', dict(waiting=dict(kind='message', number=0, code=ns.current_code())))['state'] == 'WAITING'
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', dict(waiting=dict(kind='message', number=0, code=ns.current_code())))['state'] == 'WAITING'
 
 
 def test_repeat_counts_only_runs_of_the_same_code(tmp_path):
@@ -233,13 +233,13 @@ def test_repeat_counts_only_runs_of_the_same_code(tmp_path):
         import run_all
         orig = run_all.code_hash; run_all.code_hash = lambda *a: 'new'
         try:
-            r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+            r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
             assert r['state'] != 'ESCALATE' or '2 輪' not in r['why'], r
             ver(3, 'new')
-            r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+            r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
             assert '2 輪' not in r['why'], r                                  # one redraw on the new code: not yet
             ver(4, 'new')
-            r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+            r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
             assert r['state'] == 'ESCALATE' and '2 輪' in r['why'], r
         finally:
             run_all.code_hash = orig
@@ -315,11 +315,11 @@ def test_killed_rebuild_is_not_running_forever(tmp_path):
     (v / 'output').mkdir()
     p = v / 'output' / 'progress.json'
     json.dump(dict(state='running', code=dict(commit='abc1234')), open(p, 'w'))
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})
     assert r['state'] == 'WAITING' and '還在跑' in r['why']
     old = time.time() - ns.STALE_RUN - 60
     os.utime(p, (old, old))
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})
     assert r['state'] == 'RUN' and '中斷' in r['why'] and any('v002' in s for s in r['steps'])
 
 
@@ -361,24 +361,6 @@ def test_old_publish_failure_is_dropped_when_not_publishing(tmp_path, monkeypatc
     state = dict(publish_error='v003 沒有上傳到資料 repo：HTTP 403')
     ns.auto_publish(str(avatar(tmp_path)), state)
     assert 'publish_error' not in state
-
-
-def test_next_step_says_which_template_the_version_was_built_with(tmp_path):
-    """every run records the template it used and whether Blender has the MakeHuman extension (gates.json, the
-    result packs, the dashboard); next_step.md tells the executor. 2.36.0: MakeHuman is the default; when the
-    extension was missing and could not be installed the note says so and gives the command"""
-    ws = tmp_path / 'avatar' / 'gemini' / 'avatar_001'
-    v = version(ws, 1, G0, deliverable=True)
-    g = json.load(open(v / 'output' / 'gates.json')); g.update(template='hull', mpfb=False, mpfb_install='failed: 連不到 extensions.blender.org')
-    json.dump(g, open(v / 'output' / 'gates.json', 'w'))
-    ns.main(['--workspace', str(ws)])
-    text = (ws / 'next_step.md').read_text(encoding='utf-8')
-    assert '**模板**：外殼流程' in text and '自動安裝也沒有成功' in text and '連不到' in text and 'extension install -s -e mpfb' in text
-    g.update(template='makehuman', mpfb=True, mpfb_install='installed: 已從 Blender 官方擴充庫安裝'); json.dump(g, open(v / 'output' / 'gates.json', 'w'))
-    ns.main(['--workspace', str(ws)])
-    text = (ws / 'next_step.md').read_text(encoding='utf-8')
-    assert '**模板**：MakeHuman' in text and '這一次自動安裝的' in text and 'extension install' not in text
-    assert '--template' not in ns.run_cmd('p', 'o', 'n', None) and '--template hull' in ns.run_cmd('p', 'o', 'n', 'hull')
 
 
 def test_items_left_for_later_on_purpose_do_not_make_an_avatar_stuck():
@@ -501,9 +483,9 @@ def test_an_avatar_stops_after_five_rounds_without_a_delivery(tmp_path):
     ws = avatar(tmp_path); state = {}
     for n in range(1, ns.TOTAL_ROUNDS):
         version(ws, n, gates=G1, fails=[f'第 {n} 種毛病'])       # a different item every round: never "the same FAIL"
-        assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] != 'STOP'
+        assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', state)['state'] != 'STOP'
     version(ws, ns.TOTAL_ROUNDS, gates=G1, fails=['又一種'])
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', state)
     assert r['state'] == 'STOP' and '5 輪' in r['why'] and '/message/' in r['steps'][0] and 'NNNN_chatgpt' in r['steps'][0]
     # the user, 2026-11-30: Claude looks at a stop and says go when it is only photos that were not drawn well; no person
     assert r['claude'] and any('--wait' in x for x in r['steps']) and '不要停下來問人' in r['steps'][-1]
@@ -512,33 +494,33 @@ def test_an_avatar_stops_after_five_rounds_without_a_delivery(tmp_path):
     import state_page                                  # on the page: the run ends in the stop node
     x = dict(r); ns.record_way(str(ws), x, None)
     assert state_page.visits(json.load(open(ws / 'trace.json')))[-1]['node'] == 'stop'
-    again = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)
+    again = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', state)
     # the stop's message is asked for until the executor registers that it is on the Drive (--posted): the program
     # cannot see the Drive, and a step printed is not a message posted
     assert again['state'] == 'STOP' and '/message/' in again['steps'][0] and '--posted' in again['steps'][1]
     state['stop_posted'] = '0007_chatgpt_停下來等Claude看'
-    once = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)
+    once = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', state)
     assert once['state'] == 'STOP' and '/message/' not in once['steps'][0] and '0007_chatgpt' in once['steps'][0]
     # a delivery is never a stop; an avatar that was already far along starts counting where it is
     version(ws, ns.TOTAL_ROUNDS + 1, gates=G0, deliverable=True)
-    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] == 'DONE'
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', state)['state'] == 'DONE'
     ws2 = tmp_path / 'avatar' / 'gemini' / 'avatar_001'; ws2.mkdir(parents=True)
     for n in range(1, 9):
         version(ws2, n, gates=G1, fails=['x'])
     s2 = {}
-    assert ns.decide(str(ws2), 'avatar_001', 'Gemini', 'body', 'hull', s2)['state'] != 'STOP' and s2['rounds_from'] == 8
+    assert ns.decide(str(ws2), 'avatar_001', 'Gemini', 'body', s2)['state'] != 'STOP' and s2['rounds_from'] == 8
     # a go from the person: TOTAL_ROUNDS more rounds, counted from the next version, and then it stops again
     import shutil; shutil.rmtree(ws / f'v{ns.TOTAL_ROUNDS + 1:03d}')
     old = ns.orders
     try:
         ns.orders = lambda: {'chatgpt/avatar_001': dict(go='2026-11-30 人說 go')}
-        assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] != 'STOP'
+        assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', state)['state'] != 'STOP'
         assert state['rounds_from'] == ns.TOTAL_ROUNDS + 1 and 'stopped' not in state
         for n in range(ns.TOTAL_ROUNDS + 1, 2 * ns.TOTAL_ROUNDS):
             version(ws, n, gates=G1, fails=[f'第 {n} 種'])
-            assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] != 'STOP'
+            assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', state)['state'] != 'STOP'
         version(ws, 2 * ns.TOTAL_ROUNDS, gates=G1, fails=['還是'])
-        assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', 'hull', state)['state'] == 'STOP'    # the same go is not a second go
+        assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'body', state)['state'] == 'STOP'    # the same go is not a second go
     finally:
         ns.orders = old
 
@@ -776,7 +758,7 @@ def test_a_retouch_sheet_for_a_tool_with_a_wider_canvas_holds_its_pictures_on_th
     json.dump([leaf], open(out / 'diagnosis.json', 'w'), ensure_ascii=False)
     ai_request.make(str(v / 'photos'), str(out), [leaf])
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(canvas=1254)})
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})
     req = out / 'ai_fix_request'
     wide = cv2.imread(str(req / 'canvas_1254' / 'photos' / '02_045deg_front_left.jpg'))
     assert r['state'] == 'RETOUCH' and 'canvas_1254' in r['steps'][0]
@@ -784,7 +766,7 @@ def test_a_retouch_sheet_for_a_tool_with_a_wider_canvas_holds_its_pictures_on_th
     rows = np.flatnonzero((wide.min(2) < 160).any(1)); assert abs(rows[0] - 215) <= 2 and abs(rows[-1] - 1014) <= 2   # not scaled
     sheet = (req / 'AI修圖單.md').read_text(encoding='utf-8')
     assert sheet.count('## 交給生圖工具的圖（畫布）') == 1 and '外圍四邊各 115 px 是留白' in sheet
-    ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})          # asked again: said once
+    ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})          # asked again: said once
     assert (req / 'AI修圖單.md').read_text(encoding='utf-8').count('## 交給生圖工具的圖（畫布）') == 1
     monkeypatch.setattr(ns, 'orders', lambda: {})                                    # no canvas in the order: the sheet as it was
     assert ns.sheet_on_canvas(str(req), None) is None
@@ -968,10 +950,10 @@ def test_claude_can_hold_an_avatar(tmp_path, monkeypatch):
     had asked it to wait with. An order's "hold" makes next_step say WAITING until it is taken away"""
     ws = avatar(tmp_path); version(ws, 1, G1, ['主環 45° 剪影'])
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(hold='右邊兩張斜角的底圖在改')})
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})
     assert r['state'] == 'WAITING' and '右邊兩張斜角的底圖在改' in r['why'] and '--wait' in r['steps'][0]
     monkeypatch.setattr(ns, 'orders', lambda: {})
-    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})['state'] != 'WAITING'
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})['state'] != 'WAITING'
 
 
 def test_the_rungs_are_taken_one_after_the_other(tmp_path, monkeypatch):
@@ -990,23 +972,23 @@ def test_the_rungs_are_taken_one_after_the_other(tmp_path, monkeypatch):
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(ease_to=1)})      # Claude has let it go all the way down
     state = {}
     ran(1, 1, deliverable=False, gates=G1)                                 # measured as written: not this rung's result
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] == 'RUN' and '--ease 4' in ' '.join(r['steps']) and '檢查係數' in r['why']
     ran(2, 4)                                                              # the first rung passed
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     said = ' '.join(r['steps'])
     assert r['state'] == 'RUN' and '--ease 2' in said and '係數4全過' in said and state['ease_i'] == 1
     assert '還不是交付' in (ws / 'ease.md').read_text(encoding='utf-8')
     assert state['rounds_from'] == 3                                       # the rounds of rung 2 are its own, from v003
     ran(3, 2)
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] == 'RUN' and '--ease 1 ' in ' '.join(r['steps']) + ' ' and state['ease_i'] == 2    # 1 is written too: run_all's own default is the first rung
     ran(4, 1)
-    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)['state'] == 'DONE'
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)['state'] == 'DONE'
     # one rung, 1: as it was before there were rungs
     monkeypatch.setattr(ease, 'rungs', lambda: [1.0])
     ws2 = avatar(tmp_path / 'b'); version(ws2, 1, four, deliverable=True)
-    assert ns.decide(str(ws2), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})['state'] == 'DONE'
+    assert ns.decide(str(ws2), 'avatar_001', 'ChatGPT', 'avatar_001', {})['state'] == 'DONE'
 
 
 def test_every_gate_passed_at_a_loose_coefficient_is_not_called_a_delivery(monkeypatch):
@@ -1041,18 +1023,18 @@ def test_a_passed_rung_waits_for_claude_before_the_next(tmp_path, monkeypatch):
     g = json.load(open(v / 'output' / 'gates.json')); g['ease'] = 4; json.dump(g, open(v / 'output' / 'gates.json', 'w'))
     monkeypatch.setattr(ns, 'orders', lambda: {})
     state = {}
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     said = ' '.join(r['steps'])
     assert r['state'] == 'WAITING' and '等Claude看成品' in said and '--wait' in said and state.get('ease_i', 0) == 0
     assert (ws / 'ease.md').read_text(encoding='utf-8').startswith('球在：Claude')
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)          # asked again: the message is not put twice
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)          # asked again: the message is not put twice
     assert r['state'] == 'WAITING' and '等Claude看成品' not in ' '.join(r['steps'])
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(ease_to=2)})   # Claude: as far as 2
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] == 'RUN' and '--ease 2' in ' '.join(r['steps']) and state['ease_i'] == 1
     v2 = version(ws, 2, four, deliverable=True)
     g = json.load(open(v2 / 'output' / 'gates.json')); g['ease'] = 2; json.dump(g, open(v2 / 'output' / 'gates.json', 'w'))
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)          # 2 passed: 1 was not allowed
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)          # 2 passed: 1 was not allowed
     assert r['state'] == 'WAITING' and state['ease_i'] == 1
 
 
@@ -1068,13 +1050,13 @@ def test_a_passed_rung_can_go_straight_to_the_last(tmp_path, monkeypatch):
     g = json.load(open(v / 'output' / 'gates.json')); g['ease'] = 4; json.dump(g, open(v / 'output' / 'gates.json', 'w'))
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(ease_to=1, ease_straight=True)})
     state = {}
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     said = ' '.join(r['steps'])
     assert r['state'] == 'RUN' and '--ease 1 ' in said + ' ' and '係數4全過' in said and state['ease_i'] == 2
     assert '通過了檢查係數 4' in r['why']
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(ease_to=1)})     # without it: one rung at a time
     state = {}
-    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)['state'] == 'RUN' and state['ease_i'] == 1
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)['state'] == 'RUN' and state['ease_i'] == 1
 
 
 def test_once_a_stopped_run_is_run_to_the_end_for_the_whole_picture(tmp_path, monkeypatch):
@@ -1084,19 +1066,19 @@ def test_once_a_stopped_run_is_run_to_the_end_for_the_whole_picture(tmp_path, mo
     ws = avatar(tmp_path); v = version(ws, 1, G1, ['主環 45° 剪影'])
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(through='2026-12-01')})
     state = {}
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] == 'RUN' and '--force' in r['steps'][0] and 'output_through' in r['steps'][0] and '全局' in r['why']
     whole = v / 'output_through'; whole.mkdir()
     four = dict(G1, **{'2 烘焙前檢查': dict(FAIL=3, WARN=1, PASS=20), '3 GLB 驗證': dict(FAIL=0, WARN=2, PASS=30), '4 最終驗收': dict(FAIL=2, WARN=0, PASS=7)})
     json.dump(dict(gates=four, deliverable=False), open(whole / 'gates.json', 'w'))
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     note = (ws / 'through.md').read_text(encoding='utf-8')
     assert r['state'] == 'UPLOAD' and '全局_跑到最後' in r['steps'][1] and state['through'] == '2026-12-01'
     assert '| 4 最終驗收 | 2 | 0 | 7 |' in note and note.startswith('球在：')
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)      # said once: the work goes on
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)      # said once: the work goes on
     assert r['state'] not in ('RUN', 'UPLOAD') or 'output_through' not in ' '.join(r['steps'])
     monkeypatch.setattr(ns, 'orders', lambda: {})                                     # no such order: nothing of it
-    r = ns.decide(str(avatar(tmp_path / 'b')), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+    r = ns.decide(str(avatar(tmp_path / 'b')), 'avatar_001', 'ChatGPT', 'avatar_001', {})
     assert 'output_through' not in ' '.join(r['steps'])
 
 
@@ -1118,17 +1100,17 @@ def test_a_released_front_photo_is_never_on_the_retouch_sheet(tmp_path):
     both = [leaf(1, '主環 45° 剪影', '02_045deg_front_left'), leaf(2, '主環 0° 剪影', '01_000deg_front')]
     v, out = made(1, both)
     assert sorted(os.listdir(out / 'ai_fix_request' / 'photos')) == ['01_000deg_front.jpg', 'head_000deg.jpg']   # its close-up follows (2.66.10)
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})   # not released: the front photo is mended first
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})   # not released: the front photo is mended first
     assert r['state'] == 'RETOUCH' and '01_000deg_front.jpg' in r['steps'][0]
     state = dict(front_ok=ns.front_digest(str(v / 'photos')))
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     sheet = (out / 'ai_fix_request' / 'AI修圖單.md').read_text(encoding='utf-8')
     assert r['state'] == 'RETOUCH' and '照單重畫：02_045deg_front_left.jpg' in r['steps'][0]
     assert '不可以改的照片**：`01_000deg_front.jpg`' in sheet and '## 1. 02_045deg_front_left.jpg' in sheet
     assert state['runs'][-1]['asked'] == ['主環 45° 剪影']                # what was asked: not the released photo's item
     # nothing but the released photo: Claude is asked
     ws = avatar(tmp_path / 'b'); v, out = made(1, both[1:])
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', dict(front_ok=ns.front_digest(str(v / 'photos'))))
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', dict(front_ok=ns.front_digest(str(v / 'photos'))))
     assert r['state'] == 'ESCALATE' and '第 4 條' in r['why'] and not os.path.exists(out / 'ai_fix_request')
 
 
@@ -1163,10 +1145,10 @@ def test_an_old_python_is_told_to_make_the_new_environment(tmp_path, monkeypatch
     monkeypatch.delenv('NEXT_STEP_ANY_PYTHON', raising=False)
     monkeypatch.setattr(ns, 'PYTHON', (99, 0))
     ws = avatar(tmp_path); version(ws, 1, G0, deliverable=True)
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', 'hull', {})
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', {})
     assert r['state'] == 'UPDATE' and 'uv sync --python 99.0' in r['steps'][0] and '.venv/bin/python' in r['steps'][1]
     monkeypatch.setattr(ns, 'PYTHON', (3, 0))
-    assert ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', 'hull', {})['state'] != 'UPDATE'
+    assert ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', {})['state'] != 'UPDATE'
 
 
 def test_claude_asks_for_the_garment_pictures_even_under_a_hold(tmp_path, monkeypatch):
@@ -1183,7 +1165,7 @@ def test_claude_asks_for_the_garment_pictures_even_under_a_hold(tmp_path, monkey
         cv2.imwrite(str(ph / (n + '.jpg')), photo, [cv2.IMWRITE_JPEG_QUALITY, 95])
     monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_001': dict(do='staged', id='g1', garments='v001', hold='等 Claude')})
     monkeypatch.setattr(ns, 'self_update', lambda *a, **k: None, raising=False)
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, {})
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', {})
     assert r['state'] == 'DRAW' and '衣服圖' in r['why'] and '正面（還沒畫）' in r['why'] and '背面（還沒畫）' in r['why']
     sheet = ws / 'garments' / gp.SHEET
     assert sheet.exists() and (ws / 'garments' / 'source_front.jpg').exists() and '只留下她穿的衣服' in sheet.read_text(encoding='utf-8')
@@ -1194,15 +1176,15 @@ def test_claude_asks_for_the_garment_pictures_even_under_a_hold(tmp_path, monkey
     assert '大小' in gp.check(good[:200], photo)[0] and '沒有畫出來' in gp.check(np.full_like(photo, 255), photo)[0]
     cv2.imwrite(str(ws / 'garments' / 'garment_front.jpg'), good, [cv2.IMWRITE_JPEG_QUALITY, 95])
     cv2.imwrite(str(ws / 'garments' / 'garment_back.jpg'), moved, [cv2.IMWRITE_JPEG_QUALITY, 95])
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, {})
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', {})
     assert r['state'] == 'DRAW' and '正面' not in r['why'].split('要畫的：')[1].split('。')[0] and '背面（要重畫' in r['why']
     assert '上一張要改的地方' in sheet.read_text(encoding='utf-8')
     cv2.imwrite(str(ws / 'garments' / 'garment_back.jpg'), good, [cv2.IMWRITE_JPEG_QUALITY, 95])
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, {})
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', {})
     assert r['state'] == 'WAITING' and '等 Claude' in r['why']
     # the side and the top photo too (the person: 「衣服的點要正面背面左側右側的點」「還要俯視」), once they are there
     cv2.imwrite(str(ph / '03_090deg_left.jpg'), photo, [cv2.IMWRITE_JPEG_QUALITY, 95])
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, {})
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', {})
     assert r['state'] == 'DRAW' and '左側面（還沒畫）' in r['why'] and '正面（' not in r['why'] and (ws / 'garments' / 'source_left.jpg').exists()
     small = np.full_like(photo, 255); small[120:130, 150:250] = (140, 130, 220)          # from above: little garment is enough
     assert '沒有畫出來' in gp.check(small, photo)[0] and gp.check(small, photo, least=gp.TOP_AREA_MIN) == []
@@ -1227,7 +1209,7 @@ def test_an_order_that_dresses_the_model_lifts_the_lock_of_the_bare_one(tmp_path
     try:
         ws, state = figure('dressed')
         ns.orders = lambda: {'chatgpt/avatar_001': dict(do='staged', id='dress-her', stance=True, follow=True, keep=[], model=dict(bare, **wear, colours=dict(hair='#5a3523')))}
-        r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+        r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
         assert r['state'] == 'DRAW' and state['staged']['order'] == 'dress-her'
         assert not any(k in state for k in ('front_loop', 'model_fit', 'front_ok', 'front_ok_by', 'front_review'))
         assert not (ws / 'model_lock.json').exists() and json.load(open(ws / 'model_lock_before_v002.json'))['fitted_to'] == 'aaaaaaaaaaaa'
@@ -1235,11 +1217,11 @@ def test_an_order_that_dresses_the_model_lifts_the_lock_of_the_bare_one(tmp_path
         # an order that changes nothing she wears leaves the lock alone: the released front photo and its model stay
         ws, state = figure('same')
         ns.orders = lambda: {'chatgpt/avatar_001': dict(do='staged', id='again', stance=True, follow=True, keep=[], model=dict(bare))}
-        ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+        ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
         assert state['model_fit'] == 'aaaaaaaaaaaa' and state['front_loop']['model'] == 'aaaaaaaaaaaa' and (ws / 'model_lock.json').exists()
         ws, state = figure('no_model_key')
         ns.orders = lambda: {'chatgpt/avatar_001': dict(do='staged', id='again2', stance=True, follow=True, keep=[])}
-        ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+        ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
         assert state['model_fit'] == 'aaaaaaaaaaaa' and (ws / 'model_lock.json').exists()
     finally:
         ns.orders = was
@@ -1273,7 +1255,7 @@ def test_all_33_drawn_again_starts_on_the_first_rung(tmp_path, monkeypatch):
                         (dict(do='staged', id='copy', stance=True), 2)):
         monkeypatch.setattr(ns, 'orders', lambda order=order: {'chatgpt/avatar_001': order})
         state = dict(ease_for=[4.0, 2.0, 1.0], ease_i=2)
-        r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+        r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
         assert r['state'] == 'DRAW' and state['ease_i'] == rung, order['id']
     # the word is used once: the rung it climbs to afterwards stays
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(ladder='new-set')})
@@ -1319,7 +1301,7 @@ def test_front_drawn_again_with_the_rest_kept_gets_her_look(tmp_path, monkeypatc
     kept = [n for n in ns.ALL33 if n == 'top' or n.startswith(('el30_', 'low20_'))]
     for keep, again in ((kept, True), (['01_000deg_front'] + kept, False)):
         monkeypatch.setattr(ns, 'orders', lambda keep=keep: {'chatgpt/avatar_001': dict(do='staged', id='r' + str(len(keep)), stance=True, keep=keep)})
-        r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+        r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})
         assert r['state'] == 'DRAW' and len(kept) == 17
         step = r['steps'][0]
         assert (str(v1 / ns.LOOK) in step and ns.LOOK_HEADS in step and '長相的參考' in r['why']) == again, step
@@ -1328,7 +1310,7 @@ def test_front_drawn_again_with_the_rest_kept_gets_her_look(tmp_path, monkeypatc
     # look; it alone goes in, no old close-ups (every photo drawn since carries the model)
     (ws / 'look_original.jpg').write_bytes(b'her')
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(do='staged', id='her-look', stance=True, keep=kept, look='look_original.jpg')})
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', {})
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})
     step = r['steps'][0]
     assert str(ws / 'look_original.jpg') in step and str(v1 / ns.LOOK) not in step and ns.LOOK_HEADS not in step and '原本的長相圖' in r['why'], step
 
@@ -1482,15 +1464,15 @@ def test_a_version_that_ran_with_a_photo_to_draw_again_draws_it_first(tmp_path, 
     monkeypatch.setattr(ns, 'draw_step', draw)
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(depend=True)})
     state = dict(staged=dict(order=None, version=1, stance=True))
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] == 'DRAW' and asked == [1] and r['why'].startswith('v1 跑過了，但有照片還要先重畫') and '左側面' in r['why']
     # the stages passed: on to the gates as before
     monkeypatch.setattr(ns, 'draw_step', lambda *a, **k: None)
-    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)['state'] != 'DRAW'
+    assert ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)['state'] != 'DRAW'
     # depend off: the gates, no check in stages
     monkeypatch.setattr(ns, 'draw_step', draw); asked.clear()
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict()})
-    ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', 'hull', state)
+    ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert asked == []
 
 

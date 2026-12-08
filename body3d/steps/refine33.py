@@ -1,5 +1,5 @@
-"""Joint refinement: carve with all registered body views (voting), re-register each extra view against the
-leave-one-out hull, repeat. Then carve the final hull at 4 mm."""
+"""Refinement of the cameras: each full-body view but the front one is registered again against the figure's model
+(model33.ply, model33.py)."""
 import numpy as np, cv2, json, sys
 from scipy import ndimage as ndi
 import glob as _glob
@@ -14,23 +14,6 @@ body = [n for n in cams if cams[n]['kind'] in camera.BODY_VIEWS]
 MS = {n: cv2.imread(f'mask_{n}.png', 0) > 0 for n in body}
 
 
-def grid(vs):
-    xs = np.arange(-0.90, 0.90, vs) + vs / 2; ys = np.arange(0.0, 1.72, vs) + vs / 2; zs = np.arange(-0.38, 0.38, vs) + vs / 2
-    X, Y, Z = np.meshgrid(xs, ys, zs, indexing='ij')
-    return np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1), X.shape, (xs, ys, zs)
-
-
-def votes_for(P, names, dil=max(1, int(round(3 * KS)))):
-    vt = np.zeros(len(P), np.uint8)
-    for n in names:
-        m = cv2.dilate(MS[n].astype(np.uint8), np.ones((2 * dil + 1,) * 2, np.uint8))
-        c_, r_ = project(P, cams[n])
-        ci, ri = np.round(c_).astype(int), np.round(r_).astype(int)
-        ok = (ci >= 0) & (ci < W) & (ri >= 0) & (ri < H)
-        vt += ok & (m[np.clip(ri, 0, H - 1), np.clip(ci, 0, W - 1)] > 0)
-    return vt
-
-
 def iou(Psurf, c, ms, ds=None):
     ds = DS if ds is None else ds
     cc, rr = project(Psurf, c)
@@ -42,7 +25,8 @@ def iou(Psurf, c, ms, ds=None):
     return (img & ms).sum() / max(1, (img | ms).sum())
 
 
-P6, shp, g6 = grid(0.008)
+import trimesh
+P6 = np.asarray(trimesh.sample.sample_surface(trimesh.load('model33.ply', process=False), 120000, seed=0)[0])
 DS = max(1, int(round(4 * KS)))         # a 512 px mask at either size
 MSS = {n: cv2.resize(MS[n].astype(np.uint8), (W // DS, H // DS), interpolation=cv2.INTER_AREA) > 0 for n in body}
 
@@ -69,13 +53,25 @@ if LOCK:
         cams[n] = camera.ring_apply(cams[n], body_rig)
 
 
-def loo_surface(n, allv):
-    mine = votes_for(P6, [n])
-    loo = (allv - mine) >= (len(body) - 1) - 3          # leave-one-out hull, tolerate 3 disagreeing views
-    occ = loo.reshape(shp)
-    surf = occ & ~ndi.binary_erosion(occ)
-    i, j, k = np.nonzero(surf)
-    return np.stack([g6[0][i], g6[1][j], g6[2][k]], 1)
+def model_moved():
+    """(x, z) in metres from the model to the figure of the level photos: the middles of its legs and trunk, height by height"""
+    got = {'x': [], 'z': []}
+    for n in body:
+        c = cams[n]; a = round(c['phi']) % 360
+        if c['kind'] != 'main' or a % 90:
+            continue
+        col, row = project(P6, c)
+        for y in np.arange(0.10, 0.75, 0.02) * camera.SPEC_HEIGHT:
+            r = int(round(c['cv'] - y * c['s'])); xs = np.flatnonzero(MS[n][r]) if 0 <= r < H else []; k = np.abs(row - r) < 0.006 * c['s']
+            if len(xs) and k.sum() > 20:
+                d = ((xs[0] + xs[-1]) / 2 - (col[k].min() + col[k].max()) / 2) / c['s']
+                got['x' if a in (0, 180) else 'z'].append(d * {0: 1, 180: -1, 90: -1, 270: 1}[a])
+    return [float(np.median(v)) if v else 0.0 for v in got.values()]
+
+
+dx, dz = model_moved(); P6 = P6 + [dx, 0, dz]; m_ = trimesh.load('model33.ply', process=False); m_.vertices = m_.vertices + [dx, 0, dz]; m_.export('model33.ply')
+at = json.load(open('model33.json')); at['shift'] = [at['shift'][0] + dx, at['shift'][1], at['shift'][2] + dz]; json.dump(at, open('model33.json', 'w'))
+print('the model moved (%+.1f, %+.1f) mm across, forward, onto the figure' % (1000 * dx, 1000 * dz), flush=True)
 
 
 def anchored(n):
@@ -83,12 +79,11 @@ def anchored(n):
 
 
 for it in range(3):
-    allv = votes_for(P6, body)
     if LOCK:
         for n in body:
             if anchored(n) or cams[n]['kind'] == 'top':
                 continue
-            points = loo_surface(n, allv)
+            points = P6
             c = cams[n]
             score = iou(points, c, MSS[n])
             step = 2 if it == 0 else 1
@@ -110,7 +105,7 @@ for it in range(3):
     for n in body:
         if anchored(n):
             continue
-        Ps = loo_surface(n, allv)
+        Ps = P6
         c = dict(cams[n]); sc = iou(Ps, c, MSS[n])
         steps = [('phi', 2), ('th', 2), ('cu', 6 * KS), ('cv', 6 * KS), ('s', c['s'] * 0.015)] if it == 0 else \
                 [('phi', 1), ('th', 1), ('cu', 3 * KS), ('cv', 3 * KS), ('s', c['s'] * 0.007)]
@@ -133,14 +128,3 @@ for it in range(3):
         cams[n] = c
         print('iter %d %-14s IoU %.3f  phi %6.1f th %5.1f s %7.1f D %s' % (it, n, sc, c['phi'], c['th'], c['s'], c.get('D')), flush=True)
 json.dump(cams, open('cams33.json', 'w'), indent=1)
-
-# final hull at 4 mm, tolerate up to 3 disagreeing views out of 25
-P4, shp4, g4 = grid(0.004)
-vt = np.zeros(len(P4), np.uint8)
-for a in range(0, len(P4), 8_000_000):
-    vt[a:a + 8_000_000] = votes_for(P4[a:a + 8_000_000], body)
-for K in (len(body), len(body) - 2, len(body) - 3):
-    print('K=%d voxels %d' % (K, (vt >= K).sum()))
-occ = (vt >= len(body) - 3).reshape(shp4)
-np.save('occ33.npy', occ)
-json.dump(dict(vs=0.004, x0=float(g4[0][0]), y0=float(g4[1][0]), z0=float(g4[2][0])), open('grid33.json', 'w'))

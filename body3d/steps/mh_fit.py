@@ -1,33 +1,29 @@
-"""MakeHuman template, step 2: fit the T-posed template to the photos: inflate it to the hull body33s.ply, fit it
-to the hull (Laplacian-regularised non-rigid ICP; hands and feet rigid, placed on the hull's), then refine it on
-the 24 full-body silhouettes; carry the displacement to the helper vertices (they define the joints) and back to the
-rest pose (inverse linear blend skinning). Also exports the hull's head (hull_head.npz) for mh_build.
-    python mh_fit.py WORK_DIR        (reads mh_prep.npz, body33s.ply, cams33.json, mask_*.png; writes mh_fit.npz,
-                                      hull_head.npz)
+"""MakeHuman template, step 2: the figure's model (T-posed by model33.py) adjusted to the photos: each arm as long as in
+the photos, then the body on the 24 full-body silhouettes (silfit.py; hands and feet move as one piece), then the arms'
+thickness; the displacement is carried to the helper vertices (they define the joints) and back to the rest pose (inverse
+linear blend skinning). Nothing is carved (the person, 2026-12-08: 「把雕刻都移除、都用調整模型去補」).
+    python mh_fit.py WORK_DIR        (reads mh_prep.npz, model33.json, cams33.json, mask_*.png; writes mh_fit.npz and
+                                      fused_head.npz / model_neck.npz: the model's own head and neck, for headfuse)
 Pipeline frame: X her left, Y up, Z toward the front camera. Blender: (x, y, z)_bl -> (x, z, -y)."""
 import os, sys
 import numpy as np, trimesh, scipy.sparse as sp
 from scipy.sparse.linalg import factorized
 from scipy.spatial import cKDTree
 D = WORK = sys.argv[1]
-PREP, HULL, OUT, RELIEF = (os.path.join(D, f) for f in ('mh_prep.npz', 'body33s.ply', 'mh_fit.npz', 'face_relief.npz'))
-d = np.load(PREP, allow_pickle=True)
+import json, cv2
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import camera, silfit
+from camera import project as camera_project
+d = np.load(os.path.join(D, 'mh_prep.npz'), allow_pickle=True); OUT = os.path.join(D, 'mh_fit.npz')
 bl2gl = lambda a: np.c_[a[:, 0], a[:, 2], -a[:, 1]]
 gl2bl = lambda a: np.c_[a[:, 0], -a[:, 2], a[:, 1]]
-P0 = bl2gl(d['posed']); body = d['body']; region = d['region']
+body = d['body']; region = d['region']
 faces = [f[:n] for f, n in zip(d['faces'], d['nfv'])]
-hull = trimesh.load(HULL)
-H = hull.vertices
-# --- global: uniform scale to the hull height, feet on the floor, centre on the hull's rotation axis
-B = P0[body]
-k = (H[:, 1].max() - H[:, 1].min()) / (B[:, 1].max() - B[:, 1].min())
-P = (P0 - [0, B[:, 1].min(), 0]) * k + [0, H[:, 1].min(), 0]
-# torso band (waist to chest, arms excluded): bounding-box centres in x / z (feet would pull a centroid forward)
-def band_centre(V):
-    t = V[(V[:, 1] > 0.55 * V[:, 1].max()) & (V[:, 1] < 0.72 * V[:, 1].max()) & (np.abs(V[:, 0]) < 0.2)]
-    return (t[:, [0, 2]].min(0) + t[:, [0, 2]].max(0)) / 2
-P[:, [0, 2]] += band_centre(H) - band_centre(P[body])
-print('scale', round(k, 4))
+at_ = json.load(open(os.path.join(D, 'model33.json'))); HEIGHT, FLOOR = camera.SPEC_HEIGHT, 0.0
+P = bl2gl(d['posed']) * at_['scale'] + at_['shift']
+cams_ = {n: c for n, c in json.load(open(os.path.join(D, 'cams33.json'))).items() if c.get('kind') in ('main', 'el30', 'low20')}
+masks_ = {n: cv2.imread(os.path.join(D, f'mask_{n}.png'), 0) for n in cams_}
+sdfs = {n: silfit.signed(m) for n, m in masks_.items()}
 
 
 def arm_length(P, hands, tips, height, shoulder=0.094, above=0.70):
@@ -48,27 +44,22 @@ def arm_length(P, hands, tips, height, shoulder=0.094, above=0.70):
 
 
 
-def photo_tips(work, hull):
-    """{1: how far out the left hand's tip is, -1: the right's}, m, from the outlines of the front and the back photo; the
-    hull's where there are none. The hull's own hands end at the knuckles (fingers are thinner than what round33 opens):
-    5 cm short a side on both avatars, and every photo showed it (2.66.150)"""
-    out = {s: [float((s * hull[:, 0]).max())] for s in (1, -1)}; f = os.path.join(work, 'cams33.json')
-    if os.path.exists(f):
-        import json, cv2
-        got = {1: [], -1: []}
-        for n, c in json.load(open(f)).items():
-            m = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0) if c.get('kind') == 'main' and round(c['phi']) % 180 == 0 else None
-            if m is not None and (m > 0).any():
-                u = np.flatnonzero((m > 0).any(0)); side = 1 if round(c['phi']) % 360 == 0 else -1
-                for s, col in ((side, u[-1] + 0.5), (-side, u[0] - 0.5)):
-                    got[s].append(abs(col - c['cu']) / c['s'])
-        out = {s: got[s] or out[s] for s in out}
-    return {s: float(np.mean(v)) for s, v in out.items()}
+def photo_tips(cams, masks):
+    """{1: how far out the left hand's tip is, -1: the right's}, m, from the outlines of the front and the back photo"""
+    got = {1: [], -1: []}
+    for n, c in cams.items():
+        m = masks[n] if c.get('kind') == 'main' and round(c['phi']) % 180 == 0 else None
+        if m is not None and (m > 0).any():
+            u = np.flatnonzero((m > 0).any(0)); side = 1 if round(c['phi']) % 360 == 0 else -1
+            for s, col in ((side, u[-1] + 0.5), (-side, u[0] - 0.5)):
+                got[s].append(abs(col - c['cu']) / c['s'])
+    return {s: float(np.mean(v)) for s, v in got.items() if v}
 
 
-TIPS = photo_tips(WORK, np.asarray(H))
-print('fingertips (photos): left %.3f right %.3f m; the hull ends at %.3f %.3f' % (TIPS[1], TIPS[-1], H[:, 0].max(), -H[:, 0].min()))
-P = arm_length(P, body & (region == 1), TIPS, float(H[:, 1].max() - H[:, 1].min()))
+TIPS = photo_tips(cams_, masks_)
+if len(TIPS) == 2:
+    print('fingertips (photos): left %.3f right %.3f m' % (TIPS[1], TIPS[-1]))
+    P = arm_length(P, body & (region == 1), TIPS, HEIGHT)
 # --- body graph Laplacian (uniform)
 idx = np.flatnonzero(body); loc = -np.ones(len(P), int); loc[idx] = np.arange(len(idx))
 E = set()
@@ -86,10 +77,8 @@ X0 = P[idx].copy(); X = X0.copy()
 reg = region[idx]
 # Template-detail parts keep their own shape and move as one piece: the face, each hand (fingers) and each foot (toes).
 # A smooth non-rigid field squeezes thin features a few mm wide (eyelids, nostrils, lips, fingers, toes) until they
-# pass through each other: on the polished photos 5000 faces (19 %) intersected the mesh itself, 2000 of them on the
-# head, and the two layers z-fight as dark / light specks in the app. The hull is carved from silhouettes and has
-# no nose, lips or eye sockets, so the face only takes its position and size from the cheeks and temples
-# (least-squares translation and uniform scale within ±5 %); hands and feet follow their arm / leg. Each part is blended into the fitted field over BLEND metres.
+# pass through each other, and the two layers z-fight as dark / light specks in the app. Each part is blended into the
+# fitted field over BLEND metres.
 top = X0[:, 1].max()
 hb = X0[(X0[:, 1] > top - 0.24)]
 face = (X0[:, 1] > top - 0.25) & (X0[:, 1] < top - 0.06) & (X0[:, 2] > (hb[:, 2].min() + hb[:, 2].max()) / 2) \
@@ -97,10 +86,6 @@ face = (X0[:, 1] > top - 0.25) & (X0[:, 1] < top - 0.06) & (X0[:, 2] > (hb[:, 2]
 PARTS = {'face': face, 'hand_l': (reg == 1) & (X0[:, 0] > 0), 'hand_r': (reg == 1) & (X0[:, 0] < 0),
          'foot_l': (reg == 2) & (X0[:, 0] > 0), 'foot_r': (reg == 2) & (X0[:, 0] < 0)}
 BLEND = 0.04
-FLOOR = float(H[:, 1].min())                       # the hull's floor (the photos' feet)
-FACE_SCALE = (0.95, 1.05)
-# the hull's 3D opening (round33) shaves off the nose and lips, so only the cheeks / temples place the face
-FACE_DATA = face & (np.abs(X0[:, 0]) > 0.035)
 base_w = np.where(reg > 0, 0.0, np.where(face, 0.0, 1.0))
 part_w = {}
 for k, m in PARTS.items():
@@ -109,59 +94,18 @@ for k, m in PARTS.items():
 print('rigid parts (vertices):', {k: int(m.sum()) for k, m in PARTS.items()})
 
 
-def rigid_parts(D, cp, w_data):
-    """replace the fitted field on every part by one translation (face: translation + uniform scale to the hull)"""
-    out = D.copy()
-    for k, m in PARTS.items():
-        if k == 'face':
-            ww = w_data[m]
-            if ww.sum() > 1:
-                c = X0[m].mean(0); A = X0[m] - c; B = cp[m] - c
-                t = (ww[:, None] * (B - A)).sum(0) / ww.sum()
-                sc = float(np.clip((ww * (A * (B - t)).sum(1)).sum() / (ww * (A * A).sum(1)).sum(), *FACE_SCALE))
-                Dp = (sc - 1) * (X0 - c) + t
-            else:
-                Dp = np.broadcast_to(D[m].mean(0), D.shape)
-        else:
-            Dp = np.broadcast_to(D[m].mean(0), D.shape).copy()
-            if k.startswith('hand'):
-                # the fingertips reach where the photos' do (TIPS): the arm field alone
-                # left the template hand a few cm short or long (luna-v1: wrist missing, fingertips extra)
-                sx = np.sign(X0[m, 0].mean())
-                tip_t = (sx * (X0[m, 0] + Dp[m, 0])).max()
-                tip_h = TIPS[int(sx)]
-                Dp[:, 0] += sx * (tip_h - tip_t)
-                # then turn the hand as one piece about its centre to lie in the hull's hand (palm direction,
-                # finger spread plane): weighted Kabsch to the hull's closest points
-                A_ = X0[m] + Dp[m]
-                cpa, dd, ins, _ = closest(A_)
-                ww = np.where(ins, 0.3, 1.0) * (dd < 0.04)
-                if ww.sum() > 10:
-                    ca = (ww[:, None] * A_).sum(0) / ww.sum(); cb = (ww[:, None] * cpa).sum(0) / ww.sum()
-                    Hm = ((A_ - ca) * ww[:, None]).T @ (cpa - cb)
-                    U_, _, Vt = np.linalg.svd(Hm)
-                    R_ = Vt.T @ U_.T
-                    if np.linalg.det(R_) < 0:
-                        Vt[-1] *= -1; R_ = Vt.T @ U_.T
-                    ang = np.degrees(np.arccos(np.clip((np.trace(R_) - 1) / 2, -1, 1)))
-                    if ang < 35:
-                        Dp = Dp + ((X0 + Dp - ca) @ R_.T + cb - (X0 + Dp))
-                        Dp[:, 0] += sx * (tip_h - (sx * (X0[m, 0] + Dp[m, 0])).max())      # (the hull's hand is short)
-            if k.startswith('foot'):
-                # the feet stand on the floor: the leg field alone let a thin hull pull them 5 cm under it (R17;
-                # pre-bake check 'mesh on the floor')
-                Dp[:, 1] += FLOOR - (X0[m, 1] + Dp[m, 1]).min()
-                # and on the photos' footprint: the leg field carried the template foot a few cm forward of it
-                # (luna-v1: heel missing, toes extra in every side view). Centre the sole on the hull's sole.
-                sole_t = X0[m] + Dp[m]; sole_t = sole_t[sole_t[:, 1] < FLOOR + 0.03]
-                sx = np.sign(X0[m, 0].mean())
-                sole_h = H[(H[:, 1] < FLOOR + 0.03) & (np.sign(H[:, 0]) == sx)]
-                if len(sole_t) > 10 and len(sole_h) > 10:
-                    ct = (sole_t[:, [0, 2]].min(0) + sole_t[:, [0, 2]].max(0)) / 2
-                    chh = (sole_h[:, [0, 2]].min(0) + sole_h[:, [0, 2]].max(0)) / 2
-                    Dp[:, [0, 2]] += chh - ct
-        b = part_w[k][:, None]
-        out = (1 - b) * out + b * Dp
+def as_pieces(move, T, has, weight, parts):
+    """the smooth field `move` with each hand and foot moved as one piece instead: the one step that brings its own outline
+    nearest to the photos' (T: the moves its outline asks for, has: which vertices ask). A hand keeps its reach (the
+    fingertips are where the photos have them already), a foot stays on the floor"""
+    out = move.copy()
+    for k, m in parts.items():
+        keep = {'hand': [1, 2], 'foot': [0, 2]}.get(k[:4])
+        ask = m & has; t = np.zeros(3)
+        if keep and ask.sum() > 8:
+            far = np.linalg.norm(T[ask], axis=1); u = T[ask] / np.maximum(far, 1e-9)[:, None]
+            g = u[:, keep]; t[keep] = np.linalg.solve(g.T @ g + 0.05 * ask.sum() * np.eye(len(keep)), g.T @ far)
+        b = weight[k][:, None]; out = (1 - b) * out + b * t
     return out
 
 
@@ -176,92 +120,37 @@ def vnormals(V):
     for k in range(3):
         np.add.at(vn, tri_[:, k], fn)
     return vn / (np.linalg.norm(vn, axis=1, keepdims=True) + 1e-12)
-# closest points: dense surface samples + KD-tree (no rtree here); inside = behind the sample's outward normal
-S, fid = trimesh.sample.sample_surface_even(hull, 600000, seed=0)
-SN = hull.face_normals[fid]; stree = cKDTree(S)
+# --- the outline: in every full-body view, a vertex on the model's rim that lands off the photo's outline moves along
+# its normal (in the image plane) by that distance; the moves of all views are combined by a smooth solve (the level ring
+# counting for more: silfit.py). Stiff first, so that the whole limb moves, then softer. Only near-outline misses count
+# (an occluded rim lands deep inside the photo silhouette and is ignored).
+SIL = ((60.0, 45), (30.0, 35), (15.0, 25), (8.0, 20), (4.0, 20), (4.0, 20), (4.0, 20), (4.0, 20))      # (stiffness, how near in px on a 2048 px photo)
+tri_ = np.array([(f[0], f[k], f[k + 1]) for f in ([int(v) for v in f] for f in faces) for k in range(1, len(f) - 1)])
+tri_ = loc[tri_[body[tri_].all(1)]]                         # the body's own surface, in X's numbering
+free = ~face
+def whole(X, rounds=6):
+    """the model moved as one, across and front to back, to where its outlines lie on the photos'"""
+    for _ in range(rounds):
+        silfit.NEAR = 120; T_, has = silfit.moves(X, vnormals(X), tri_, cams_, sdfs, free & (base_w > 0))
+        far = np.linalg.norm(T_[has], axis=1); u = T_[has] / np.maximum(far, 1e-9)[:, None]; u = u[:, [0, 2]]
+        t = np.linalg.solve(u.T @ u, u.T @ far); X = X + [t[0], 0, t[1]]
+    return X
 
 
-def closest(Q):
-    dist, j = stree.query(Q)
-    return S[j], dist, ((Q - S[j]) * SN[j]).sum(1) < 0, j
-INSIDE_W = 0.1
-# The template body (MakeHuman default build, weight 0.45) is a size thinner than most hulls: 7-10 mm inside it
-# everywhere on luna-v1, so with the gentle inside pull every silhouette came out too small (final acceptance
-# 14.4 %). Inflate the template first: each vertex moves out along its normal by the smoothed depth at which it
-# sits inside the hull (body only; face, hands and feet keep their shape), then the fit below starts at the
-# hull's size. Concavities the hull bridges (armpits, between the thighs) are deeper than INFLATE_MAX and only
-# take the cap, the smoothing keeps neighbouring vertices together.
-INFLATE_MAX = 0.02
-if INFLATE_MAX > 0:
-    _, dist0, inside0, j0 = closest(X0)
-    n0 = vnormals(X0)
-    ok0 = inside0 & ((n0 * SN[j0]).sum(1) > 0.5)
-    off = np.where(ok0, np.minimum(dist0, INFLATE_MAX), 0.0)
-    nbr = sp.diags(1 / np.maximum(deg, 1)) @ A
-    for _ in range(20):
-        off = 0.5 * off + 0.5 * (nbr @ off)
-    off *= base_w > 0                                      # not the face, hands or feet
-    X0 = X0 + off[:, None] * n0
-    X = X0.copy()
-    print('inflate: template moved out by median %.1f mm (p90 %.1f) to the hull before the fit'
-          % (1000 * np.median(off[off > 0]), 1000 * np.percentile(off[off > 0], 90)))
-for it, lam in enumerate((40, 20, 12, 8, 6, 6)):
-    cp, dist, inside, j = closest(X)
-    # only closest points facing the same way count (standard ICP normal test): a cavity or a fold would match the
-    # far wall of the hull and turn inside out
-    agree = (vnormals(X) * SN[j]).sum(1) > 0.3
-    # the hull is an upper bound of the body (carved from silhouettes): points outside are pulled in firmly,
-    # points inside only gently (the hull cannot see concavities)
-    # inside: the hull bridges concavities (under the jaw, behind the ears, armpits); pulling both walls of one out
-    # to the same hull surface makes them intersect, so inside points are pulled only very gently
-    side = np.where(inside, INSIDE_W, 1.0) * agree
-    w = base_w * side + 1e-4
-    W = sp.diags(w)
-    solve = factorized((W + lam * LtL).tocsc())
-    rhs = w[:, None] * (cp - X0)
-    D = np.stack([solve(rhs[:, c]) for c in range(3)], 1)
-    D = rigid_parts(D, cp, side * FACE_DATA)
-    X = X0 + D
-    print('  iter', it, 'lam', lam, 'mean |d| mm', round(1000 * np.mean(dist), 1), 'outside', int((~inside).sum()),
-          'normal-rejected', int((~agree).sum()))
-# --- silhouette refinement: the hull is an upper bound (fat between the eight level views) and the template a
-# generic body, so the fit above still misses the photos' outline by 1-2 cm here and there (luna-v1: 8.5 % after
-# the fit). Fit the outline itself: in every full-body view, a vertex on the model's rim that lands off the photo's
-# outline moves along its normal (in the image plane) by that distance; the moves of all views are combined by
-# the same smooth solve as above (the level ring counting for more: silfit.py). Face, hands and feet keep their shape; only near-outline misses count (an
-# occluded rim lands deep inside the photo silhouette and is ignored).
-def with_hands(move, at, free, parts, weight, ring=0.02):
-    """the hands go up, down, forward and back with the wrists: the outline moves the forearm and not the hand, and left a
-    step of 5 mm where the two meet (ChatGPT avatar_001, 2.66.150). The fingertips keep their reach (no move along the arm)"""
-    move = move.copy()
-    for k, m in parts.items():
-        if k.startswith('hand'):
-            near = free & (cKDTree(at[m]).query(at)[0] < ring)
-            if near.any():
-                t = np.median(move[near], 0); t[0] = 0.0; b = weight[k][:, None]
-                move = (1 - b) * move + b * t
-    return move
-
-
-SIL_ITERS = 4
-if SIL_ITERS and os.path.exists(os.path.join(WORK, 'cams33.json')):
-    import json as _json, cv2
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import silfit
-    cams_ = {n: c for n, c in _json.load(open(os.path.join(WORK, 'cams33.json'))).items()
-             if c.get('kind') in ('main', 'el30', 'low20')}
-    sdfs = {n: silfit.signed(cv2.imread(os.path.join(WORK, f'mask_{n}.png'), 0)) for n in cams_}
-    tri_ = np.array([(f[0], f[k], f[k + 1]) for f in ([int(v) for v in f] for f in faces) for k in range(1, len(f) - 1)])
-    tri_ = loc[tri_[body[tri_].all(1)]]                         # the body's own surface, in X's numbering
-    free = base_w > 0
-    for it in range(SIL_ITERS):
-        # the level ring has the larger say and every vertex is measured against the model's own outline: silfit.py
-        T_, has = silfit.moves(X, vnormals(X), tri_, cams_, sdfs, free)
-        Wd = sp.diags(np.where(has, 1.0, 0.0) + 1e-4)
-        solve_ = factorized((Wd + 4.0 * LtL).tocsc())
-        Dd = np.stack([solve_(Wd @ T_[:, k]) for k in range(3)], 1)
-        X = X + with_hands(Dd * free[:, None], X0, free, PARTS, part_w)
-        print('  silhouette refinement %d: %d rim vertices, mean move %.1f mm' % (it, has.sum(), 1000 * np.abs(T_[has]).sum(1).mean()))
+X1 = whole(X0); print('  the whole model moved (%+.1f, %+.1f) mm across, forward' % tuple(1000 * (X1 - X0)[0, [0, 2]]))
+P[:] += (X1 - X0)[0]; X0 = X1; X = X0.copy()
+for it, (lam, near) in enumerate(SIL):
+    silfit.NEAR = near
+    T_, has = silfit.moves(X, vnormals(X), tri_, cams_, sdfs, free)
+    use = has & (base_w > 0)
+    Wd = sp.diags(np.where(use, 1.0, 0.0) + 1e-4)
+    solve_ = factorized((Wd + lam * LtL).tocsc())
+    Dd = np.stack([solve_(Wd @ (T_[:, k] * use)) for k in range(3)], 1)
+    X = X + as_pieces(Dd * (base_w > 0)[:, None], T_, has, part_w, PARTS)
+    for k, m in PARTS.items():                              # the feet stand on the floor
+        if k.startswith('foot'):
+            X[:, 1] += part_w[k] * (FLOOR - X[m, 1].min())
+    print('  silhouettes %d: %d rim vertices, mean miss %.1f mm' % (it, has.sum(), 1000 * np.linalg.norm(T_[has], axis=1).mean()))
 
 
 def soft(x, a, b):
@@ -326,14 +215,10 @@ def arm_roots(X, height, grow):
 
 
 SHOULDER, ARM_ROOT = 0.094, 0.063         # the shoulder joint (share of the height: arm_length's); how much fuller
-if SIL_ITERS and os.path.exists(os.path.join(WORK, 'cams33.json')):
-    from camera import project as camera_project
-    X = arm_widths_to(X, tri_, cams_, {n: sdfs[n] < 0 for n in sdfs}, float(H[:, 1].max() - H[:, 1].min()))
-X = arm_roots(X, float(H[:, 1].max() - H[:, 1].min()), ARM_ROOT)
-cp, dist, _, _ = closest(X)
-fold = (vnormals(X) * vnormals(X0)).sum(1) < 0
-print('vertices turned over (normal > 90° from the template):', int(fold.sum()))
-print('final mean / p90 distance to hull mm', round(1000 * dist.mean(), 1), round(1000 * np.percentile(dist, 90), 1))
+X = arm_widths_to(X, tri_, cams_, {n: sdfs[n] < 0 for n in sdfs}, HEIGHT)
+X = arm_roots(X, HEIGHT, ARM_ROOT)
+fold = (vnormals(X) * vnormals(X0)).sum(1) < 0; far = 1000 * np.linalg.norm(X - X0, axis=1)
+print('vertices turned over (normal > 90 deg from the model): %d; the model moved %.1f mm on average, p90 %.1f, at most %.1f' % (fold.sum(), far.mean(), np.percentile(far, 90), far.max()))
 # --- helpers follow the nearest body vertices
 Pn = P.copy(); Pn[idx] = X
 other = np.flatnonzero(~body)
@@ -345,18 +230,17 @@ Pb = gl2bl(Pn)
 Minv = np.linalg.inv(d['Mv'])
 R = np.einsum('nij,nj->ni', Minv, np.c_[Pb, np.ones(len(Pb))])[:, :3]
 np.savez(OUT, rest=R, posed=Pb)
-# --- the head comes from the hull (mh_build): the template face is a generic face, and fitting it to the person
-# (depth relief, mouth cavity, hair bun) left seams, holes and patchwork on the perfect photos, while the hull's head
-# (with face33's relief) bakes cleanly on both. Export the hull above HEAD_CUT of the height, Blender frame.
+# --- the head and the neck of the model for headfuse and mh_build: cut in the neck
 HEAD_CUT = 1.40 / 1.65
-hv, hf = np.asarray(hull.vertices), np.asarray(hull.faces)
-ycut = float(H[:, 1].min() + HEAD_CUT * (H[:, 1].max() - H[:, 1].min()))
+skin = trimesh.Trimesh(X, tri_, process=False)
+hv = np.asarray(trimesh.sample.sample_surface(skin, 500000, seed=0)[0])
+ycut = HEAD_CUT * HEIGHT
 # the cut belongs in the neck itself, between the top of the shoulders and the underside of the chin (2.48.0). At a
 # fixed share of the height it went through the chin of ChatGPT avatar_001 (chin at 1.40 m, cut at 1.408): the carved
 # head then began with the slab of the chin, the template under it has no underside of a jaw, and the two were joined
 # by a flat ledge, the broken line under her chin. Her neck proper is 3 cm tall (1.37-1.39), Gemini's 1.39-1.41
 def neck_cut(V, fallback):
-    h = float(np.ptp(V[:, 1])); y0 = V[:, 1].min(); xc = float(np.median(V[V[:, 1] > y0 + 0.88 * h][:, 0]))
+    h, y0 = HEIGHT, FLOOR; xc = float(np.median(V[V[:, 1] > y0 + 0.88 * h][:, 0]))
     ys = np.arange(y0 + 0.785 * h, y0 + 0.89 * h, 0.004); w = np.full(len(ys), np.nan); fr = np.full(len(ys), np.nan)
     for k, y in enumerate(ys):
         sl = V[(np.abs(V[:, 1] - y) < 0.004) & (np.abs(V[:, 0] - xc) < 0.11)]
@@ -377,8 +261,8 @@ def neck_cut(V, fallback):
 
 ycut, found_ = neck_cut(hv, ycut)
 print('neck cut %.3f m%s' % (ycut, '' if found_ is None else ' (shoulders to %.3f, chin from %.3f)' % found_))
-keepf = (hv[hf][:, :, 1] > ycut).all(1)
-used = np.unique(hf[keepf]); remap_ = -np.ones(len(hv), int); remap_[used] = np.arange(len(used))
+keepf = (X[tri_][:, :, 1] > ycut).all(1)
+used = np.unique(tri_[keepf]); remap_ = -np.ones(len(X), int); remap_[used] = np.arange(len(used))
 # the neck under the cut, as the photos carved it (2.48.0): how far the surface is from the neck's own middle, at 13
 # heights from NECK_BAND below the cut up to it and in 72 directions. mh_build draws the template's neck onto it so that
 # the two meet in one outline at the cut. Until then the template's neck (thinner, and standing elsewhere) was bridged
@@ -400,7 +284,6 @@ for k_, y_ in enumerate(ys_):
     ok_ = ~np.isnan(neck_r[k_])
     if ok_.sum() >= NECK_DIRS // 2:                       # the empty directions from their neighbours, round the circle
         idx_ = np.arange(NECK_DIRS); neck_r[k_] = np.interp(idx_, np.r_[idx_[ok_] - NECK_DIRS, idx_[ok_], idx_[ok_] + NECK_DIRS], np.tile(neck_r[k_][ok_], 3))
-np.savez(os.path.join(WORK, 'hull_head.npz'), v=gl2bl(hv[used]), f=remap_[hf[keepf]], cut=ycut)
-np.savez(os.path.join(WORK, 'hull_neck.npz'), neck_y=ys_, neck_r=neck_r, neck_c=neck_c)       # its own file: headfuse writes hull_head.npz again
-print('hull head: %d vertices above %.3f m for mh_build' % (len(used), ycut))
-print('mh_fit: mean distance to the hull %.1f mm' % (1000 * dist.mean()))
+np.savez(os.path.join(WORK, 'fused_head.npz'), v=gl2bl(X[used]), f=remap_[tri_[keepf]], cut=ycut)
+np.savez(os.path.join(WORK, 'model_neck.npz'), neck_y=ys_, neck_r=neck_r, neck_c=neck_c)       # its own file: headfuse writes fused_head.npz again
+print('mh_fit: the model\'s head: %d vertices above %.3f m' % (len(used), ycut))

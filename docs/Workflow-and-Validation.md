@@ -51,13 +51,13 @@
 | 　1.5 | 頭部放大圖 8 張 | |
 | 　1.6 | 俯視 | |
 | 　1.7 | 俯角、仰角 16 張 | |
-| **階段 2 重建** | 相機、外殼、頭、臉的起伏 | 第 2 關 烘焙前檢查 |
-| **階段 3 模型** | 人體模板、貼圖、骨架、GLB | 第 3 關 模型檢查 |
+| **階段 2 重建** | 相機、把模型調到照片 | 第 2 關 烘焙前檢查 |
+| **階段 3 模型** | 貼圖、骨架、GLB | 第 3 關 模型檢查 |
 | **階段 4 驗收** | 成品和照片比 | 第 4 關 最終驗收 |
 
 - 「階段 N」和「第 N 關」是同一個數字：第 N 關收階段 N 的成果。
 - 畫圖的七次都在階段 1 裡面，寫成 1.1 到 1.7。程式的訊息、`guides.md`、執行者的回報都用這個寫法。
-- 階段 2–4 由 `run_all.py` 的 18 個步驟完成（下面「18 步重建」）；步驟用名字稱呼（`cams`、`bake`…），不編號。
+- 階段 2–4 由 `run_all.py` 的 12 個步驟完成（下面「12 步重建」）；步驟用名字稱呼（`cams`、`bake`…），不編號。
 
 ### 分段畫（先給輪廓再畫）
 
@@ -191,71 +191,34 @@
 
 俯角／仰角圖最常見的錯是手臂：AI 畫出來的手臂高度或前後角度和水平環不同（R33–R41 三張斜對角的手臂，照片檢查第 10i 項「斜角照手臂」會指名）。其他要求（同一角色、固定種子、相機角度寫法、光線提示詞）見 `python body3d/check_turnaround.py --help` 列出的第九節。
 
-## 18 步重建
+## 12 步重建
 
 | 這幾步做什麼 | `--from`／`--only` 可用的步驟 |
 | --- | --- |
-| 輸入與相機 | `check` → `cams` → `refine` |
-| 幾何 | `arms` → `round`（修圓邊；離地 10 cm 以下只去雜點，保留腳尖）→ `legs`（兩腿嚴格雕刻；軀幹前後厚度以水平 90°／270° 兩張為準）→ `mesh` |
-| 頭部 | `headreg`（放大圖相機對位，再把頭修到 8 張放大圖的輪廓：headsil33）→ `face` → `face3d`（用正面與 45°／315° 放大圖的臉部特徵點補出鼻子、眼窩與臉頰的弧度） |
-| 貼圖與匯出 | `uv` → `bake` → `export` |
-| 骨架與驗證 | `joints` → `rig` → `unlit` → `verify` → `fit` |
-
-例：已有完整中間檔，修改骨架匯出後可從 `rig` 重新輸出並驗證。調查 UV 問題可單獨重跑 `uv`。
+| 輸入與相機 | `check` → `cams`（去背、相機、把鎖住的模型擺成照片的姿勢）→ `refine`（微調相機、把模型移到照片的人身上） |
+| 頭部的相機 | `headreg`（放大圖相機對位）→ `face`（臉部特徵點）→ `face3d`（45°／315° 放大圖的相機） |
+| 調整模型 | `uv`（把模型調到照片的輪廓和臉，展 UV） |
+| 貼圖與匯出 | `bake` → `export` → `unlit` |
+| 驗證 | `verify` → `fit` |
 
 ```sh
-python body3d/run_all.py ./photos ./output --from rig --name body
+python body3d/run_all.py ./photos ./output --from bake --name body
 python body3d/run_all.py ./photos ./output --only uv
 ```
 
 預設貼圖解析度為 4096 × 4096，可用 `BODY3D_TEX=2048` 跑 2K 診斷。重跑時確認 `work/` 來自同一組照片與相容的上游步驟。
 
-### MakeHuman 模板（預設）
+### 身體從哪裡來
 
-剪影外殼的網格沒有關節拓樸、手指，骨架權重是自動算的，手臂放下時肩膀會變形。所以預設用 MakeHuman 模板（2.34.0 起有擴充就用，2.36.0 起沒有擴充會自動安裝）：
+身體是鎖住的模型，照著照片調整。不從照片雕出形狀。
 
-| 情況 | 用哪個模板 |
-| --- | --- |
-| Blender 有 MakeHuman 擴充（MPFB） | MakeHuman |
-| 沒有擴充 | 流程自己安裝（`blender --online-mode --command extension install -s -e mpfb`，從 Blender 官方擴充庫下載），裝好就用 MakeHuman |
-| 沒有擴充、也裝不了（沒有網路等） | 退回外殼流程，開頭印出原因，`gates.json` 記 `template: hull`、`mpfb_install: failed…`；`next_step.md` 會告訴執行者 |
-| 寫明 `--template makehuman` 而裝不了 | 停下來，不退回 |
-| 寫明 `--template hull` | 外殼流程 |
-| 接續舊的輸出資料夾（`--from`、`--only`） | 沿用它原本的模板 |
+1. `model33.py`：MakeHuman 人體和 Mixamo 骨架（52 根骨頭，含手指），四肢擺到水平全身照量到的位置。
+2. `refine33.py`：相機對好之後，把模型左右、前後移到照片的人身上。
+3. `mh_fit.py`：整個模型先對大小；再用 24 張全身照的輪廓修八輪；手和腳整塊移動，不變形。
+4. `headfuse.py`：頭是模型的頭和頭髮，臉照正面放大圖的 468 個點調，深度看兩張側面放大圖，外形照八張放大圖調。
+5. `mh_build.py`：骨頭移到調好的關節，頭和身體在脖子接起來，展 UV。
 
-設 `BODY3D_NO_INSTALL=1` 可以不讓流程安裝任何東西。MakeHuman 模板從第 11 步起改用 MakeHuman 人體：
-
-1. `mh33.py` 在 `body33s.ply` 上量手腕、膝蓋、腳踝的中心，`mh_prep.py`（Blender）建立女性 MakeHuman 人體與 Mixamo 骨架（52 根骨頭，含手指），把四肢擺到這些點。
-2. `mh_fit.py` 把模板擬合到照片：
-   - 先把模板撐到外殼的大小（模板是 MakeHuman 預設體型，比多數外殼瘦一圈：luna-v1 每處都在外殼內 7–10 mm）；
-   - Laplacian 正則化 ICP 擬合外殼（在外的點強拉、在內的點輕拉，外殼橋接的凹處不拉）；
-   - 手做剛體擬合（平移到外殼指尖、旋轉到外殼的手），腳對齊外殼的腳底；
-   - 最後用 24 張全身圖的剪影直接修整輪廓（外殼在各視角之間偏胖，模板是通用體型）；
-   - 匯出外殼的頭（脖子以上，含 `face33` 的臉部起伏）。
-3. `mh_build.py`（Blender）把擬合後的 T-pose 設為靜止姿勢，依 MakeHuman 的關節定義移動骨頭並保留 roll，移除輔助幾何；**頭換成外殼的頭**：在脖子切開、接上外殼的頭、補縫，頭的骨架權重從原本的頭轉移過來；展 UV。MakeHuman 的通用臉試過貼到這個人的臉上（深度、口腔、髮髻），在完美照片上都留下接縫、破洞或碎片；外殼的頭在兩組完美照片上都烘焙得很乾淨。
-4. 第 12 步照常烘焙（手部不從沿著手臂看的角度取色）；第 13 步 `mh_export.py` 直接匯出含骨架的 GLB（骨頭名稱沒有 `mixamorig:` 前綴）；第 14、15 步略過；第 18 步 `fit` 用 `body_mh.ply` 驗收。
-
-需要先在 Blender 安裝 MPFB 擴充（MakeHuman for Blender，2.0.18 以上；程式碼 GPL-3，不隨本 repo 散布）。MakeHuman 的人體、骨架與權重是 CC0，成品可商用。
-
-| 量測（body3d 2.30.0，2026-11-28） | 外殼流程 | MakeHuman |
-| --- | --- | --- |
-| luna 四道關卡 | 0 FAIL／0 WARN | 0 FAIL／0 WARN |
-| luna 最終 `fit` | 5.0% | 6.0% |
-| synth 四道關卡 | 0 FAIL／0 WARN | 0 FAIL、第 2 關 1 WARN（右臉頰 P90 21.0／20） |
-| synth 最終 `fit` | 4.4% | 5.7% |
-| Gemini avatar_001 v015 的照片：四道關卡 | 0 FAIL；第 2 關 10 WARN、第 4 關 2 WARN | 0 FAIL；第 2 關 9 WARN、第 4 關 3 WARN |
-| 同上：最終 `fit` | 9.1% | 9.6% |
-| 0°–45° 之間的臉 | 乾淨 | 乾淨（外殼的頭；2.17 用模板的通用臉時有接縫、雙下巴、嘴唇重影） |
-| 手臂下垂的肩膀 | 肩頭方塊感 | 圓弧自然 |
-| 手 | 一塊 | 有手指與手指骨 |
-| 骨頭 | 22 根 | 52 根（Mixamo 命名，沒有 `mixamorig:` 前綴） |
-
-MakeHuman 的身體是把通用體型拉到外殼上，所以最終 `fit`（成品與照片的剪影差異）比外殼流程多 0.5–1.3 個百分點；換來的是可以動的手指、自然的肩膀與乾淨的佈線。臉、頭髮與貼圖兩種模板相同。已知問題：synth 右臉頰的 WARN；兩種模板的肩帶附近都有貼圖色塊、兩腿內側有一條暗線（照片與烘焙的問題，不是模板）。
-
-```sh
-python body3d/run_all.py ./photos ./output --name body                    # 預設：MakeHuman
-python body3d/run_all.py ./photos ./output --name body --template hull   # 指定外殼流程
-```
+需要 Blender 的 MakeHuman 擴充（MPFB，2.0.18 以上；程式碼 GPL-3，不隨本 repo 散布）。沒有時流程自己安裝，裝不了就停下來說明；`BODY3D_NO_INSTALL=1` 不安裝。MakeHuman 的人體、骨架與權重是 CC0，成品可商用。
 
 ## 照片初篩
 
@@ -317,7 +280,7 @@ python body3d/check_turnaround.py ./photos \
 
 ## 成品與原圖的最終驗收
 
-第 18 步 `fit` 把成品網格用最終相機投影回 24 張全身原圖（`fit_report.py --accept`），量每張的剪影不一致比例，結果存在 `output/fit_report.json`。平均 ≤ 8% 通過、> 10% 失敗（流程停止、結束碼 1，成果打包成 `_FAIL.zip`），單張 > 12% 另列 WARN。門檻依相機已知的完美合成照片校準：平均 5.6–6.6%，單張最高 9.3%。單張偏高時，先看那張照片在第 10、10d、10e 項的結果。
+最後一步 `fit` 把成品網格用最終相機投影回 24 張全身原圖（`fit_report.py --accept`），量每張的剪影不一致比例，結果存在 `output/fit_report.json`。平均 ≤ 8% 通過、> 10% 失敗（流程停止、結束碼 1，成果打包成 `_FAIL.zip`），單張 > 12% 另列 WARN。門檻依相機已知的完美合成照片校準：平均 5.6–6.6%，單張最高 9.3%。單張偏高時，先看那張照片在第 10、10d、10e 項的結果。
 
 **全身差異，依關節分區（body3d 2.35.0 起）。** 剪影只看得到全身的外輪廓：頭只佔幾個百分點，輪廓以內的東西（頭髮和臉的交界、貼錯顏色的一塊）完全看不到。Gemini avatar_001 v018 就是四關全過、成品卻不像輸入。所以同一步再做一件事（`part_compare.py`）：
 
@@ -342,7 +305,7 @@ python body3d/part_compare.py ./output/work ./photos ./output/body_rigged.glb --
 
 ## GLB 與動作驗證
 
-`verify_glb.py` 檢查 GLB 格式、骨架階層（外殼流程 22 根骨頭；MakeHuman 模板 52 根，含手指）、綁定矩陣、權重、尺寸、貼圖與材質。蒙皮測試會將左上臂往下轉 70°，量測指尖與腳底，並檢查三角形邊是否異常拉長。頭部預覽從正面、左右 45° 與兩側檢查貼圖暗條紋。任何 `FAIL` 回傳結束碼 1。
+`verify_glb.py` 檢查 GLB 格式、骨架階層（52 根，含手指）、綁定矩陣、權重、尺寸、貼圖與材質。蒙皮測試會將左上臂往下轉 70°，量測指尖與腳底，並檢查三角形邊是否異常拉長。頭部預覽從正面、左右 45° 與兩側檢查貼圖暗條紋。任何 `FAIL` 回傳結束碼 1。
 
 ```sh
 python -m pytest -q tests/test_verify_glb.py tests/test_head_overlap.py tests/test_view_overlays.py

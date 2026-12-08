@@ -15,21 +15,12 @@ def functions(*names):
     return [ns[n] for n in names]
 
 
-def test_the_fingertips_are_the_photos_not_the_hulls(tmp_path):
-    tips, = functions('photo_tips'); hull = np.array([[.60, 0, 0], [-.60, 0, 0]])
-    assert tips(str(tmp_path), hull) == {1: .6, -1: .6}                        # no photos: the hull's
-    json.dump({'f': dict(kind='main', phi=0, cu=500, s=500), 'b': dict(kind='main', phi=180, cu=500, s=500)}, open(tmp_path / 'cams33.json', 'w'))
+def test_the_fingertips_are_the_photos(tmp_path):
+    tips, = functions('photo_tips')
+    cams = {'f': dict(kind='main', phi=0, cu=500, s=500), 'b': dict(kind='main', phi=180, cu=500, s=500), 'x': dict(kind='el30', phi=0, cu=500, s=500)}
     m = np.zeros((100, 1000), np.uint8); m[40:60, 180:831] = 255
-    cv2.imwrite(str(tmp_path / 'mask_f.png'), m); cv2.imwrite(str(tmp_path / 'mask_b.png'), m[:, ::-1])
-    t = tips(str(tmp_path), hull)
+    t = tips(cams, {'f': m, 'b': m[:, ::-1], 'x': m})
     assert abs(t[1] - .661) < .004 and abs(t[-1] - .641) < .004
-
-
-def test_the_hand_goes_with_the_wrist():
-    with_hands, = functions('with_hands'); x = np.linspace(.3, .7, 81); at = np.c_[x, np.zeros((81, 2))]; hand = x > .58
-    move = np.where(hand, 0, -.005)[:, None] * [1, 1, 0]; w = np.clip(1 - cKDTree(at[hand]).query(at)[0] / .04, 0, 1)
-    out = with_hands(move, at, ~hand, {'hand_l': hand}, {'hand_l': w})
-    assert np.allclose(out[hand], [0, -.005, 0]) and np.abs(np.diff(out[:, 1])).max() < 1e-6      # no step, and the tips keep their reach
 
 
 def test_the_arms_as_thick_as_the_photos():

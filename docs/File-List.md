@@ -50,7 +50,7 @@
 | `body3d/steps/bake33.py`、`body3d/steps/whopaints.py`、`body3d/steps/hems.py` | 上色：33 張照片貼成一張貼圖；哪一張照片可以畫哪裡；褲腳畫成一條線 |
 | `body3d/skin_tone.py`、`face_light.py`、`arm_light.py`、`hand_skin.py`、`neck_skin.py`、`armpit_skin.py`、`skin_even.py`、`garment_edges.py`、`steps/facealign.py`、`steps/uv_alone.py` | 上色時的修正：膚色照她的原圖、臉的光、手臂的光、手的皮膚、下巴底下的皮膚、衣服的邊、單張放大圖的對位、貼圖不重疊 |
 | `body3d/facemesh.py` | 臉部特徵點只有這裡找（MediaPipe，468 點） |
-| `body3d/steps/` 其餘的檔 | 18 步重建的每一步（[流程與驗收](Workflow-and-Validation.md#18-步重建)），每個檔最上面寫它做什麼 |
+| `body3d/steps/` 其餘的檔 | 12 步重建的每一步（[流程與驗收](Workflow-and-Validation.md#12-步重建)），每個檔最上面寫它做什麼 |
 | `scripts/compare_turnaround.mjs` | 成品和 33 張照片的同姿勢對照圖（Three.js） |
 | `body3d/ai_request.py`、`body3d/autofix.py` | 第 1 關沒過時的修圖單（`ai_fix_request/`）；能由程式修的小問題（放大圖平移） |
 | `body3d/photo_size.py` | 生圖工具出不了 1024 × 1024 時改回 1024：一般是把外圍裁掉；指令有 `tool_size` 的（ChatGPT）用 `--scale` 整張縮回。只有這支程式可以動照片的大小 |
