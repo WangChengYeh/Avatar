@@ -115,6 +115,15 @@ def collar(D, G, names, at):
     return give > 1e-6
 
 
+def four(out):
+    """the four bones the GLB keeps of each vertex, and their weights: each less the fifth's, so a bone that drops out of the four
+    is at nothing when it does. Cut off as they were, two neighbours at the collar kept one 7 % of the arm and the other 7 % of
+    the head in its place, and with the arms raised the edge of the neckline stood in bumps a centimetre high (Gemini 1.2)"""
+    top = np.argsort(-out, 1)[:, :5]; w = np.take_along_axis(out, top, 1); w4 = w[:, :4] - w[:, 4:]
+    flat = w4.sum(1) < 1e-9; w4[flat] = w[flat, :4]                    # (five alike: the four as they are)
+    return top[:, :4], w4 / w4.sum(1, keepdims=True)
+
+
 def smooth(gl, bin_):
     """smooth in the buffer (a bytearray); returns the number of vertices whose weights were smoothed (0: no such rig)"""
     prims = []
@@ -155,7 +164,7 @@ def smooth(gl, bin_):
     at_ = {x: world[i][:3, 3] for x, i in zip(names, skin['joints'])}
     bent = upper_arms(D, G, names, at_); bent |= armpits(D, G, names, at_); bent |= elbows(D, G, names, at_)
     bent |= collar(D, G, names, at_)
-    out = D[inv]; top = np.argsort(-out, 1)[:, :4]; w4 = np.take_along_axis(out, top, 1); w4 /= w4.sum(1, keepdims=True)
+    top, w4 = four(D[inv])
     top[w4 == 0] = 0                                                   # glTF: a joint with no weight is joint 0
     touched = (m > 0)[inv] | bent[inv]
     for k, (at, *_x) in enumerate(prims):

@@ -340,3 +340,19 @@ def test_the_upper_arm_belongs_to_the_arm_below_the_shoulder():
     G = np.array([[0.16, 1.34, 0], [0.25, 1.34, 0], [0.25, 1.1, 0]]); D = np.array([[0.5, 0.5, 0], [0.3, 0.7, 0], [0.3, 0.7, 0]])
     assert k.upper_arms(D, G, names, at).tolist() == [False, True, False]
     assert np.allclose(D, [[0.5, 0.5, 0], [0, 1, 0], [0.3, 0.7, 0]])
+
+
+def test_a_bone_that_drops_out_of_the_four_is_at_nothing_when_it_does():
+    """2.67.3: the GLB keeps four bones of a vertex. Where the fourth and the fifth change places from one vertex to the next
+    (the arm and the head at the collar) the weights must not jump: the neckline stood in bumps with the arms raised"""
+    import os, sys
+    import pose_view
+    sys.path.insert(0, os.path.join(os.path.dirname(pose_view.__file__), 'steps'))
+    import skin_smooth
+    t = np.linspace(0, 1, 201)[:, None]                                # along a line of vertices: five bones, the last two change places
+    D = (1 - t) * [0.5, 0.2, 0.14, 0.1, 0.06] + t * [0.5, 0.2, 0.14, 0.06, 0.1]
+    top, w = skin_smooth.four(D)
+    full = np.zeros_like(D); np.put_along_axis(full, top, w, 1)
+    assert abs(np.diff(full, axis=0)).max() < 0.005 and abs(full.sum(1) - 1).max() < 1e-9 and w.min() >= 0
+    top, w = skin_smooth.four(np.full((1, 5), 0.2)); assert abs(w - 0.25).max() < 1e-9
+    top, w = skin_smooth.four(np.array([[0.7, 0.3, 0, 0, 0]])); assert abs(w[0, :2] - [0.7, 0.3]).max() < 1e-9
