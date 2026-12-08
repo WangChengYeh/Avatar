@@ -57,6 +57,7 @@ Avatar 把一張好看的人物圖片，變成很像她、可以擺姿勢的 3D 
 ## 其他文件
 
 - [流程與驗收]({{ site.repo }}/blob/main/docs/Workflow-and-Validation.md)：每一項檢查的門檻。
+- [怎麼調模型]({{ site.repo }}/blob/main/docs/Model-Tuning.md)：身材、頭髮、臉、側臉，各用哪一支程式、怎麼看、怎麼改。
 - [Loop engineering 的理論基礎]({{ site.repo }}/blob/main/docs/Loop-Engineering-Theory.md)：七條推論的原文。
 - [標準作業流程（SOP）]({{ site.repo }}/blob/main/docs/SOP.md)與[專案迴圈]({{ site.repo }}/blob/main/docs/Project-Loop.md)：三個 AI 怎麼分工。
 - [三方怎麼說話]({{ site.repo }}/blob/main/docs/Communication.md)：人、Claude、執行者之間的三條線，各怎麼用。
