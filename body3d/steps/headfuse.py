@@ -28,7 +28,8 @@ LIPS = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0
 FOLD_MAX = 0.008       # m: by this much at most
 FADE = (0.03, 0.08)    # the landmark warp is whole up to 3 cm from the nearest landmark and gone at 8 cm
 BEHIND_EAR = 0.005     # from this far behind the ears' middle backward the carved head is kept whole (m)
-EYE_IN = 0.002         # m: the eyeballs this far back, behind their lids (MakeHuman's helper ball is an eye's and its cornea's)
+INSIDE = (('eyes', 'high-poly'), ('teeth', 'teeth_base'))       # MakeHuman's accessories (the person, 2026-12-09: 「牙齒配件有開嗎？」)
+EYE_IN = 0.0           # m: the eyeballs this far back
 EYES_WIDE = 0.054      # face_back at the eyes: as wide as they are
 RIM_WIDE, RIM_MOST, RIM_TURNS = 0.016, 0.006, 60   # hair_rim, rim_eased
 FACE_BACK, FACE_WIDE = 0.004, 0.030   # face_back: how far (m) and how wide from the middle (m)
@@ -496,9 +497,11 @@ def face_back(M, T, px):
     step = 0.0008; mid, top, low = float(px[:, 0].mean()), float(px[168, 1]) + 0.01, float(px[152, 1])
     xs = np.arange(mid - EYES_WIDE - 0.01, mid + EYES_WIDE + 0.01, step); ys = np.arange(low - 0.01, top + 0.01, step)
     P = trimesh.sample.sample_surface(T, 3000000, seed=1)[0]
-    if len(T.vertices) > 19000:                                          # the model's own eyeballs and teeth (MakeHuman's helpers, not part of its skin)
-        d = np.load(os.path.join(HERE, '..', 'data', 'mh_inside.npz'))
-        P = np.vstack([P] + [trimesh.sample.sample_surface(trimesh.Trimesh(T.vertices, d[k], process=False), 600000, seed=1)[0] - [0, 0, EYE_IN * (k == 'eyes')] for k in ('eyes', 'teeth')])
+    if len(T.vertices) > 19000:                                          # the model's eyeballs and teeth, laid on it as its hair is
+        import model_wear
+        for kind, name in INSIDE:
+            v, f = model_wear.on(kind, name, np.asarray(T.vertices))
+            P = np.vstack([P, trimesh.sample.sample_surface(trimesh.Trimesh(v, f, process=False), 600000, seed=1)[0] - [0, 0, EYE_IN * (kind == 'eyes')]])
     P = P[P[:, 2] > 0.0]
     i, j = np.round((P[:, 0] - xs[0]) / step).astype(int), np.round((P[:, 1] - ys[0]) / step).astype(int)
     ok = (i >= 0) & (i < len(xs)) & (j >= 0) & (j < len(ys)); H = np.full((len(xs), len(ys)), -1.0); np.maximum.at(H, (i[ok], j[ok]), P[ok, 2])
