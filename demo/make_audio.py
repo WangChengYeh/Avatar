@@ -188,12 +188,26 @@ def fighter_hits():
     return h + [(40.85 + i * .17, .9) for i in range(6)] + [(42.08, 1.3), (42.5, 1), (42.8, 1), (43.1, 1.1), (43.4, 1.1), (43.72, 1.4), (44.1, 1.3), (44.8, 1.4), (46.02, 3)]           # the last in slow motion: 0.12 s later on the screen
 
 
+# the parts of fighter.js's timeline that the film shows, joined (CUTS there)
+FIGHT_CUTS = [(3.0, 4.7), (5.3, 8.2), (13.5, 19.5), (30.6, 35.9), (38.4, 49.4), (51.0, 54.1)]
+def on_screen(t):
+    """the second of the film at which the timeline's second t shows, or None"""
+    s = 0.0
+    for a, b in FIGHT_CUTS:
+        if a <= t < b: return s + t - a
+        s += b - a
+def on(mix, x, at, *a, **k):
+    s = on_screen(at)
+    if s is not None: put(mix, x, s, *a, **k)
+
+
 def fighter():
     music = np.zeros((N, 2)); fx = np.zeros((N, 2)); voice = np.zeros((N, 2))
     beat = 60 / 150; penta = [57, 60, 62, 64, 67, 69, 72, 74, 76]; tune = [5, 6, 7, 5, 4, 5, 2, 3, 5, 7, 8, 7, 6, 5, 4, 5]; roots = [45, 45, 41, 43]
     b = 0
-    while 4.2 + b * beat < 45.7:
-        at = 4.2 + b * beat; hush = 38.5 < at < 40.2
+    start, end, quiet = on_screen(4.2), on_screen(45.7), (on_screen(38.5), on_screen(40.2))
+    while start + b * beat < end:
+        at = start + b * beat; hush = quiet[0] < at < quiet[1]
         if not hush:
             if b % 2 == 0: put(music, kick(), at, 0.6)
             if b % 4 == 2: put(music, snare(), at, 0.45)
@@ -202,21 +216,20 @@ def fighter():
         if not hush: put(music, zither(penta[m]), at, 0.42, pan=-0.3)
         if b % 3 == 0 and not hush: put(music, zither(penta[max(0, m - 2)] + 12, 0.35), at + beat / 2, 0.25, pan=0.4)
         b += 1
-    for i in range(16): put(music, zither(penta[i % 9] + 12 * (i // 9), 0.6), 0.3 + i * 0.09, 0.3, pan=0.5 - i / 16)
-    for k, m in enumerate([5, 6, 7, 8, 8, 7, 8]): put(music, zither(penta[m] + 12, 1.2), 51.2 + k * 0.4, 0.5); put(music, pad([57, 64, 69], 1.2, 0.5), 51.2 + k * 0.4, 0.12)
-    put(music, pad([57, 64, 69, 73], 5.0, 0.6), 54.0, 0.4)
-    put(fx, gong(), 3.95, 0.8); put(fx, gong(4), 46.1, 0.9)
-    for at, size in fighter_hits(): put(fx, whoosh(0.16), at - 0.1, 0.4); put(fx, blow(size), at, 0.9, pan=0.15)
-    for at in (9.95, 11.85): put(fx, whoosh(0.6), at, 1.0)
-    for k in range(10): put(fx, whoosh(0.25), 22.8 + k * 0.23, 0.7, pan=0.6 * (-1) ** k)
-    n = int(1.7 * SR); put(fx, np.sin(2 * np.pi * np.cumsum(np.linspace(120, 900, n)) / SR) * np.linspace(0, 1, n) ** 2 * 0.3, 38.5, 0.8)      # the charge
-    for at in (8.5, 20.4, 25.6, 30.4, 35.95, 51.75, 52.5, 53.25): put(fx, thud(), at, 0.5)
-    for at, loud in ((19.2, 0.9), (25.55, 1.0), (35.9, 1.0), (47.65, 1.2), (47.82, 0.6)): put(fx, thud(), at, loud, pan=0.4)       # the opponent falls
-    for at, text, who, rate in ((3.05, 'Round one', 'Samantha', 190), (3.95, 'Fight!', 'Samantha', 190), (47.3, 'K O!', 'Samantha', 150), (51.3, 'You win!', 'Samantha', 180)):
-        put(voice, say(text, who, rate), at, 0.8)
+    for i in range(16): put(music, zither(penta[i % 9] + 12 * (i // 9), 0.6), i * 0.07, 0.3, pan=0.5 - i / 16)
+    for k, m in enumerate([5, 6, 7, 8, 8, 7, 8]): on(music, zither(penta[m] + 12, 1.2), 51.2 + k * 0.4, 0.5); on(music, pad([57, 64, 69], 1.2, 0.5), 51.2 + k * 0.4, 0.12)
+    on(fx, gong(), 3.95, 0.8); on(fx, gong(4), 46.1, 0.9)
+    for at, size in fighter_hits(): on(fx, whoosh(0.16), at - 0.1, 0.4); on(fx, blow(size), at, 0.9, pan=0.15)
+    for at in (9.95, 11.85): on(fx, whoosh(0.6), at, 1.0)
+    for k in range(10): on(fx, whoosh(0.25), 22.8 + k * 0.23, 0.7, pan=0.6 * (-1) ** k)
+    n = int(1.7 * SR); on(fx, np.sin(2 * np.pi * np.cumsum(np.linspace(120, 900, n)) / SR) * np.linspace(0, 1, n) ** 2 * 0.3, 38.5, 0.8)      # the charge
+    for at in (8.5, 20.4, 25.6, 30.4, 35.95, 51.75, 52.5, 53.25): on(fx, thud(), at, 0.5)
+    for at, loud in ((19.2, 0.9), (25.55, 1.0), (35.9, 1.0), (47.65, 1.2), (47.82, 0.6)): on(fx, thud(), at, loud, pan=0.4)       # the opponent falls
+    for at, text, who, rate in ((3.0, 'Round one', 'Samantha', 190), (3.95, 'Fight!', 'Samantha', 190), (47.3, 'K O!', 'Samantha', 150), (51.3, 'You win!', 'Samantha', 180)):
+        on(voice, say(text, who, rate), at, 0.8)
     for at, text in ((9.6, '氣功拳！'), (11.5, '氣功拳！'), (13.8, '百裂腳！'), (22.0, '迴旋鶴腳蹴！'), (27.1, '喝！'), (34.3, '天昇腳！'), (38.7, '奧義，鳳翼扇！'), (45.5, '喝！'), (55.8, '太好了！謝謝！')):
-        put(voice, say(text, 'Meijia', 230), at, 0.85)
-    return duck(music * 0.8 + fx, voice.mean(1), 0.35) + voice
+        on(voice, say(text, 'Meijia', 230), at, 0.85)
+    return (duck(music * 0.8 + fx, voice.mean(1), 0.35) + voice)[:round(SR * sum(b - a for a, b in FIGHT_CUTS))]
 
 
 def celesta(m, dur=1.6):

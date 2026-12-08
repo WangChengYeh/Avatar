@@ -1,4 +1,4 @@
-// 格鬥 demo：老街的夜市，rigged GLB 用自己的骨架打 60 秒的中國功夫腿法（連環踢、氣功、倒立迴旋踢、踩頭、昇天踢），對手是另一個 avatar（assets/rival.glb；沒有就用她自己），穿黑紅的戰鬥服，被打會後仰、彎腰、倒地，也會還手。
+// 格鬥 demo：老街的夜市，rigged GLB 用自己的骨架打 30 秒的中國功夫腿法（連環踢、氣功、倒立迴旋踢、踩頭、昇天踢），對手是另一個 avatar（assets/rival.glb；沒有就用她自己），穿黑紅的戰鬥服，被打會後仰、彎腰、倒地，也會還手。
 // 開啟：fighter.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -8,7 +8,7 @@ import { mat, occlusion } from './scan.js';
 import { buildStreet } from './street.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const W = 1280, H = 720, FPS = 60, SECONDS = 60;
+const W = 1280, H = 720, FPS = 60, SECONDS = 30;
 const params = new URLSearchParams(location.search), WHO = params.get('avatar') || 'gemini';
 const HERO = 'LUNA', FOE = 'NOVA';
 const statusEl = document.getElementById('status');
@@ -178,7 +178,10 @@ fat(KO, 'daze2'); fat(KO + 0.06, 'hurtHi', { x: 3.0, snap: 1 }); fat(KO + 0.36, 
 at(50.6, 'rest', { yaw: 20, x: 2.1 }); at(51.0, 'winLow', { yaw: 12 });                                               // 贏了：跳起來
 for (let i = 0; i < 3; i++) { at(51.35 + i * 0.75, 'winUp', { hip: 1.28 }); at(51.75 + i * 0.75, 'winLow'); }
 at(53.9, 'win'); at(55.4, 'win'); for (let i = 0; i < 6; i++) at(55.9 + i * 0.4, i % 2 ? 'wave2' : 'wave', { yaw: 6 }); at(58.6, 'win'); at(60, 'win');
-KEYS.sort((a, b) => a[0] - b[0]); FOEKEYS.sort((a, b) => a[0] - b[0]); HITS.sort((a, b) => a.t - b.t);
+// 片子只放時間表的這幾段，接起來 30 秒（make_audio.py 的 FIGHT_CUTS 要一樣）；沒放的那幾段打中的不算
+const CUTS = [[3.0, 4.7], [5.3, 8.2], [13.5, 19.5], [30.6, 35.9], [38.4, 49.4], [51.0, 54.1]];
+const timeline = (s) => { for (const [a, b] of CUTS) { if (s < b - a) return a + s; s -= b - a; } return CUTS[CUTS.length - 1][1]; };
+KEYS.sort((a, b) => a[0] - b[0]); FOEKEYS.sort((a, b) => a[0] - b[0]); HITS.sort((a, b) => a.t - b.t); HITS.splice(0, HITS.length, ...HITS.filter((h) => CUTS.some(([a, b]) => h.t >= a && h.t < b)));
 const BALLS = [9.2, 11.1].map((t) => [t + 0.84, t + 1.28]);
 const MINE = HITS.filter((h) => h.by === 'A'), total = MINE.filter((h) => h.d < 50).reduce((s, h) => s + h.d, 0), DMG = 88 / total;
 const hp = (t) => t >= KO ? 0 : Math.max(0, 100 - DMG * MINE.reduce((s, h) => s + (h.t <= t && h.d < 50 ? h.d : 0), 0));
@@ -322,12 +325,12 @@ function bar(x, w, f, flip, trail) {
   const put = (v, col) => { ctx.fillStyle = col; ctx.fillRect(flip ? x : x + w * (1 - v), 38, w * v, 26); }; put(trail, '#f4f0e0');
   const g = ctx.createLinearGradient(0, 38, 0, 64); g.addColorStop(0, f > 0.3 ? '#ffe66d' : '#ff8a5c'); g.addColorStop(1, f > 0.3 ? '#f2a020' : '#d63030'); put(f, g);
 }
-function overlay(t) {
+function overlay(t, s) {
   if (t > 3.0 && t < 50.2) {
     bar(60, 500, hpA(t) / 100, false, Math.max(hpA(t), hpA(t - 0.5)) / 100); bar(720, 500, hp(t) / 100, true, Math.max(hp(t), hp(t - 0.5)) / 100);
     text(HERO, 62, 88, 24, '#fff', { al: 'left' }); text(FOE, 1218, 88, 24, '#fff', { al: 'right' });
     ctx.fillStyle = '#160b22'; ctx.fillRect(598, 24, 84, 56);
-    text(String(Math.max(0, 99 - Math.floor(Math.max(0, t - 4.2)))), 640, 52, 44, '#ffe66d');
+    text(String(Math.max(0, 99 - Math.floor(Math.max(0, s - 1.2)))), 640, 52, 44, '#ffe66d');
     const meter = Math.min(1, t < 40 ? Math.max(0, t - 5) / 32 : 0); ctx.fillStyle = '#160b22'; ctx.fillRect(56, 662, 308, 22); ctx.fillStyle = meter >= 1 && Math.floor(t * 8) % 2 ? '#ffffff' : '#39a0ff'; ctx.fillRect(60, 666, 300 * meter, 14); text('氣', 40, 672, 22, '#8fd0ff');
   }
   const pop = (a, d) => t >= a && t < a + d ? Math.min(1, (t - a) / 0.12) : 0;
@@ -336,7 +339,7 @@ function overlay(t) {
   for (const [a, name, d] of CALLS) if ((k = pop(a, d))) { ctx.globalAlpha = Math.min(1, (a + d - t) / 0.2); text(name, 800 - 260 * (1 - k), 660, name.length > 5 ? 60 : 54, '#fff', { it: 1, st: '#a01f3a' }); ctx.globalAlpha = 1; }
   if (t > KO + 1.5 && t < KO + 3.6) { const u = Math.min(1, (t - KO - 1.5) / 0.15); text('K.O.', 800, 200, 190 * (1.8 - 0.8 * u), '#ff4a3c', { it: 1, st: '#fff3d0' }); }
   if (t > 51.2 && t < 55.2) text(`${HERO} WINS`, 640, 600, 92, '#ffe66d', { it: 1 });
-  if (t > 58.6) { ctx.fillStyle = `rgba(8,4,16,${Math.min(1, (t - 58.9) / 1) * 0.9})`; if (t > 58.9) ctx.fillRect(0, 0, W, H); }
+  if (s > SECONDS - 0.5) { ctx.fillStyle = `rgba(8,4,16,${(s - SECONDS + 0.5) * 1.8})`; ctx.fillRect(0, 0, W, H); }
 }
 function ink(t) {                                               // 氣勢線：超必殺的停格、收尾的閃光
   if (t > FREEZE[0] - 0.4 && t < 40.3) { const r = rnd(Math.floor(t * 15)); ctx.fillStyle = 'rgba(190,225,255,0.5)'; for (let i = 0; i < 70; i++) { const a = r() * 6.283, d = 400 + 140 * r(), w = 0.004 + 0.012 * r(); ctx.beginPath(); ctx.moveTo(640 + Math.cos(a) * d, 360 + Math.sin(a) * d); ctx.lineTo(640 + Math.cos(a - w) * 900, 360 + Math.sin(a - w) * 900); ctx.lineTo(640 + Math.cos(a + w) * 900, 360 + Math.sin(a + w) * 900); ctx.fill(); } }
@@ -346,15 +349,15 @@ const koWarp = (t) => t > SLOW[0] && t < SLOW[1] ? SLOW[0] + (t - SLOW[0]) * 0.4
 const STOPS = [[5.95, .06, .2], [6.65, .08, .3], [7.25, .16, .5], [12.38, .12, .4], [15.4, .1, .28], [15.85, .06, .18], [16.2, .1, .28], [17.1, .18, .6], [18.75, .1, .3], [24.84, .14, .4], [31.3, .1, .3], [31.7, .13, .4], [33.65, .08, .25], [35.1, .18, .5], [42.08, .1, .26], [43.72, .1, .3], [44.1, .12, .4], [44.8, .16, .5]];      // 打中停一下：[秒, 停多久, 到這時趕上]
 const warp = (t) => { for (const [a, d, e] of STOPS) if (t > a && t < a + e) { const u = t - a, k = 0.12; return u < d ? a + u * k : a + d * k + (u - d) * (e - d * k) / (e - d); } return koWarp(t); };
 const SHUTTER = 1 / 100, quick = (t) => (t > 22.7 && t < 25.1) || HITS.some((h) => t > h.t - 0.14 && t < h.t + 0.16);      // 有人出招的時候：一格疊八個很近的時刻，是模糊不是殘影
-function draw(t) {
-  const n = quick(t) ? 8 : 1; let shake = 0;
+function draw(screen) {
+  const t = timeline(screen), n = quick(t) ? 8 : 1; let shake = 0;
   for (let i = 0; i < n; i++) {
     const s = warp(t - (i / n) * SHUTTER); fight(s); shake = effects(s);
     for (const [k, l] of lanterns.entries()) l.rotation.z = 0.06 * Math.sin(t * 1.4 + k);
     if (i === 0) cameraAt(t, shake);
     composer.render(); ctx.globalAlpha = 1 / (i + 1); ctx.drawImage(renderer.domElement, 0, 0); ctx.globalAlpha = 1;
   }
-  ink(t); overlay(t);
+  ink(t); overlay(t, screen);
 }
 
 // ---------------------------------------------------------------- 播放和錄影（同 athlete.js）
