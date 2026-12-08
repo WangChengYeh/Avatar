@@ -99,6 +99,7 @@ def armpits(D, G, names, at):
     return changed
 
 
+NECK, UP = (0.11, 0.17), (-0.01, 0.02)      # metres from the neck's joint (none above it, or the chin would follow the neck): the neckline, smoothed once more
 COLLAR = 0.03, 0.10                # metres from the middle of the body over which the upper arms take hold of the skin of the chest
 
 
@@ -157,13 +158,18 @@ def smooth(gl, bin_):
     dist = np.min([np.linalg.norm(G - c, axis=1) for c in at_joint], axis=0)
     m = 1 - np.clip((dist - FULL) / (NONE - FULL), 0, 1)
     deg = np.maximum(np.bincount(e[:, 0], minlength=n), 1).astype(float)
-    for _ in range(ROUNDS):
-        S = np.zeros_like(D); np.add.at(S, e[:, 0], D[e[:, 1]]); S /= deg[:, None]
-        D += (STEP * m)[:, None] * (S - D)
+    def mean(m):
+        for _ in range(ROUNDS):
+            S = np.zeros_like(D); np.add.at(S, e[:, 0], D[e[:, 1]]); S /= deg[:, None]
+            D[:] += (STEP * m)[:, None] * (S - D)
+    mean(m)
     names = [gl['nodes'][i].get('name') for i in skin['joints']]
     at_ = {x: world[i][:3, 3] for x, i in zip(names, skin['joints'])}
     bent = upper_arms(D, G, names, at_); bent |= armpits(D, G, names, at_); bent |= elbows(D, G, names, at_)
     bent |= collar(D, G, names, at_)
+    if 'Neck' in at_:
+        r = G - at_['Neck']; down = 1 - np.clip((r[:, 1] - UP[0]) / (UP[1] - UP[0]), 0, 1)
+        near = down * (1 - np.clip((np.linalg.norm(r, axis=1) - NECK[0]) / (NECK[1] - NECK[0]), 0, 1)); mean(near); bent |= near > 0
     top, w4 = four(D[inv])
     top[w4 == 0] = 0                                                   # glTF: a joint with no weight is joint 0
     touched = (m > 0)[inv] | bent[inv]
