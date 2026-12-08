@@ -7,9 +7,8 @@ back photo are the definition of what the figure wears; put them on a body of th
 angle to be drawn.
 
 The body: the MakeHuman template (data/mh_template.npz: the T-posed base mesh as mh_prep.py leaves it for one
-figure, CC0), fitted by steps/mh_fit.py to a hull carved from the outlines of the level photos that are drawn and
-measured. A hull from three outlines is a box seen from 45 deg (its outline 23-28 % off the photo's); the template
-knows a body is round (10-14 % off with three photos, 4-5 % with all eight; perfect photos, 2026-11-29).
+figure, CC0), fitted by steps/mh_fit.py to the outlines of the level photos that are
+drawn and measured.
 It is the template of stage 3 (same base mesh, same mh_fit.py); the copy in data/ was posed for one figure (luna) by
 mh_prep.py, where stage 3 poses it for each figure in Blender: with its own copy a figure gets 8.5-11.4 %, with
 this one 9.6-13.8 %.
@@ -36,7 +35,6 @@ import part_compare as pc         # noqa: E402
 
 TEMPLATE = os.path.join(HERE, 'data', 'mh_template.npz')
 SIZE = 1024                      # the size the pixel constants below are given at; the work is done at the photos' own size
-VOXEL = 0.006                    # m: the hull the template is fitted to
 FACING = 0.35                    # cos: a surface the source photo sees more obliquely than this is not carried over
 SOURCES = (0, 180)               # the photos that define what the figure wears
 FILL = (90, 270)                 # the side photos: what she wears where neither of those sees her (her flanks)
@@ -130,26 +128,6 @@ def head_solid(front, side, L, side_angle=90):
     a = np.arange(RING); F.append(np.c_[np.full(RING, top), a, np.roll(a, -1)])
     a = (n - 1) * RING + np.arange(RING); F.append(np.c_[np.full(RING, bottom), np.roll(a, -1), a])
     return V.astype(np.float64), np.vstack(F).astype(np.int64)
-
-
-def carve(masks, L):
-    """the hull of level outlines {angle: mask}: (vertices, faces) of its surface, feet on y = 0"""
-    from scipy.ndimage import gaussian_filter
-    from skimage import measure
-    h = (L['floor'] - L['top']) / L['s']
-    gx = np.arange(-0.60 * h, 0.60 * h, VOXEL); gy = np.arange(-0.01, 1.06 * h, VOXEL); gz = np.arange(-0.24 * h, 0.24 * h, VOXEL)
-    G = np.meshgrid(gx, gy, gz, indexing='ij'); P = np.c_[G[0].ravel(), G[1].ravel(), G[2].ravel()].astype(np.float32)
-    occ = np.ones(len(P), bool)
-    for a, m in masks.items():
-        H, W = m.shape
-        col, row = camera.project(P, spec_camera(a, 0.0, L)); c, r = np.round(col).astype(int), np.round(row).astype(int)
-        ok = (c >= 0) & (c < W) & (r >= 0) & (r < H)
-        v = np.zeros(len(P), bool); v[ok] = m[r[ok], c[ok]]; occ &= v
-    vol = gaussian_filter(occ.reshape(len(gx), len(gy), len(gz)).astype(np.float32), 1.0)
-    if vol.max() < 0.5:
-        raise ValueError('the outlines carve nothing: are the photos level views of one figure?')
-    v, f, _, _ = measure.marching_cubes(vol, 0.5)
-    return v * VOXEL + [gx[0], gy[0], gz[0]], f[:, ::-1]
 
 
 def template_faces(d):
@@ -581,7 +559,7 @@ def arms_onto(V, body, arms):
 def fit(masks, L, cache=None):
     """the template fitted to the level outlines {angle: mask}: (vertices (N, 3) in the pipeline's frame, faces).
     cache: a folder; the same outlines are fitted once"""
-    import trimesh
+    import model33
     if len(masks) < MIN_SIDE or not {0, 180} & set(masks) or not {90, 270} & set(masks):
         raise ValueError('a shape needs the front or back outline and a side outline')
     key = hashlib.sha1(b''.join(np.packbits(m).tobytes() + bytes([a // 45]) for a, m in sorted(masks.items()))
@@ -593,8 +571,8 @@ def fit(masks, L, cache=None):
         return np.load(path), F
     tmp = tempfile.mkdtemp(prefix='shape_guide_')
     try:
-        v, f = carve(masks, L)
-        trimesh.Trimesh(v, f, process=True).export(os.path.join(tmp, 'body33s.ply'))
+        p = d['posed']; scale, shift = model33.placed(model33.bl2gl(p), d['body'], None, (L['floor'] - L['top']) / L['s'])
+        json.dump(dict(scale=scale, shift=shift), open(os.path.join(tmp, 'model33.json'), 'w'))
         shutil.copy(TEMPLATE, os.path.join(tmp, 'mh_prep.npz'))
         cams = {}
         for a, m in masks.items():
