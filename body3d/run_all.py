@@ -41,7 +41,7 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
 """
 import argparse, json, os, shutil, subprocess, sys, time
 
-__version__ = '2.67.11'
+__version__ = '2.67.12'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUTOFIX_ROUNDS = 3                 # photo-stage fix-and-check rounds (autofix.py)
 STEPS_DIR = os.path.join(HERE, 'steps')
@@ -189,7 +189,7 @@ STEP_SCRIPTS = {
     'face3d': ['steps/face33.py'], 'uv': ['steps/mh33.py'],
     'bake': ['check_turnaround.py', 'steps/bake33.py', 'steps/facealign.py', 'steps/facematch.py'],
     'export': ['steps/mh_export.py', 'steps/bl_client_render.py', 'steps/skin_smooth.py'],
-    'unlit': ['steps/glb_unlit.py', 'steps/glb_lit.py'],
+    'unlit': ['steps/glb_unlit.py', 'steps/glb_lit.py', 'steps/lashes.py'],
     'verify': ['verify_glb.py'], 'fit': ['fit_report.py'],
 }
 # a run can be taken up again at these steps and give what a run from the start gives. Measured (luna, MakeHuman
@@ -727,7 +727,7 @@ def main(argv=None):
         'uv': lambda: run([py, S('mh33.py'), work, need_blender()[0], img], work, log),
         'bake': step_bake,
         'export': step_export,
-        'unlit': lambda: (run([py, S('glb_unlit.py'), lit, unlit], work, log), run([py, S('glb_lit.py'), unlit, lit], work, log)),
+        'unlit': lambda: (run([py, S('glb_unlit.py'), lit, unlit], work, log), run([py, S('glb_lit.py'), unlit, lit], work, log), run([py, S('lashes.py'), work, unlit, lit], work, log)),
         'verify': step_verify,
         'fit': step_fit,
     }

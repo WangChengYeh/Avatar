@@ -97,7 +97,7 @@ def carried(P, V0, V1):
     return P + ((V1 - V0)[i] * w[..., None]).sum(1) * np.clip(1 - (d[:, :1] - 0.01) / 0.03, 0, 1)
 
 
-EYE_BACK, MOUTH_BACK = 0.008, 0.008    # m: how much further back the outer corners of the eyes and of the mouth go
+EYE_BACK, MOUTH_BACK = 0.008, 0.011    # m: how much further back the outer corners of the eyes and of the mouth go
 
 
 def corners_back(V, px, ear_z):
@@ -116,3 +116,31 @@ def corners_back(V, px, ear_z):
         mx, my = at(pick(61, 291)); dy = V[:, 1] - my
         X[:, 2] -= MOUTH_BACK * ahead * np.exp(-0.5 * (dy / 0.011) ** 2) * s(0.35 * mx, 1.05 * mx, x) * (1 - s(mx + 0.004, mx + 0.028, x))
     return X
+
+
+JAW = 0.006             # m: the underside of the jaw moves up or down by this much at most
+
+
+def jaw_seen(V, cams, masks, cut, ear_z, px):
+    """the underside of the jaw, from the chin to the neck, at the height the two side close-ups show it (their mean). It
+    belongs to the face, which fit() leaves alone, and the voxels made it flat, 2-4 mm too low (ChatGPT avatar_001)"""
+    xm, chin, lip = float(px[[1, 4, 168], 0].mean()), float(px[152, 1]), float(px[17, 1]); s = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1)
+    zs = np.arange(ear_z + 0.010, V[np.abs(V[:, 1] - chin - 0.008) < 0.004, 2].max() - 0.006, 0.002); seen = []
+    for k in ('head_090deg', 'head_270deg'):
+        if k not in cams or k not in masks:
+            return V
+        c, m = cams[k], masks[k]; p = np.radians(c['phi']); top = int(round(c['cv'] - lip * c['s'])); y = np.full(len(zs), np.nan)
+        for i, z in enumerate(zs):
+            col = int(round(c['cu'] + c['s'] * (xm * np.cos(p) - z * np.sin(p))))
+            if 0 <= col < m.shape[1] and 0 < top < m.shape[0] and m[top, col]:
+                out = np.flatnonzero(m[top:, col] == 0)
+                y[i] = (c['cv'] - top - out[0]) / c['s'] if len(out) else np.nan
+        seen.append(y)
+    P = V[(np.abs(V[:, 0] - xm) < 0.012) & (V[:, 1] < lip) & (V[:, 1] > cut + 0.004)]
+    low = np.array([P[np.abs(P[:, 2] - z) < 0.003, 1].min(initial=9) for z in zs]); d = np.mean(seen, 0) - low
+    ok = np.isfinite(d) & (np.abs(d) < 0.012) & (low < 9) & (np.mean(seen, 0) > cut + 0.008)
+    if ok.sum() < 8:
+        return V
+    d = np.clip(ndi.gaussian_filter1d(np.interp(zs, zs[ok], d[ok]), 2), -JAW, JAW)
+    w = s(chin + 0.016, chin + 0.002, V[:, 1]) * s(cut + 0.004, cut + 0.012, V[:, 1]) * s(zs[ok][0] - 0.012, zs[ok][0], V[:, 2]) * s(0.060, 0.040, np.abs(V[:, 0] - xm))
+    return V + np.c_[np.zeros(len(V)), np.interp(V[:, 2], zs, d) * w, np.zeros(len(V))]

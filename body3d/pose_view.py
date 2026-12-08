@@ -92,7 +92,7 @@ SIDES = (('上面', (0, 1, 0)), ('下面', (0, -1, 0)), ('前面', (0, 0, 1)), (
 
 def lowered(path, down=ARM_DOWN):
     """(vertices of the result with both arms down, vertices at rest), in the order of the file's skinned primitives"""
-    gl, bin_ = vg.load_glb(path); nodes = gl['nodes']; skin = gl['skins'][0]; joints = skin['joints']
+    gl, bin_ = vg.load_solid(path); nodes = gl['nodes']; skin = gl['skins'][0]; joints = skin['joints']
     idx = {nodes[i].get('name'): i for i in joints}
     ibm = vg.accessor(gl, bin_, skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
     W, parent = vg.world_matrices(gl); local = {i: vg.trs_matrix(nd) for i, nd in enumerate(nodes)}
@@ -119,7 +119,7 @@ def lowered(path, down=ARM_DOWN):
 
 
 def _rig(path):
-    gl, bin_ = vg.load_glb(path); nodes = gl['nodes']; skin = gl['skins'][0]; joints = skin['joints']
+    gl, bin_ = vg.load_solid(path); nodes = gl['nodes']; skin = gl['skins'][0]; joints = skin['joints']
     ibm = vg.accessor(gl, bin_, skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
     W, _ = vg.world_matrices(gl); local = {i: vg.trs_matrix(nd) for i, nd in enumerate(nodes)}
     pos, J, Wt = [], [], []
@@ -259,7 +259,7 @@ def thickness(path, down=65):
     """the upper arms with the arms down, against the T-pose: [{'arm', 'level', 'lost', 'line'}]. A skin that lies between
     the chest's turn and the arm's is pulled in (2.66.146)"""
     import trimesh
-    rig = _rig(path); gl, bin_ = vg.load_glb(path); F, o = [], 0
+    rig = _rig(path); gl, bin_ = vg.load_solid(path); F, o = [], 0
     for nd in gl['nodes']:
         if 'mesh' in nd and 'skin' in nd:
             for p in gl['meshes'][nd['mesh']]['primitives']:

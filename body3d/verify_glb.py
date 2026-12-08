@@ -70,6 +70,15 @@ def load_glb(path):
     return gl, bin_
 
 
+def load_solid(path):
+    """load_glb without its see-through parts (the eyelashes, steps/lashes.py): a check that draws the model with no
+    see-through would draw them as solid black cards"""
+    gl, bin_ = load_glb(path); mats = gl.get('materials', [])
+    for m in gl.get('meshes', []):
+        m['primitives'] = [p for p in m['primitives'] if p.get('material') is None or mats[p['material']].get('alphaMode', 'OPAQUE') == 'OPAQUE']
+    return gl, bin_
+
+
 def accessor(gl, bin_, idx):
     a = gl['accessors'][idx]
     bv = gl['bufferViews'][a['bufferView']]
@@ -345,7 +354,7 @@ def verify(path, expect_unlit=False, height=1.65, validator=True, render_dir=Non
         texs = {}
         for k, m in enumerate(mats):
             bct = m.get('pbrMetallicRoughness', {}).get('baseColorTexture')
-            if bct is not None:
+            if bct is not None and m.get('alphaMode', 'OPAQUE') == 'OPAQUE':        # see-through eyelashes are no stripe on the skin
                 img = gl['images'][gl['textures'][bct['index']]['source']]
                 bv = gl['bufferViews'][img['bufferView']]
                 texs[k] = cv2.imdecode(np.frombuffer(bin_, np.uint8, bv['byteLength'], bv.get('byteOffset', 0)), cv2.IMREAD_COLOR)
