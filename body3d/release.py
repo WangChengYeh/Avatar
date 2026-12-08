@@ -197,12 +197,16 @@ def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900)
         shutil.rmtree(work, ignore_errors=True)
 
 
-def readme(pre, who, release, out, res, files, missing, below, notes=None):
+REPO = 'https://github.com/WangChengYeh/Avatar'
+
+
+def readme(pre, who, release, out, res, files, missing, below, notes=None, tag=None):
     g = json.load(open(os.path.join(out, 'gates.json'))); code = g.get('code') or {}
     gates = '、'.join(f'{k} {v["FAIL"]} FAIL' for k, v in g['gates'].items())
     bar = release_score.bar_of(release)
     lines = [f'# Release {release}：{who}', '',
              f'- 程式：body3d {code.get("body3d", "?")}（commit {str(code.get("commit") or "?")[:7]}），檢查係數 {g.get("ease", "?")}。',
+             *([f'- GitHub 標籤：**`{tag[0]}`**（{REPO}/tree/{tag[0]}，commit `{tag[1]}`）。這一份就是用這個標籤的程式做的。'] if tag else []),
              f'- 四道關卡：{gates}。可交付：{"是" if g.get("deliverable") else "否"}。',
              f'- 品質：**{res["total"]:.0f} 分**' + ('' if bar is None else f'，這一號的門檻 {bar} 分：{"達到" if not below else "**沒有達到**"}') + f'。細項在 `{pre}QUALITY.md`。',
              f'- 破圖（九個瑜伽姿勢）：{ {"none": "沒有", "torn": "有", "unknown": "不知道"}[res["tear"][0]] }（{res["tear"][1]}）。', '',
@@ -242,7 +246,28 @@ def review_gaps(path, release=None):
     return ([f'1.0 檢查表少了 {"、".join(lost)}'] if lost else []) + [f'少了「{part}」那一段' for part in REVIEW_PARTS if f'## {part}' not in text] + (['太短，不到 200 個字'] if len(text) < 200 else [])
 
 
-def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print, review=None):
+def tag_name(agent, avatar, release):
+    return f'{agent}-{avatar}-release-{release}'
+
+
+def tag_of(out, agent, avatar, release, push=False, git=None):
+    """(the tag of this release, the commit that made it). The person, 2026-12-08: the tag says which program made which
+    release, and it stands in the release. The tag points at the commit of gates.json; an output of uncommitted code has
+    none to point at, and a tag that already points at another commit is not moved. push: make it and push it"""
+    git = git or (lambda *a: subprocess.run(['git', '-C', os.path.dirname(os.path.abspath(__file__)), *a], capture_output=True, text=True, check=True).stdout.strip())
+    code = json.load(open(os.path.join(out, 'gates.json'), encoding='utf-8')).get('code') or {}; commit, name = code.get('commit'), tag_name(agent, avatar, release)
+    if not commit or code.get('dirty'):
+        raise RuntimeError('成品不是用提交過的程式做的（gates.json 的 code），沒有版本可以標；從乾淨的 checkout 重跑')
+    if push:
+        there = git('ls-remote', 'origin', f'refs/tags/{name}', f'refs/tags/{name}^{{}}').split()
+        if there and commit not in there:
+            raise RuntimeError(f'標籤 {name} 已經在別的版本上')
+        if not there:
+            git('tag', '-f', name, commit); git('push', 'origin', f'refs/tags/{name}')
+    return name, commit
+
+
+def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print, review=None, tag=None):
     """put the release together; returns (folder, files, missing, reaches its bar)"""
     pre = prefix(agent, avatar, release); dest = os.path.join(to, f'Release {release}'); os.makedirs(dest, exist_ok=True)
     who = f'{agent[:1].upper() + agent[1:]} {avatar}' if agent != 'chatgpt' else f'ChatGPT {avatar}'
@@ -281,7 +306,7 @@ def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print,
         missing.append(('REVIEW.md', 'Claude 的評價：' + '、'.join(review_gaps(review, release))))
     open(os.path.join(dest, pre + 'QUALITY.md'), 'w', encoding='utf-8').write(release_score.page(res, release=str(release), who=who)); files.append('QUALITY.md')
     files.append('README.md')
-    open(os.path.join(dest, pre + 'README.md'), 'w', encoding='utf-8').write(readme(pre, who, release, out, res, files, missing, below, notes))
+    open(os.path.join(dest, pre + 'README.md'), 'w', encoding='utf-8').write(readme(pre, who, release, out, res, files, missing, below, notes, tag))
     return dest, files, missing, not below
 
 
@@ -291,8 +316,10 @@ def main(argv=None):
     ap.add_argument('--seen', help='看出來的分數（release_score.py 的 seen.json）'); ap.add_argument('--to', default='.')
     ap.add_argument('--no-demos', action='store_true', help='不錄三支 demo 影片'); ap.add_argument('--below-bar', action='store_true', help='沒有達到門檻也照發（結束碼 0）')
     ap.add_argument('--review', help='Claude 對這一份的評價（Markdown；要有「一句話」「好的地方」「毛病」「決定」四段，見 docs/Release-Quality.md）')
+    ap.add_argument('--tag', action='store_true', help='在做出這一份的 commit 標 GitHub 標籤（<執行者>-<avatar>-release-<N>）並推上去，寫進 README（正式發的都要）')
     a = ap.parse_args(argv)
-    dest, files, missing, reached = build(a.out, a.agent, a.avatar, a.release, a.seen, a.to, not a.no_demos, review=a.review)
+    tag = tag_of(a.out, a.agent, a.avatar, a.release, push=True) if a.tag else None
+    dest, files, missing, reached = build(a.out, a.agent, a.avatar, a.release, a.seen, a.to, not a.no_demos, review=a.review, tag=tag)
     print(f'{dest}：{len(files)} 個檔')
     for f in files:
         print('  ' + prefix(a.agent, a.avatar, a.release) + f)
