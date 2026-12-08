@@ -58,6 +58,56 @@ def dense(P):
     return np.concatenate([np.linspace(a, b, max(2, int(np.hypot(*(b - a)) * 2))) for a, b in zip(P[:-1], P[1:])])
 
 
+def side_eye(im, mask, d, hollow, s):
+    """the edge of the eye in a side close-up, px, read the same way on the photo and on the model; None when there is none. MediaPipe
+    finds no face in a profile, but the eye is what is dark (iris, lash line) or grey (its white) among the skin. The lashes
+    and the fold of the lid are thin and are dropped. hollow: the eye hollow of the outline (face_points.named)"""
+    k = 4 / (s / 1000) * 2                                      # 8 px a mm
+    mm = s / 1000; x0 = hollow[0] - d * 48 * mm if d > 0 else hollow[0] - 2 * mm; w, h = 50 * mm, 34 * mm; y0 = hollow[1] - 12 * mm
+    M = np.float32([[k, 0, -x0 * k], [0, k, -y0 * k]]); size = (int(w * k), int(h * k))
+    c = cv2.warpAffine(im, M, size, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255)); inside = cv2.warpAffine(mask.astype(np.uint8) * 255, M, size) > 127
+    inside = cv2.erode(inside.astype(np.uint8), np.ones((13, 13))) > 0; lab = cv2.cvtColor(c, cv2.COLOR_BGR2LAB).astype(float); chroma = np.hypot(lab[..., 1] - 128, lab[..., 2] - 128)
+    if inside.sum() < 100: return None
+    skin, hue = np.median(lab[..., 0][inside]), np.median(chroma[inside]); eye = (((lab[..., 0] < .64 * skin) | ((chroma < .52 * hue) & (lab[..., 0] < .97 * skin))) & inside).astype(np.uint8)
+    disc = lambda p: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (p, p))
+    eye = cv2.morphologyEx(cv2.morphologyEx(eye, cv2.MORPH_CLOSE, disc(9)), cv2.MORPH_OPEN, disc(9)); n, at, st, mid = cv2.connectedComponentsWithStats(eye)
+    good = [i for i in range(1, n) if st[i, 4] > 8 * 64 and st[i, 1] + st[i, 3] > 14 * 8 and mid[i][1] > 9 * 8]      # at least 8 mm², not the eyebrow above it
+    if not good: return None
+    big = (at == max(good, key=lambda i: st[i, 4])).astype(np.uint8); tall = np.flatnonzero(big.sum(0) >= 28)                # the lashes ahead of the eye: under 3.5 mm tall
+    if len(tall) and d > 0: big[:, tall[-1] + 1:] = 0
+    elif len(tall): big[:, :tall[0]] = 0
+    P = cv2.convexHull(max(cv2.findContours(big, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=len))[:, 0]
+    return P / k + [x0, y0]
+
+
+def side_mouth(im, mask, d, named, s):
+    """the edge of the lips in a side close-up, px: what is red or (the teeth) grey beside the outline from under the nose to the hollow
+    under the lip; None when there is none"""
+    if not {'under-nose', 'lip-chin-hollow'} <= set(named): return None
+    mm = s / 1000; k = 8 / mm; a, b = named['under-nose'], named['lip-chin-hollow']; front = max(d * a[0], d * b[0]) * d; x0 = front - d * 34 * mm if d > 0 else front - 6 * mm
+    y0 = a[1]; size = (int(40 * mm * k), int((b[1] - a[1]) * k)); M = np.float32([[k, 0, -x0 * k], [0, k, -y0 * k]])
+    if size[1] < 40: return None
+    c = cv2.warpAffine(im, M, size, flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255)); inside = cv2.warpAffine(mask.astype(np.uint8) * 255, M, size) > 127
+    lab = cv2.cvtColor(c, cv2.COLOR_BGR2LAB).astype(float); red = lab[..., 1] - 128; yellow = lab[..., 2] - 128
+    if inside.sum() < 100: return None
+    sr, sy = np.median(red[inside]), np.median(yellow[inside]); lip = (((red - sr > 7) | (np.hypot(red, yellow) < .5 * np.hypot(sr, sy)) | (lab[..., 0] < .5 * np.median(lab[..., 0][inside]))) & (cv2.erode(inside.astype(np.uint8), np.ones((5, 5))) > 0)).astype(np.uint8)
+    disc = lambda p: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (p, p)); lip = cv2.morphologyEx(cv2.morphologyEx(lip, cv2.MORPH_CLOSE, disc(13)), cv2.MORPH_OPEN, disc(11))
+    n, at, st, _ = cv2.connectedComponentsWithStats(lip)
+    if n < 2 or st[1:, 4].max() < 25 * 64: return None
+    both = np.isin(at, [i for i in range(1, n) if st[i, 4] > 6 * 64])                     # the teeth part the two lips: every piece over 6 mm²
+    return cv2.convexHull(np.argwhere(both)[:, ::-1].astype(np.int32))[:, 0] / k + [x0, y0]
+
+
+def frames(view):
+    """[(photo's frame, model's frame)] of the eyes and the mouth, px; one that is not found is None"""
+    if view['side']:
+        both = ((view['photo'], view['mask']), (view['model'], view['model_mask'])); N = view['named']
+        return [tuple(side_eye(i, m, view['d'], n['eye-hollow'], view['s']) if 'eye-hollow' in n else None for (i, m), n in zip(both, N)),
+                tuple(side_mouth(i, m, view['d'], n, view['s']) for (i, m), n in zip(both, N))]
+    import headfuse, face_marks
+    return [tuple(None if L is None else L[ring] for L in view['lm']) for ring in (*face_marks.EYES, headfuse.LIPS)]
+
+
 def gap(line, P):
     """from each of P to the nearest of the line"""
     from scipy.spatial import cKDTree
@@ -136,7 +186,7 @@ def read(run, photos):
         elif ll[0] is not None:
             xs = np.r_[ll[0][:, 0], E[0][:, 0] if E[0] is not None else ll[0][:1, 0]]; cx = float(xs.min() + xs.max()) / 2
         else: cx = middle
-        yield dict(angle=a, side=side, d=d, s=c['s'], photo=im, model=drawn, mask=pic, edge=E, named=N, lm=ll, cuts=[row(y) for y in cuts], heights=[row(up(*i)) for _, i in EDGE],
+        yield dict(angle=a, side=side, d=d, s=c['s'], photo=im, model=drawn, mask=pic, model_mask=dm, edge=E, named=N, lm=ll, cuts=[row(y) for y in cuts], heights=[row(up(*i)) for _, i in EDGE],
                    centre=(cx, (row(brow + .05) + row(chin - .035)) / 2))
 
 
@@ -157,6 +207,9 @@ def title(text, w, px=28, colour=INK):
 
 def points_tile(view, rows):
     A, to = window(view, view['photo']); B, _ = window(view, view['model'])
+    draw = lambda im, P, colour, wide: P is not None and cv2.polylines(im, [np.array([to(v) for v in P])], True, colour, wide, cv2.LINE_AA)
+    for p, q in frames(view):
+        draw(A, p, GREEN, 2); draw(B, p, (0, 200, 0), 2); draw(B, q, RED, 2)
     for i, (_, p, q, mm) in enumerate(rows, 1):
         cv2.circle(A, to(p), 5, GREEN, -1, cv2.LINE_AA); number(A, to(p), str(i), INK)
         c = shade(mm); cv2.line(B, to(p), to(q), c, 2, cv2.LINE_AA); cv2.circle(B, to(p), 6, (0, 200, 0), 2, cv2.LINE_AA); cv2.circle(B, to(q), 5, c, -1, cv2.LINE_AA)
@@ -180,6 +233,9 @@ def outline_tile(view, lines):
             i = int(np.searchsorted(step, at)); x, y = to(q[i]); out = 1 if q[i, 0] > view['centre'][0] else -1
             if not (0 < x < im.shape[1] and 14 < y < im.shape[0]): continue
             cv2.line(im, (x, y), (x + out * 14, y), shade(mm[i]), 1, cv2.LINE_AA); number(im, (max(-6, x + (10 if out > 0 else -76)), y + 12), f'{mm[i]:+.1f}', shade(mm[i]))
+    for pair in frames(view):
+        for x, c, t in zip(pair, (GREEN, RED), (4, 2)):
+            if x is not None: cv2.polylines(im, [np.array([to(v) for v in x])], True, c, t, cv2.LINE_AA)
     w = im.shape[1]; every = np.abs(np.concatenate([x[2] for x in lines])) if lines else np.zeros(1); got = {k: float(np.mean(v)) for k, v in parts.items() if v}
     return np.vstack([title(f'{VIEWS[view["angle"]]}  平均 {every.mean():.1f}，最多 {every.max():.1f} mm', w), im, title('　'.join(f'{k} {v:.1f}' for k, v in got.items()), w, 24)]), got
 
