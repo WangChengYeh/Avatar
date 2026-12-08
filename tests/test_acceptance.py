@@ -52,3 +52,10 @@ def test_every_row_says_what_it_accepts():
     rows = {c[3] for c in acceptance.CHECKS}; assert set(acceptance.RANGES) <= rows                        # no range is left without its row
     for w in rows: assert not any('{' in t for t in acceptance.accepted(w))
     assert acceptance.accepted('衣服的邊：水平 8 個角度') == ['≤ 8 mm', '> 12 mm']
+
+
+def test_the_face_is_held_to_5_mm_point_by_point():
+    assert (acceptance.NEAR, acceptance.OFF) == (face_sheet.NEAR, face_sheet.OFF)
+    got = acceptance.face({45: dict(points=[['左嘴角', 9.2], ['鼻尖', None], ['左眼尾', 1.5], ['下巴', 4.4]], outline={'額頭': 7.1, '嘴': 1.0}), 90: dict(points=[], outline={})})
+    assert [lv for lv, _ in got] == ['FAIL', 'WARN', 'PASS', 'WARN', 'FAIL', 'PASS', 'FAIL'] and got[0][1] == '045° 左嘴角：9.2 mm' and '沒有量' in got[-1][1]
+    assert acceptance.FACE_POINTS == len(face_sheet.MARKS) * 3 + len(face_sheet.EDGE) * 2 + len(face_sheet.PROFILE) * 2

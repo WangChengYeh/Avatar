@@ -271,12 +271,21 @@ def save(out, im):
     if not cv2.imwrite(out, im, [cv2.IMWRITE_JPEG_QUALITY, 90]): raise SystemExit(f'寫不出 {out}')
 
 
+def measure(run, photos):
+    """what sheets() says, without the pictures"""
+    return {v['angle']: figures(key_points(v), outline_tile(v, outlines(v))[1]) for v in read(run, photos)}
+
+
+def figures(rows, parts):
+    return dict(points=[[n, None if np.isnan(mm) else round(mm, 1)] for n, _, _, mm in rows], outline={k: round(x, 1) for k, x in parts.items()})
+
+
 def sheets(run, photos, points, outline):
     """draw both; {angle: {'points': [[name, mm]], 'outline': {part: mm}}}"""
     pt, ot, said = [], [], {}
     for v in read(run, photos):
         rows = key_points(v); pt.append(points_tile(v, rows)); t, parts = outline_tile(v, outlines(v)); ot.append(t)
-        said[v['angle']] = dict(points=[[n, None if np.isnan(mm) else round(mm, 1)] for n, _, _, mm in rows], outline={k: round(x, 1) for k, x in parts.items()})
+        said[v['angle']] = figures(rows, parts)
     w = pt[0].shape[1]
     save(points, np.vstack([title('關鍵點　左：照片（綠點）　右：成品（綠圈＝照片的位置，實心點＝成品的位置）', w),
                             title(f'綠 ≤ {NEAR:g} mm　橘 {NEAR:g}–{OFF:g} mm　紅 > {OFF:g} mm＝跑掉　灰 ?＝量不準', w)] + pt))
