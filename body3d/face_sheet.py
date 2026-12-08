@@ -14,7 +14,7 @@ import client_report as cr
 import face_points
 
 NEAR, OFF = 3.0, face_points.LIMIT_MM                   # mm: over the first it is worth a look, over the second the point has drifted
-GREEN, AMBER, RED, INK = (0, 150, 0), (0, 130, 235), (0, 0, 215), (40, 40, 40)
+GREEN, AMBER, RED, INK, GREY = (0, 150, 0), (0, 130, 235), (0, 0, 215), (40, 40, 40), (150, 150, 150)
 FACE = {0: '正面', 45: '左前 45°', 315: '右前 315°'}; SIDE = {90: '左側面 90°', 270: '右側面 270°'}; VIEWS = {**FACE, **SIDE}
 # what is compared from the front and the diagonals: MediaPipe's landmarks (left and right are hers)
 MARKS = (('右眉尾', 70), ('右眉頭', 107), ('左眉頭', 336), ('左眉尾', 300), ('右眼尾', 33), ('右上眼皮', 159), ('右下眼皮', 145), ('右眼頭', 133),
@@ -52,6 +52,30 @@ def chin_tip(P, named, d):
     a, b = (np.array(named[k]) for k in ('lip-chin-hollow', 'chin-under')); part = P[(P[:, 1] >= a[1]) & (P[:, 1] <= b[1])]
     if len(part) > 5:
         t = (b - a) / (np.hypot(*(b - a)) + 1e-9); named['chin-tip'] = tuple(float(v) for v in part[np.argmax(((part - a) @ np.array([t[1], -t[0]])) * d)])
+
+
+def same_place(photo, model, p, s, half=11, reach=11):
+    """(where the model shows what the photo shows at p, px, how alike they are, 0-1): the piece of the photo around p looked for on the
+    model, at three sizes of piece, the middle of the three answers. half, reach: mm"""
+    mm = s / 1000; lab = [cv2.GaussianBlur(cv2.cvtColor(x, cv2.COLOR_BGR2LAB), (0, 0), 1.0).astype(np.float32) for x in (photo, model)]; got = []
+    for h in (half * .8, half, half * 1.25):
+        h, g = int(h * mm), int(reach * mm); x, y = np.round(p).astype(int); pad = h + g + 2
+        a, b = (cv2.copyMakeBorder(i, pad, pad, pad, pad, cv2.BORDER_REPLICATE) for i in lab); x, y = x + pad, y + pad
+        if not (pad <= x < a.shape[1] - pad and pad <= y < a.shape[0] - pad): return None, 0.
+        t, w = a[y - h:y + h + 1, x - h:x + h + 1], b[y - h - g:y + h + g + 1, x - h - g:x + h + g + 1]
+        res = sum(cv2.matchTemplate(w[..., c].copy(), t[..., c].copy(), cv2.TM_CCOEFF_NORMED) for c in (0, 1)) / 2
+        _, m, _, at = cv2.minMaxLoc(res); got.append((at[0] - g, at[1] - g, m))
+    got = np.array(got); return np.asarray(p) + np.median(got[:, :2], 0), float(got[:, 2].min() if np.ptp(got[:, :2], 0).max() < 4 * mm else 0)
+
+
+def found(photo, model, p, s):
+    """(same_place of p, is it sure): sure when the pieces look alike and looking from there back on the photo ends where it began. The two
+    sets of MediaPipe's landmarks are no measure at 45 deg: they put the nose of the model 6.9 mm off where the picture itself
+    is 0.5 mm off (the person, 2026-12-09: 「有錯，怎麼位移這麼大」). What is not sure is said, not counted"""
+    q, alike = same_place(photo, model, p, s)
+    if q is None or alike < .62: return p, False
+    back, again = same_place(model, photo, q, s)
+    return q, back is not None and float(np.hypot(*(back - p)) / s * 1000) < 1.5
 
 
 def dense(P):
@@ -115,7 +139,7 @@ def gap(line, P):
 
 
 def shade(mm):
-    return RED if abs(mm) > OFF else AMBER if abs(mm) > NEAR else GREEN
+    return GREY if np.isnan(mm) else RED if abs(mm) > OFF else AMBER if abs(mm) > NEAR else GREEN
 
 
 def key_points(view):
@@ -126,7 +150,8 @@ def key_points(view):
     else:
         names, (p, q) = {}, view['named']
         if a is not None and b is not None:
-            rows = [(n, a[i], b[i], float(np.hypot(*(b[i] - a[i])) / s)) for n, i in MARKS]
+            for n, i in MARKS:
+                q, sure = found(view['photo'], view['model'], a[i], view['s']); rows.append((n, a[i], q if sure else b[i], float(np.hypot(*(q - a[i])) / s) if sure else np.nan))
             P, Q = view['edge']
             if view['angle'] and P is not None and Q is not None:
                 for (n, _), y in zip(EDGE, view['heights']):     # the edge has few turns here: how far apart the two are straight across
@@ -212,11 +237,12 @@ def points_tile(view, rows):
         draw(A, p, GREEN, 2); draw(B, p, (0, 200, 0), 2); draw(B, q, RED, 2)
     for i, (_, p, q, mm) in enumerate(rows, 1):
         cv2.circle(A, to(p), 5, GREEN, -1, cv2.LINE_AA); number(A, to(p), str(i), INK)
+        if np.isnan(mm): number(B, to(p), f'{i}: ?', GREY); continue
         c = shade(mm); cv2.line(B, to(p), to(q), c, 2, cv2.LINE_AA); cv2.circle(B, to(p), 6, (0, 200, 0), 2, cv2.LINE_AA); cv2.circle(B, to(q), 5, c, -1, cv2.LINE_AA)
         number(B, to(q), f'{i}: {mm:.1f}' if mm > NEAR else str(i), c)
-    w = A.shape[1] * 2 + 8; bad = sum(r[3] > OFF for r in rows); off = np.mean([r[2] - r[1] for r in rows], 0) / view['s'] * 1000 if rows else (0, 0)
-    head = title(f'{VIEWS[view["angle"]]}：{len(rows)} 點，跑掉 {bad} 點；平均 {np.mean([r[3] for r in rows]) if rows else 0:.1f} mm（整張偏 {"右" if off[0] > 0 else "左"} {abs(off[0]):.1f}、{"下" if off[1] > 0 else "上"} {abs(off[1]):.1f}）', w)
-    cells = [title(f'{i} {n}  {mm:.1f} mm', w // 4, 24, shade(mm)) for i, (n, _, _, mm) in enumerate(rows, 1)]
+    w = A.shape[1] * 2 + 8; sure = [r for r in rows if not np.isnan(r[3])]; bad = sum(r[3] > OFF for r in sure)
+    head = title(f'{VIEWS[view["angle"]]}：{len(sure)} 點，跑掉 {bad} 點；平均 {np.mean([r[3] for r in sure]) if sure else 0:.1f} mm' + (f'；{len(rows) - len(sure)} 點量不準，不算' if len(sure) < len(rows) else ''), w)
+    cells = [title(f'{i} {n}  ' + ('量不準' if np.isnan(mm) else f'{mm:.1f} mm'), w // 4, 24, shade(mm)) for i, (n, _, _, mm) in enumerate(rows, 1)]
     cells += [np.full_like(title('', w // 4, 24), 255)] * (-len(cells) % 4); grid = [np.hstack(cells[i:i + 4]) for i in range(0, len(cells), 4)]
     grid = [np.hstack([g, np.full((len(g), w - g.shape[1], 3), 255, np.uint8)]) for g in grid]
     return np.vstack([head, np.hstack([A, np.full((len(A), 8, 3), 255, np.uint8), B])] + grid + [np.full((20, w, 3), 255, np.uint8)])
@@ -250,10 +276,10 @@ def sheets(run, photos, points, outline):
     pt, ot, said = [], [], {}
     for v in read(run, photos):
         rows = key_points(v); pt.append(points_tile(v, rows)); t, parts = outline_tile(v, outlines(v)); ot.append(t)
-        said[v['angle']] = dict(points=[[n, round(mm, 1)] for n, _, _, mm in rows], outline={k: round(x, 1) for k, x in parts.items()})
+        said[v['angle']] = dict(points=[[n, None if np.isnan(mm) else round(mm, 1)] for n, _, _, mm in rows], outline={k: round(x, 1) for k, x in parts.items()})
     w = pt[0].shape[1]
     save(points, np.vstack([title('關鍵點　左：照片（綠點）　右：成品（綠圈＝照片的位置，實心點＝成品的位置）', w),
-                            title(f'綠 ≤ {NEAR:g} mm　橘 {NEAR:g}–{OFF:g} mm　紅 > {OFF:g} mm＝跑掉', w)] + pt))
+                            title(f'綠 ≤ {NEAR:g} mm　橘 {NEAR:g}–{OFF:g} mm　紅 > {OFF:g} mm＝跑掉　灰 ?＝量不準', w)] + pt))
     ot += [np.full_like(ot[0], 255)] * (len(ot) % 2); w = ot[0].shape[1] * 2
     save(outline, np.vstack([title('臉部輪廓　綠粗線＝照片，紅細線＝成品；數字是 mm，＋成品凸出、－成品凹進', w),
                              title('斜面和側面的外緣是剪影，其餘是臉的邊（不含頭髮）', w, 24)] + [np.hstack(ot[i:i + 2]) for i in range(0, len(ot), 2)]))
@@ -263,5 +289,5 @@ def sheets(run, photos, points, outline):
 if __name__ == '__main__':
     if len(sys.argv) != 5: sys.exit(__doc__)
     for a, r in sheets(*sys.argv[1:]).items():
-        bad = [f'{n} {mm}' for n, mm in r['points'] if mm > OFF]
+        bad = [f'{n} {mm}' for n, mm in r['points'] if mm is not None and mm > OFF]
         print(f'{a:03d}: {len(r["points"])} 點，跑掉 {len(bad)}（{"、".join(bad)}）；輪廓 {r["outline"]}')
