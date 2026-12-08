@@ -8,7 +8,7 @@ import { mat, occlusion } from './scan.js';
 import { buildStreet } from './street.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const W = 1280, H = 720, FPS = 30, SECONDS = 60;
+const W = 1280, H = 720, FPS = 60, SECONDS = 60;
 const params = new URLSearchParams(location.search), WHO = params.get('avatar') || 'gemini';
 const HERO = 'LUNA', FOE = 'NOVA';
 const statusEl = document.getElementById('status');
@@ -345,9 +345,9 @@ function ink(t) {                                               // 氣勢線：�
 const koWarp = (t) => t > SLOW[0] && t < SLOW[1] ? SLOW[0] + (t - SLOW[0]) * 0.45 : t >= SLOW[1] && t < 48.6 ? SLOW[0] + (SLOW[1] - SLOW[0]) * 0.45 + (t - SLOW[1]) * (48.6 - SLOW[0] - (SLOW[1] - SLOW[0]) * 0.45) / (48.6 - SLOW[1]) : t;
 const STOPS = [[5.95, .06, .2], [6.65, .08, .3], [7.25, .16, .5], [12.38, .12, .4], [15.4, .1, .28], [15.85, .06, .18], [16.2, .1, .28], [17.1, .18, .6], [18.75, .1, .3], [24.84, .14, .4], [31.3, .1, .3], [31.7, .13, .4], [33.65, .08, .25], [35.1, .18, .5], [42.08, .1, .26], [43.72, .1, .3], [44.1, .12, .4], [44.8, .16, .5]];      // 打中停一下：[秒, 停多久, 到這時趕上]
 const warp = (t) => { for (const [a, d, e] of STOPS) if (t > a && t < a + e) { const u = t - a, k = 0.12; return u < d ? a + u * k : a + d * k + (u - d) * (e - d * k) / (e - d); } return koWarp(t); };
-const SHUTTER = 1 / 60, quick = (t) => (t > 22.7 && t < 25.1) || HITS.some((h) => t > h.t - 0.14 && t < h.t + 0.16);      // 有人出招的時候：一格疊十二個很近的時刻，是模糊不是殘影
+const SHUTTER = 1 / 100, quick = (t) => (t > 22.7 && t < 25.1) || HITS.some((h) => t > h.t - 0.14 && t < h.t + 0.16);      // 有人出招的時候：一格疊八個很近的時刻，是模糊不是殘影
 function draw(t) {
-  const n = quick(t) ? 12 : 1; let shake = 0;
+  const n = quick(t) ? 8 : 1; let shake = 0;
   for (let i = 0; i < n; i++) {
     const s = warp(t - (i / n) * SHUTTER); fight(s); shake = effects(s);
     for (const [k, l] of lanterns.entries()) l.rotation.z = 0.06 * Math.sin(t * 1.4 + k);

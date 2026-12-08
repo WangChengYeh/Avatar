@@ -65,6 +65,7 @@ def demo_list():
             ('house', 'house.html', 'house', '看房 demo', 23, '走進一棟現代平房，用中文一間一間介紹'),
             ('beach', 'beach.html', 'beach', '沙灘排球 demo', 23, '海邊：換上比基尼，和自己的分身打沙灘排球'))
 FRAMES, FPS = 1800, 30
+SMOOTH = {'fighter': 60}      # frames a second of a demo that needs more than FPS (the person, 2026-12-08: 「影片流暢度有差 FPS？」)
 CHROME = ('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
           'google-chrome', 'chromium', 'chromium-browser')
 
@@ -131,12 +132,24 @@ def free_port():
 VIDEO_MAX = 7.0e6      # bytes: the Drive connector the releases are uploaded with takes a request of 10 MB, base64: a file of about 7.4 MB
 
 
-def fit_size(path, limit=VIDEO_MAX, seconds=FRAMES / FPS):
-    """A video over the upload limit is encoded again, two passes, at the bit rate that fits (sound 128k). True when it was."""
+def fit_size(path, limit=VIDEO_MAX, seconds=FRAMES / FPS, hevc=False):
+    """A video over the upload limit is encoded again, two passes, at the bit rate that fits (sound 128k). hevc: as H.265, twice the
+    picture for the size (60 frames a second in 7 MB; phones play it). True when it was."""
     if os.path.getsize(path) <= limit:
         return False
     rate = int(limit * 8 * 0.97 / seconds) - 128000
     tmp, log = path + '.fit.mp4', path + '.2pass'
+    if hevc:
+        try:
+            for n in (1, 2):
+                subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', os.path.abspath(path), '-c:v', 'libx265', '-tag:v', 'hvc1', '-pix_fmt', 'yuv420p', '-b:v', str(rate), '-preset', 'medium', '-x265-params',
+                                f'pass={n}:stats={os.path.basename(log)}.log:log-level=error'] + (['-an', '-f', 'null', os.devnull] if n == 1 else ['-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', os.path.basename(tmp)]),
+                               check=True, cwd=os.path.dirname(os.path.abspath(path)))
+            os.replace(tmp, path)
+        finally:
+            for f in glob.glob(log + '*') + [tmp]:
+                if os.path.exists(f): os.remove(f)
+        return True
     base = ['ffmpeg', '-y', '-loglevel', 'error', '-i', path, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-b:v', str(rate), '-preset', 'slow', '-passlogfile', log]
     try:
         subprocess.run(base + ['-pass', '1', '-an', '-f', 'null', os.devnull], check=True)
@@ -151,7 +164,7 @@ def fit_size(path, limit=VIDEO_MAX, seconds=FRAMES / FPS):
 def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900, rival=None):
     """render one demo with this GLB in a headless Chrome and put its sound on it; returns dest. rival: the GLB she fights
     in the fighting demo (none: herself in the other suit)"""
-    browser = chrome()
+    browser = chrome(); fps = SMOOTH.get(name, FPS); need_n = FRAMES * fps // FPS; timeout = timeout * fps // FPS
     for need, have in (('Chrome（無頭瀏覽器）', browser), ('ffmpeg', shutil.which('ffmpeg')), ('say（macOS 的語音）', shutil.which('say'))):
         if not have:
             raise RuntimeError(f'這台機器沒有 {need}')
@@ -172,12 +185,12 @@ def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900,
             t0 = time.time(); seen_ = -1
             while not os.path.exists(os.path.join(frames, 'done')):
                 if time.time() - t0 > timeout:
-                    raise RuntimeError(f'{name}: {timeout} 秒內沒有錄完（收到 {len(glob.glob(os.path.join(frames, "*.jpg")))}／{FRAMES} 格）')
+                    raise RuntimeError(f'{name}: {timeout} 秒內沒有錄完（收到 {len(glob.glob(os.path.join(frames, "*.jpg")))}／{need_n} 格）')
                 if view.poll() is not None:
                     raise RuntimeError(f'{name}: 瀏覽器中途結束（結束碼 {view.returncode}）')
                 n = len(glob.glob(os.path.join(frames, '*.jpg')))
                 if n // 300 != seen_ // 300:
-                    say(f'  {name}: {n}／{FRAMES} 格'); seen_ = n
+                    say(f'  {name}: {n}／{need_n} 格'); seen_ = n
                 time.sleep(2.0)
         finally:
             for p in (view, server):
@@ -188,13 +201,13 @@ def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=900,
                     except subprocess.TimeoutExpired:
                         p.kill()
         got = len(glob.glob(os.path.join(frames, '*.jpg')))
-        if got != FRAMES:
-            raise RuntimeError(f'{name}: 收到 {got} 格，應該是 {FRAMES} 格')
+        if got != need_n:
+            raise RuntimeError(f'{name}: 收到 {got} 格，應該是 {need_n} 格')
         wav = os.path.join(work, f'{sound}.wav')
         subprocess.run([sys.executable, os.path.join(site, 'make_audio.py'), sound, wav], check=True, stdout=subprocess.DEVNULL)
-        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS), '-i', os.path.join(frames, '%05d.jpg'), '-i', wav, '-c:v', 'libx264',
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(fps), '-i', os.path.join(frames, '%05d.jpg'), '-i', wav, '-c:v', 'libx264',
                         '-pix_fmt', 'yuv420p', '-crf', str(crf), '-preset', 'slow', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', dest], check=True)
-        fit_size(dest)
+        fit_size(dest, hevc=fps > FPS)
         return dest
     finally:
         shutil.rmtree(work, ignore_errors=True)
