@@ -666,7 +666,11 @@ def fuse(work, photos, say=print, hair_fit=True):
     if wig is not None:
         new = solid(trimesh.util.concatenate([Ta, wig]), lo, n) | OT
         new = ndi.binary_closing(np.pad(new, 3), iterations=2)[3:-3, 3:-3, 3:-3]         # between the scalp and the hair
+        worn = new
         new = tunnel_filled(bridged(new, (zs < zear - BEHIND_EAR)[None, None, :]), (zs < zear - BEHIND_EAR)[None, None, :])
+        # ... but not where the two side close-ups see past the head: the notch between the bun and the head was filled 10 mm deep
+        if 'head_090deg' in masks_ and 'head_270deg' in masks_:
+            new = worn | (new & ndi.binary_dilation(side_seen(masks_, cams, float(px[:, 0].mean()), lo, n))[None, :, :])
         # a slit in the model's hair over the forehead came out as a nub on the crown (ChatGPT avatar_001, the nose re-tuned)
         over = (np.arange(n[1]) * VS + lo[1] > float(px[10, 1]) + 0.015)[None, :, None] & (zs > zear)[None, None, :]
         new = ndi.binary_fill_holes(bridged(new, over, 0.008))
@@ -697,7 +701,7 @@ def fuse(work, photos, say=print, hair_fit=True):
         how['face_back_mm'] = face_back(M, Ta, px, seen_profile(cams, work, float(px[:, 0].mean()))); rim = hair_rim(M, Ta, wig, px, zear)
     if True:
         if len(masks_) >= 4:                                         # the photos' outlines (head_outline)
-            V0 = np.asarray(M.vertices).copy(); V1, a_, b_ = head_outline.head(V0, M.faces, cams, masks_, ycut, zear, float(px[152, 1]), float(px[9, 1]), float(px[10, 1])); V1 = head_outline.corners_back(V1, px, zear); M.vertices = V1
+            V0 = np.asarray(M.vertices).copy(); V1, a_, b_ = head_outline.head(V0, M.faces, cams, masks_, ycut, zear, float(px[152, 1]), float(px[9, 1]), float(px[10, 1])); V1 = head_outline.corners_back(V1, px, zear); V1 = head_outline.jaw_seen(V1, cams, masks_, ycut, zear, px); M.vertices = V1
             mh = os.path.join(work, 'model_head.npz'); d_ = dict(np.load(mh))
             for k_ in ('head_v', 'wig_v'):
                 if len(d_[k_]):
