@@ -170,6 +170,7 @@ def smooth(gl, bin_):
     if 'Neck' in at_:
         r = G - at_['Neck']; down = 1 - np.clip((r[:, 1] - UP[0]) / (UP[1] - UP[0]), 0, 1)
         near = down * (1 - np.clip((np.linalg.norm(r, axis=1) - NECK[0]) / (NECK[1] - NECK[0]), 0, 1)); mean(near); bent |= near > 0
+        bent |= collar(D, G, names, at_)           # (that carried the arms' hold back to the middle: ChatGPT's neckline folded)
     top, w4 = four(D[inv])
     top[w4 == 0] = 0                                                   # glTF: a joint with no weight is joint 0
     touched = (m > 0)[inv] | bent[inv]
