@@ -45,7 +45,7 @@ next_step 寫好的訊息內文已經帶好這一行。人在 GitHub 用 label �
 
 1. 開工讀 [交接清單](Handoff.md)，用 Google Drive 連結器看每個 avatar 的 `message/` 有沒有新訊息，`gh pr list` 看有沒有新的 PR。
 2. 有求救訊息：用 Drive 連結器拿訊息寫的路徑裡的結果包，照[診斷 SOP](Diagnosis-Tree.md#診斷-sop) 找原因、補檢查或修程式，開 PR；改程式行為的看數據自己決定合不合併，只改文件或測試的自己合併（CLAUDE.md）。
-3. 合併後放一則 `NNNN_claude_…` 回覆：改了什麼、最低版本、執行者怎麼繼續。**執行者的每一則訊息都要回**，第一行寫「球在：誰」。要執行者照做的事寫進程式或 `body3d/orders.json`，訊息只是說明。
+3. 合併後放一則 `NNNN_claude_…` 回覆：改了什麼、最低版本、執行者怎麼繼續。**執行者的每一則訊息都要回**，第一行寫「球在：誰」。要執行者照做的事寫進程式或 `avatars/<執行者>/<avatar>/orders.json`，訊息只是說明。
    - 執行者回報 DONE 時，**先複核成品再回覆**：目標是「輸入美美的圖片，輸出很像、也美美的 GLB」，四關 0 FAIL 不等於達標。把 GLB 用照片的相機渲染，和輸入並排看；不像就不通過，寫明差在哪裡。
 4. 合併了會改變程式行為的 PR：同一天更新對應的[技術報告](#claude-的持續任務技術報告)（或加一篇）。
 5. 沒有訊息、PR 要處理時：做交接清單「持續任務」裡排在最前面的那一篇。
@@ -125,7 +125,7 @@ SOP 只有一份，在 main：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/W
    - SOP → 改文件，消除矛盾、補缺的步驟。
 4. **交付**：開 PR，內文寫原因、補的檢查（前後數字）、驗收結果；更新 CHANGELOG。合併到 main。
 5. **合併後執行者自動更新**：兩個執行者下一次跑 next_step 時都會拿到 UPDATE（`git pull`、再跑一次 next_step；重建或檢查的程式有變才需要重跑），不用另外通知。等回覆的那一位也一樣：程式變了就繼續。
-6. **回覆**：放一則 `NNNN_claude_<短標題>`，寫改了什麼、需要的最低版本（`run_all.py --version`／`check_turnaround.py --version`）、執行者要怎麼繼續。訊息不能叫執行者暫停、放行或重畫：那些只有 `body3d/orders.json` 或程式能做。
+6. **回覆**：放一則 `NNNN_claude_<短標題>`，寫改了什麼、需要的最低版本（`run_all.py --version`／`check_turnaround.py --version`）、執行者要怎麼繼續。訊息不能叫執行者暫停、放行或重畫：那些只有 `avatars/<執行者>/<avatar>/orders.json` 或程式能做。
 
 ### 執行者的程式 PR（Claude review）
 

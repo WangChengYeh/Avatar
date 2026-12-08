@@ -125,7 +125,7 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 
 用的工具沒有 `/goal`、每回覆一次就結束一輪時：把同一句話貼給它，後面加「在同一個回覆裡一直做下去；因為長度或工具限制必須中斷時，最後一行寫『未完成：下一步是 <next_step.md 的狀態>』，我回『繼續』就從 next_step 接著做，不要重新規劃、不要問問題」。
 
-**還沒有單機的走法**：REVIEW（正面照複核）、STOP（5 輪沒過）、一級係數過了之後的 `ease_to` 都是等 Claude 寫 `body3d/orders.json`，UPLOAD 要雲端硬碟。沒有 Claude 的人要自己扮這個角色（自己寫 `orders.json` 的 `front_ok`、`go`、`ease_to`）。
+**還沒有單機的走法**：REVIEW（正面照複核）、STOP（5 輪沒過）、一級係數過了之後的 `ease_to` 都是等 Claude 寫 `avatars/<執行者>/<avatar>/orders.json`，UPLOAD 要雲端硬碟。沒有 Claude 的人要自己扮這個角色（自己寫 `orders.json` 的 `front_ok`、`go`、`ease_to`）。
 
 agent 進到 repo 會自己讀 `AGENTS.md`（ChatGPT）或 `GEMINI.md`（Gemini）；`/goal` 還是要下，它才會一直做到 DONE。
 

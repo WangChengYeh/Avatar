@@ -16,7 +16,7 @@ def setup_module():
     os.environ['NEXT_STEP_OFFLINE'] = '1'          # these tests do not ask GitHub
     os.environ['NEXT_STEP_ANY_PYTHON'] = '1'       # nor for another Python (tested on its own below)
     ns.code_changed_since = lambda commit: False   # the outputs here were made by this code
-    ns.orders = lambda: {}                         # Claude's live orders (body3d/orders.json) are not part of these tests
+    ns.orders = lambda: {}                         # Claude's live orders (avatars/<agent>/<avatar>/orders.json) are not part of these tests
     ns.UPLOAD_GATE = False                         # nor is the upload gate, except in its own test
     ns.FRONT_REVIEW = False                        # the person's look at the front photo has its own test (test_next_step)
 
@@ -709,7 +709,7 @@ def test_the_person_can_say_it_in_the_chat(tmp_path, monkeypatch):
 
 def test_claudes_double_check_lets_the_front_photo_through(tmp_path, monkeypatch):
     """the user, 2026-11-30: "改成 Claude double check 就可以放行不需要我親自 ok". Claude measures the photo again,
-    compares it with the look, and writes its digest into body3d/orders.json: front_ok lets it through, front_redo
+    compares it with the look, and writes its digest into avatars/<agent>/<avatar>/orders.json: front_ok lets it through, front_redo
     sends it back with what to change. The executor keeps asking every MESSAGE_WAIT minutes; REVIEW is no place to stop"""
     monkeypatch.setattr(ns, "ROUND_REVIEW", False)   # the review of each photo, before one review a round
     ws = tmp_path / 'avatar' / 'chatgpt' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)

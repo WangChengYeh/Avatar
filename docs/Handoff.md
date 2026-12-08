@@ -42,7 +42,7 @@
 
 | 項目 | 下一步 | 在哪裡 |
 | --- | --- | --- |
-| 本機的工具不在 repo | `lock_sync.py`（同步 `body3d/model_locks/`）、頭髮和耳朵的配法。要給別的人物用先搬進來 | `~/Documents/Claude/tools/`、`runs/hairfit/`、`runs/facefit/` |
+| 本機的工具不在 repo | `lock_sync.py`（同步 `avatars/`）、頭髮和耳朵的配法。要給別的人物用先搬進來 | `~/Documents/Claude/tools/`、`runs/hairfit/`、`runs/facefit/` |
 | 鎖模型的把關沒有接上程式 | `face_points.review_gaps` 寫好了，`next_step` 鎖模型時還不會要那張對照圖和 Claude 的 review | `body3d/face_points.py` |
 | 英文和中文的話是兩份 | 改其中一份要記得改另一份（`USES_EN`、`FIX_WORDS`、`BASES_EN`、`MARKS_EN`） | `body3d/guides.py` |
 | 工作區搬到另一台機器沒有寫進流程 | 要帶四個狀態檔、最新一版的照片和它的 `output/gates.json`；少了最後一個會叫人重畫 | `body3d/next_step.py` |

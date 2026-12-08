@@ -11,7 +11,7 @@ next_step 看最新的版本，讀它的驗收結果、診斷、工作單與過�
     UPDATE    GitHub 上的 main 有新的 SOP／程式（Claude 合併了）：git pull，用目前的照片從頭重跑
     DRAW      分段畫（先給輪廓再畫，body3d/guides.py）：這一段要畫哪幾張、照哪幾張輪廓圖，寫在 vNNN/guides/guides.md；
               畫完放進 vNNN/photos 再跑 next_step：它量這一段有沒有照著線，沒照著的點名重畫，照著了就給下一段的輪廓圖。
-              七段都畫完才是 RUN。新的 avatar 一律分段畫；已經在做的 avatar 由 Claude 在 body3d/orders.json 指定
+              七段都畫完才是 RUN。新的 avatar 一律分段畫；已經在做的 avatar 由 Claude 在 avatars/<agent>/<avatar>/orders.json 指定
     START     （不再使用：新的 avatar 從 DRAW 階段 1.1 開始）
     RUN       照片有了、還沒跑；或最新的結果是舊的程式跑的（body3d/ 之後改過）：跑 run_all.py
     RETOUCH   照片的問題：照 AI 修圖單重畫 → 下一個版本 v(N+1)/photos → 跑 run_all.py
@@ -21,7 +21,7 @@ next_step 看最新的版本，讀它的驗收結果、診斷、工作單與過�
               也用在 Claude 請這個 avatar 先停（orders.json 的 "hold"）：等到 Claude 拿掉
     STOP      停下來等 Claude 看（2026-11-30 起不找人；Claude 在 orders.json 寫 go）：跑完 TOTAL_ROUNDS（5）輪還沒交付，或同一個 DRAW 的答案連問 SAME_ASKS（5）次都沒有變。
               照它寫的放一則訊息，然後等；不要再重畫、不要再跑。有 go 才會再動，而且每一次 go 最多再跑 5 輪：
-              body3d/orders.json 有新的 go（Claude 寫的），或人直接在執行者的對話框說 go（或「繼續」）、執行者用 --said 登記。
+              avatars/<agent>/<avatar>/orders.json 有新的 go（Claude 寫的），或人直接在執行者的對話框說 go（或「繼續」）、執行者用 --said 登記。
               GitHub 的 issue 不讀也不寫（2026-12-03）：往來都在雲端硬碟的 message/，GitHub 只放程式、訂單和 PR
     UPLOAD    有一版跑完了、還沒登記放到雲端硬碟：先照它列的放上去，再跑 next_step.py … --uploaded vNNN 登記。
               登記了才會給重畫、重跑、停下來的指示（程式看不到雲端硬碟，所以要你登記）
@@ -234,8 +234,12 @@ ALL33 = (['01_000deg_front', '02_045deg_front_left', '03_090deg_left', '04_135de
          + [f'{r}_{a:03d}deg' for r in ('el30', 'low20', 'head') for a in range(0, 360, 45)])    # = guides.ALL, without cv2
 
 
+AVATARS = os.path.join(os.path.dirname(HERE), 'avatars')      # one folder per avatar: its orders and its model
+
+
 def orders():
-    """what Claude tells an avatar to do, by 'agent/avatar' (body3d/orders.json, read after every pull). The executors
+    """what Claude tells an avatar to do, by 'agent/avatar' (avatars/<agent>/<avatar>/orders.json, read after every pull;
+    each avatar's data is in a folder of its own, apart from the program: the person, 2026-12-08). The executors
     act on next_step only, not on messages or comments (docs/Handoff.md), so an instruction for one avatar goes here.
     {"do": "staged", "id": ..., "why": ...}: redraw in stages, keeping every photo that follows its
     lines (guides.py finds the first stage that does not).
@@ -294,7 +298,13 @@ def orders():
     "hold": "<why>": the avatar waits (WAITING, asking again every few minutes) until Claude takes this away
     "through": "<any word>": once per word, a run that stopped at a gate is run again with --force to the end, into
     <version>/output_through, and its four gates are sent to Claude (the whole picture); then the work goes on"""
-    return load(os.path.join(HERE, 'orders.json'), {}) or {}
+    out = {}
+    for agent in (sorted(os.listdir(AVATARS)) if os.path.isdir(AVATARS) else []):
+        for avatar in sorted(os.listdir(os.path.join(AVATARS, agent))) if os.path.isdir(os.path.join(AVATARS, agent)) else []:
+            got = load(os.path.join(AVATARS, agent, avatar, 'orders.json'), None)
+            if got:
+                out[f'{agent}/{avatar}'] = got
+    return out
 
 
 LOOK_HEADS = 'look_heads'             # ... and its eight old head close-ups: the face at full size, for the look and the rendering
@@ -346,7 +356,7 @@ def no_issue(state):
 
 def go_given(state, order):
     """the id of a go given since this avatar stopped, or None. A go lets it run TOTAL_ROUNDS more rounds, no more (the
-    user, 2026-11-29: "每次 go 最多加 5 輪"). It is given two ways: the avatar's entry in body3d/orders.json gets a new
+    user, 2026-11-29: "每次 go 最多加 5 輪"). It is given two ways: the avatar's entry in avatars/<agent>/<avatar>/orders.json gets a new
     `go` (any text that was not there before; Claude writes it), or the person says "go" or "繼續" to the executor in
     its own chat and the executor registers the words with --said.
     Until 2026-12-03 a comment of the repo's owner on the avatar's GitHub issue counted too, and every run asked
@@ -492,7 +502,7 @@ def front_released(ws, n, photos, state):
 
 def review_answer(state, order, digest):
     """what was said about the front photo that is waiting: ('ok', id), ('redo', id, the words) or None. The avatar's
-    entry in body3d/orders.json gets `front_ok: "<digest>"` or `front_redo` (Claude's double check, or the person told
+    entry in avatars/<agent>/<avatar>/orders.json gets `front_ok: "<digest>"` or `front_redo` (Claude's double check, or the person told
     Claude); or the person says ok or 「重畫 …」 to the executor in its own chat, registered with --said. No GitHub
     issue is read (see go_given)"""
     if str((order or {}).get('front_ok') or '') == digest:
@@ -702,7 +712,7 @@ def stop(ws, state, agent, avatar, why, me, kind='rounds'):
         state['stopped_at'] = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
         state.pop('stop_posted', None)                 # a new stop: its message is not on the Drive yet
     # the user, 2026-11-30: "5 輪停下來，Claude 看一下狀況，真的都是畫沒畫好，就繼續要他 go，不要找人". The stop is a
-    # wait on Claude now: Claude writes `go` into the avatar's entry in body3d/orders.json (go_given)
+    # wait on Claude now: Claude writes `go` into the avatar's entry in avatars/<agent>/<avatar>/orders.json (go_given)
     return dict(state='STOP', why=why, claude=True, steps=posted_steps(state.get('stop_posted'), post, me)
         + ['先不要重畫、不要再跑 run_all',
            f'{me} --wait {MESSAGE_WAIT}   # 等 {MESSAGE_WAIT} 分鐘再問一次。Claude 每 {MESSAGE_WAIT} 分鐘看一次訊息，看過後從 GitHub 說 go 或改做法：'
@@ -1215,7 +1225,8 @@ def current_code():
     """the fingerprint of all of body3d/, next_step itself included: a wait on Claude ends when any of it changes"""
     sys.path.insert(0, HERE)
     import run_all
-    return run_all.code_hash(control=True)
+    import hashlib
+    return run_all.code_hash(control=True) + '-' + hashlib.sha1(json.dumps(orders(), sort_keys=True).encode()).hexdigest()[:8]     # the orders too
 
 
 def wait_answered(w, state):

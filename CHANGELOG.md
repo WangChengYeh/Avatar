@@ -4,6 +4,10 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 每個 avatar 的資料自己一個資料夾（2026-12-08）
+
+人說「要把avatar_001 隔開，程式/資料要分開」，準備畫 avatar_002。程式在 `body3d/`，每個 avatar 的指令和模型在 `avatars/<執行者>/<avatar>/`（`orders.json`、`model_lock.json`）。以前兩個 avatar 的指令在同一個檔、模型算進程式的版本，一個 avatar 的模型更新會叫另一個重跑。
+
 ## release 的 GitHub 標籤，弓手的戰甲（2026-12-08）
 
 - 人要知道每一份 release 是哪個程式做的：`release.py --tag` 在做出成品的 commit 標 `<執行者>-<avatar>-release-<N>`，寫進 release 的 README。沒提交的程式做的成品不能標。
