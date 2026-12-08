@@ -28,6 +28,8 @@ LIPS = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0
 FOLD_MAX = 0.008       # m: by this much at most
 FADE = (0.03, 0.08)    # the landmark warp is whole up to 3 cm from the nearest landmark and gone at 8 cm
 BEHIND_EAR = 0.005     # from this far behind the ears' middle backward the carved head is kept whole (m)
+RIM_WIDE, RIM_MOST, RIM_TURNS = 0.016, 0.006, 60   # hair_rim, rim_eased
+FACE_BACK, FACE_WIDE = 0.004, 0.030   # face_back: how far (m) and how wide from the middle (m)
 SMOOTH_MOVE = 0.004    # the smoothing moves a vertex this far at most (m); 99.9 % of them move under 2 mm (Gemini avatar_001, Release 0.7 photos)
 SIDE_MAX = 0.012       # the line of the face from the side moves the template's face by this much at most (m)
 SIDE_WIDE = 0.035      # ... whole on the middle line of the face, nothing this far to either side (m)
@@ -483,6 +485,57 @@ def smoothed(M, ycut):
     return dict(smooth_capped=int((far > SMOOTH_MOVE).sum()), smooth_p999_mm=round(1000 * float(np.percentile(far, 99.9)), 2))
 
 
+def face_back(M, T, px):
+    """the fused head's nose, lips and chin put back on the template's own surface, in place; the largest move, mm. The
+    voxels are VS wide, closed and smoothed: they drew the line from the nose to the chin straight, the lips and the
+    fold under them gone from the side (ChatGPT avatar_001 Release 1.6). Only the depth, at most FACE_BACK, whole in the
+    middle and nothing at FACE_WIDE; the folds beside the mouth stay filled (mouth_filled) and the gap between the lips
+    is closed as face_solid closes it"""
+    step = 0.0008; mid, top, low = float(px[:, 0].mean()), float(px[168, 1]) + 0.01, float(px[152, 1])
+    xs = np.arange(mid - FACE_WIDE - 0.01, mid + FACE_WIDE + 0.01, step); ys = np.arange(low - 0.01, top + 0.01, step)
+    P, _ = trimesh.sample.sample_surface(T, 3000000, seed=1); P = P[P[:, 2] > 0.0]
+    i, j = np.round((P[:, 0] - xs[0]) / step).astype(int), np.round((P[:, 1] - ys[0]) / step).astype(int)
+    ok = (i >= 0) & (i < len(xs)) & (j >= 0) & (j < len(ys)); H = np.full((len(xs), len(ys)), -1.0); np.maximum.at(H, (i[ok], j[ok]), P[ok, 2])
+    H = ndi.grey_closing(H, size=(5, 5)); mouth = (ys < px[0, 1]) & (ys > px[17, 1])
+    H = np.where(mouth[None, :], ndi.gaussian_filter(ndi.grey_closing(H, size=(9, 23)), 2), H); H = ndi.gaussian_filter(H, 1.6)
+    V = np.asarray(M.vertices); h = ndi.map_coordinates(H, [(V[:, 0] - xs[0]) / step, (V[:, 1] - ys[0]) / step], order=1, cval=-1.0)
+    ramp = lambda a: np.clip(a, 0, 1)
+    wide = 0.016 + (FACE_WIDE - 0.016) * ramp((px[1, 1] + 0.004 - V[:, 1]) / 0.012)      # not the corners of the eyes
+    w = ramp((wide - np.abs(V[:, 0] - mid)) / 0.010) * ramp((top - V[:, 1]) / 0.012) * ramp((V[:, 1] - low - 0.005) / 0.010)
+    d = h - V[:, 2]; w = w * (np.abs(d) < 0.006) * (V[:, 2] > 0) * (np.asarray(M.vertex_normals)[:, 2] > 0.15)
+    d = np.clip(d, -FACE_BACK, FACE_BACK) * w; M.vertices = V + np.c_[np.zeros((len(V), 2)), d]
+    return round(1000 * float(np.abs(d).max()), 2)
+
+
+def hair_rim(M, T, wig, px, ear_z):
+    """0-1 per vertex of the fused head: how near the edge of the hair over the forehead and above the ears. The hair
+    is whatever lies nearer the model's hair than its skin"""
+    from scipy.spatial import cKDTree
+    V = np.asarray(M.vertices); d = [cKDTree(trimesh.sample.sample_surface(m, 400000, seed=1)[0]).query(V)[0] for m in (wig, T)]
+    hair = d[0] < d[1]; E = M.edges_unique; n = len(V)
+    edge = np.zeros(n, bool); edge[E[hair[E[:, 0]] != hair[E[:, 1]]].ravel()] = True
+    t = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1)
+    ahead = t(ear_z + 0.018, ear_z + 0.030, V[:, 2])                       # before the ear, down to the nose; never on it
+    edge &= ((V[:, 1] > px[9, 1] - 0.005) & (V[:, 2] > ear_z - 0.02)) | ((V[:, 1] > px[2, 1]) & (ahead > 0))
+    if not edge.any():
+        return np.zeros(n)
+    return t(RIM_WIDE, 0.003, cKDTree(V[edge]).query(V)[0]) * np.maximum(t(px[9, 1] - 0.004, px[9, 1] + 0.006, V[:, 1]), ahead)
+
+
+def rim_eased(M, w):
+    """the step at the edge of the hair made a slope, in place (the model's hair stands 4-5 mm off her forehead: from the
+    side a notch with a black edge, from the front a helmet; ChatGPT avatar_001 Release 1.6). The largest move, mm"""
+    import scipy.sparse as sp
+    V0 = np.asarray(M.vertices).copy(); V = V0.copy(); E = M.edges_unique; n = len(V)
+    A = sp.coo_matrix((np.ones(2 * len(E)), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), shape=(n, n)).tocsr()
+    A = sp.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+    for _ in range(RIM_TURNS):
+        V = V + 0.5 * w[:, None] * (A @ V - V)
+    D = V - V0; far = np.linalg.norm(D, axis=1)
+    M.vertices = V0 + D * np.minimum(1, RIM_MOST / np.maximum(far, 1e-9))[:, None]
+    return round(1000 * float(np.minimum(far, RIM_MOST).max()), 1)
+
+
 def fuse(work, photos, say=print, hair_fit=True):
     need = [os.path.join(work, f) for f in ('face_lm33.npy', 'mh_prep.npz', 'fused_head.npz', 'cams33.json')]
     lost = [os.path.basename(f) for f in need if not os.path.exists(f)]
@@ -565,6 +618,9 @@ def fuse(work, photos, say=print, hair_fit=True):
         new = solid(trimesh.util.concatenate([Ta, wig]), lo, n) | OT
         new = ndi.binary_closing(np.pad(new, 3), iterations=2)[3:-3, 3:-3, 3:-3]         # between the scalp and the hair
         new = tunnel_filled(bridged(new, (zs < zear - BEHIND_EAR)[None, None, :]), (zs < zear - BEHIND_EAR)[None, None, :])
+        # a slit in the model's hair over the forehead came out as a nub on the crown (ChatGPT avatar_001, the nose re-tuned)
+        over = (np.arange(n[1]) * VS + lo[1] > float(px[10, 1]) + 0.015)[None, :, None] & (zs > zear)[None, None, :]
+        new = ndi.binary_fill_holes(bridged(new, over, 0.008))
         new |= ears_solid(Ta, float(px[152, 1]), float(px[9, 1]), lo, n) | face_solid(Ta, px, lo, n)
         new = ndi.binary_fill_holes(ndi.binary_closing(np.pad(new, 3), iterations=1)[3:-3, 3:-3, 3:-3])
         new = mouth_filled(new, px, lo)
@@ -588,6 +644,8 @@ def fuse(work, photos, say=print, hair_fit=True):
     M.update_faces(~(M.vertices[M.faces][:, :, 1] < ycut + VS * 0.6).all(1)); M.remove_unreferenced_vertices()
     M.vertices[:, 1] = np.maximum(M.vertices[:, 1], ycut)
     how.update(smoothed(M, ycut))
+    if wig is not None:
+        how['face_back_mm'] = face_back(M, Ta, px); rim = hair_rim(M, Ta, wig, px, zear)
     if True:
         if len(masks_) >= 4:                                         # the photos' outlines (head_outline)
             V0 = np.asarray(M.vertices).copy(); V1, a_, b_ = head_outline.head(V0, M.faces, cams, masks_, ycut, zear, float(px[152, 1]), float(px[9, 1]), float(px[10, 1])); V1 = head_outline.corners_back(V1, px, zear); M.vertices = V1
@@ -597,6 +655,8 @@ def fuse(work, photos, say=print, hair_fit=True):
                     d_[k_] = head_outline.carried(d_[k_], V0, V1).astype(np.float32)
             np.savez_compressed(mh, **d_); how['outline_mm'] = [round(a_, 2), round(b_, 2)]
             say(f"headfuse: the head onto the close-ups' outlines: {a_:.1f} -> {b_:.1f} mm off on average, moved {1000 * np.linalg.norm(V1 - V0, axis=1).max():.0f} mm at most")
+    if wig is not None:
+        how['rim_mm'] = rim_eased(M, rim)
     litre = lambda o: float(o.sum() * VS ** 3 * 1000)
     how['ear_z_mm'] = round(1000 * zear, 1)
     how.update(template_l=round(litre(OT), 2), new_l=round(litre(new), 2), vertices=len(M.vertices))

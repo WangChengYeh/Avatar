@@ -10,12 +10,13 @@ import skin_tone
 
 VOX, WIDE = 0.006, 0.025    # m: the grid; the Gaussian's sigma
 COLOUR, LIGHT = 0.85, 0.5   # how much of the slow change of colour (Lab a, b) and of lightness goes
+FACE = 0.85                 # the face is what is looked at: halfway, it came out yellower and darker than its close-ups (ChatGPT avatar_001 Release 1.6)
 MOST = (9.0, 9.0)           # Lab: at most this much lightness, colour
 
 
 def even(final, X, chin, target=None, top=None, ear_z=None, hair=None, log=print):
     """final (n, 3) BGR 0-255 changed in place; X positions (feet at 0, y up, z front); chin: its height; target: the
-    look's skin (the lock's "skin"), or the tone halfway between her face and the front of her neck and chest"""
+    look's skin (the lock's "skin"), or a tone FACE of the way from her neck and chest to her face"""
     s = skin_tone.smoothstep; k = float(np.ptp(X[:, 1])) / 1.65; ear_z = -0.03 * k if ear_z is None else ear_z
     w = skin_tone.skin_weight(final).astype(np.float32)
     if top is not None and top.any():
@@ -39,7 +40,7 @@ def even(final, X, chin, target=None, top=None, ear_z=None, hair=None, log=print
     if on.sum() < 1000 or chest.sum() < 1000:
         return None
     F, B = np.median(lab[on], 0), np.median(lab[chest], 0)
-    T = np.array([target[c] for c in 'Lab']) if target else (F + B) / 2
+    T = np.array([target[c] for c in 'Lab']) if target else FACE * F + (1 - FACE) * B
     g = np.floor((P - P.min(0)) / VOX).astype(int) + 2; dims = tuple(g.max(0) + 3); at = np.ravel_multi_index(g.T, dims); size = int(np.prod(dims))
     wb = ws * (1 - fs); blur = lambda v: ndi.gaussian_filter(np.bincount(at, v, size).reshape(dims).astype(np.float32), WIDE * k / VOX, mode='constant', truncate=3).ravel()
     den = blur(wb)[at]; shift = np.zeros_like(lab)
