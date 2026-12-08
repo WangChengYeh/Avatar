@@ -30,6 +30,7 @@ FADE = (0.03, 0.08)    # the landmark warp is whole up to 3 cm from the nearest 
 BEHIND_EAR = 0.005     # from this far behind the ears' middle backward the carved head is kept whole (m)
 INSIDE = (('eyes', 'high-poly'), ('teeth', 'teeth_base'))       # MakeHuman's accessories (the person, 2026-12-09: 「牙齒配件有開嗎？」)
 EYE_IN = 0.0           # m: the eyeballs this far back
+EYE_FADE, EYE_MOST = 0.012, 0.004   # eyes_out (m)
 EYES_WIDE = 0.054      # face_back at the eyes: as wide as they are
 RIM_WIDE, RIM_MOST, RIM_TURNS = 0.016, 0.006, 60   # hair_rim, rim_eased
 MOUTH_MOST, MOUTH_WIDE = 0.005, 0.028     # mouth_seen: how far (m) and how wide from the middle (m)
@@ -532,6 +533,30 @@ def face_back(M, T, px, seen=None):
     return round(1000 * float(np.abs(d).max()), 2)
 
 
+
+def eyes_out(M, px, out):
+    """her eyes moved forward by `out` metres on the fused head, in place (the lock's "eyes_out": read off the side close-ups,
+    docs/Model-Tuning.md; no slider of MakeHuman's moves a whole eye front to back). Whole inside the lids, nothing at the
+    brows, on the cheeks and within 10 mm of the middle of the nose; (the largest move, mm)"""
+    V = np.asarray(M.vertices); w = np.zeros(len(V)); ease = lambda a: 0.5 - 0.5 * np.cos(np.pi * np.clip(a, 0, 1)); mid = float(px[[6, 168, 197], 0].mean())
+    for a, b, up, low in ((33, 133, 159, 145), (263, 362, 386, 374)):
+        c = (px[[a, b]].mean(0) + px[[up, low]].mean(0)) / 2; half = abs(px[a, 0] - px[b, 0]) / 2
+        far = np.hypot(np.maximum(np.abs(V[:, 0] - c[0]) - 0.6 * half, 0), np.maximum(np.abs(V[:, 1] - c[1]) - 0.005, 0))
+        w = np.maximum(w, ease(1 - far / EYE_FADE))
+    w *= ease((np.abs(V[:, 0] - mid) - 0.010) / 0.008) * (V[:, 2] > 0) * np.clip(np.asarray(M.vertex_normals)[:, 2] / 0.3, 0, 1)
+    M.vertices = V + np.c_[np.zeros((len(V), 2)), float(out) * w]
+    return round(1000 * float(np.abs(out * w).max()), 2)
+
+
+def model_eyes_out(work):
+    """the lock's "eyes_out", m (0 when it has none), never more than EYE_MOST"""
+    try:
+        out = float(json.load(open(os.path.join(work, 'mh_model.json'), encoding='utf-8')).get('eyes_out') or 0)
+    except (OSError, ValueError, TypeError):
+        return 0.0
+    return float(np.clip(out, -EYE_MOST, EYE_MOST))
+
+
 def mouth_seen(H, B, xs, ys, px, seen):
     """H (the face's depth over xs, ys) with the mouth matched to her side close-ups: the line from under the nose to the
     chin is theirs, and between her lips (the front close-up's inner edge) are the teeth (B: the model's teeth's depth),
@@ -708,6 +733,8 @@ def fuse(work, photos, say=print, hair_fit=True):
                     d_[k_] = head_outline.carried(d_[k_], V0, V1).astype(np.float32)
             np.savez_compressed(mh, **d_); how['outline_mm'] = [round(a_, 2), round(b_, 2)]
             say(f"headfuse: the head onto the close-ups' outlines: {a_:.1f} -> {b_:.1f} mm off on average, moved {1000 * np.linalg.norm(V1 - V0, axis=1).max():.0f} mm at most")
+    if model_eyes_out(work):
+        how['eyes_out_mm'] = eyes_out(M, px, model_eyes_out(work))
     if wig is not None:
         how['rim_mm'] = rim_eased(M, rim)
     litre = lambda o: float(o.sum() * VS ** 3 * 1000)

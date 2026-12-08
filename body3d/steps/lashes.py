@@ -17,7 +17,7 @@ import model_wear                          # noqa: E402
 import verify_glb as vg                    # noqa: E402
 
 NAME, MATERIAL = 'eyelashes01', 'Lashes'
-LONG = 0.6                                 # of the asset's own length: hers are short in the photos
+LONGEST = 0.0075                           # m: the longest lash. The asset's own grows with the eye it is laid on (12-15 mm)
 DARK = 0.8                                 # how opaque
 NEAR = 0.0025                              # m: the skin a lash stands on is looked for this far to each side
 OUT = 0.0002                               # m: the root stands this far before the skin
@@ -83,7 +83,8 @@ def on_lids(v, strips, skin, px):
             i = tree.query_ball_point(p, NEAR) or [tree.query(p)[1]]
             depth.append(np.median(front[i, 2]) + OUT)
         root = np.c_[xy, gaussian_filter1d(depth, 1.0, mode='nearest')]
-        out[s] = root[None] + LONG * (v[s] - v[s[0]][None])
+        long = LONGEST / np.linalg.norm(v[s[-1]] - v[s[0]], axis=1).max()
+        out[s] = root[None] + long * (v[s] - v[s[0]][None])
     return out
 
 
