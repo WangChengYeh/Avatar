@@ -726,6 +726,8 @@ def fuse(work, photos, say=print, hair_fit=True):
         how['face_back_mm'] = face_back(M, Ta, px, seen_profile(cams, work, float(px[:, 0].mean()))); rim = hair_rim(M, Ta, wig, px, zear)
     if True:
         if len(masks_) >= 4:                                         # the photos' outlines (head_outline)
+            how['diagonals_placed'] = head_outline.placed(np.asarray(M.vertices), np.asarray(M.faces), cams, masks_, ycut, float(px[168, 1])); json.dump(cams, open(need[3], 'w'), indent=1)
+            say(f"headfuse: the diagonal close-ups' size (%) and place across (mm): {how['diagonals_placed']}")
             V0 = np.asarray(M.vertices).copy(); V1, a_, b_ = head_outline.head(V0, M.faces, cams, masks_, ycut, zear, float(px[152, 1]), float(px[9, 1]), float(px[10, 1])); V1 = head_outline.corners_back(V1, px, zear); V1 = head_outline.jaw_seen(V1, cams, masks_, ycut, zear, px); M.vertices = V1
             mh = os.path.join(work, 'model_head.npz'); d_ = dict(np.load(mh))
             for k_ in ('head_v', 'wig_v'):

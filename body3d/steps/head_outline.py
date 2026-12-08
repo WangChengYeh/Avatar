@@ -21,6 +21,7 @@ ROUNDS = 5
 MOST = 0.015           # m: a vertex moves this far at most
 REACH = 0.03           # m: an outline farther than this is another thing's
 SMOOTH = 8000.0        # how stiff the surface is against bending (20: the bun came out pointed, a tip on the crown)
+SIDES = 4000.0       # ... and the sides of the face
 EARS = 60.0            # ... and the ears, in a pass of their own
 EDGE = 3               # px at half size: this close to the head's own outline counts as on it
 RIM = (0.004, 0.02)    # m above the neck's cut: no move up or down below the first, all of it above the second
@@ -79,6 +80,11 @@ def head(V, F, cams, masks, cut, ear_z, chin_y, brow_y, hair_y):
     ears = (t(0.04, 0.025, np.abs(V[:, 2] - ear_z)) * t(chin_y + 0.01, chin_y + 0.025, V[:, 1]) * t(brow_y + 0.02, brow_y + 0.005, V[:, 1])
             * t(0.05, 0.065, np.abs(V[:, 0] - xm)))
     X, _, b = fit(X, F, cams, masks, cut, rounds=3, hold=1 - ears, stiff=EARS)
+    # the sides of the face, the temples to the cheekbones, belong to the face, which stays, but no feature is on them: held,
+    # they stood in behind the brow and the hair, a notch in the outline from the diagonals (ChatGPT avatar_001, 45 deg)
+    sides = t(0.040, 0.056, np.abs(V[:, 0] - xm)) * t(brow_y - 0.065, brow_y - 0.035, V[:, 1]) * t(hair_y + 0.05, hair_y + 0.03, V[:, 1]) * t(ear_z + 0.005, ear_z + 0.025, V[:, 2])
+    diagonal = {k: c for k, c in cams.items() if abs(np.sin(2 * np.radians(c['phi']))) > 0.5}
+    X, _, b = fit(X, F, diagonal, {k: m for k, m in masks.items() if k in diagonal}, cut, rounds=4, hold=1 - sides, stiff=SIDES)
     return X, a, fit(X, F, cams, masks, cut, rounds=0, hold=face(V, ear_z, chin_y, hair_y))[2]
 
 
@@ -97,7 +103,46 @@ def carried(P, V0, V1):
     return P + ((V1 - V0)[i] * w[..., None]).sum(1) * np.clip(1 - (d[:, :1] - 0.01) / 0.03, 0, 1)
 
 
-EYE_BACK, MOUTH_BACK = 0.008, 0.011    # m: how much further back the outer corners of the eyes and of the mouth go
+
+DIAGONALS = ('head_135deg', 'head_225deg')
+SIZE, SHIFT = 0.03, 0.006      # placed: a diagonal close-up's size (a share) and place across (m) change by this much at most
+
+
+def placed(V, F, cams, masks, cut, eye_y):
+    """the two diagonal close-ups' from behind, their own size and place across, on the fused head's outline: {name: (size %, mm to the right)}; the
+    cameras are changed. The eight share one camera, and the AI draws the head in each a little larger or smaller and to one
+    side (ChatGPT avatar_001 v183: at 135 deg 2 mm to the left, at 225 deg 4 mm to the right): the outline of the whole head lay beside the
+    photo's (the person, 2026-12-09: 「眼睛在45度跟輪廓整個偏掉」). The two from the front are placed by the face in them (register_heights,
+    facealign): their outlines say otherwise, the face drawn 4 mm beside the head"""
+    out = {}
+    for n in DIAGONALS:
+        if n not in cams or n not in masks:
+            continue
+        c = cams[n]; m = masks[n]; s, h, w = c['s'], *m.shape
+        P = max(cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=len)[:, 0].astype(np.float32)
+        P = P[(P[:, 1] < c['cv'] - s * (cut + 0.03)) & (P[:, 1] > 3) & (P[:, 0] > 3) & (P[:, 0] < w - 4)][::4]
+        if len(P) < 50:
+            continue
+
+        def cam(x):
+            return dict(c, s=s * (1 + x[0]), cu=c['cu'] + s * x[1], cv=c['cv'] + s * x[0] * eye_y)
+
+        def off(x):
+            g = np.zeros((h, w), np.uint8); q = (np.stack(camera.project(V, cam(x)), 1) * 16).round().astype(np.int32)
+            for t in q[F]:
+                cv2.fillConvexPoly(g, t, 255, shift=4)
+            f = cv2.distanceTransform(g, cv2.DIST_L2, 5) - cv2.distanceTransform(255 - g, cv2.DIST_L2, 5)
+            return np.clip(cv2.remap(f, P[:, :1], P[:, 1:], cv2.INTER_LINEAR)[:, 0] / s, -0.010, 0.010)
+        x, step, most = np.zeros(2), np.array([0.01, 0.002]), np.array([SIZE, SHIFT])
+        for _ in range(8):
+            r = off(x); J = np.stack([(off(x + e) - off(x - e)) / (2 * e.sum()) for e in np.diag(step)], 1); k = 1 / (1 + np.abs(r) / 0.002)
+            x = np.clip(x - 0.7 * np.linalg.lstsq(J * k[:, None], r * k, rcond=None)[0], -most, most)
+        if np.abs(off(x)).mean() < np.abs(off(np.zeros(2))).mean():
+            cams[n] = dict(cam(x), ring=c.get('ring') or dict(cu=float(c['cu']), cv=float(c['cv']))); out[n] = (round(100 * float(x[0]), 1), round(1000 * float(x[1]), 1))
+    return out
+
+
+EYE_BACK, MOUTH_BACK = 0.004, 0.005    # m: how much further back the outer corners of the eyes and of the mouth go
 
 
 def corners_back(V, px, ear_z):
