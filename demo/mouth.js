@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
 // 嘴：下唇和下巴往下，中間露出嘴裡。只在頁面的材質裡，GLB 沒有改。x、y 是站好時上排牙齒下緣的中間，hw 嘴半寬，up 嘴角高多少（公尺，量自每個 avatar 的成品）
-const WHO = new URLSearchParams(location.search).get('avatar') || 'gemini'; export const MOUTH = { chatgpt: { x: .0018, y: 1.4312, hw: .0318, up: .0122 }, gemini: { x: .0014, y: 1.4412, hw: .030, up: .0085 } }[WHO] || { x: .0016, y: 1.436, hw: .031, up: .01 };
+const WHO = new URLSearchParams(location.search).get('avatar') || 'gemini'; export const MOUTH = { chatgpt: { x: .0018, y: 1.4226, hw: .0318, up: .0118 }, gemini: { x: .0014, y: 1.4412, hw: .030, up: .0085 } }[WHO] || { x: .0016, y: 1.436, hw: .031, up: .01 };
 export const mu = { mo: { value: 0 }, mr: { value: 0 }, mp: { value: new THREE.Vector4(MOUTH.x, MOUTH.y, MOUTH.hw, MOUTH.up) } };
 export function mouthed(m) { const was = Object.hasOwn(m, 'onBeforeCompile') ? m.onBeforeCompile : null;
   m.onBeforeCompile = (s) => { was?.(s); Object.assign(s.uniforms, mu);
