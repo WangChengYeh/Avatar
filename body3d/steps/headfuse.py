@@ -28,6 +28,8 @@ LIPS = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0
 FOLD_MAX = 0.008       # m: by this much at most
 FADE = (0.03, 0.08)    # the landmark warp is whole up to 3 cm from the nearest landmark and gone at 8 cm
 BEHIND_EAR = 0.005     # from this far behind the ears' middle backward the carved head is kept whole (m)
+EYE_IN = 0.002         # m: the eyeballs this far back, behind their lids (MakeHuman's helper ball is an eye's and its cornea's)
+EYES_WIDE = 0.054      # face_back at the eyes: as wide as they are
 RIM_WIDE, RIM_MOST, RIM_TURNS = 0.016, 0.006, 60   # hair_rim, rim_eased
 FACE_BACK, FACE_WIDE = 0.004, 0.030   # face_back: how far (m) and how wide from the middle (m)
 SMOOTH_MOVE = 0.004    # the smoothing moves a vertex this far at most (m); 99.9 % of them move under 2 mm (Gemini avatar_001, Release 0.7 photos)
@@ -492,18 +494,28 @@ def face_back(M, T, px):
     middle and nothing at FACE_WIDE; the folds beside the mouth stay filled (mouth_filled) and the gap between the lips
     is closed as face_solid closes it"""
     step = 0.0008; mid, top, low = float(px[:, 0].mean()), float(px[168, 1]) + 0.01, float(px[152, 1])
-    xs = np.arange(mid - FACE_WIDE - 0.01, mid + FACE_WIDE + 0.01, step); ys = np.arange(low - 0.01, top + 0.01, step)
-    P, _ = trimesh.sample.sample_surface(T, 3000000, seed=1); P = P[P[:, 2] > 0.0]
+    xs = np.arange(mid - EYES_WIDE - 0.01, mid + EYES_WIDE + 0.01, step); ys = np.arange(low - 0.01, top + 0.01, step)
+    P = trimesh.sample.sample_surface(T, 3000000, seed=1)[0]
+    if len(T.vertices) > 19000:                                          # the model's own eyeballs and teeth (MakeHuman's helpers, not part of its skin)
+        d = np.load(os.path.join(HERE, '..', 'data', 'mh_inside.npz'))
+        P = np.vstack([P] + [trimesh.sample.sample_surface(trimesh.Trimesh(T.vertices, d[k], process=False), 600000, seed=1)[0] - [0, 0, EYE_IN * (k == 'eyes')] for k in ('eyes', 'teeth')])
+    P = P[P[:, 2] > 0.0]
     i, j = np.round((P[:, 0] - xs[0]) / step).astype(int), np.round((P[:, 1] - ys[0]) / step).astype(int)
     ok = (i >= 0) & (i < len(xs)) & (j >= 0) & (j < len(ys)); H = np.full((len(xs), len(ys)), -1.0); np.maximum.at(H, (i[ok], j[ok]), P[ok, 2])
     H = ndi.grey_closing(H, size=(5, 5)); mouth = (ys < px[0, 1]) & (ys > px[17, 1])
-    H = np.where(mouth[None, :], ndi.gaussian_filter(ndi.grey_closing(H, size=(9, 23)), 2), H); H = ndi.gaussian_filter(H, 1.6)
+    H = np.where(mouth[None, :], ndi.gaussian_filter(ndi.grey_closing(H, size=(7, 9)), 2), H); H = ndi.gaussian_filter(H, 1.6)
+    ey = px[[33, 133, 263, 362], 1].mean(); soft = ndi.gaussian_filter(ndi.grey_closing(H, size=(9, 9)), 2.6)
+    far = np.clip((np.abs(xs - mid) - 0.010) / 0.004, 0, 1)[:, None] * np.clip((0.017 - np.abs(ys - ey)) / 0.005, 0, 1)[None, :]; H = H + far * (soft - H)      # the nose keeps its edge
     V = np.asarray(M.vertices); h = ndi.map_coordinates(H, [(V[:, 0] - xs[0]) / step, (V[:, 1] - ys[0]) / step], order=1, cval=-1.0)
     ramp = lambda a: np.clip(a, 0, 1)
-    wide = 0.016 + (FACE_WIDE - 0.016) * ramp((px[1, 1] + 0.004 - V[:, 1]) / 0.012)      # not the corners of the eyes
+    wide = 0.016 + (FACE_WIDE - 0.016) * ramp((px[1, 1] + 0.004 - V[:, 1]) / 0.012)
+    ey = px[[33, 133, 263, 362], 1].mean(); eye = ramp((0.017 - np.abs(V[:, 1] - ey)) / 0.008); wide = wide + (EYES_WIDE - wide) * eye
     w = ramp((wide - np.abs(V[:, 0] - mid)) / 0.010) * ramp((top - V[:, 1]) / 0.012) * ramp((V[:, 1] - low - 0.005) / 0.010)
-    d = h - V[:, 2]; w = w * (np.abs(d) < 0.006) * (V[:, 2] > 0) * (np.asarray(M.vertex_normals)[:, 2] > 0.15)
-    d = np.clip(d, -FACE_BACK, FACE_BACK) * w; M.vertices = V + np.c_[np.zeros((len(V), 2)), d]
+    d = h - V[:, 2]; w = w * ramp((0.010 - np.abs(d)) / 0.005) * (V[:, 2] > 0) * (np.asarray(M.vertex_normals)[:, 2] > 0.15)
+    d = np.clip(d, -FACE_BACK - 0.004 * eye, FACE_BACK) * w
+    for _ in range(3):                                                  # neighbours move together: no jag where the normals turn away
+        e = M.edges_unique; n_ = np.bincount(e.ravel(), minlength=len(V)); d = 0.5 * d + 0.5 * (np.bincount(e[:, 0], d[e[:, 1]], len(V)) + np.bincount(e[:, 1], d[e[:, 0]], len(V))) / np.maximum(n_, 1)
+    M.vertices = V + np.c_[np.zeros((len(V), 2)), d]
     return round(1000 * float(np.abs(d).max()), 2)
 
 

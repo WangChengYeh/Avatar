@@ -495,6 +495,8 @@ print('sliders that moved: ' + ', '.join(f'{k} {v:+.2f}' for k, v in sorted(w.it
 json.dump(dict(weights={k: round(float(v),3) for k,v in w.items()}, targets=mb.as_targets({k:v for k,v in w.items() if k not in ONE}, {k:S[k] for k in S if k not in ONE}) | {S[k][0]: round(float(w[k]),3) for k in ONE if w[k] > 0.02}, dz=dz, scale=sc), open(OUT,'w'), indent=1, ensure_ascii=False)
 
 P_ = sys.argv[5] if len(sys.argv) > 5 else os.path.join(os.path.dirname(os.path.abspath(work)), 'photos')      # the head close-ups the sheet is drawn on
+EYE_R = [33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246]; EYE_L = [263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466]
+LIP_R = [0,37,39,40,185,61,146,91,181,84,17]; LIP_L = [0,267,269,270,409,291,375,321,405,314,17]
 RING = [61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185]
 def draw(w, dz):
     W = place(fr.mesh(w, S), dz); Lm = landmarks(W); tiles = []
@@ -520,6 +522,16 @@ def draw(w, dz):
             if n == 'head_000deg':
                 order = OV[np.argsort(np.arctan2(*(px[OV] - px[OV].mean(0)).T))]
                 for p, colr in ((lmP, (0, 170, 0)), (lmM, (0, 0, 230))): cv2.polylines(im, [p[order].astype(np.int32)], True, colr, th, cv2.LINE_AA)
+        if n in NI:                                                        # the points inside the face on the sides (the person, 2026-12-09: 「側面要補上眼睛的眼尾、嘴尾」)
+            said = side_inner(W, Lm)[1]
+            for name, (x_, y_) in NI[n][1].items():
+                dx, dy = said[(n[5:8], name)]; x2, y2 = x_ + NI[n][0]*dx*c['s']/1000, y_ + dy*c['s']/1000
+                cv2.circle(im, (int(x_), int(y_)), th*3, (0, 110, 0), -1, cv2.LINE_AA); cv2.line(im, (int(x_), int(y_)), (int(x2), int(y2)), (255, 0, 255), th, cv2.LINE_AA); cv2.circle(im, (int(x2), int(y2)), th*2, (0, 0, 200), -1, cv2.LINE_AA)
+                cv2.putText(im, f'{name} {np.hypot(dx, dy):.0f}', (int(min(x_, x2)) if NI[n][0] < 0 else int(min(x_, x2)) - th*45, int(min(y_, y2)) - th*4), cv2.FONT_HERSHEY_SIMPLEX, th*0.22, (120, 0, 120), max(1, th//2), cv2.LINE_AA)
+                TABLE.append((TAG[0], n[5:8], name, f'{np.hypot(dx, dy):.1f} (forward {dx:+.1f}, lower {dy:+.1f})'))
+            col, row = camera.project(Lm, c); sd = -1 if camera.depth(Lm[[33]], c)[0] > camera.depth(Lm[[263]], c)[0] else 1
+            for ring in (EYE_R if sd < 0 else EYE_L, LIP_R if sd < 0 else LIP_L):          # the model's eye and the near half of its lips
+                cv2.polylines(im, [np.c_[col, row][ring].astype(np.int32)], ring in (EYE_R, EYE_L), (0, 0, 230), max(1, th//2), cv2.LINE_AA)
         e = np.hypot(*res.reshape(-1, 2).T); cn, rn = camera.project(Lm[[1, 10, 152]], c); cb, _ = camera.project(np.array([[my[0], Lm[1,1], -0.10]]), c)
         y0, y1 = int(rn[1] - 0.04*c['s']), int(rn[2] + 0.05*c['s']); x = int(cn[0]) if n == 'head_000deg' else int((cn[0] + cb[0])/2); h = y1 - y0
         tl = cv2.resize(im[max(0, y0):y1, max(0, x - h//2):x + h//2], (480, 480)); cv2.putText(tl, f'{n[5:8]}: {len(e)} points, worst {e.max():.1f} mm' if len(e) else n[5:8], (8, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2); tiles.append(tl)
