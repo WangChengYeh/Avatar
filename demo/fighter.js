@@ -6,6 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mat, occlusion } from './scan.js';
 import { buildStreet } from './street.js';
+import { FACES, faceUniforms, faced } from './face.js';
+import { tails } from './tails.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const W = 1280, H = 720, FPS = 60, SECONDS = 30;
@@ -26,13 +28,15 @@ function box(w, h, d, m, x, y, z, to = scene) { const b = new THREE.Mesh(new THR
 
 // ---------------------------------------------------------------- 老街
 scene.background = tex(16, 512, (g, w, h) => { const k = g.createLinearGradient(0, 0, 0, h); k.addColorStop(0, '#0b1030'); k.addColorStop(0.55, '#3a2a62'); k.addColorStop(1, '#c4566a'); g.fillStyle = k; g.fillRect(0, 0, w, h); });
-scene.add(new THREE.HemisphereLight(0xd8c4c8, 0x7a5030, 1.2));
-const key = new THREE.DirectionalLight(0xffd9a8, 2.9); key.position.set(-3, 7, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+scene.add(new THREE.HemisphereLight(0x9fb4d8, 0x4a3630, 0.9));
+const key = new THREE.DirectionalLight(0xffe8cc, 3.8); key.position.set(-3, 7, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
 Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 22 }); key.shadow.bias = -0.0005; key.shadow.radius = 5; scene.add(key);
 const moon = new THREE.Mesh(new THREE.CircleGeometry(2.2, 48), glow({ color: 0xfff3d0, fog: false })); moon.position.set(8, 13, -34); scene.add(moon);
-const rimL = new THREE.PointLight(0xff7a34, 14, 7, 1.6), rimR = new THREE.PointLight(0x5a86ff, 9, 7, 1.6), flash = new THREE.PointLight(0xffd080, 0, 3, 1.5); scene.add(rimL, rimR, flash);      // 燈籠的逆光、月光，跟著兩個人；打中時亮一下
+const rimL = new THREE.PointLight(0xff8a44, 26, 6, 1.6), rimR = new THREE.PointLight(0x6a96ff, 26, 6, 1.6), flash = new THREE.PointLight(0xffd080, 0, 3, 1.5); scene.add(rimL, rimR, flash);      // 燈籠的逆光、月光，跟著兩個人；打中時亮一下
 const street = new THREE.Group(); scene.add(street); const lanterns = await buildStreet(street, renderer, { tex, glow }); scene.environment = street.environment ?? null; scene.environmentIntensity = street.environmentIntensity ?? 1;
 for (const [x, turn] of [[-5.5, Math.PI / 2], [7.5, -Math.PI / 2]]) { const end = street.clone(true), lamps = []; end.traverse((o) => { if (o.isLight) lamps.push(o); if (o.isMesh) o.castShadow = false; }); lamps.forEach((o) => o.removeFromParent()); end.position.set(x, -0.02, -1); end.rotation.y = turn; scene.add(end); }      // 街的兩頭也有房子：斜著拍不會看到空地
+
+scene.fog = new THREE.Fog(0x0c1226, 4.2, 15); scene.traverse((o) => { if (!o.material) return; for (const m of [o.material].flat()) { if (m.dimmed) continue; m.dimmed = true; if (o.isSprite) { m.fog = false; m.opacity *= 0.3; } else if (m.isMeshBasicMaterial && o !== moon) m.color.multiplyScalar(0.55); } });      // 背景退後：藍黑的霧、燈籠暗一點，兩個人才突出
 
 // ---------------------------------------------------------------- 姿勢（寫法同 athlete.js：x 她的左手邊、y 上、z 前；角度是骨頭在 T 字站姿的軸上轉的）
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
@@ -134,7 +138,7 @@ hit(10.48, null, 'chest', 2, 1.4); hit(12.38, null, 'chest', 6, 1.8);
 fat(10.48, 'block'); fat(10.56, 'block', { x: 1.75, snap: 1 }); fat(11.0, 'guard'); fat(11.6, 'walk', { x: 1.4 }); fat(12.2, 'guard', { x: 1.3 }); struck(12.38, 'chest', 1.6); fat(12.7, 'hurtMid', { x: 1.85 }); fat(13.2, 'daze', { x: 1.75 }); fat(13.7, 'guard', { x: 1.6 });
 call(9.9, '氣功拳', 1.4); call(11.8, '氣功拳', 1.4);
 at(13.3, 'walk', { x: -0.2 }); at(13.7, 'guard', { x: 0.55 }); at(14.0, 'chamber', { x: 0.65 }); call(13.9, '百裂腳', 3.2);              // 百裂腳：五腿，接後旋踢、低拳、上勾拳、勾拳、側踢
-['kickMid', 'kickHigh', 'kickLow', 'kickHigh', 'kickMid'].forEach((k, i) => { const t = 14.1 + i * 0.2, x = 0.68 + i * 0.05, part = k === 'kickHigh' ? 'head' : k === 'kickLow' ? 'leg' : 'chest'; at(t - 0.1, 'chamber', { x }); at(t, k, { x, snap: 1 }); hit(t, 'LeftFoot', part, 1.4, 0.8); struck(t, part, x + 1.0); });
+['kickMid', 'kickHigh', 'kickLow', 'kickHigh', 'kickMid'].forEach((k, i) => { const t = 14.1 + i * 0.2, x = 0.68 + i * 0.05, part = k === 'kickHigh' ? 'head' : k === 'kickLow' ? 'leg' : 'chest'; at(t - 0.07, 'chamber', { x }); at(t, k, { x, snap: 1 }); at(t + 0.07, k, { x }); hit(t, 'LeftFoot', part, 1.4, 0.8); struck(t, part, x + 1.0); });
 whirl(15.4, 1.0); hit(15.4, 'LeftFoot', 'head', 2.5, 1.3); struck(15.4, 'head', 2.05, { pose: 'hurtHi2', yaw: -150 });
 turnBack(15.7, 'coil', { x: 1.2 }); at(15.85, 'lowPunch', { snap: 1, x: 1.35 }); hit(15.85, 'RightHand', 'chest', 2, 1.1); struck(15.85, 'chest', 2.12, { pose: 'bent' });
 at(16.05, 'coil', { x: 1.45 }); at(16.2, 'upper', { snap: 1, x: 1.5 }); hit(16.2, 'RightHand', 'head', 2.5, 1.3); struck(16.2, 'head', 2.2, { pose: 'hurtUp', hip: 1.08 });
@@ -163,7 +167,7 @@ fat(34.6, 'daze'); fat(34.84, 'fly', { x: 1.5, hip: 1.55, snap: 1 }); fat(35.1, 
 at(35.55, 'jump', { hip: 1.5, x: 0.3 }); at(35.95, 'low', { x: -0.1 }); at(36.4, 'guard'); at(37.0, 'walk', { x: -0.8 }); at(37.5, 'guard', { x: -1.2 });
 at(38.2, 'charge'); at(40.2, 'charge'); call(38.6, '奧義・鳳翼扇', 2.2);                                          // 超必殺：閃光停格 → 衝 → 連踢 → 收尾
 at(40.35, 'dash', { x: -0.9, snap: 1 }); at(40.65, 'dash', { x: 0.5 }); at(40.75, 'chamber', { x: 0.75 });
-['kickMid', 'kickLow', 'kickHigh', 'kickMid', 'kickHigh', 'kickLow'].forEach((k, i) => { const t = 40.85 + i * 0.17, x = 0.78 + i * 0.04, part = k === 'kickHigh' ? 'head' : k === 'kickLow' ? 'leg' : 'chest'; if (i) at(t - 0.085, 'chamber', { x }); at(t, k, { x, snap: 1 }); hit(t, 'LeftFoot', part, 1, 0.9); struck(t, part, x + 1.0); });
+['kickMid', 'kickLow', 'kickHigh', 'kickMid', 'kickHigh', 'kickLow'].forEach((k, i) => { const t = 40.85 + i * 0.17, x = 0.78 + i * 0.04, part = k === 'kickHigh' ? 'head' : k === 'kickLow' ? 'leg' : 'chest'; if (i) at(t - 0.06, 'chamber', { x }); at(t, k, { x, snap: 1 }); at(t + 0.06, k, { x }); hit(t, 'LeftFoot', part, 1, 0.9); struck(t, part, x + 1.0); });
 whirl(42.08, 1.05); hit(42.08, 'LeftFoot', 'head', 2, 1.3); struck(42.08, 'head', 2.12, { pose: 'hurtHi2', yaw: -150 });                    // 後旋踢、低拳、勾拳、肘、膝、上勾拳、直拳、飛踢
 turnBack(42.36, 'coil', { x: 1.25 }); at(42.5, 'lowPunch', { snap: 1, x: 1.42 }); hit(42.5, 'RightHand', 'chest', 1.5, 1); struck(42.5, 'chest', 2.2, { pose: 'bent' });
 at(42.66, 'hookCh', { x: 1.5 }); at(42.8, 'hook', { snap: 1, x: 1.55 }); hit(42.8, 'LeftHand', 'head', 1.5, 1); struck(42.8, 'head', 2.28, { pose: 'hurtHi', yaw: -20 });
@@ -197,23 +201,27 @@ const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const quat = (turns) => { const q = new THREE.Quaternion(); for (const [a, d] of turns || []) q.premultiply(q1.setFromAxisAngle(v1.set(...a), THREE.MathUtils.degToRad(d))); return q; };
 const ease = (u) => u * u * u * (u * (u * 6 - 15) + 10), fast = (u) => 1 - (1 - u) ** 3;
 // 照片貼圖換成吃光的材質（場景的燈和影子照到人）；留一點自己的亮，臉才不會黑。對手的戰鬥服照綁骨架時的座標畫（只在這一頁，GLB 不動）
-function lit(m, foe) {
-  const n = new THREE.MeshStandardMaterial({ map: m.map, side: m.side, roughness: 0.72, metalness: 0, emissive: 0xffffff, emissiveMap: m.map, emissiveIntensity: 0.34 });
-  n.onBeforeCompile = (s) => {
+function lit(m, foe, face) {
+  const n = new THREE.MeshStandardMaterial({ map: m.map, side: m.side, roughness: 0.72, metalness: 0, emissive: 0xffffff, emissiveMap: m.map, emissiveIntensity: 0.3 });
+  n.onBeforeCompile = (s) => { if (face) faced(s, face);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vR; float suitOn;').replace('#include <color_fragment>', `#include <color_fragment>
-      suitOn = 0.; if (${foe ? 'true' : 'false'}) { vec3 c = diffuseColor.rgb; float ax = abs(vR.x), y = vR.y, ny = y - 1.372 - .42 * ax, arm = smoothstep(.17, .18, ax) * step(1.1, y), hand = smoothstep(.50, .504, ax) * step(1.1, y);
+      suitOn = 0.; ${foe ? '' : `{ vec3 c = diffuseColor.rgb; float ax = abs(vR.x), y = vR.y, ny = y - 1.355 - .42 * ax, arm = smoothstep(.168, .172, ax) * step(1.1, y), glove = smoothstep(.40, .403, ax) * smoothstep(.535, .532, ax) * step(1.1, y);
+        float on = max(smoothstep(.002, -.002, ny) * (1. - arm), glove); vec3 blue = vec3(.010, .055, .21), gold = vec3(.62, .42, .12), white = vec3(.62, .64, .68), navy = vec3(.010, .014, .03), k = blue;
+        k = mix(k, navy, step(y, .93)); k = mix(k, white, smoothstep(.032, .030, abs(vR.x - .10 * (1.36 - y))) * step(.995, y) * step(0., vR.z)); k = mix(k, gold, smoothstep(.005, .003, abs(abs(vR.x - .10 * (1.36 - y)) - .033)) * step(.995, y) * step(0., vR.z));
+        k = mix(k, white, smoothstep(.42, .417, y)); k = mix(k, gold, smoothstep(.009, .006, abs(y - .42))); k = mix(k, gold, max(smoothstep(.026, .023, abs(y - .985)), smoothstep(.007, .005, abs(ny + .007)))); k = mix(k, blue, glove); k = mix(k, gold, glove * smoothstep(.007, .005, abs(ax - .41)));
+        diffuseColor.rgb = mix(c, k, on); suitOn = on; }`} if (${foe ? 'true' : 'false'}) { vec3 c = diffuseColor.rgb; float ax = abs(vR.x), y = vR.y, ny = y - 1.372 - .42 * ax, arm = smoothstep(.17, .18, ax) * step(1.1, y), hand = smoothstep(.50, .504, ax) * step(1.1, y);
         float cloth = smoothstep(1.47, 1.45, y) * smoothstep(.27, .24, ax) * smoothstep(.74, .66, c.g / max(c.r, .001)) * smoothstep(-.015, .005, c.b - c.g), on = max(max(smoothstep(.002, -.002, ny), arm), cloth) * (1. - hand);
         vec3 blk = vec3(.022, .024, .03), red = vec3(.42, .012, .03), k = blk; float side = abs(vR.z + .02);
         k = mix(k, red, smoothstep(.040, .036, ax) * step(.98, y) * (1. - arm)); k = mix(k, red, smoothstep(.016, .013, side) * step(.08, ax) * step(y, .95)); k = mix(k, red, arm * smoothstep(.02, .016, abs(y - 1.40)) * 0.); k = mix(k, red * .8, step(.40, ax) * arm);
         k = mix(k, vec3(.5, .36, .12), max(smoothstep(.02, .017, abs(y - .985)) * (1. - arm), smoothstep(.006, .004, abs(ny + .006)) * (1. - arm))); k = mix(k, blk * 1.6, smoothstep(.40, .395, y)); k = mix(k, red, smoothstep(.009, .006, abs(y - .40)));
         diffuseColor.rgb = mix(c, k, on); suitOn = on; }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .36, suitOn);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1. - suitOn;'); };
-  n.customProgramCacheKey = () => 'lit' + foe; return n; }
-function actor(root, keys, foe) {
-  const a = { root, keys, BONES: {}, REST: {}, WORLD: {}, WINV: {}, PQ: {}, floorRest: {}, HIP: V(), HEAD: V(), foe }; scene.add(root);
-  root.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.material = Array.isArray(o.material) ? o.material.map((m) => lit(m, foe)) : lit(o.material, foe); } if (o.isBone) a.BONES[o.name] = o; }); root.updateMatrixWorld(true);
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= (1. - suitOn) * (1. + .9 * smoothstep(1.36, 1.42, vR.y));'); };
+  n.customProgramCacheKey = () => 'lit' + foe + !!face; return n; }
+function actor(root, keys, foe, f) {
+  const a = { root, keys, BONES: {}, REST: {}, WORLD: {}, WINV: {}, PQ: {}, floorRest: {}, HIP: V(), HEAD: V(), foe, face: f && faceUniforms(f) }; scene.add(root);
+  root.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.material = Array.isArray(o.material) ? o.material.map((m) => lit(m, foe, a.face)) : lit(o.material, foe, a.face); } if (o.isBone) a.BONES[o.name] = o; }); root.updateMatrixWorld(true);
   for (const [n, b] of Object.entries(a.BONES)) { a.REST[n] = b.quaternion.clone(); a.WORLD[n] = b.getWorldQuaternion(Q()); a.WINV[n] = a.WORLD[n].clone().invert(); }
   for (const f of FEET) a.floorRest[f] = a.BONES[f].getWorldPosition(V()).y;
   for (const [k, p] of Object.entries(POSE)) { a.PQ[k] = {}; for (const b of Object.keys(a.BONES)) a.PQ[k][b] = quat(p[b]); }
@@ -243,9 +251,13 @@ function reach(a, h, w) {                                       // 兩段骨頭�
   const ang = (x, y, z) => Math.acos(Math.max(-1, Math.min(1, (x * x + y * y - z * z) / (2 * x * y)))), was = ang(l1, l2, A.distanceTo(C)), now = ang(l1, l2, d), ax = V().crossVectors(B.clone().sub(A), C.clone().sub(B));
   if (ax.lengthSq() < 1e-8) ax.set(0, 0, 1).applyQuaternion(Lo.getWorldQuaternion(Q())); ax.normalize(); spin(Lo, Q().setFromAxisAngle(ax, was - now));
   const c2 = E.getWorldPosition(V()).sub(A).normalize(); spin(U, Q().setFromUnitVectors(c2, goal.sub(A).normalize())); }
+function mood(a, t) {                                           // 打的時候板著臉；挨打閉眼張嘴；贏了才笑
+  if (!a.face) return; const by = a === A_ ? 'B' : 'A'; let p = 0; for (const h of HITS) { const d = t - h.t; if (h.by === by && d >= -0.02 && d < 0.5) p = Math.max(p, Math.min(1, (d + 0.02) / 0.05) * Math.min(1, (0.5 - d) / 0.25)); }
+  if (a === B_ && t > KO) p = Math.max(p, Math.min(1, (t - KO) / 0.05) * (t > KO + 2 ? 0.95 : 1)); a.face.pain.value = p; a.face.stern.value = a === A_ && t > 50 ? 0 : 1; }
 function fight(t) {
-  applyAt(A_, t); applyAt(B_, t);
-  for (const a of [A_, B_]) { const by = a === A_ ? 'A' : 'B', h = HITS.filter((x) => x.by === by && x.limb && t > x.t - 0.08 && t < x.t + 0.07).sort((x, y) => Math.abs(x.t - t) - Math.abs(y.t - t))[0]; if (h) { const u = t < h.t ? (t - h.t + 0.08) / 0.08 : 1 - (t - h.t) / 0.07; reach(a, h, u * u * (3 - 2 * u)); } }
+  A_.cloth.remember(t, applyAt); B_.cloth.remember(t, applyAt); mood(A_, t); mood(B_, t);
+  for (const a of [A_, B_]) { const by = a === A_ ? 'A' : 'B', h = HITS.filter((x) => x.by === by && x.limb && t > x.t - 0.08 && t < x.t + 0.12).sort((x, y) => Math.abs(x.t - t) - Math.abs(y.t - t))[0]; if (h) { const u = t < h.t ? (t - h.t + 0.08) / 0.08 : Math.min(1, 1 - (t - h.t - 0.06) / 0.06); reach(a, h, u * u * (3 - 2 * u)); } }
+  A_.cloth.drape(t); B_.cloth.drape(t);
   const m = (A_.HIP.x + B_.HIP.x) / 2; rimL.position.set(m - 1.6, 2.1, -1.5); rimR.position.set(m + 1.8, 2.2, -1.3); key.position.set(m - 3, 7, 6); key.target.position.set(m, 0, 0); key.target.updateMatrixWorld();
 }
 function bracelets({ BONES }) {                                         // 護腕：黑色的環加釘
@@ -312,30 +324,31 @@ const calm = (K, t) => { let s = 0; for (let i = -4; i <= 4; i++) s += xAt(K, t 
 const DUEL = [[3.1, -0.45, 0.05, 0.95, 1], [5.6, 0.15, 0.6, 0.85, 0.95], [8.2, -0.6, -0.35, 1, 1], [13.2, -0.5, -0.1, 0.8, 0.95], [15.15, 0.5, 0.95, 0.7, 0.95], [17.9, -0.75, -0.45, 0.6, 0.95], [19.6, 0.45, 0.1, 1, 1], [22.4, -0.35, 0.3, 0.85, 1], [25.9, 0.65, 0.3, 0.95, 1], [30.5, -0.8, -0.45, 0.8, 0.95], [32.7, 0.3, 0.75, 0.75, 0.95], [35.75, -0.45, -0.1, 1, 1], [40.25, -0.75, -0.35, 0.75, 0.95], [41.95, 0.4, 0.95, 0.65, 0.95], [43.62, -0.85, -0.5, 0.6, 1.08], [45.4, -0.5, -0.5, 0.6, 1]];      // 對打的機位：[從這秒, 開始的角度, 結束的角度（弧度，正的在對手那邊）, 高度, 遠近]
 function cameraAt(t, shake) {
   let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++;
-  const xa = calm(KEYS, t), xb = calm(FOEKEYS, t), mid = (xa + xb) / 2, wide = Math.abs(xb - xa), high = Math.max(0, Math.max(A_.HIP.y, B_.HIP.y) - 1.1), di = Math.max(0, DUEL.findLastIndex((d) => t >= d[0])), [d0, ta, tb, hi, zoom] = DUEL[di], turn = ta + (tb - ta) * Math.min(1, (t - d0) / ((DUEL[di + 1]?.[0] ?? 46) - d0)), far = 3.2 * zoom + 0.75 * Math.max(0, wide - 1) + 2.0 * high;
-  const c = SHOTS[i][1] ? SHOTS[i][1](t - SHOTS[i][0]) : { pos: [mid + far * Math.sin(turn), hi + 0.3 * high, far * Math.cos(turn)], look: [mid, 0.9 + 0.8 * high, 0], fov: 33 };
+  const xa = calm(KEYS, t), xb = calm(FOEKEYS, t), mid = (xa + xb) / 2, wide = Math.abs(xb - xa), high = Math.max(0, Math.max(A_.HIP.y, B_.HIP.y) - 1.1), di = Math.max(0, DUEL.findLastIndex((d) => t >= d[0])), [d0, ta, tb, hi, zoom] = DUEL[di], turn = ta + (tb - ta) * Math.min(1, (t - d0) / ((DUEL[di + 1]?.[0] ?? 46) - d0)), far = 3.95 * zoom + 0.6 * Math.max(0, wide - 1) + 2.0 * high;      // 兩個人從頭到腳都在畫面裡
+  const c = SHOTS[i][1] ? SHOTS[i][1](t - SHOTS[i][0]) : { pos: [mid + far * Math.sin(turn), hi + 0.3 * high, far * Math.cos(turn)], look: [mid, 0.93 + 0.8 * high, 0], fov: 33 };
+  if (params.get('face')) { const who = params.get('face') === 'B' ? B_ : A_, f = V().set(Math.sin(+params.get('turn') || 0), 0, Math.cos(+params.get('turn') || 0)).applyQuaternion(who.BONES.Head.getWorldQuaternion(Q()).multiply(who.WINV.Head)); camera.position.copy(who.HEAD).addScaledVector(f, 1.1); camera.fov = 17; camera.updateProjectionMatrix(); camera.lookAt(who.HEAD); return; }      // ?face=A&turn=0.6：看臉
   const r = rnd(Math.round(t * 60) + 9); camera.position.set(c.pos[0] + shake * (r() - 0.5) * 2, c.pos[1] + shake * (r() - 0.5) * 2, c.pos[2]); const punch = HITS.reduce((m, h) => t >= h.t && t < h.t + 0.35 && h.size > 1.2 ? Math.max(m, h.size * (1 - (t - h.t) / 0.35) ** 2) : m, 0); camera.fov = c.fov - 1.6 * punch; camera.updateProjectionMatrix(); camera.lookAt(...c.look); camera.rotateZ(0.012 * punch);      // 打重時鏡頭往前一頓
 }
 
 // ---------------------------------------------------------------- 畫面上的字：血條、回合、連擊、招式名
 const F = '"Helvetica Neue", "PingFang TC", sans-serif';
 function text(s, x, y, size, fill, o = {}) { ctx.font = `${o.w || 900} ${o.it ? 'italic ' : ''}${size}px ${F}`.replace(/^(\d+) italic/, 'italic $1'); ctx.textAlign = o.al || 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = o.lw ?? size * 0.16; ctx.strokeStyle = o.st || '#160b22'; ctx.strokeText(s, x, y); ctx.fillStyle = fill; ctx.fillText(s, x, y); }
-function bar(x, w, f, flip, trail) {
-  ctx.fillStyle = '#160b22'; ctx.fillRect(x - 4, 34, w + 8, 34); ctx.fillStyle = '#55202a'; ctx.fillRect(x, 38, w, 26);
-  const put = (v, col) => { ctx.fillStyle = col; ctx.fillRect(flip ? x : x + w * (1 - v), 38, w * v, 26); }; put(trail, '#f4f0e0');
-  const g = ctx.createLinearGradient(0, 38, 0, 64); g.addColorStop(0, f > 0.3 ? '#ffe66d' : '#ff8a5c'); g.addColorStop(1, f > 0.3 ? '#f2a020' : '#d63030'); put(f, g);
+function bar(x, w, f, flip, trail) {                              // 細的斜血條
+  const H_ = 16, y = 40, k = 10, shape = (a, b) => { ctx.beginPath(); ctx.moveTo(a + k, y); ctx.lineTo(b + k, y); ctx.lineTo(b, y + H_); ctx.lineTo(a, y + H_); ctx.closePath(); ctx.fill(); }, put = (v, col) => { ctx.fillStyle = col; if (v > 0) flip ? shape(x, x + w * v) : shape(x + w * (1 - v), x + w); };
+  ctx.save(); if (flip) { ctx.translate(2 * x + w, 0); ctx.scale(-1, 1); flip = false; } ctx.fillStyle = 'rgba(6,8,16,0.75)'; shape(x - 4, x + w + 4); put(trail, '#ff5a4a'); const g = ctx.createLinearGradient(x, 0, x + w, 0); if (f > 0.3) { g.addColorStop(0, '#fff3b0'); g.addColorStop(1, '#f0a818'); } else { g.addColorStop(0, '#ff9a6a'); g.addColorStop(1, '#d82a2a'); } put(f, g); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x, y + H_ + 3, w, 1.5); ctx.restore();
 }
+function tag(s, x, y, right, col) { ctx.font = `italic 800 19px ${F}`; const w = ctx.measureText(s).width + 44, g = ctx.createLinearGradient(right ? x - w : x, 0, right ? x : x + w, 0); g.addColorStop(right ? 1 : 0, col); g.addColorStop(right ? 0 : 1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(right ? x - w : x, y - 13, w, 26); text(s, right ? x - 14 : x + 14, y, 19, '#fff', { it: 1, al: right ? 'right' : 'left', lw: 3 }); }
 function overlay(t, s) {
   if (t > 3.0 && t < 50.2) {
     bar(60, 500, hpA(t) / 100, false, Math.max(hpA(t), hpA(t - 0.5)) / 100); bar(720, 500, hp(t) / 100, true, Math.max(hp(t), hp(t - 0.5)) / 100);
-    text(HERO, 62, 88, 24, '#fff', { al: 'left' }); text(FOE, 1218, 88, 24, '#fff', { al: 'right' });
-    ctx.fillStyle = '#160b22'; ctx.fillRect(598, 24, 84, 56);
-    text(String(Math.max(0, 99 - Math.floor(Math.max(0, s - 1.2)))), 640, 52, 44, '#ffe66d');
-    const meter = Math.min(1, t < 40 ? Math.max(0, t - 5) / 32 : 0); ctx.fillStyle = '#160b22'; ctx.fillRect(56, 662, 308, 22); ctx.fillStyle = meter >= 1 && Math.floor(t * 8) % 2 ? '#ffffff' : '#39a0ff'; ctx.fillRect(60, 666, 300 * meter, 14); text('氣', 40, 672, 22, '#8fd0ff');
+    text(HERO, 62, 76, 20, '#fff', { al: 'left', it: 1 }); text(FOE, 1218, 76, 20, '#fff', { al: 'right', it: 1 });
+        text(String(Math.max(0, 99 - Math.floor(Math.max(0, s - 1.2)))), 640, 48, 46, '#fff', { it: 1 });
+    const meter = Math.min(1, t < 40 ? Math.max(0, t - 5) / 32 : 0); ctx.fillStyle = '#160b22'; ctx.fillRect(58, 668, 304, 10); ctx.fillStyle = meter >= 1 && Math.floor(t * 8) % 2 ? '#ffffff' : '#39a0ff'; ctx.fillRect(60, 670, 300 * meter, 6); text('氣', 40, 672, 20, '#8fd0ff');
   }
   const pop = (a, d) => t >= a && t < a + d ? Math.min(1, (t - a) / 0.12) : 0;
   let k; if ((k = pop(3.1, 0.75))) text('ROUND 1', 640, 320, 110 * (1.6 - 0.6 * k), '#ffe66d', { it: 1 }); if ((k = pop(3.95, 0.8))) text('FIGHT!', 640, 320, 140 * (1.6 - 0.6 * k), '#ff5a3c', { it: 1 });
-  const [n, age] = combo(t); if (n > 1 && t < KO) { const z = 1 + 0.5 * Math.max(0, 1 - age / 0.12); text(String(n), 130, 220, 84 * z, '#ffe66d', { it: 1 }); text('連擊', 215, 234, 34, '#fff', { it: 1 }); }
+  const [n, age] = combo(t); if (n > 1 && t < KO) { const z = 1 + 0.5 * Math.max(0, 1 - age / 0.12); text(String(n), 116, 160, 58 * z, '#fff', { it: 1, al: 'right' }); text('HIT COMBO!', 124, 168, 26, '#fff', { it: 1, al: 'left' }); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(40, 190, 240, 2); }
+  const big = HITS.filter((h) => h.size >= 1.3 && t >= h.t && t < h.t + 0.9).slice(-1)[0]; if (big) { const A = big.by === 'A'; tag('CRITICAL HIT', A ? 0 : W, 214, !A, '#c02038'); if (!A === false && big.size >= 1.4) tag('FATAL STUN', W, 214, true, '#b8860b'); }
   for (const [a, name, d] of CALLS) if ((k = pop(a, d))) { ctx.globalAlpha = Math.min(1, (a + d - t) / 0.2); text(name, 800 - 260 * (1 - k), 660, name.length > 5 ? 60 : 54, '#fff', { it: 1, st: '#a01f3a' }); ctx.globalAlpha = 1; }
   if (t > KO + 1.5 && t < KO + 3.6) { const u = Math.min(1, (t - KO - 1.5) / 0.15); text('K.O.', 800, 200, 190 * (1.8 - 0.8 * u), '#ff4a3c', { it: 1, st: '#fff3d0' }); }
   if (t > 51.2 && t < 55.2) text(`${HERO} WINS`, 640, 600, 92, '#ffe66d', { it: 1 });
@@ -376,7 +389,9 @@ document.getElementById('play').onclick = play; document.getElementById('rec').o
 window.__sheet = (ts, cols = +params.get('cols') || 4) => { playing = false; const c = document.createElement('canvas'), w = cols < 3 ? 960 : 480, h = w * 9 / 16; c.width = cols * w; c.height = Math.ceil(ts.length / cols) * h; const g = c.getContext('2d'); ts.forEach((t, i) => { draw(t); g.drawImage(out, (i % cols) * w, Math.floor(i / cols) * h, w, h); }); return c.toDataURL('image/jpeg', 0.9); };
 const load = (f) => new GLTFLoader().loadAsync(f);
 Promise.all([load(`assets/${WHO}.glb`), fetch('assets/rival.glb', { method: 'HEAD' }).then((r) => load(r.ok ? 'assets/rival.glb' : `assets/${WHO}.glb`))]).then(([a, b]) => {
-  A_ = actor(a.scene, KEYS, false); B_ = actor(b.scene, FOEKEYS, true);
+  A_ = actor(a.scene, KEYS, false, FACES[WHO]); B_ = actor(b.scene, FOEKEYS, true, FACES[WHO === 'gemini' ? 'chatgpt' : 'gemini']);
+  A_.cloth = tails(scene, A_, { color: '#123a8c', trim: '#d9b04a', panels: [{ x: 0, w: .075, y: .975, z: .115, len: .52 }, { x: 0, w: .095, y: .975, z: -.14, len: .6 }] });
+  B_.cloth = tails(scene, B_, { color: '#15161b', trim: '#a01424', panels: [{ x: -.085, w: .07, y: .975, z: -.135, len: .62 }, { x: .085, w: .07, y: .975, z: -.135, len: .62 }] });
   bracelets(A_); bracelets(B_); window.__ready = true; window.__draw = draw; statusEl.textContent = '載入完成';
   if (params.get('sheet')) { const x = new XMLHttpRequest(); x.open('POST', '/frame?i=0&run=sheet', false); const d = atob(window.__sheet(params.get('sheet').split(',').map(Number)).split(',')[1]), u = new Uint8Array(d.length); for (let k = 0; k < d.length; k++) u[k] = d.charCodeAt(k); x.send(u); fetch('/done?run=sheet', { method: 'POST' }); }
   else if (params.get('t')) draw(+params.get('t')); else if (params.get('record') === '1') record(0); else play();
