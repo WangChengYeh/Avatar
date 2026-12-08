@@ -2,7 +2,7 @@
 比較圖有多少, 比的是哪裡？」): first every check the programs make, then every comparison picture the AI judges.
 
   python body3d/acceptance.py > docs/Acceptance.md       the register as a page (a test keeps the two the same)
-  python body3d/acceptance.py RUN_OUTPUT                 hold a run against it: checks missing or not registered, what failed, and the
+  python body3d/acceptance.py RUN_OUTPUT PHOTOS          hold a run against it: checks missing or not registered, what failed, and the
                                                          table of pictures to judge"""
 import json, os, re, sys
 
@@ -77,17 +77,19 @@ def total(gate=None):
 def page():
     L = ['# 驗收標準', '', '[返回 README](../README.md) · [檢查的門檻](Checks.md) · [比較圖的指令](Compare-Pictures.md) · [文件清單](File-List.md)', '',
          '這一頁由 `python body3d/acceptance.py > docs/Acceptance.md` 產生，不要手改。', '',
-         f'兩關，照順序：**先程式檢查（{total()} 項），再由 AI 看比較圖（{len(PICTURES)} 張、{sum(p[2] for p in PICTURES)} 格）**。', '',
-         '| 關 | 誰判 | 過的條件 |', '| --- | --- | --- |', '| 一 | 程式 | 沒有 FAIL。WARN 可以過，但要寫出來 |', '| 二 | AI 看圖 | 每一張都寫「過」或「不過」和原因；全過才算過 |', '',
-         '拿一次重建的結果來對：', '', '```sh', 'python body3d/acceptance.py <輸出資料夾>', '```', '',
+         f'兩關，照順序：**先程式檢查（{total()} 項，加臉的 {FACE_POINTS} 個關鍵點），再由 AI 看比較圖（{len(PICTURES)} 張、{sum(p[2] for p in PICTURES)} 格）**。', '',
+         '| 關 | 誰判 | 過的條件 |', '| --- | --- | --- |', '| 一 | 程式 | 沒有 FAIL，臉的關鍵點也一樣。WARN 可以過，但要寫出來 |', '| 二 | AI 看圖 | 每一張都寫「過」或「不過」和原因；全過才算過 |', '',
+         '拿一次重建的結果來對：', '', '```sh', 'python body3d/acceptance.py <輸出資料夾> <照片>', '```', '',
          '會說：哪一項沒跑到、哪一項沒登記、哪一項沒過，並列出要看的圖。加新檢查或新比較圖，要先登記在 `acceptance.py`。', '', f'## 第一關：程式檢查（{total()} 項）', '']
     for g, (name, where) in enumerate(zip(GATES, WHERE)):
         L += [f'### {name}：{total(g)} 項', '', f'看的是：{where}。', '', '| 項數 | 比的是哪裡 | 可接受（PASS） | 不過（FAIL） |', '| --- | --- | --- | --- |'] + [f'| {n} | {w} | ' + ' | '.join(accepted(w)) + ' |' for k, _, n, w in CHECKS if k == g] + ['']
     L += ['33 張照片都齊時是這個數字。介於兩欄之間是 WARN：算過，但要寫出來。', '', '### 程式檢查抓不到的', '',
-          '第一關全過不代表像。臉的部分，程式檢查抓不到這些，所以一定要看第二關的圖：', '',
+          '第一關全過不代表像。臉的部分，程式檢查抓不到這些：', '',
           '- **五官的範圍寬**：位置差 {:g} mm 以內算過，{:g} mm 才不過。因為量法本身會差 5 mm，連完美照片都有 5.4 mm。'.format(*(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'checks.json'), encoding='utf-8'))['rules'][k]['limit'] for k in ('gate4.PLACE_PASS', 'gate4.PLACE_FAIL'))),
           '- **先挪再量**：第 2 關把 45° 整體移到對齊才量，整個偏掉看不出來。', '- **取平均**：整張嘴算一個數字，一邊嘴角差 9 mm 會被其他地方拉低。', '- **沒有量**：側面的眼睛、嘴角、眉尾，45° 的眼尖和輪廓。', '',
-          '關鍵點圖一點一點量，> 5 mm 就不過，補的就是這一塊。', '', f'## 第二關：AI 看比較圖（{len(PICTURES)} 張）', '', '| # | 圖 | 幾格 | 比的是哪裡 | 不過的條件 | 記到哪一項分數 | 程式 |', '| --- | --- | --- | --- | --- | --- | --- |']
+          f'### 臉的關鍵點：{FACE_POINTS} 點', '', '上面抓不到的由這一段補：一點一點量，不取平均，側面也量。', '', '| 量什麼 | 過（PASS） | 提醒（WARN） | 不過（FAIL） |', '| --- | --- | --- | --- |',
+          f'| 正面 21 點、45° 和 315° 各 25 點、兩側面各 14 點 | ≤ {NEAR:g} mm | {NEAR:g}–{OFF:g} mm，或量不準 | > {OFF:g} mm |', f'| 五個角度的臉部輪廓，每一段的平均 | ≤ {NEAR:g} mm | {NEAR:g}–{OFF:g} mm | > {OFF:g} mm |', '',
+          '只算 Claude 的驗收，不在四道關卡裡：關卡不過會叫執行者重畫照片，這裡不過多半是模型要調。', '', f'## 第二關：AI 看比較圖（{len(PICTURES)} 張）', '', '| # | 圖 | 幾格 | 比的是哪裡 | 不過的條件 | 記到哪一項分數 | 程式 |', '| --- | --- | --- | --- | --- | --- | --- |']
     L += [f'| {i} | {n} | {k} | {w} | {bad} | {s} | `{p}` |' for i, (n, p, k, w, bad, s) in enumerate(PICTURES, 1)]
     L += ['', '### 前兩張怎麼看', '', '```sh', 'python body3d/face_sheet.py <輸出資料夾> <照片> 關鍵點.jpg 輪廓.jpg', '```', '',
           '- 關鍵點：左邊照片、右邊成品。綠圈是照片的位置，實心點是成品的位置，中間的線就是跑掉的方向。綠 ≤ 3 mm，橘 3–5 mm，紅 > 5 mm。',
@@ -118,13 +120,39 @@ def audit(log):
     return wrong, bad
 
 
+FACE_POINTS = 99                                        # the key points of five close-ups: 21 + 25 + 25 + 14 + 14
+NEAR, OFF = 3.0, 5.0                                    # mm: passes, fails (face_sheet's colours; a test keeps them the same). The person, 2026-12-09: 「收緊」
+
+
+def face(said):
+    """[(level, what)] of face_sheet's figures: each key point, and each part of the face's outline. A point that could not be measured is a
+    WARN: nobody has seen that it is right. They decide Claude's acceptance, not gate 4: a FAIL there has the executors draw
+    photos again, and what is off here is mostly the model's"""
+    rows = []
+    for a, v in said.items():
+        at = f'{int(a):03d}°'
+        for n, mm in [*v['points'], *((k + '的輪廓（平均）', x) for k, x in v['outline'].items())]:
+            rows.append(('WARN', f'{at} {n}：量不準') if mm is None else ('FAIL' if mm > OFF else 'WARN' if mm > NEAR else 'PASS', f'{at} {n}：{mm:.1f} mm'))
+        if not v['points']: rows.append(('FAIL', f'{at}：找不到臉，沒有量'))
+    return rows
+
+
 def main(argv):
     if not argv: print(page(), end=''); return 0
     wrong, bad = audit(open(os.path.join(argv[0], 'run_all.log'), encoding='utf-8', errors='replace').read()); fails = [b for b in bad if b[1] == 'FAIL']
     print(f'第一關：登記 {total()} 項，FAIL {len(fails)}、WARN {len(bad) - len(fails)}'); print('\n'.join(f'  和登記的不同：{w}' for w in wrong) or '  和登記的一樣')
     for g, lv, t in bad: print(f'  [{lv}] {g}｜{t[:90]}')
+    off = []
+    if len(argv) > 1:
+        import face_sheet
+        rows = face(face_sheet.measure(argv[0], argv[1])); off = [x for x in rows if x[0] == 'FAIL']
+        print(f'\n第一關之二：臉，量了 {len(rows)} 項，FAIL {len(off)}、WARN {sum(x[0] == "WARN" for x in rows)}（≤ {NEAR:g} mm 過，> {OFF:g} mm 不過）')
+        for lv, t in rows:
+            if lv != 'PASS': print(f'  [{lv}] {t}')
+    else:
+        print('\n第一關之二：臉，沒有量（後面加照片的資料夾）'); wrong.append('臉沒有量')
     print('\n第二關（AI 看圖，每張寫過或不過）\n\n| # | 圖 | 過／不過 | 看到什麼 |\n| --- | --- | --- | --- |'); print('\n'.join(f'| {i} | {p[0]} | | |' for i, p in enumerate(PICTURES, 1)))
-    return 1 if fails or wrong else 0
+    return 1 if fails or wrong or off else 0
 
 
 if __name__ == '__main__':
