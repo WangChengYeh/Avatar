@@ -471,9 +471,24 @@ def beach():
     return duck(music + fx, voice.mean(1), 0.55) + voice
 
 
+def cut(x, which):
+    """The pieces the video keeps (cuts.json, seconds), joined with a short crossfade; a sound that is not listed there stays whole"""
+    import json
+    segs = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cuts.json'))).get(which)
+    if not segs:
+        return x
+    half = int({'yoga': .2, 'house': .12}.get(which, .03) * SR); out = np.zeros((round(sum(b - a for a, b in segs) * SR) + 2 * half, 2)); at = half
+    for a, b in segs:                                                                              # each piece a little longer at both ends, so that the sum of two never dips
+        i0, n = int(a * SR) - half, int((b - a) * SR) + 2 * half; k = np.clip(np.arange(i0, i0 + n), 0, len(x) - 1); y = x[k].copy()
+        w = np.sin(np.linspace(0, np.pi / 2, 2 * half))[:, None]; y[:2 * half] *= w; y[-2 * half:] *= w[::-1]
+        p = at - half; y = y[:len(out) - p]; out[p:p + len(y)] += y; at += n - 2 * half
+    return out[half:-half]
+
+
 if __name__ == '__main__':
     which, out = sys.argv[1], sys.argv[2]
     x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter, 'ice': ice, 'archer': archer, 'house': house, 'beach': beach, 'ktv': ktv}[which]()
+    x = cut(x, which)
     fade = int(0.4 * SR); x[:fade] *= np.linspace(0, 1, fade)[:, None]; x[-fade:] *= np.linspace(1, 0, fade)[:, None]
     x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85, 'ice': 0.8, 'archer': 0.85, 'house': 0.8, 'beach': 0.85, 'ktv': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
     f = wave.open(out, 'w'); f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR); f.writeframes((x * 32767).astype(np.int16).tobytes()); f.close()

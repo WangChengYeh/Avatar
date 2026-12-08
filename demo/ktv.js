@@ -3,6 +3,7 @@
 // 換成自己的歌：ktv.html?lrc=assets/ktv/song.lrc&audio=assets/ktv/song.mp3（自己有權利用的檔；assets/ktv/ 不進 GitHub）
 import * as THREE from 'three';
 import { lightUp } from './lit.js';
+import { clip, PX } from './cut.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -14,11 +15,11 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 
 const W = 1280, H = 720, FPS = 30; let SECONDS = 60;
 const params = new URLSearchParams(location.search), WHO = params.get('avatar') || 'gemini', statusEl = document.getElementById('status');
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(1); renderer.setSize(W, H, false);
-const out = document.createElement('canvas'); out.width = W; out.height = H; document.getElementById('stage').appendChild(out); const ctx = out.getContext('2d');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(1); renderer.setSize(W * PX, H * PX, false);
+const out = document.createElement('canvas'); out.width = W * PX; out.height = H * PX; document.getElementById('stage').appendChild(out); const ctx = out.getContext('2d'); ctx.scale(PX, PX);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, W / H, 0.05, 100); scene.background = new THREE.Color(0x0a0612);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.35, 0.6, 1.0)); composer.addPass(new OutputPass());
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W * PX, H * PX, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W * PX, H * PX), 0.35, 0.6, 1.0)); composer.addPass(new OutputPass());
 const V3 = (...a) => new THREE.Vector3(...a), rad = THREE.MathUtils.degToRad, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }, FONT = '-apple-system, "PingFang TC", sans-serif';
 
@@ -36,7 +37,7 @@ function fromLrc(s) {                                         // 一行一句 [�
 // ---------------------------------------------------------------- 背景：小城的夜（石橋、河、亮著的窗），畫在大螢幕上
 const BW = 1536, BH = 704, bc = document.createElement('canvas'); bc.width = BW; bc.height = BH; const bg = bc.getContext('2d');
 const town = document.createElement('canvas'); town.width = BW; town.height = BH;
-const street = await townPicture(renderer, BW, 470), plate = backPlate(renderer, W, H);
+const street = await townPicture(renderer, BW, 470), plate = backPlate(renderer, W * PX, H * PX);
 (() => {
   const g = town.getContext('2d'), sky = g.createLinearGradient(0, 0, 0, 470); sky.addColorStop(0, '#12123a'); sky.addColorStop(.55, '#3a2560'); sky.addColorStop(1, '#b0566a'); g.fillStyle = sky; g.fillRect(0, 0, BW, 470);
   for (let i = 0; i < 130; i++) { g.fillStyle = `rgba(255,245,220,${.2 + .6 * hash(i)})`; g.fillRect(hash(i * 3) * BW, hash(i * 5) * 260, 2, 2); }
@@ -158,18 +159,18 @@ function draw(t) {
   const c = new THREE.Color(); for (let i = 0; i < 90; i++) { const k = .5 + .5 * Math.sin(i * .7 - t * Math.PI / SONG.beat); bulbs.setColorAt(i, c.setRGB(.4 + 1.2 * k, .25 + .75 * k, .1 + .3 * k)); } bulbs.instanceColor.needsUpdate = true;
   PETALS.forEach((m, i) => { const y = 4.2 - (hash(i * 3) * 4.2 + t * (.28 + .2 * hash(i))) % 4.2; m.position.set(-4 + 8 * hash(i * 7 + 1) + .3 * Math.sin(t * .8 + i), y, -3.4 + 2.7 * hash(i * 11 + 2)); m.rotation.set(t * (.6 + hash(i)) + i, t * .7 + i * 2, t * .4 + i); });
   motes.forEach((s, i) => { const y = (hash(i * 3) * 4 + t * (.05 + .07 * hash(i))) % 4; s.position.set(-4 + 8 * hash(i * 7) + .2 * Math.sin(t * .5 + i), y, -3.2 + 2.4 * hash(i * 11)); s.material.opacity = .32 * Math.sin(Math.PI * y / 4); });
-  const near = clamp((30 - camera.fov) / 10); plate(scene, camera, 22 * near); composer.render(); ctx.drawImage(renderer.domElement, 0, 0); overlay(t);
+  const near = clamp((30 - camera.fov) / 10); plate(scene, camera, 22 * near); composer.render(); ctx.drawImage(renderer.domElement, 0, 0, W, H); overlay(t);
 }
 
 // ---------------------------------------------------------------- 播放和錄影（同 athlete.js）
 let clock0 = 0, playing = false, audio = null;
-function loop() { if (!playing) return; const t = audio ? audio.currentTime : ((performance.now() - clock0) / 1000) % SECONDS; draw(t); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
+function loop() { if (!playing) return; const t = audio ? audio.currentTime : ((performance.now() - clock0) / 1000) % CUT.seconds; audio ? draw(t) : CUT.draw(draw, t, ctx); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
 function play() { clock0 = performance.now(); if (audio) { audio.currentTime = 0; audio.play().catch(() => { statusEl.textContent = '按「重播」開始'; }); } if (!playing) { playing = true; loop(); } }
 const bytes = (url) => { const d = atob(url.split(',')[1]), u = new Uint8Array(d.length); for (let k = 0; k < d.length; k++) u[k] = d.charCodeAt(k); return u; };
 const send = (i, run, url) => { const x = new XMLHttpRequest(); x.open('POST', `/frame?i=${i}&run=${encodeURIComponent(run)}`, false); x.send(bytes(url)); };
-window.__sync = (a, b, run = WHO + '_ktv') => { playing = false; for (let i = a; i < b; i++) { draw(i / FPS); send(i, run, out.toDataURL('image/jpeg', 0.93)); } };
+window.__sync = (a, b, run = WHO + '_ktv') => { playing = false; for (let i = a; i < b; i++) { CUT.draw(draw, i / CUT.fps, ctx); send(i, run, out.toDataURL('image/jpeg', 0.93)); } };
 function record(i = 0) {
-  const n = Math.round(SECONDS * FPS); if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
+  const n = Math.round(CUT.seconds * CUT.fps); if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
   window.__sync(i, Math.min(n, i + 60), params.get('run') || undefined); statusEl.textContent = `錄影中 ${Math.min(n, i + 60)} / ${n} 格`; setTimeout(() => record(i + 60), 0);
 }
 document.getElementById('play').onclick = play; document.getElementById('rec').onclick = () => record(0);
@@ -177,6 +178,7 @@ window.__sheet = (ts, cols = +(params.get('cols') || 4)) => { playing = false; c
 const lrc = params.get('lrc');
 if (lrc) { fromLrc(await (await fetch(lrc)).text()); SECONDS = SONG.lines.at(-1).t1 + 4; } else fromJson(await (await fetch('assets/ktv/song.json')).json());
 if (params.get('audio')) { audio = new Audio(params.get('audio')); audio.onloadedmetadata = () => { SECONDS = audio.duration; }; }
+const CUT = await clip('ktv', params.get('lrc') || params.get('audio') ? SECONDS : 0);
 new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   avatar = gltf.scene; scene.add(avatar);
   avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.material = mouthed(o.material); } if (o.isBone) BONES[o.name] = o; }); lightUp(avatar, { glow: .3, gain: 1.2, rim: 1.4, left: 0xff6a3a, right: 0xc85aff }); avatar.updateMatrixWorld(true);

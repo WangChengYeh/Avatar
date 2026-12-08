@@ -2,6 +2,7 @@
 // 開啟：athlete.html?avatar=gemini|chatgpt      錄影：頁面上的按鈕，或 window.__sync(a, b)（一格一格算，送到 server.py 存成 JPEG）
 import * as THREE from 'three';
 import { lightUp } from './lit.js';
+import { clip, PX } from './cut.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -17,17 +18,17 @@ const statusEl = document.getElementById('status');
 
 // ---------------------------------------------------------------- 畫面
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+renderer.setPixelRatio(1); renderer.setSize(W * PX, H * PX, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const out = document.createElement('canvas'); out.width = W; out.height = H;        // 畫面 + 轉播字卡，顯示和錄影都用這一張
+const out = document.createElement('canvas'); out.width = W * PX; out.height = H * PX;        // 畫面 + 轉播字卡，顯示和錄影都用這一張
 document.getElementById('stage').appendChild(out);
-const ctx = out.getContext('2d');
+const ctx = out.getContext('2d'); ctx.scale(PX, PX);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05070d); scene.fog = new THREE.Fog(0x05070d, 30, 80);
 const camera = new THREE.PerspectiveCamera(32, W / H, 0.1, 200);
 
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 })); composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W, H, { radius: .4 })); composer.addPass(new OutputPass());
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W * PX, H * PX, { type: THREE.HalfFloatType, samples: 4 })); composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W * PX, H * PX, { radius: .4 })); composer.addPass(new OutputPass());
 function rnd(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 function canvasTexture(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -321,7 +322,7 @@ function overlay(t, name) {
   ctx.fillStyle = '#fff'; ctx.font = '700 17px "Helvetica Neue", Arial, sans-serif'; ctx.fillText('LIVE', 46, 49); ctx.font = '600 16px "Helvetica Neue", Arial, sans-serif'; ctx.fillText(EVENT, 108, 49);
   // 右上：計時
   rounded(ctx, W - 134, 28, 100, 40, 6); ctx.fillStyle = 'rgba(8,18,38,0.82)'; ctx.fill(); ctx.fillStyle = '#ffd166'; ctx.font = '700 20px "Helvetica Neue", Arial, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(`${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, W - 84, 49); ctx.textAlign = 'left';
+  ctx.fillText(`0:${String(Math.floor(CUT.now)).padStart(2, '0')}`, W - 84, 49); ctx.textAlign = 'left';
   // 下方：選手名條（開場和結尾），中間是動作名稱
   if (t >= REPLAY0 && t < REPLAY1) { rounded(ctx, 350, 28, 120, 40, 6); ctx.fillStyle = '#ffd166'; ctx.fill(); ctx.fillStyle = '#081226'; ctx.font = '800 18px "Helvetica Neue", Arial, sans-serif'; ctx.fillText('REPLAY', 374, 49); }
   const show = t < 6 ? Math.min(1, t / 0.6, (6 - t) / 0.6) : t > 56.6 ? Math.min(1, (t - 56.6) / 0.6) : 0;
@@ -356,18 +357,18 @@ function draw(t) {
     confetti.instanceMatrix.needsUpdate = true;
   }
   drawBoard(t); cameraAt(t, at3); composer.render();
-  ctx.drawImage(renderer.domElement, 0, 0); overlay(t, name);
+  ctx.drawImage(renderer.domElement, 0, 0, W, H); overlay(t, name);
 }
 
 // ---------------------------------------------------------------- 播放和錄影
 let clock0 = performance.now(), playing = false;
-function loop() { if (!playing) return; const t = ((performance.now() - clock0) / 1000) % SECONDS; draw(t); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
+function loop() { if (!playing) return; const t = ((performance.now() - clock0) / 1000) % CUT.seconds; CUT.draw(draw, t, ctx); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
 function play() { clock0 = performance.now(); if (!playing) { playing = true; loop(); } }
 // 一格一格算、同步送出去：頁面在背景時瀏覽器會把非同步的工作放慢，同步的不會
 window.__sync = (a, b, run = WHO + '_athlete') => {
   playing = false; const t0 = performance.now();
   for (let i = a; i < b; i++) {
-    draw(i / FPS);
+    CUT.draw(draw, i / CUT.fps, ctx);
     const d = atob(out.toDataURL('image/jpeg', 0.93).split(',')[1]), u = new Uint8Array(d.length);
     for (let k = 0; k < d.length; k++) u[k] = d.charCodeAt(k);
     const x = new XMLHttpRequest(); x.open('POST', `/frame?i=${i}&run=${encodeURIComponent(run)}`, false); x.send(u);
@@ -375,12 +376,13 @@ window.__sync = (a, b, run = WHO + '_athlete') => {
   return Math.round(performance.now() - t0);
 };
 function record(i = 0) {
-  const n = SECONDS * FPS; if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
+  const n = Math.round(CUT.seconds * CUT.fps); if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
   window.__sync(i, Math.min(n, i + 60), params.get('run') || undefined); statusEl.textContent = `錄影中 ${Math.min(n, i + 60)} / ${n} 格`; setTimeout(() => record(i + 60), 0);
 }
 document.getElementById('play').onclick = play;
 document.getElementById('rec').onclick = () => record(0);
 
+const CUT = await clip('athlete');
 new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   avatar = gltf.scene; scene.add(avatar);
   avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material = leotard(o.material); } if (o.isBone) BONES[o.name] = o; }); lightUp(avatar, { gain: 1.25, rim: .7, left: 0x9fc0ff });

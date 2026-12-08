@@ -2,6 +2,7 @@
 // 開啟：house.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 import * as THREE from 'three';
 import { lightUp } from './lit.js';
+import { clip, PX } from './cut.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -13,11 +14,11 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const W = 1280, H = 720, FPS = 30, SECONDS = 60;
 const params = new URLSearchParams(location.search), WHO = params.get('avatar') || 'gemini', statusEl = document.getElementById('status');
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(1); renderer.setSize(W, H, false); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const out = document.createElement('canvas'); out.width = W; out.height = H; document.getElementById('stage').appendChild(out); const ctx = out.getContext('2d');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(1); renderer.setSize(W * PX, H * PX, false); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const out = document.createElement('canvas'); out.width = W * PX; out.height = H * PX; document.getElementById('stage').appendChild(out); const ctx = out.getContext('2d'); ctx.scale(PX, PX);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, W / H, 0.05, 200);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W, H, { radius: .5 })); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.22, 0.5, 1.0)); composer.addPass(new OutputPass());
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W * PX, H * PX, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W * PX, H * PX, { radius: .5 })); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W * PX, H * PX), 0.22, 0.5, 1.0)); composer.addPass(new OutputPass());
 const V3 = (...a) => new THREE.Vector3(...a), rad = THREE.MathUtils.degToRad, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); }, mix = (a, b, u) => a + (b - a) * u;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }, FONT = '-apple-system, "PingFang TC", sans-serif';
 // 介紹的話：[第幾秒, 字, 每 1/20 秒聲音多大（0–9，嘴照這個開）]。改字或改時間，make_audio.py 的 house 要一起改
@@ -171,23 +172,24 @@ function overlay(t) {
 }
 function draw(t) {
   const k = t >= 49.5 ? 1 : 0, inside = t >= 15 && t < 49.5; sky.uniforms.k.value = k; water.uniforms.t.value = t; water.uniforms.k.value = k; hemi.intensity = k ? .85 : inside ? 1.25 : 1.0; hemi.color.set(k ? 0xd8b8d8 : 0xffffff); sun.intensity = k ? 1.5 : 2.2; sun.color.set(k ? 0xff9a5c : 0xfff1dc); sun.position.set(...(k ? [-12, 4.5, 9] : [-8, 11, 9])); scene.environmentIntensity = k ? .4 : .55; lamps.forEach((l) => { l.intensity = k ? 9 : inside ? 2.6 : 1.5; }); poolL.intensity = k ? 6 : 0;
-  const up = t > 8.2 && t < 15 ? ease(clamp((t - 8.5) / 1.3)) : 0; roof.position.y = up * 12; roof.visible = up < .999; [mu.mo.value, mu.mr.value] = mouthAt(t); applyAt(t); cameraAt(t); blob.position.x = avatar.position.x; blob.position.z = avatar.position.z; composer.render(); ctx.drawImage(renderer.domElement, 0, 0); overlay(t);
+  const up = t > 8.2 && t < 15 ? ease(clamp((t - 8.5) / 1.3)) : 0; roof.position.y = up * 12; roof.visible = up < .999; [mu.mo.value, mu.mr.value] = mouthAt(t); applyAt(t); cameraAt(t); blob.position.x = avatar.position.x; blob.position.z = avatar.position.z; composer.render(); ctx.drawImage(renderer.domElement, 0, 0, W, H); overlay(t);
 }
 const blob = ground(.75, .6, 0, 0, .5, .03);
 
 // ---------------------------------------------------------------- 播放和錄影（同 athlete.js）
 let clock0 = 0, playing = false, audio = null;
-function loop() { if (!playing) return; const t = audio ? audio.currentTime : ((performance.now() - clock0) / 1000) % SECONDS; draw(t); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
+function loop() { if (!playing) return; const t = audio ? audio.currentTime : ((performance.now() - clock0) / 1000) % CUT.seconds; audio ? draw(t) : CUT.draw(draw, t, ctx); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
 function play() { clock0 = performance.now(); if (audio) { audio.currentTime = 0; audio.play().catch(() => { statusEl.textContent = '按「重播」開始'; }); } if (!playing) { playing = true; loop(); } }
 const bytes = (url) => { const d = atob(url.split(',')[1]), u = new Uint8Array(d.length); for (let k = 0; k < d.length; k++) u[k] = d.charCodeAt(k); return u; };
 const send = (i, run, url) => { const x = new XMLHttpRequest(); x.open('POST', `/frame?i=${i}&run=${encodeURIComponent(run)}`, false); x.send(bytes(url)); };
-window.__sync = (a, b, run = WHO + '_house') => { playing = false; for (let i = a; i < b; i++) { draw(i / FPS); send(i, run, out.toDataURL('image/jpeg', 0.93)); } };
+window.__sync = (a, b, run = WHO + '_house') => { playing = false; for (let i = a; i < b; i++) { CUT.draw(draw, i / CUT.fps, ctx); send(i, run, out.toDataURL('image/jpeg', 0.93)); } };
 function record(i = 0) {
-  const n = Math.round(SECONDS * FPS); if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
+  const n = Math.round(CUT.seconds * CUT.fps); if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
   window.__sync(i, Math.min(n, i + 60), params.get('run') || undefined); statusEl.textContent = `錄影中 ${Math.min(n, i + 60)} / ${n} 格`; setTimeout(() => record(i + 60), 0);
 }
 document.getElementById('play').onclick = play; document.getElementById('rec').onclick = () => record(0);
 window.__sheet = (ts, cols = +(params.get('cols') || 4)) => { playing = false; const c = document.createElement('canvas'), w = cols < 3 ? 900 : 480, h = w * 9 / 16; c.width = cols * w; c.height = Math.ceil(ts.length / cols) * h; const g = c.getContext('2d'); ts.forEach((t, i) => { draw(t); g.drawImage(out, (i % cols) * w, Math.floor(i / cols) * h, w, h); g.fillStyle = '#fff'; g.font = '16px sans-serif'; g.fillText(t, (i % cols) * w + 6, Math.floor(i / cols) * h + 18); }); return c.toDataURL('image/jpeg', 0.9); };
+const CUT = await clip('house');
 new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   avatar = gltf.scene; scene.add(avatar);
   avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material = mouthed(o.material); } if (o.isBone) BONES[o.name] = o; }); lightUp(avatar, { gain: 1.3, rim: .4, left: 0xfff0d8 }); avatar.updateMatrixWorld(true);

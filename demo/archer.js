@@ -2,6 +2,7 @@
 // 開啟：archer.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 import * as THREE from 'three';
 import { lightUp } from './lit.js';
+import { clip, PX } from './cut.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -11,13 +12,14 @@ import { occlusion } from './scan.js';
 import { buildBow, TIP } from './bow.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
+const mid = (A, t) => { const f = Math.min(Math.max(t * FPS, 0), A.length - 1), i = Math.floor(f), j = Math.min(i + 1, A.length - 1); return A.length ? A[i] + (A[j] - A[i]) * (f - i) : undefined; };      // 每秒 30 個數之間補中間的
 const W = 1280, H = 720, FPS = 30, SECONDS = 60;
 const params = new URLSearchParams(location.search), WHO = params.get('avatar') || 'gemini', statusEl = document.getElementById('status');
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(1); renderer.setSize(W, H, false); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const out = document.createElement('canvas'); out.width = W; out.height = H; document.getElementById('stage').appendChild(out); const ctx = out.getContext('2d');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(1); renderer.setSize(W * PX, H * PX, false); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const out = document.createElement('canvas'); out.width = W * PX; out.height = H * PX; document.getElementById('stage').appendChild(out); const ctx = out.getContext('2d'); ctx.scale(PX, PX);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, W / H, 0.05, 160); scene.fog = new THREE.FogExp2(new THREE.Color(.045, .15, .20).getHex(), 0.034);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W, H, { radius: .6 })); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.45, 0.55, 1.0)); composer.addPass(new OutputPass());
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W * PX, H * PX, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W * PX, H * PX, { radius: .6 })); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W * PX, H * PX), 0.45, 0.55, 1.0)); composer.addPass(new OutputPass());
 const V3 = (...a) => new THREE.Vector3(...a), rad = THREE.MathUtils.degToRad, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); }, mix = (a, b, u) => a + (b - a) * u;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }, FONT = '-apple-system, "PingFang TC", sans-serif';
 const TIME = { value: 0 }, std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o }), glow = (r, g, b, o = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), ...o });
@@ -115,7 +117,7 @@ function applyAt(t) {
   for (const n of Object.keys(BONES)) { q2.copy(PQ[a][n]).slerp(PQ[b][n], u); if (n === 'Spine1') q2.premultiply(q1.setFromAxisAngle(v1.set(1, 0, 0), .018 * Math.sin(t * 1.9))); BONES[n].quaternion.copy(REST[n]).multiply(q1.copy(WINV[n]).multiply(q2).multiply(WORLD[n])); }
   yawNow = mix(A.yaw, B.yaw, u); avatar.rotation.y = rad(yawNow); avatar.position.set(mix(A.x, B.x, u), 0, mix(A.z, B.z, u)); avatar.updateMatrixWorld(true); let low = Infinity; for (const f of FEET) low = Math.min(low, BONES[f].getWorldPosition(v1).y - floorRest[f]); avatar.position.y = -low + mix(A.lift, B.lift, u); avatar.updateMatrixWorld(true);
   if (w > .001) {
-    const fk = ARMB.map((n) => BONES[n].quaternion.clone()), Yq = avatar.quaternion, i = clamp(Math.round(t * FPS), 0, ELEV.length - 1), e = ELEV[i] ?? 0, f = V3(Math.cos(e), Math.sin(e), 0).applyQuaternion(Yq), up = V3(-Math.sin(e), Math.cos(e), 0).applyQuaternion(Yq).applyAxisAngle(f, .22);
+    const fk = ARMB.map((n) => BONES[n].quaternion.clone()), Yq = avatar.quaternion, e = mid(ELEV, t) ?? 0, f = V3(Math.cos(e), Math.sin(e), 0).applyQuaternion(Yq), up = V3(-Math.sin(e), Math.cos(e), 0).applyQuaternion(Yq).applyAxisAngle(f, .22);
     const anchor = ANCH.clone().applyMatrix4(s2inv).applyMatrix4(BONES.Spine2.matrixWorld), rel = since < .9 ? Math.exp(-since * 5) : 0, out_ = Math.max(d, since < .5 ? smooth(.5, .2, since) : 0), grip = anchor.clone().addScaledVector(f, mix(.33, .595, out_));
     const QL = basis(f, up), palmL = V3(0, -1, 0).applyQuaternion(QL), wl = grip.clone().addScaledVector(f, -.085).addScaledVector(palmL, -.03); ik(L, wl, QL, V3(.1, -1, -.2).applyQuaternion(Yq));
     const nock = anchor.clone().addScaledVector(f, mix(.12, 0, d) - .10 * rel * (1 - d)), QR = basis(f.clone().negate(), up), palmR = V3(0, -1, 0).applyQuaternion(QR), wr = nock.clone().addScaledVector(f, -.125).addScaledVector(palmR, -.02); ik(R, wr, QR, V3(-1, .12, -.25).applyQuaternion(Yq));
@@ -173,11 +175,11 @@ function cloth(t) {
   HAIR.forEach((m, k) => { const g = m.geometry.attributes.position, o = (k - 1); for (let j = 0; j <= 30; j++) { const v = j / 30, { a, vx, vy } = sway(v), fx = Math.sin(a), fz = Math.cos(a), rx = Math.cos(a), rz = -Math.sin(a), len = .92 - .1 * Math.abs(o), back = .08 * Math.sin(Math.min(1, v * 3) * 1.57) + .12 * v + .05 * Math.sin(t * 1.5 + v * 4 + k) * v, sx = o * (.022 + .09 * v) + .05 * Math.sin(t * 1.1 + v * 5 + k * 2) * v; for (let i = 0; i <= 10; i++) { const u = i / 10 - .5, w = .03 + .05 * Math.sin(Math.min(1, v * 1.6) * 1.9), bulge = .03 * (1 - 4 * u * u) * Math.sin(Math.min(1, v * 4) * 1.57), dx = u * 2 * w + sx; g.setXYZ(j * 11 + i, root.x + rx * dx - fx * (back + bulge) - .3 * vx * v * v, root.y + .05 * Math.sin(Math.min(1, v * 4) * 3.14) - v * len - clamp(vy, -3, 1) * .14 * v * v, root.z + rz * dx - fz * (back + bulge)); } } g.needsUpdate = true; });
   for (const g of HIPLEAF) g.quaternion.copy(g.userData.q).multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), -.10 - .07 * Math.sin(t * 2 + g.userData.a * 2) - .35 * Math.max(0, -sway(0).vy) * .3));
 }
-const HY = []; const hipY = (t) => HY[clamp(Math.round(t * FPS), 0, HY.length - 1)] ?? .9;
+const HY = []; const hipY = (t) => mid(HY, t) ?? .9;
 
 // ---------------------------------------------------------------- 粒子：全部是「第 t 秒在哪裡」的算式
 const PMAX = 14000, pPos = new Float32Array(PMAX * 3), pCol = new Float32Array(PMAX * 3), pSize = new Float32Array(PMAX); let pn = 0; const pGeo = new THREE.BufferGeometry(); for (const [n, a, k] of [['position', pPos, 3], ['color', pCol, 3], ['size', pSize, 1]]) pGeo.setAttribute(n, new THREE.BufferAttribute(a, k));
-const points = new THREE.Points(pGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute float size; attribute vec3 color; varying vec3 c; void main(){ c = color; vec4 m = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * m; float px = size * 720. * projectionMatrix[1][1] * .5 / -m.z; gl_PointSize = clamp(px, 1.2, 70.); c *= clamp(px / 1.2, .25, 1.) * smoothstep(.2, .7, -m.z); }', fragmentShader: 'varying vec3 c; void main(){ vec2 q = gl_PointCoord - .5; float r = length(q); gl_FragColor = vec4(c * (exp(-r * r * 26.) + .5 * smoothstep(.5, 0., r) * smoothstep(.06, 0., min(abs(q.x), abs(q.y)))), 1.); }' })); points.frustumCulled = false; scene.add(points);
+const points = new THREE.Points(pGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute float size; attribute vec3 color; varying vec3 c; void main(){ c = color; vec4 m = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * m; float px = size * 720. * projectionMatrix[1][1] * .5 / -m.z; gl_PointSize = 1.5 * clamp(px, 1.2, 70.); c *= clamp(px / 1.2, .25, 1.) * smoothstep(.2, .7, -m.z); }', fragmentShader: 'varying vec3 c; void main(){ vec2 q = gl_PointCoord - .5; float r = length(q); gl_FragColor = vec4(c * (exp(-r * r * 26.) + .5 * smoothstep(.5, 0., r) * smoothstep(.06, 0., min(abs(q.x), abs(q.y)))), 1.); }' })); points.frustumCulled = false; scene.add(points);
 const put = (x, y, z, s, r, g, b) => { if (pn >= PMAX) return; pPos.set([x, y, z], pn * 3); pCol.set([r, g, b], pn * 3); pSize[pn++] = s; };
 const burst = (t, t0, p, n, v, life, c, seed) => { const a = t - t0; if (a < 0 || a > life) return; const f = 1 - a / life; for (let i = 0; i < n; i++) { const h = seed * 31 + i, th = hash(h) * 6.283, ph = Math.acos(2 * hash(h + .3) - 1), s = v * (.3 + .7 * hash(h + .6)) * (1 - Math.exp(-3 * a)) / 3; put(p.x + s * Math.sin(ph) * Math.cos(th), Math.max(.03, p.y + s * Math.cos(ph) - .9 * a * a), p.z + s * Math.sin(ph) * Math.sin(th), .03 + .05 * hash(h + .8), c[0] * f, c[1] * f, c[2] * f); } };
 const arrowAt = (s, t) => { const u = clamp((t - s.t) / s.fly); return s.p0.clone().lerp(s.p1, s.kind === 'u' ? u * u * (.4 + .6 * u) : u); };
@@ -222,21 +224,22 @@ function overlay(t) {
   if (t > T_HIT && t < T_HIT + .7) { ctx.fillStyle = `rgba(230,255,246,${.9 * (1 - (t - T_HIT) / .7)})`; ctx.fillRect(0, 0, W, H); }
   const b = Math.max(1 - t / .9, (t - 59.2) / .8); if (b > 0) { ctx.fillStyle = `rgba(0,6,10,${Math.min(1, b)})`; ctx.fillRect(0, 0, W, H); }
 }
-function draw(t) { TIME.value = t; const s = applyAt(t); cameraAt(t); cloth(t); effects(t, s); blob.position.set(HIP.x, .03, HIP.z); blob.scale.set(1.1, .9, 1); scene.traverse((o) => { if (o.name === 'crystal') { o.rotation.y = t; } }); composer.render(); ctx.drawImage(renderer.domElement, 0, 0); overlay(t); }
+function draw(t) { TIME.value = t; const s = applyAt(t); cameraAt(t); cloth(t); effects(t, s); blob.position.set(HIP.x, .03, HIP.z); blob.scale.set(1.1, .9, 1); scene.traverse((o) => { if (o.name === 'crystal') { o.rotation.y = t; } }); composer.render(); ctx.drawImage(renderer.domElement, 0, 0, W, H); overlay(t); }
 
 // ---------------------------------------------------------------- 播放和錄影（同 athlete.js）
 let clock0 = 0, playing = false;
-function loop() { if (!playing) return; const t = ((performance.now() - clock0) / 1000) % SECONDS; draw(t); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
+function loop() { if (!playing) return; const t = ((performance.now() - clock0) / 1000) % CUT.seconds; CUT.draw(draw, t, ctx); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
 function play() { clock0 = performance.now(); if (!playing) { playing = true; loop(); } }
 const bytes = (url) => { const d = atob(url.split(',')[1]), u = new Uint8Array(d.length); for (let k = 0; k < d.length; k++) u[k] = d.charCodeAt(k); return u; };
 const send = (i, run, url) => { const x = new XMLHttpRequest(); x.open('POST', `/frame?i=${i}&run=${encodeURIComponent(run)}`, false); x.send(bytes(url)); };
-window.__sync = (a, b, run = WHO + '_archer') => { playing = false; for (let i = a; i < b; i++) { draw(i / FPS); send(i, run, out.toDataURL('image/jpeg', 0.93)); } };
+window.__sync = (a, b, run = WHO + '_archer') => { playing = false; for (let i = a; i < b; i++) { CUT.draw(draw, i / CUT.fps, ctx); send(i, run, out.toDataURL('image/jpeg', 0.93)); } };
 function record(i = 0) {
-  const n = SECONDS * FPS; if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
+  const n = Math.round(CUT.seconds * CUT.fps); if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
   window.__sync(i, Math.min(n, i + 60), params.get('run') || undefined); statusEl.textContent = `錄影中 ${Math.min(n, i + 60)} / ${n} 格`; setTimeout(() => record(i + 60), 0);
 }
 document.getElementById('play').onclick = play; document.getElementById('rec').onclick = () => record(0);
 window.__sheet = (ts, cols = +(params.get('cols') || 4)) => { playing = false; const c = document.createElement('canvas'), w = cols < 3 ? 900 : 480, h = w * 9 / 16; c.width = cols * w; c.height = Math.ceil(ts.length / cols) * h; const g = c.getContext('2d'); ts.forEach((t, i) => { draw(t); g.drawImage(out, (i % cols) * w, Math.floor(i / cols) * h, w, h); g.fillStyle = '#fff'; g.font = '16px sans-serif'; g.fillText(t, (i % cols) * w + 6, Math.floor(i / cols) * h + 18); }); return c.toDataURL('image/jpeg', 0.9); };
+const CUT = await clip('archer');
 new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   avatar = gltf.scene; scene.add(avatar);
   avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material = elfCloth(o.material); } if (o.isBone) BONES[o.name] = o; }); lightUp(avatar, { gain: 1.35, rim: .9, left: 0x9fe8d8, right: 0xd8f0ff }); avatar.updateMatrixWorld(true);
