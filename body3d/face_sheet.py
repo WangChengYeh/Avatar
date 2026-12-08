@@ -68,13 +68,13 @@ def same_place(photo, model, p, s, half=11, reach=11):
     got = np.array(got); return np.asarray(p) + np.median(got[:, :2], 0), float(got[:, 2].min() if np.ptp(got[:, :2], 0).max() < 4 * mm else 0)
 
 
-def found(photo, model, p, s):
+def found(photo, model, p, s, reach=11):
     """(same_place of p, is it sure): sure when the pieces look alike and looking from there back on the photo ends where it began. The two
     sets of MediaPipe's landmarks are no measure at 45 deg: they put the nose of the model 6.9 mm off where the picture itself
     is 0.5 mm off (the person, 2026-12-09: 「有錯，怎麼位移這麼大」). What is not sure is said, not counted"""
-    q, alike = same_place(photo, model, p, s)
+    q, alike = same_place(photo, model, p, s, reach=reach)
     if q is None or alike < .62: return p, False
-    back, again = same_place(model, photo, q, s)
+    back, again = same_place(model, photo, q, s, reach=reach)
     return q, back is not None and float(np.hypot(*(back - p)) / s * 1000) < 1.5
 
 
@@ -185,8 +185,8 @@ def outlines(view):
     return out
 
 
-def read(run, photos, turned=True):
-    """the five views: the photo, the model drawn by its camera, and what is found on both. turned: seen from where the photo's camera
+def read(run, photos):
+    """the five views: the photo, the model drawn by its camera, and what is found on both, seen from where the photo's camera
     really stood (photo_angle.py), not from the angle in its name"""
     import camera, facemesh, part_compare, photo_angle
     work = os.path.join(run, 'work'); glb = sorted(glob.glob(os.path.join(run, '*_rigged.glb')))
@@ -194,14 +194,13 @@ def read(run, photos, turned=True):
     cams = json.load(open(os.path.join(work, 'cams33.json'))); V, F, _, skin = part_compare.load_glb(glb[0], textured=True)
     lm = np.load(os.path.join(work, 'face_lm33.npy')); c0 = cams['head_000deg']; up = lambda *i: float(np.mean((c0['cv'] - lm[list(i), 1]) / c0['s']))
     brow, nose, lip, chin = up(105, 334), up(6), up(2), up(152); cuts = (brow + .012, nose - .012, lip, up(17))          # the heights between PARTS
-    pose = photo_angle.poses(run, photos, V, F) if turned else {}; ahead = float(np.percentile(V[(V[:, 1] > chin) & (V[:, 1] < brow), 2], 95))
+    pose = photo_angle.poses(run, photos, V, F); ahead = float(np.percentile(V[(V[:, 1] > chin) & (V[:, 1] < brow), 2], 95))
     for a in VIEWS:
         n = f'head_{a:03d}deg'; c = cams[n]; p = pose.get(n); m = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0); im = cv2.imread(os.path.join(photos, n + '.jpg'))
         if im is None or m is None: raise SystemExit(f'沒有 {n} 的照片或遮罩')
         size = len(m); im = cv2.resize(im, (m.shape[1], size), interpolation=cv2.INTER_AREA)
         if p: c = p['cam']
         drawn, dm = part_compare.paint(V, F, skin, c, size, size)
-        if p: drawn, dm = photo_angle.tipped(drawn, p), photo_angle.tipped(dm.astype(np.uint8), p, False) > 0
         d = 1 if camera.axes(c['phi'], c['th'])[0][2] > 0 else -1; side = a in SIDE; row = lambda y: float(camera.project(np.array([[0, y, ahead if p else 0]]), c)[1][0]); rows = row(brow + .035), row(chin - .03)
         find = lambda x: (lambda L: None if L is None else L[:, :2] * [x.shape[1], x.shape[0]])(facemesh.find(x))
         pic = m > 127; band = np.flatnonzero(pic[int(row(nose))]); middle = float(band.mean()) if len(band) else c['cu']
@@ -216,7 +215,7 @@ def read(run, photos, turned=True):
         elif ll[0] is not None:
             xs = np.r_[ll[0][:, 0], E[0][:, 0] if E[0] is not None else ll[0][:1, 0]]; cx = float(xs.min() + xs.max()) / 2
         else: cx = middle
-        yield dict(angle=a, turn=p['turn'] if p else None, side=side, d=d, s=c['s'], photo=im, model=drawn, mask=pic, model_mask=dm, edge=E, named=N, lm=ll, cuts=[row(y) for y in cuts], heights=[row(up(*i)) for _, i in EDGE],
+        yield dict(angle=a, cam=c, turn=p['turn'] if p else None, side=side, d=d, s=c['s'], photo=im, model=drawn, mask=pic, model_mask=dm, edge=E, named=N, lm=ll, cuts=[row(y) for y in cuts], heights=[row(up(*i)) for _, i in EDGE],
                    centre=(cx, (row(brow + .05) + row(chin - .035)) / 2))
 
 
@@ -236,7 +235,7 @@ def title(text, w, px=28, colour=INK):
 
 
 def place(view):
-    return '' if not view.get('turn') else f'（相機實際在 {view["angle"] + view["turn"][0]:.0f}°）'
+    return '' if view.get('turn') is None else f'（相機實際在 {view["angle"] + view["turn"]:.0f}°）'
 
 
 def points_tile(view, rows):

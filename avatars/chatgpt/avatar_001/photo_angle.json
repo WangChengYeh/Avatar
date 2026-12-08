@@ -1,0 +1,62 @@
+{
+ "55bd50f69583": {
+  "photo": "head_045deg",
+  "front": "10e21a095bd9",
+  "turn": -3.7,
+  "points": 292,
+  "spread": 0.1,
+  "face_mm": [
+   3.3,
+   2.6
+  ],
+  "outline_mm": [
+   4.0,
+   2.4
+  ]
+ },
+ "e1a29b7ca96e": {
+  "photo": "head_315deg",
+  "front": "10e21a095bd9",
+  "turn": 0.5,
+  "points": 269,
+  "spread": 0.1,
+  "face_mm": [
+   2.3,
+   2.6
+  ],
+  "outline_mm": [
+   2.5,
+   2.3
+  ]
+ },
+ "7593021addbc": {
+  "photo": "head_090deg",
+  "front": "10e21a095bd9",
+  "turn": -1.0,
+  "points": 109,
+  "spread": 0.2,
+  "face_mm": [
+   2.9,
+   1.7
+  ],
+  "outline_mm": [
+   2.8,
+   2.1
+  ]
+ },
+ "5fe758978d25": {
+  "photo": "head_270deg",
+  "front": "10e21a095bd9",
+  "turn": -2.7,
+  "points": 72,
+  "spread": 0.2,
+  "face_mm": [
+   2.1,
+   2.1
+  ],
+  "outline_mm": [
+   2.5,
+   2.3
+  ]
+ }
+}

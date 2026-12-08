@@ -165,6 +165,11 @@ def result(out, results, photos=None, areas=('head',), angles=('0', '45', '90', 
     res = [Result(n, p, lit, turns) for n, p in results]; first = next((r for r in res if r.cams), None)
     if photos and not pose_name and not first:
         raise SystemExit('要和照片比，至少一個成品要給重建的輸出資料夾（裡面有 work/cams33.json）')
+    if photos and not turns and any(AREAS[x][3] for x in areas):       # each close-up from where its camera really stood
+        import part_compare, photo_angle
+        close = [n for n in photo_angle.VIEWS if n in (photo_name(x, True) for x in angles)]
+        for r, (_, d) in zip(res, results):
+            if r.cams and close: r.cams.update({n: p['cam'] for n, p in photo_angle.poses(d, photos, *part_compare.load_glb(r.glb)[:2], close).items()})
     tmp = tempfile.mkdtemp(prefix='compare_'); views, plan = [], []
     try:
         file = {}
