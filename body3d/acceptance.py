@@ -4,7 +4,7 @@
   python body3d/acceptance.py > docs/Acceptance.md       the register as a page (a test keeps the two the same)
   python body3d/acceptance.py RUN_OUTPUT                 hold a run against it: checks missing or not registered, what failed, and the
                                                          table of pictures to judge"""
-import os, re, sys
+import json, os, re, sys
 
 GATES = ('1 照片檢查', '2 烘焙前檢查', '3 GLB 驗證（unlit）', '3 GLB 驗證（lit）', '4 最終驗收')
 WHERE = ('輸入的 33 張照片', '照片之間、照片和 3D 對不對得上', '成品檔（原色版）', '成品檔（打光版）', '成品和照片像不像')
@@ -42,6 +42,34 @@ PICTURES = [
     ('九個姿勢', 'pose_view.py（重建自動）', 10, '九個瑜伽姿勢和握拳：關節', '拉成一條、破洞、手指變形', '手臂')]
 
 
+# what each row of CHECKS accepts, by its words: (passes, fails). {rule} and {rule%} are read from checks.json, so they cannot go stale; what
+# has no number is yes or no
+RANGES = {
+    '33 張照片齊不齊：水平 8、俯視 1、俯角 8、仰角 8、頭 8': ('都有', '缺一張就不過'),
+    '全身照的人形輪廓，正面和背面、左右對不對得起來': ('≤ {gate1.BLUE_PASS%}', '> {gate1.BLUE_WARN%}（側面 {gate1.BLUE_SIDE_WARN%}、俯仰角 {gate1.BLUE_TILTED_WARN%}）'),
+    '人形在每個角度都一致': ('≥ {gate1.HULL_COVER_PASS%}', '< {gate1.HULL_COVER_FAIL%}'), '俯角、仰角照和水平照的人形一致': ('≤ {gate1.HULL_CUT_PASS%}', '> {gate1.HULL_CUT_FAIL%}'),
+    '手臂的高低和長短': ('沒畫到 ≤ {gate1.ARM_MISS_PASS%}', '> {gate1.ARM_MISS_FAIL%}'), '兩隻腳的位置': ('缺 ≤ {gate1.FOOT_CUT_WARN%}、超出 ≤ {gate1.FOOT_OUT_WARN%}', '不會，只提醒'),
+    '相鄰兩張照片一樣亮': ('≤ {gate1.SURF_MED_PASS}／255', '> {gate1.SURF_MED_FAIL}／255'), '光線固定在人身上': ('≤ {gate1.LIGHT_TURN_WARN}／255', '不會，只提醒'),
+    '頭部放大圖的拍攝角度': ('±10°', '超過'), '八張頭部放大圖繞同一個中心': ('≤ 3 mm', '> 5 mm'), '腳在地面': ('±1.5 公分', '±3 公分'),
+    '相鄰兩張頭部放大圖的皮膚一樣亮': ('≤ {gate2.HEAD_PAIR_PASS}／255', '> {gate2.HEAD_PAIR_FAIL}／255'), '全身照和頭部放大圖的眼、鼻、嘴位置': ('≤ 6.4 mm', '> 9.9 mm'),
+    '全身照和頭部放大圖的頭部輪廓': ('重疊 ≥ 80%、亮度差 ≤ {gate2.BODY_HEAD_LUMA_PASS}／255', '重疊 < 60%'), '左右臉頰的顏色': ('≤ {gate2.PROJECTED_LUMA_PASS}／255', '不會，只提醒'),
+    '正面的眼、鼻、嘴轉到 45°、315° 對不對得上': ('≤ 6.4 mm（先整體對齊再量）', '> 9.9 mm'), '正面和 45°、315° 畫的是不是同一張臉': ('≤ 6.4 mm', '> 9.9 mm'),
+    '貼圖、頭上的條紋': ('暗線 ≤ 60 點', '> 200 點'),
+    '24 張全身的輪廓，平均差多少': ('≤ {gate4.ACCEPT_PASS%}', '> {gate4.ACCEPT_FAIL%}'), '24 張全身的輪廓，一張一張看（記錄檔只印總數）': ('≤ {gate4.VIEW_WARN%}', '不會，只提醒'),
+    '頭、軀幹、上臂、前臂、手、大腿、小腿、腳：32 個角度的形狀和顏色': ('頭 ≤ {gate4.HEAD_PASS%}、水平 ≤ {gate4.LEVEL_PASS%}、俯仰角 ≤ {gate4.TILT_PASS%}', '頭 > {gate4.HEAD_FAIL%}、水平 > {gate4.LEVEL_FAIL%}、俯仰角 > {gate4.TILT_FAIL%}'),
+    '衣服的邊：水平 8 個角度': ('≤ {gate4.GARMENT_PASS} mm', '> {gate4.GARMENT_FAIL} mm'),
+    '正面、45°、315° 的眼、眉、鼻、嘴位置和形狀；兩張側面的臉部輪廓線': ('位置 ≤ {gate4.PLACE_PASS}、形狀 ≤ {gate4.SHAPE_PASS}、側臉 ≤ {gate4.LINE_PASS} mm', '位置 > {gate4.PLACE_FAIL}、形狀 > {gate4.SHAPE_FAIL}、側臉 > {gate4.LINE_FAIL} mm'),
+    '成品和照片一樣亮': ('≤ {gate4.BRIGHT_OFF_WARN}／255', '不會，只提醒'), '手臂粗細': ('差 ≤ 5%', '成品細 > 8%'),
+    '手放下來：手臂外側的顏色、粗細': ('顏色 ≤ {gate4.ARM_SIDE_PASS}／255、細 ≤ 8%', '顏色 > {gate4.ARM_SIDE_FAIL}／255、細 > 12%'),
+    '九個瑜伽姿勢和握拳：有沒有破圖': ('拉長 ≤ {gate4.POSE_TEAR_PASS} 公分', '> {gate4.POSE_TEAR_FAIL} 公分'), '大腿內側的顏色': ('≤ {gate4.INNER_LEG_PASS}／255', '> {gate4.INNER_LEG_FAIL}／255')}
+
+
+def accepted(what):
+    rules = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'checks.json'), encoding='utf-8'))['rules']; v = lambda k: rules[k]['limit'] * rules[k].get('factor', 1)
+    say = lambda m: f'{100 * v(m[1]):g}%' if m[2] else f'{v(m[1]):g}'
+    return [re.sub(r'\{([\w.]+)(%?)\}', say, t) for t in RANGES.get(what, ('是', '否'))]
+
+
 def total(gate=None):
     return sum(c[2] for c in CHECKS if gate in (None, c[0]))
 
@@ -54,8 +82,12 @@ def page():
          '拿一次重建的結果來對：', '', '```sh', 'python body3d/acceptance.py <輸出資料夾>', '```', '',
          '會說：哪一項沒跑到、哪一項沒登記、哪一項沒過，並列出要看的圖。加新檢查或新比較圖，要先登記在 `acceptance.py`。', '', f'## 第一關：程式檢查（{total()} 項）', '']
     for g, (name, where) in enumerate(zip(GATES, WHERE)):
-        L += [f'### {name}：{total(g)} 項', '', f'看的是：{where}。', '', '| 項數 | 比的是哪裡 |', '| --- | --- |'] + [f'| {n} | {w} |' for k, _, n, w in CHECKS if k == g] + ['']
-    L += ['33 張照片都齊時是這個數字。', '', f'## 第二關：AI 看比較圖（{len(PICTURES)} 張）', '', '| # | 圖 | 幾格 | 比的是哪裡 | 不過的條件 | 記到哪一項分數 | 程式 |', '| --- | --- | --- | --- | --- | --- | --- |']
+        L += [f'### {name}：{total(g)} 項', '', f'看的是：{where}。', '', '| 項數 | 比的是哪裡 | 可接受（PASS） | 不過（FAIL） |', '| --- | --- | --- | --- |'] + [f'| {n} | {w} | ' + ' | '.join(accepted(w)) + ' |' for k, _, n, w in CHECKS if k == g] + ['']
+    L += ['33 張照片都齊時是這個數字。介於兩欄之間是 WARN：算過，但要寫出來。', '', '### 程式檢查抓不到的', '',
+          '第一關全過不代表像。臉的部分，程式檢查抓不到這些，所以一定要看第二關的圖：', '',
+          '- **五官的範圍寬**：位置差 {:g} mm 以內算過，{:g} mm 才不過。因為量法本身會差 5 mm，連完美照片都有 5.4 mm。'.format(*(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'checks.json'), encoding='utf-8'))['rules'][k]['limit'] for k in ('gate4.PLACE_PASS', 'gate4.PLACE_FAIL'))),
+          '- **先挪再量**：第 2 關把 45° 整體移到對齊才量，整個偏掉看不出來。', '- **取平均**：整張嘴算一個數字，一邊嘴角差 9 mm 會被其他地方拉低。', '- **沒有量**：側面的眼睛、嘴角、眉尾，45° 的眼尖和輪廓。', '',
+          '關鍵點圖一點一點量，> 5 mm 就不過，補的就是這一塊。', '', f'## 第二關：AI 看比較圖（{len(PICTURES)} 張）', '', '| # | 圖 | 幾格 | 比的是哪裡 | 不過的條件 | 記到哪一項分數 | 程式 |', '| --- | --- | --- | --- | --- | --- | --- |']
     L += [f'| {i} | {n} | {k} | {w} | {bad} | {s} | `{p}` |' for i, (n, p, k, w, bad, s) in enumerate(PICTURES, 1)]
     L += ['', '### 前兩張怎麼看', '', '```sh', 'python body3d/face_sheet.py <輸出資料夾> <照片> 關鍵點.jpg 輪廓.jpg', '```', '',
           '- 關鍵點：左邊照片、右邊成品。綠圈是照片的位置，實心點是成品的位置，中間的線就是跑掉的方向。綠 ≤ 3 mm，橘 3–5 mm，紅 > 5 mm。',

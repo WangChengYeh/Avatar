@@ -46,3 +46,9 @@ def test_a_point_is_looked_for_in_the_picture():
     a = np.tile([150., 150.], (468, 1)); v = dict(angle=0, side=False, d=1, s=2000., lm=(a, a), edge=[None, None], named=[{}, {}], photo=im, model=moved)
     got = [x[3] for x in face_sheet.key_points(v)]; assert len(got) == len(face_sheet.MARKS) and all(abs(x - 6) < .6 for x in got)
     v['model'] = np.full_like(im, 200); assert all(np.isnan(x[3]) for x in face_sheet.key_points(v)) and face_sheet.shade(np.nan) == face_sheet.GREY      # nothing alike: not counted
+
+
+def test_every_row_says_what_it_accepts():
+    rows = {c[3] for c in acceptance.CHECKS}; assert set(acceptance.RANGES) <= rows                        # no range is left without its row
+    for w in rows: assert not any('{' in t for t in acceptance.accepted(w))
+    assert acceptance.accepted('衣服的邊：水平 8 個角度') == ['≤ 8 mm', '> 12 mm']
