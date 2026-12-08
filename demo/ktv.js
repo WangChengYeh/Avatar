@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { clean } from './scan.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mu, mouthed, mouthAt, line, songLines, MOUTH } from './mouth.js';
 import { buildStage, townPicture, backPlate } from './ktvstage.js';
@@ -19,7 +20,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffe
 const out = document.createElement('canvas'); out.width = W * PX; out.height = H * PX; document.getElementById('stage').appendChild(out); const ctx = out.getContext('2d'); ctx.scale(PX, PX);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, W / H, 0.05, 100); scene.background = new THREE.Color(0x0a0612);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W * PX, H * PX, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W * PX, H * PX), 0.35, 0.6, 1.0)); composer.addPass(new OutputPass());
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(clean()); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W * PX, H * PX), 0.35, 0.6, 1.0)); composer.addPass(new OutputPass());
 const V3 = (...a) => new THREE.Vector3(...a), rad = THREE.MathUtils.degToRad, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }, FONT = '-apple-system, "PingFang TC", sans-serif';
 

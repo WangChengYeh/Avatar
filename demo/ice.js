@@ -1,7 +1,7 @@
 // 冰雪魔法 demo：極光下的雪山，rigged GLB 用自己的骨架施 60 秒的冰雪魔法（掌心的雪花、天上的大雪花、腳下結冰、冰晶、冰宮、冰的禮服）。
 // 開啟：ice.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { load, mat, scatter, light, growPine, plant, leafMat, rnd, occlusion } from './scan.js';
+import { load, mat, scatter, light, growPine, plant, leafMat, rnd, occlusion, clean } from './scan.js';
 import * as THREE from 'three';
 import { lightUp } from './lit.js';
 import { clip, PX } from './cut.js';
@@ -25,7 +25,7 @@ const ctx = out.getContext('2d'); ctx.scale(PX, PX);
 await load({ tex: ['snow_02', 'rock_face_03', 'pine_bark'], models: ['rock_moss_set_01', 'boulder_01', 'rock_face_01'] });
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, W / H, 0.1, 200);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W * PX, H * PX, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W * PX, H * PX, { radius: .5 })); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W * PX, H * PX), 0.42, 0.55, 1.0)); composer.addPass(new OutputPass());
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W * PX, H * PX, { radius: .5 })); composer.addPass(clean()); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W * PX, H * PX), 0.42, 0.55, 1.0)); composer.addPass(new OutputPass());
 const V3 = (...a) => new THREE.Vector3(...a), rad = THREE.MathUtils.degToRad, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const TIME = { value: 0 }, AURORA = { value: 0.4 }, DRESS = { value: 0 }, FLOOR = { value: 0 };
@@ -336,7 +336,7 @@ function overlay(t) {
   if (f > 0) { lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, W, H); lg.drawImage(frost, 0, 0); lg.globalCompositeOperation = 'destination-out'; const r = 760 - 400 * f, m = lg.createRadialGradient(W / 2, H / 2, r * 0.75, W / 2, H / 2, r); m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(1, 'rgba(0,0,0,0)'); lg.fillStyle = m; lg.fillRect(0, 0, W, H); ctx.drawImage(layer, 0, 0); }
   lyrics(t);
   const title = t > 0.8 && t < 3.5 ? smooth(0.8, 1.5, t) * smooth(3.5, 2.9, t) : t > 57.2 ? smooth(57.2, 58.0, t) * smooth(59.6, 59.1, t) : 0;
-  if (title > 0) { ctx.globalAlpha = title; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = '#4fb8ff'; ctx.shadowBlur = 26; ctx.fillStyle = '#eef9ff'; ctx.font = '300 68px "Songti TC","PingFang TC",serif'; const s = '冰 雪 魔 法'; ctx.fillText(s, t < 10 ? 360 : 640, t < 10 ? 230 : 646); ctx.shadowBlur = 0; ctx.globalAlpha = 1; }
+  if (title > 0) { ctx.globalAlpha = title; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = '#4fb8ff'; ctx.shadowBlur = 26; ctx.fillStyle = '#eef9ff'; ctx.font = '300 68px "Songti TC","PingFang TC",serif'; const s = '冰 雪 魔 法'; ctx.fillText(s, t < 10 ? 360 : 640, t < 10 ? 230 : 560); ctx.shadowBlur = 0; ctx.globalAlpha = 1; }
   for (const [a, d] of [[T_FLOOR, 0.35], [40.2, 0.6]]) if (t >= a && t < a + d) { ctx.fillStyle = `rgba(225,243,255,${0.4 * (1 - (t - a) / d)})`; ctx.fillRect(0, 0, W, H); }
   const black = Math.max(1 - t / 0.9, (t - 59.0) / 0.9); if (black > 0) { ctx.fillStyle = `rgba(3,8,26,${Math.min(1, black)})`; ctx.fillRect(0, 0, W, H); }
 }
