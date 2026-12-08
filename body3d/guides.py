@@ -2134,6 +2134,9 @@ USES_EN = [
      'framing or size, those follow the base image; do not hand this photo back'),
     ('同角度的頭部放大圖（之前畫好的）', "the close-up of the head from the same angle (drawn before): only this person's face, skin, "
      'hair colour and strands as in it; it is an enlarged head: not its framing, size or camera; the whole body follows the base image'),
+    ('旁邊角度（左後）的頭部放大圖', 'the close-up of her head from the back left (drawn before): the same person, the bun, hair colour '
+     'and strands as in it, the bun as large and as full as here; the angle as in the base image: seen from straight behind, the bun '
+     'faces the camera and is as wide as in the base image'),
     ('同角度的全身照（最接近的、之前畫好的圖）', 'the full-body photo of the same angle (the nearest drawing made before): '
      "this person's face, skin, hair colour and strands at this angle as in it; it is a full-body photo: not its framing or "
      'size, those follow the base image (draw the head only)'),
@@ -3386,7 +3389,13 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                                           '耳朵、髮型和髮髻都照它，在它上面原地畫；灰色的皮膚和臉換成這個人的臉和膚色')
                             # then the full-body photo of the same angle and the frontal close-up (the person: 「放大圖：全身圖+正面放大圖」)
                             full_ = os.path.join(os.path.abspath(photos), FULL[int(n[5:8])] + '.jpg')
-                            if os.path.isfile(full_):
+                            # the back of the head: the close-up beside it. ChatGPT avatar_001 v181: the full-body back photo
+                            # has a bun half the model's, and the close-up drawn with it had that bun again
+                            side_ = os.path.join(os.path.abspath(photos), 'head_135deg.jpg')
+                            if n == 'head_180deg' and os.path.isfile(side_):
+                                hand[n].insert(1, (side_, '旁邊角度（左後）的頭部放大圖（之前畫好的）：同一個人的髮髻、髮色和髮絲照它，髮髻一樣大、一樣飽滿；'
+                                                          '角度照底圖：從正後面看，髮髻正對鏡頭'))
+                            elif os.path.isfile(full_):
                                 hand[n].insert(1, (full_, '同角度的全身照（最接近的、之前畫好的圖）：這個人在這個角度的臉、膚色、髮色和髮絲照它；'
                                                           '它是全身照，構圖和大小不要照它，照底圖（只畫頭）'))
                             seen_ = set(); hand[n] = [h for h in hand[n] if not (h[0] in seen_ or seen_.add(h[0]))]
