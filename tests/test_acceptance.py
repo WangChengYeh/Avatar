@@ -19,9 +19,8 @@ def test_a_run_is_held_against_it():
 
 def test_a_drifted_point_and_a_line_that_stands_out():
     a = np.tile([100., 100.], (468, 1)); a[face_sheet.LEFT_OVAL] = np.c_[np.linspace(160, 110, 13), np.linspace(80, 180, 13)]; a[face_sheet.RIGHT_OVAL] = np.c_[np.linspace(40, 110, 13), np.linspace(80, 180, 13)]
-    b = a.copy(); b[1] += [12, 0]; b[face_sheet.LEFT_OVAL[:-1]] += [4, 0]
+    b = a.copy(); b[face_sheet.LEFT_OVAL[:-1]] += [4, 0]
     v = dict(angle=0, side=False, d=1, s=2000., lm=(a, b), edge=[None, None], named=[{}, {}])
-    got = {n: mm for n, _, _, mm in face_sheet.key_points(v)}; assert abs(got['鼻尖'] - 6) < 1e-6 and got['左眼尾'] == 0 and len(got) == len(face_sheet.MARKS)
     left, right = face_sheet.outlines(v); assert 1 < left[2][:100].mean() < 2.1 and np.abs(right[2][:100]).max() < .1
     assert face_sheet.shade(6) == face_sheet.RED and face_sheet.shade(-6) == face_sheet.RED and face_sheet.shade(1) == face_sheet.GREEN
 
@@ -39,3 +38,11 @@ def test_the_side_eye_is_framed_without_its_lashes():
     P = face_sheet.side_eye(im, mask, -1, (101, 143), 2000.); assert P is not None
     assert 114 < P[:, 0].min() < 122 and 140 < P[:, 0].max() < 151 and 134 < P[:, 1].min() and P[:, 1].max() < 161
     assert face_sheet.side_eye(np.full((300, 300, 3), (170, 195, 230), np.uint8), mask, -1, (101, 143), 2000.) is None
+
+
+def test_a_point_is_looked_for_in_the_picture():
+    import cv2
+    r = np.random.default_rng(0); im = cv2.GaussianBlur(r.integers(0, 255, (300, 300, 3), np.uint8), (0, 0), 4); im = cv2.normalize(im, None, 0, 255, cv2.NORM_MINMAX); moved = np.roll(im, 12, 1)
+    a = np.tile([150., 150.], (468, 1)); v = dict(angle=0, side=False, d=1, s=2000., lm=(a, a), edge=[None, None], named=[{}, {}], photo=im, model=moved)
+    got = [x[3] for x in face_sheet.key_points(v)]; assert len(got) == len(face_sheet.MARKS) and all(abs(x - 6) < .6 for x in got)
+    v['model'] = np.full_like(im, 200); assert all(np.isnan(x[3]) for x in face_sheet.key_points(v)) and face_sheet.shade(np.nan) == face_sheet.GREY      # nothing alike: not counted
