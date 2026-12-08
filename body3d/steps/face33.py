@@ -1,43 +1,25 @@
-"""Face step: align the 3/4 head close-ups by facial landmarks and give the mesh a real face relief.
+"""Face step: turn the 3/4 head close-ups by facial landmarks (the silhouettes they were registered with are mostly hair).
 
-Why: the head close-ups were registered by their silhouettes, which include the hair; AI draws the hair volume a
-little differently in every close-up, so scale and position drift (measured: 4–9 mm offset, one face 9.5 % too
-long). And the head geometry comes from body-scale silhouettes: no nose (19–27 mm too flat), no eye sockets
-(8–16 mm too full). Both make the frontal and 3/4 textures land in different places -> a doubled face.
-
-What it does (cwd = work dir; needs face_lm33.npy from face_landmarks.py and mediapipe):
+cwd = work dir; needs face_lm33.npy from face_landmarks.py and mediapipe:
   1. 468 MediaPipe landmarks in head_000 (given) and in head_045 / head_315 (detected here).
   2. head_000 is the anchor. Each landmark is a point on the head_000 viewing ray: X_i = P_i + t_i f0, where P_i is
-     where the ray meets the mesh and t_i an unknown depth correction.
-  3. Least squares: per 3/4 view (phi ±5°, fixed when the photos passed the check; with the ring lock only phi, otherwise also s, cu, cv) and per landmark
-     t_i so that X_i reprojects onto the
-     landmarks detected in the 3/4 views (robust loss; landmarks on the far, hidden side are skipped).
-  4. The 3/4 head cameras are replaced by the landmark fit; t is spread over the face (thin-plate RBF in the
-     head_000 image plane, faded out over 15 mm outside the landmark outline) and the face vertices are moved
-     along the head_000 viewing direction, inward only: the hull is the outer bound of the face, so the relief
-     carves eye sockets and cheeks and never pushes the nose or chin out. body33s.ply is rewritten (original kept
-     as body33s_noface.ply).
+     where the ray meets the model's face and t_i an unknown depth correction.
+  3. Least squares: per 3/4 view (phi +-5 deg, fixed when the photos passed the check; with the ring lock only phi, otherwise
+     also s, cu, cv) and per landmark t_i so that X_i reprojects onto the landmarks detected in the 3/4 views (robust loss;
+     landmarks on the far, hidden side are skipped).
+  4. The 3/4 head cameras are replaced by the landmark fit. The model's face is not touched (headfuse.py fits it).
 usage: python face33.py IMG_DIR"""
-import json, os, shutil, sys
+import json, os, sys
 import cv2
 import numpy as np
 import trimesh
-from scipy.interpolate import RBFInterpolator
 from scipy.optimize import least_squares
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import camera
 
 IMG = sys.argv[1]
 SIDE = ('head_045deg', 'head_315deg')
-# How far a landmark may move and how well it must fit. Both were tuned on one face (25 mm, 3 mm): on perfect photos
-# of luna 412 of 432 interior landmarks pass and the nose rises 19 mm. On Gemini avatar_001 v015 the 3/4 close-ups
-# read 5-7 % differently from the frontal one (a WARN): the nose tip needed +30.6 mm and was cut at the limit, the
-# fit error is 4.9 mm in the median, and only 63 landmarks were left, none on the nose. The face stayed a flat plate
-# (nose tip 1.6 mm in front of the bridge, luna 14.0; cheeks 8 mm behind it, luna 25), wide and flat from 45°.
-# With 40 mm / 8 mm 363 landmarks pass there (nose 13.1 mm, cheeks 24.5 mm); luna is unchanged (432, 14.0 mm).
 MAX_T = 0.040                       # largest depth correction (m)
-FIT_ERR = 0.008                     # a landmark the 3/4 close-ups place farther than this from the fit is left out (m)
-FADE = 0.015                        # fade-in width inside the landmark outline: no movement on the outline (m)
 if not os.path.exists('face_lm33.npy'):
     print('face33: no face_lm33.npy (no face in head_000deg; run the face step)', file=sys.stderr); sys.exit(2)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -51,11 +33,7 @@ cams = json.load(open('cams33.json'))
 for n in SIDE:
     if n in cams and 'pre_face' in cams[n]:
         cams[n] = dict(cams[n]['pre_face'])
-# always start from the uncorrected mesh, so running the step again does not apply the correction twice
-# always start from the uncorrected mesh (the mesh step deletes the backup), so a rerun does not apply it twice
-if not os.path.exists('body33s_noface.ply'):
-    shutil.copy('body33s.ply', 'body33s_noface.ply')
-mesh = trimesh.load('body33s_noface.ply', process=False)
+mesh = trimesh.load('model33.ply', process=False)
 V = np.asarray(mesh.vertices, float); F = np.asarray(mesh.faces)
 L0 = np.load('face_lm33.npy')[:, :2]
 c0 = cams['head_000deg']; r0, u0, f0 = camera.axes(c0['phi'], c0['th'])
@@ -99,6 +77,7 @@ def raycast(px, c):
 
 P, N = raycast(L0, c0)
 good = ~np.isnan(P[:, 0])
+good &= np.abs(P @ f0 - np.nanmedian(P @ f0)) < 0.06        # not through the model's open eyes to the back of its head
 obs = {}
 for n in SIDE:
     if n in cams:
@@ -168,37 +147,4 @@ for n in names:
 print(f'  depth corrections: median {1000 * np.median(t):+.1f} mm, range {1000 * t.min():+.1f} .. {1000 * t.max():+.1f} mm '
       f'(nose tip {1000 * t[np.nonzero(idx == 1)[0][0]]:+.1f} mm)' if (idx == 1).any() else '')
 
-# ---- spread the depth corrections over the face and move the vertices along f0. Only interior landmarks
-# (eyes, brows, nose, mouth, cheeks) that fit well: the face-outline points sit on the silhouette in the 3/4 views
-# and triangulate badly; the outline itself is pinned (t = 0) so the face blends into the head without a step.
-oval = facemesh.POINTS['FACE_OVAL']
-fit_err = np.zeros(nL)
-for n in names:
-    L, vis = obs[n]; m = vis[idx]
-    col, row = camera.project((P[idx] + t[:, None] * f0)[m], cs[n])
-    e = np.full(nL, 0.0); e[m] = np.hypot(col - L[idx[m], 0], row - L[idx[m], 1]) / cs[n]['s']
-    fit_err = np.maximum(fit_err, e)
-inner = ~np.isin(idx, oval) & (fit_err < FIT_ERR) & (np.abs(t) < MAX_T - 1e-4)
-uv_all = np.c_[camera.project(P[idx], c0)] / c0['s']                 # landmark positions in metres (image plane)
-outline = np.isin(idx, oval)
-pts = np.r_[uv_all[inner], uv_all[outline]]; val = np.r_[t[inner], np.zeros(outline.sum())]
-print(f'  depth field from {inner.sum()} interior landmarks, outline ({outline.sum()}) pinned to 0')
-rbf = RBFInterpolator(pts, val, kernel='thin_plate_spline', smoothing=1e-3)
-uvL = uv_all[outline]
-uvV = np.c_[camera.project(V, c0)] / c0['s']
-front = (V[:, 1] > 1.30) & (np.asarray(mesh.vertex_normals) @ f0 > 0.2) & ((V - P[idx].mean(0)) @ f0 > -0.06)
-hull = cv2.convexHull((uvL * 2000).astype(np.int32))
-dist = np.array([cv2.pointPolygonTest(hull, (float(p[0] * 2000), float(p[1] * 2000)), True) / 2000 for p in uvV[front]])
-w = np.clip(dist / FADE, 0, 1)                                          # 0 on / outside the outline, 1 from FADE inside
-# The relief only carves (2.39.0). The mesh at this point is the visual hull: every silhouette, the side close-ups'
-# included, already bounds it from outside, so the true face is nowhere in front of it. A landmark that asks for an
-# outward move is a 3/4 close-up that disagrees with the frontal one (drawn turned or shifted), not a missing nose.
-# Measured with outward moves allowed: Gemini avatar_001 v026 nose 13-14 mm and mouth / chin 16-18 mm in front of
-# the side close-ups' outline, synth1 8 / 14 mm; carving only: about 1 mm on both, luna unchanged.
-asked = np.clip(rbf(uvV[front]), -MAX_T, MAX_T) * w
-d = np.minimum(asked, 0.0)
-V2 = V.copy(); V2[front] += d[:, None] * f0
-print(f'  moved {int((np.abs(d) > 1e-4).sum())} vertices inward, max {1000 * np.abs(d).max():.1f} mm; '
-      f'{int((asked > 1e-3).sum())} vertices were asked to move outward (max {1000 * max(asked.max(), 0):.1f} mm) and stay on the hull')
-trimesh.Trimesh(V2, F, process=False).export('body33s.ply')
 json.dump(cams, open('cams33.json', 'w'), indent=1)
