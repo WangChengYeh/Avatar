@@ -37,6 +37,7 @@
 | `body3d/state_page.py` | 走過的路（guides 1.1.7）：`next_step` 每次決定記一筆到 `<avatar>/trace.json`，畫成 `<avatar>/state_machine.html`；`--workspace` 可以只重畫那一頁。只記錄，不產生結果 |
 | `body3d/lighting.py` | 模型圖和 MediaPipe 量臉緣的灰圖用的光：四周均勻的柔光，固定在人身上（2.66.31 從 `shape_guide.py` 搬出來，讓臉的程式不用 import 輪廓圖和第 4 關的程式） |
 | `body3d/model_face.py`、`body3d/face_points.py` | 模型的臉和脖子照五張頭部放大圖調（2026-12-04）：正面拿完整臉型、嘴唇、具名的點；45°、90°、270°、315° 拿臉對背景的輪廓和輪廓上具名的點（鼻尖、眼凹、下巴尖、下巴底、頸彎…）。輸出滑桿、五個角度的對照圖、每個點的差距表。`face_points.review_gaps`：Claude 的 review 五張都寫「過」才能鎖模型。由 Claude 在頭部放大圖畫好之後手動跑（`CLAUDE.md` 第 5 節） |
+| `docs/Compare-Pictures.md`、`body3d/compare.py`、`body3d/bl_compare.py` | 所有的比較圖：照片和成品、改前改後、兩版照片、影片、一輪複核、畫失敗的圖，各用哪個指令 |
 | `docs/Model-Tuning.md` | 怎麼調模型：哪一支程式調哪裡、指令、怎麼看結果、不對的時候改哪個設定 |
 | `body3d/model_profile.py` | 模型的側臉照兩張側面頭部放大圖調，正面固定（2026-12-09） |
 | `body3d/face_sliders.py` | 臉的拉桿表；把調好的臉加到模型上 |
