@@ -1,5 +1,5 @@
-"""MakeHuman template: the head is the model's own head and hair, fitted to this face. Runs between mh_fit.py (hull_head.npz:
-the neck's cut) and mh_build.py (which puts hull_head.npz on the body).
+"""MakeHuman template: the head is the model's own head and hair, fitted to this face. Runs between mh_fit.py (model_head.npz:
+the neck's cut) and mh_build.py (which puts model_head.npz on the body).
     python headfuse.py WORK_DIR PHOTO_DIR
 
   1. the template's head onto this face: the 468 landmarks of the frontal close-up (face_lm33.npy) against the same
@@ -34,9 +34,9 @@ SIDE_WIDE = 0.035      # ... whole on the middle line of the face, nothing this 
 SIDE_DEEP = 0.045      # ... and only this far back from the tip of the nose (m)
 SIDE_ENDS = 0.008      # ... fading in over this much at the chin and at the top of the forehead (m)
 RIM_UP = 0.03          # an open edge this far above the neck cut at most is the neck's rim (m)
-WIG_SLIDE = 0.08       # the model's head with its hair is slid front to back by this much at most to lie on the carved head's side outline (m)
+WIG_SLIDE = 0.08       # the model's head with its hair is slid front to back by this much at most to lie on the side close-ups' outlines (m)
 WIG_KEPT = 0.8         # less of the model's hair's surface than this on the head kept: the hair came off it
-SCALE_OK = (0.85, 1.2)                 # a fitted scale outside this is not a fit: keep the carved head
+SCALE_OK = (0.85, 1.2)                 # a fitted scale outside this is not a fit: the run stops
 SIDE_REG_MAX = 0.025  # a side close-up is moved onto the head front to back by this much at most (m)
 UPDOWN_MAX = 0.025    # a face close-up is moved up or down onto the head by this much at most (m)
 
@@ -111,9 +111,7 @@ def register_heights(V, cams, work, px, say=print):
 def register_sides(V, cams, work, chin_y, nose_y, say=print):
     """each side close-up's own place front to back, on the result's head (vertices V, the cameras' frame).
 
-    The eight close-ups share one camera (headreg33), and the head is put front to back where the carved face is: along
-    the middle of the face, the carved head is bounded by both side close-ups' outlines, so it follows the one whose
-    face lies further back. The AI does not draw the two side close-ups with the face in one place (Gemini avatar_001
+    The eight close-ups share one camera (headreg33). The AI does not draw the two side close-ups with the face in one place (Gemini avatar_001
     v135: the 270 deg one 14 mm before the head, the 90 deg one 4 mm). The other's face then lies beside the head's
     face: its pixels are painted off the face and the front close-up's are stretched round the side (the person saw
     「側臉把正面的臉包上去」), and the check of the line of the face measures the offset, not the shape (270 deg: brow
@@ -164,10 +162,7 @@ def photo(folder, name):
 
 def seen_profile(cams, work, x_mid):
     """heights (m) -> how far her face stands out there (m, toward the front), read from the side close-ups' outlines
-    with their own cameras: where both see it, their mean. The carved head's middle line is bounded by both outlines and
-    so follows the one whose face lies further back, and it is carved with the shared camera, before any close-up is put
-    on the head (ChatGPT avatar_001 v120: the side close-ups 6-7 mm too high, the line of the face then followed them
-    and her nose stood 10 mm out of the side photos once they were put right)"""
+    with their own cameras: where both see it, their mean"""
     sides = []
     for n in ('head_090deg', 'head_270deg'):
         f = os.path.join(work, f'mask_{n}.png')
@@ -249,7 +244,7 @@ def fit_template(V, faces, body, fd, px, ycut, seen, side=False):
     if side:
         # the line of her face from the side. The landmarks say where her features are seen from the front; how far
         # each stands out they do not say, and the template's own nose, lips and forehead are another face's. The
-        # carved head knows: along the middle of the face its front is the outline of the two side close-ups. Gemini
+        # side close-ups do: along the middle of the face its front is their outline. Gemini
         # avatar_001 v124: against that line the model's lips stood 7-8 mm too far out and its forehead 5 mm too far
         # in, so her nose stood 5 mm before her lips where the photos have 12-14 (the person: 「五官不夠立體」)
         ys = np.linspace(px[152, 1] - 0.004, px[:, 1].max() + 0.012, 70)
@@ -396,9 +391,9 @@ def mouth_filled(new, px, lo):
 
 
 def neck_ring(work, V, ycut):
-    """hull_neck.npz (mh_fit's carved neck, which mh_build draws the body's neck onto) with the fused head's own outline
+    """model_neck.npz (the model's neck, which mh_build draws the body's neck onto) with the fused head's own outline
     at the cut instead, so that the head and the body meet in one line. True when written"""
-    f = os.path.join(work, 'hull_neck.npz')
+    f = os.path.join(work, 'model_neck.npz')
     if not os.path.exists(f):
         return False
     d = np.load(f); R = V[(V[:, 1] < ycut + 0.005)][:, [0, 2]]; nd = d['neck_r'].shape[1]
@@ -489,7 +484,7 @@ def smoothed(M, ycut):
 
 
 def fuse(work, photos, say=print, hair_fit=True):
-    need = [os.path.join(work, f) for f in ('face_lm33.npy', 'mh_prep.npz', 'hull_head.npz', 'cams33.json')]
+    need = [os.path.join(work, f) for f in ('face_lm33.npy', 'mh_prep.npz', 'model_head.npz', 'cams33.json')]
     lost = [os.path.basename(f) for f in need if not os.path.exists(f)]
     if lost:
         raise SystemExit(f'headfuse: {", ".join(lost)} missing: no head without it')

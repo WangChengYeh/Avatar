@@ -1,5 +1,4 @@
-"""reconstruction steps on small made-up shapes (no photos, no Blender): round33 keeps a thin forefoot, legs33 carves
-the torso's depth with the two level side views"""
+"""reconstruction steps on small made-up shapes (no photos, no Blender)"""
 import json
 import os
 import sys
@@ -11,83 +10,6 @@ from conftest import PKG, run_py
 
 sys.path.insert(0, os.path.join(PKG, 'steps'))
 import camera
-
-VS = 0.004
-GRID = dict(vs=VS, x0=-0.898, y0=0.002, z0=-0.378)
-SHAPE = (450, 430, 190)
-
-
-def axes():
-    return (GRID['x0'] + np.arange(SHAPE[0]) * VS, GRID['y0'] + np.arange(SHAPE[1]) * VS,
-            GRID['z0'] + np.arange(SHAPE[2]) * VS)
-
-
-def box(occ, x, y, z):
-    xs, ys, zs = axes()
-    occ[np.ix_((xs >= x[0]) & (xs < x[1]), (ys >= y[0]) & (ys < y[1]), (zs >= z[0]) & (zs < z[1]))] = True
-
-
-def person():
-    occ = np.zeros(SHAPE, bool)
-    for sx in (-1, 1):
-        box(occ, sorted((sx * 0.04, sx * 0.16)), (0.0, 0.80), (-0.06, 0.06))       # legs
-    box(occ, (-0.16, 0.16), (0.80, 1.40), (-0.10, 0.10))                            # hips and torso, 20 cm deep
-    box(occ, (-0.07, 0.07), (1.40, 1.64), (-0.09, 0.09))                            # head
-    return occ
-
-
-def test_round_keeps_a_thin_forefoot(tmp_path):
-    """Gemini avatar_001 v010: the photos left the forefoot about 2 cm thick; the 28 mm opening ball removed it and
-    the model stood on ankle stubs (21.6 -> 12.8 cm). Under 10 cm the ball is 1 voxel"""
-    occ = person()
-    for sx in (-1, 1):
-        box(occ, sorted((sx * 0.05, sx * 0.15)), (0.0, 0.020), (0.06, 0.17))        # forefoot: 2 cm thick, 11 cm long
-    json.dump(GRID, open(tmp_path / 'grid33.json', 'w'))
-    np.save(tmp_path / 'in.npy', occ)
-    rc, out = run_py('steps/round33.py', 'in.npy', 'out.npy', 3, cwd=tmp_path)
-    assert rc == 0, out
-    res = np.load(tmp_path / 'out.npy')
-    _, ys, zs = axes()
-    z = zs[np.flatnonzero(res[:, ys < 0.08, :].any((0, 1)))]
-    assert z.max() > 0.16, f'forefoot cut back to {z.max():.3f} m'
-    assert res[:, ys > 0.5, :].sum() <= occ[:, ys > 0.5, :].sum()                   # the rest is still only opened
-
-
-def test_legs_carves_the_torso_depth_with_the_level_side_views(tmp_path):
-    """Gemini avatar_001 v010: level side photos 23.5 / 23.8 cm at the bust, hull 26.4 cm (the tilted side views are
-    drawn thicker and outvote them). What both level side views see outside goes; what one of them shows stays"""
-    true = person()
-    cams = {}
-    for i, a in enumerate(range(0, 360, 45)):
-        n = f'{i + 1:02d}_{a:03d}deg'
-        cams[n] = dict(phi=float(a), th=0.0, s=1049.7, cu=1024.0, cv=1890.0, kind='main')
-    xs, ys, zs = axes()
-    I, J, K = np.nonzero(true)
-    P = np.c_[xs[I], ys[J], zs[K]]
-    k = np.ones((2 * int(np.ceil(VS * 1049.7)) + 1,) * 2, np.uint8)
-    for n, c in cams.items():
-        m = np.zeros((2048, 2048), np.uint8)
-        u, v = camera.project(P, c)
-        m[np.round(v).astype(int), np.round(u).astype(int)] = 255
-        m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, k)
-        if n.endswith('270deg'):                           # this side photo shows the back 1 cm fuller
-            fat = true.copy(); box(fat, (-0.16, 0.16), (1.00, 1.30), (-0.11, -0.10))
-            a_, b_, c_ = np.nonzero(fat); u, v = camera.project(np.c_[xs[a_], ys[b_], zs[c_]], c)
-            m[:] = 0; m[np.round(v).astype(int), np.round(u).astype(int)] = 255
-            m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, k)
-        cv2.imwrite(str(tmp_path / f'mask_{n}.png'), m)
-    hull = true.copy()
-    box(hull, (-0.16, 0.16), (1.00, 1.30), (0.10, 0.13))   # 3 cm too deep in front: no level side view shows it
-    box(hull, (-0.16, 0.16), (1.00, 1.30), (-0.11, -0.10))  # 1 cm at the back: the 270° photo shows it
-    json.dump(GRID, open(tmp_path / 'grid33.json', 'w')); json.dump(cams, open(tmp_path / 'cams33.json', 'w'))
-    np.save(tmp_path / 'in.npy', hull)
-    rc, out = run_py('steps/legs33.py', 'in.npy', 'out.npy', cwd=tmp_path)
-    assert rc == 0 and 'torso' in out, out
-    res = np.load(tmp_path / 'out.npy')
-    band = (ys > 1.05) & (ys < 1.25)
-    front = res[:, band, :][:, :, zs > 0.112].sum(); back = res[:, band, :][:, :, zs < -0.102].sum()
-    assert front == 0, f'{front} voxels of the extra front left'
-    assert back > 0, 'the back that one level side photo shows was carved'
 
 
 def _face_landmarks():
@@ -146,7 +68,7 @@ def _head_with_an_earring(scale=4199.0):
 
 
 def test_head_outline_drops_what_hangs_by_a_thin_neck():
-    """headsil33 carves the head to the close-ups' outlines. An earring in the outline is carved into the jaw: Gemini
+    """the head is moved onto the close-ups' outlines. An earring in the outline widens the jaw: Gemini
     avatar_001 v015's frontal close-up was 157 mm wide at the jaw with its earrings, 131 mm without"""
     import facemask
     head, ear, ring = _head_with_an_earring()
@@ -176,47 +98,6 @@ def test_head_outline_keeps_a_nose_tip():
     assert lost < 1.0, f'the nose tip lost {lost:.1f} mm'
 
 
-def _ball_head(bump=0.0):
-    import trimesh
-    ball = trimesh.creation.icosphere(subdivisions=5, radius=0.09)      # edges of 3 mm, as on the head
-    V = np.asarray(ball.vertices, float); n = V / 0.09
-    V = V + np.array([0, 0, 1.0]) * (bump * np.clip((n[:, 2] - 0.6) / 0.4, 0, 1) ** 2)[:, None]    # a bulge on the face
-    return V + np.array([0, 1.55, 0.0]), np.asarray(ball.faces)
-
-
-def _ball_cams(size=512, s=1000.0):
-    cams, sdf = {}, {}
-    for a in range(0, 360, 45):
-        r, u, _ = camera.axes(float(a), 0.0); c0 = np.array([0, 1.55, 0.0])
-        cams[f'head_{a:03d}deg'] = dict(phi=float(a), th=0.0, s=s, cu=size / 2 - s * (c0 @ r), cv=size / 2 + s * (c0 @ u), kind='head')
-        m = np.zeros((size, size), np.uint8); cv2.circle(m, (size // 2, size // 2), int(0.09 * s), 1, -1)
-        sdf[f'head_{a:03d}deg'] = (cv2.distanceTransform(1 - m, cv2.DIST_L2, 5) - cv2.distanceTransform(m, cv2.DIST_L2, 5)).astype(np.float32)
-    return cams, sdf
-
-
-def test_trim_brings_a_head_that_stands_out_of_the_side_outlines_back():
-    """headsil33: where the hull is fuller than the close-ups' outlines it is moved inside them. A ball with a 15 mm
-    bulge on its front, outlines of the ball alone"""
-    import headsil33
-    V, F = _ball_head(bump=0.015)
-    cams, sdf = _ball_cams()
-    front = lambda X: (X[:, 2].max() - 0.09) * 1000                             # mm in front of the ball, seen from the side
-    assert 14 < front(V) < 16
-    X = headsil33.trim(V, F, cams, sdf, tag='test')
-    assert front(X) < 4.0, f'the bulge still stands {front(X):.1f} mm in front of the side outlines'
-    back = V[:, 2] < 0
-    assert np.linalg.norm(X - V, axis=1)[back].max() < 0.004, 'the back of the head moved with the face'
-    assert (np.linalg.norm(X - np.array([0, 1.55, 0]), axis=1) > 0.080).all(), 'trimmed far inside the outlines'
-
-
-def test_trim_leaves_a_head_inside_its_outlines_alone():
-    import headsil33
-    V, F = _ball_head()
-    cams, sdf = _ball_cams()
-    X = headsil33.trim(V, F, cams, sdf, tag='test')
-    assert np.linalg.norm(X - V, axis=1).max() < 0.001
-
-
 def test_close_up_gives_no_colour_where_an_earring_hangs():
     """bake33: a pale, colourless patch at the outline (an earring, the matte's white fringe) is not the head's
     colour. Baked, the frontal close-up's earrings landed on the jaw as white patches (Gemini avatar_001 v018).
@@ -236,34 +117,6 @@ def test_close_up_gives_no_colour_where_an_earring_hangs():
     assert out[teeth > 0].all(), 'the teeth were taken for an earring'
     inner = cv2.erode(head, np.ones((61, 61), np.uint8)) > 0
     assert out[inner].all(), 'skin inside the head was dropped'
-
-
-def test_head_grows_out_to_a_bun_the_hull_lost():
-    """headsil33, 2.33.0: where the close-ups' outlines lie outside the mesh, the mesh grows out to them. Gemini
-    avatar_001 v015: the full-body photos carved the bun into a cone and the head could only be trimmed further.
-    A ball whose close-ups all show a bun behind it"""
-    import headsil33
-    V, F = _ball_head()
-    cams, _ = _ball_cams()
-    bun = np.array([0, 1.55, -0.095]); size, sdf = 512, {}
-    for n, c in cams.items():
-        m = np.zeros((size, size), np.uint8)
-        cv2.circle(m, (size // 2, size // 2), int(0.09 * c['s']), 1, -1)
-        col, row = camera.project(bun[None], c)
-        cv2.circle(m, (int(round(col[0])), int(round(row[0]))), int(0.045 * c['s']), 1, -1)
-        sdf[n] = (cv2.distanceTransform(1 - m, cv2.DIST_L2, 5) - cv2.distanceTransform(m, cv2.DIST_L2, 5)).astype(np.float32)
-    back = lambda X: (-X[:, 2].min() - 0.09) * 1000                             # mm behind the ball
-    assert back(V) < 0.5
-    same = headsil33.trim(V, F, cams, sdf, tag='test')                          # trimming alone cannot bring it back
-    assert back(same) < 0.5
-    X = headsil33.trim(V, F, cams, sdf, tag='test', iters=headsil33.GROW_ITERS, grow=True)
-    assert back(X) > 25, f'the bun reaches {back(X):.0f} mm behind the head; the close-ups show 50'
-    front = V[:, 2] > 0.03
-    assert np.linalg.norm(X - V, axis=1)[front].max() < 0.006, 'the face moved with the bun (more than a tenth of it)'
-    for n, c in cams.items():                                                   # and nothing grew past an outline
-        col, row = camera.project(X, c)
-        sd = sdf[n][np.clip(np.round(row).astype(int), 0, size - 1), np.clip(np.round(col).astype(int), 0, size - 1)] / c['s']
-        assert sd.max() < 0.006, f'{n}: {1000 * sd.max():.1f} mm outside the outline'
 
 
 def _post(radius, n=96, levels=41):
@@ -352,7 +205,7 @@ def test_a_side_view_does_not_paint_around_the_arm():
     assert not whopaints.arm_shadow(np.zeros((50, 50), bool), radius).any() # no arm in the picture: nothing excluded
 
 
-def test_a_carved_head_with_a_tilted_neck_rim_is_still_solid():
+def test_a_head_with_a_tilted_neck_rim_is_still_solid():
     """Gemini avatar_001 v123, 2026-12-04: the rim of the carved head's open neck stood 7 mm above the cut at the back,
     the outside ran in through the gap between the rim and the floor, no voxel was left inside and marching cubes
     stopped the run (headfuse.py, `Surface level must be within volume data range`)"""
@@ -405,7 +258,7 @@ def test_smoothing_the_fused_head_throws_no_vertex_down_the_neck(monkeypatch):
 def test_the_open_edge_of_a_hair_is_not_taken_for_the_necks_rim(tmp_path):
     """the model's hair is a shell that is open underneath. Its edge is not the neck's rim: taken down to the floor it
     would hang a curtain from the hairline to the shoulders (headfuse.solid, RIM_UP). And a figure without a locked
-    model, or whose model wears no hair, keeps the carved hair"""
+    model, or whose model wears no hair, has none"""
     import trimesh
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'steps'))
     import headfuse
@@ -426,27 +279,32 @@ def test_the_open_edge_of_a_hair_is_not_taken_for_the_necks_rim(tmp_path):
     assert headfuse.model_hair(str(tmp_path)) == 'rehmanpolanski_hair_bun_brown'
 
 
-def test_the_line_of_the_face_from_the_side_is_taken_from_the_carved_head():
+def test_the_line_of_the_face_from_the_side_is_taken_from_the_side_close_ups():
     """Gemini avatar_001 v124, 2026-12-04 (the person: 「五官不夠立體」): the model's lips stood 7-8 mm before where the
     side close-ups have them and its forehead 5 mm behind, so the nose stood out 5 mm where the photos have 12-14. With
-    `side`, the template's face is moved front to back along its middle line onto the carved head's"""
-    import trimesh
+    `side`, the template's face is moved front to back along its middle line onto theirs"""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'body3d', 'steps'))
     import headfuse
     prep = np.load(os.path.join(PKG, 'data', 'mh_template.npz'), allow_pickle=True)
     fd = np.load(os.path.join(PKG, 'data', 'mh_face.npz'))
     V = np.c_[prep['posed'][:, 0], prep['posed'][:, 2], -prep['posed'][:, 1]]
     Tl = (V[fd['tri']] * fd['w'][..., None]).sum(1); px = Tl[:, :2].copy(); ycut = float(Tl[152, 1] - 0.05)
-    plain, _ = headfuse.fit_template(V, prep['faces'], prep['body'], fd, px, trimesh.Trimesh(V, process=False), ycut)
-    # a carved head that is the template's own head with the lips 6 mm further in
+
+    def line(X):                                           # heights -> how far out the middle of the face stands
+        def at(y):
+            mid = X[np.abs(X[:, 0] - px[:, 0].mean()) < 0.008]
+            return np.array([mid[np.abs(mid[:, 1] - h) < 0.006, 2].max(initial=-1.0) for h in np.atleast_1d(y)])
+        return at
+    plain, _ = headfuse.fit_template(V, prep['faces'], prep['body'], fd, px, ycut, line(V))
+    # a face that is the template's own with the lips 6 mm further in
     P = np.asarray(plain.vertices).copy(); nose = float(P[prep['body'] & (P[:, 1] > ycut)][:, 2].max())
     lips = prep['body'] & (np.abs(P[:, 1] - px[13, 1]) < 0.012) & (np.abs(P[:, 0] - px[:, 0].mean()) < 0.03) & (P[:, 2] > nose - 0.04)
     assert lips.sum() > 50
     P[lips, 2] -= 0.006
-    carved = trimesh.Trimesh(P[np.asarray(plain.vertices)[:, 1] > ycut - 0.06], process=False)
-    same, how0 = headfuse.fit_template(V, prep['faces'], prep['body'], fd, px, carved, ycut)
-    moved, how = headfuse.fit_template(V, prep['faces'], prep['body'], fd, px, carved, ycut, side=True)
-    assert 'side_line_mm' not in how0 and -7.0 < how['side_line_mm']['upper_lip'] < -3.0 and abs(how['side_line_mm']['forehead']) < 1.5
+    seen = line(P[prep['body']])
+    same, how0 = headfuse.fit_template(V, prep['faces'], prep['body'], fd, px, ycut, seen)
+    moved, how = headfuse.fit_template(V, prep['faces'], prep['body'], fd, px, ycut, seen, side=True)
+    assert 'side_line_mm' not in how0 and -7.0 < how['side_line_mm']['upper_lip'] < -3.0 and abs(how['side_line_mm']['forehead']) < 3.0     # the stand-in line is read off sparse vertices
     dz = np.asarray(moved.vertices)[:, 2] - np.asarray(same.vertices)[:, 2]
     far = np.abs(np.asarray(same.vertices)[:, 0] - px[:, 0].mean()) > headfuse.SIDE_WIDE + 0.002
     assert dz[lips].mean() < -0.0015 and np.abs(dz[far]).max() < 1e-9 and np.abs(dz).max() <= headfuse.SIDE_MAX + 1e-9

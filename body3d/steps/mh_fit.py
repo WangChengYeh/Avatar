@@ -3,7 +3,7 @@ the photos, then the body on the 24 full-body silhouettes (silfit.py; hands and 
 thickness; the displacement is carried to the helper vertices (they define the joints) and back to the rest pose (inverse
 linear blend skinning). Nothing is carved (the person, 2026-12-08: 「把雕刻都移除、都用調整模型去補」).
     python mh_fit.py WORK_DIR        (reads mh_prep.npz, model33.json, cams33.json, mask_*.png; writes mh_fit.npz and
-                                      hull_head.npz / hull_neck.npz: the model's own head and neck, for headfuse)
+                                      model_head.npz / model_neck.npz: the model's own head and neck, for headfuse)
 Pipeline frame: X her left, Y up, Z toward the front camera. Blender: (x, y, z)_bl -> (x, z, -y)."""
 import os, sys
 import numpy as np, trimesh, scipy.sparse as sp
@@ -232,8 +232,8 @@ R = np.einsum('nij,nj->ni', Minv, np.c_[Pb, np.ones(len(Pb))])[:, :3]
 np.savez(OUT, rest=R, posed=Pb)
 # --- the head and the neck of the model for headfuse and mh_build: cut in the neck
 HEAD_CUT = 1.40 / 1.65
-hull = trimesh.Trimesh(X, tri_, process=False)
-hv = np.asarray(trimesh.sample.sample_surface(hull, 500000, seed=0)[0])
+skin = trimesh.Trimesh(X, tri_, process=False)
+hv = np.asarray(trimesh.sample.sample_surface(skin, 500000, seed=0)[0])
 ycut = HEAD_CUT * HEIGHT
 # the cut belongs in the neck itself, between the top of the shoulders and the underside of the chin (2.48.0). At a
 # fixed share of the height it went through the chin of ChatGPT avatar_001 (chin at 1.40 m, cut at 1.408): the carved
@@ -284,6 +284,6 @@ for k_, y_ in enumerate(ys_):
     ok_ = ~np.isnan(neck_r[k_])
     if ok_.sum() >= NECK_DIRS // 2:                       # the empty directions from their neighbours, round the circle
         idx_ = np.arange(NECK_DIRS); neck_r[k_] = np.interp(idx_, np.r_[idx_[ok_] - NECK_DIRS, idx_[ok_], idx_[ok_] + NECK_DIRS], np.tile(neck_r[k_][ok_], 3))
-np.savez(os.path.join(WORK, 'hull_head.npz'), v=gl2bl(X[used]), f=remap_[tri_[keepf]], cut=ycut)
-np.savez(os.path.join(WORK, 'hull_neck.npz'), neck_y=ys_, neck_r=neck_r, neck_c=neck_c)       # its own file: headfuse writes hull_head.npz again
+np.savez(os.path.join(WORK, 'model_head.npz'), v=gl2bl(X[used]), f=remap_[tri_[keepf]], cut=ycut)
+np.savez(os.path.join(WORK, 'model_neck.npz'), neck_y=ys_, neck_r=neck_r, neck_c=neck_c)       # its own file: headfuse writes model_head.npz again
 print('mh_fit: the model\'s head: %d vertices above %.3f m' % (len(used), ycut))

@@ -127,7 +127,7 @@ deliver/body_stage4_acceptance.zip
 | 1 照片 | 檢查 33 張照片 | 33 張總覽 | `stage1_photos`：33 張原檔＋照片檢查報告 | 進階段 2 | 重畫照片 |
 | 2 重建 | 第 2–11 步：相機、外形、網格、頭部對位、臉部、UV；最後烘焙前檢查 | 全身與頭部放大圖的頭部對照、疊圖 | `stage2_reconstruction`：相機、人體網格、對照圖 | 進階段 3 | 多半是照片（放大圖角度、五官位置），回階段 1 |
 | 3 模型 | 第 12–17 步：烘焙貼圖、匯出、骨架、材質；最後驗證 GLB | 正面、3/4、側面、背面 | `stage3_models`：兩個 GLB＋預覽圖 | 進階段 4 | 程式的問題 |
-| 4 成品驗收 | 第 18 步：用照片的相機拍模型，和原圖比 | 左原圖、右模型（全身 8 角度、頭部 8 角度） | `stage4_acceptance`：對照圖、數字 | 四包都好 → 交付 | 先看照片檢查第 10 / 10d / 10e 項 |
+| 4 成品驗收 | 最後一步：用照片的相機拍模型，和原圖比 | 左原圖、右模型（全身 8 角度、頭部 8 角度） | `stage4_acceptance`：對照圖、數字 | 四包都好 → 交付 | 先看照片檢查第 10 / 10d / 10e 項 |
 
 ## 停下來時怎麼辦
 
@@ -148,7 +148,7 @@ deliver/body_stage4_acceptance.zip
 
 ### 改了程式之後從哪一步重跑
 
-同一組照片換了程式重跑時，不用 18 步全部重做（body3d 2.38.0 起）。執行者不用自己判斷：`next_step` 給的 RUN 指令已經帶了 `--reuse`。
+同一組照片換了程式重跑時，不用全部重做（body3d 2.38.0 起）。執行者不用自己判斷：`next_step` 給的 RUN 指令已經帶了 `--reuse`。
 
 ```sh
 python body3d/run_all.py ./photos ./v022/output --name body --reuse ./v021/output
@@ -156,7 +156,7 @@ python body3d/run_all.py ./photos ./v022/output --name body --reuse ./v021/outpu
 
 - **每一步有自己的指紋**：這組照片、選項、這一步用到的程式檔（連同它 import 或呼叫的），以及前面每一步的指紋。記在 `work/checkpoint.json`。
 - **新的版本沿用上一版裡指紋沒變的那幾步**：把上一版的輸出複製到新的資料夾，從第一個指紋有變的步驟開始跑；前面幾關的結果、診斷、紀錄檔照那一步結束時的樣子還原，後面步驟上次留下的成品、結果包、報告先刪掉。
-- **只在量過的步驟接續**：`cams`、`headreg`、`face`、`face3d`、`uv`、`bake`、`export`、`verify`、`fit`。量法：完美照片從頭跑兩次，所有檔案逐位元相同；從這九步各接續一次，最後每一個檔（中間檔、GLB、`gates.json`、`fit_report.json`）也都和從頭跑相同。改動落在其他步驟時，退回前一個量過的步驟。只量過 MakeHuman 模板；外殼流程一律從頭跑。
+- **只在量過的步驟接續**：`cams`、`headreg`、`face`、`face3d`、`uv`、`bake`、`export`、`verify`、`fit`。量法：完美照片從頭跑兩次，所有檔案逐位元相同；從這九步各接續一次，最後每一個檔（中間檔、GLB、`gates.json`、`fit_report.json`）也都和從頭跑相同。改動落在其他步驟時，退回前一個量過的步驟。
 - **沒有任何一步受影響就不重跑**：例如停在第 1 關的版本，改的是烘焙。`next_step` 不會回 RUN。
 - **沒有記錄的版本（2.38.0 以前跑的）從頭跑。** 沒有任何一個步驟認領的程式檔（`run_all.py`、報告、診斷）有改，也是從頭跑。
 
@@ -165,7 +165,7 @@ python body3d/run_all.py ./photos ./v022/output --name body --reuse ./v021/outpu
 | 最終驗收（`fit_report.py`、`part_compare.py`） | `fit` | 16 秒 |
 | 烘焙（`bake33.py`、`whopaints.py`） | `bake` | 2.1 分鐘 |
 | 模板貼合（`mh_fit.py`、`silfit.py`） | `uv` | 2.3 分鐘 |
-| 頭部輪廓（`headsil33.py`、`facemask.py`） | `headreg` | 3.2 分鐘 |
+| 頭部相機（`headreg33.py`、`facemask.py`） | `headreg` | 3.2 分鐘 |
 | 照片檢查（`check_turnaround.py`） | 從頭 | 4.7 分鐘 |
 
 ### 想先看到 GLB：`--force`
@@ -268,7 +268,7 @@ python body3d/deliver.py stage1 ./photos ./output-0601
 
 ### 已知限制
 
-- 模板：預設是 MakeHuman（body3d 2.36.0）：身體、手指、骨架來自 MakeHuman（52 根骨頭），頭來自外殼。Blender 沒有 MakeHuman 擴充（MPFB）時，`run_all` 會自動從 Blender 官方擴充庫安裝；裝不了（例如沒有網路）才退回外殼流程（22 根骨頭、手是一塊），開頭會印出原因，`next_step.md` 也會寫。執行者不用自己處理，也不用停；看到「退回外殼流程」時照常跑完，並在回報裡提一句。兩種模板四道關卡都 0 FAIL 時都可交付；臉、頭髮、貼圖兩者相同。
+- 身體是鎖住的 MakeHuman 模型（52 根骨頭，含手指）照照片調的。Blender 沒有 MakeHuman 擴充（MPFB）時 `run_all` 自動安裝；裝不了就停下來說明。
 - 檢查還沒涵蓋照片之間的中間角度（例如 0° 與 45° 之間）與擺姿勢後的貼圖：R31 的臉部接縫是在 App 裡才看到的，現在靠烘焙前的臉頰亮度、五官投影與相鄰頭部放大圖一致間接抓。
 - 檢查還沒涵蓋網格自我穿插；Yoga2 看到斑點或摺痕時，先用 Blender 實際渲染確認（`verify_glb --renders` 的頭部圖用點去畫，會冒出假的小點）。
 - Yoga2 的站姿、抬手截圖還沒自動化：由 AI 用瀏覽器開 Yoga2 匯入 GLB 後截圖。

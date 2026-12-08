@@ -17,7 +17,7 @@ area (57 triangles over three times, 222 cm² added, on 0.6). The same smoothing
 Vertices at the same place (a UV seam, the join of two primitives) are one vertex here and get the same weights, or the mesh
 would open. Only the weights change: no vertex moves, the T-pose is the same to the last bit.
 
-run_all.py runs it on the MakeHuman template's export only; the hull template (the fallback) is left as it is. A rig without
+A rig without
 all four of these joints is not touched.
 """
 import json

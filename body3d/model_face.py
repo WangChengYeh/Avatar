@@ -60,7 +60,7 @@ fr = mb._Frame(os.path.join(work,'mh_prep.npz'), 1024)
 fd = np.load(os.path.join(_HERE, 'data', 'mh_face.npz')); cams = json.load(open(os.path.join(work,'cams33.json')))
 c0 = cams['head_000deg']; lm0 = np.load(os.path.join(work,'face_lm33.npy'))
 px = np.c_[(lm0[:,0]-c0['cu'])/c0['s'], (c0['cv']-lm0[:,1])/c0['s']]
-HH = np.load(os.path.join(work,'hull_head_carved.npz')); ycut = float(HH['cut'])
+HH = np.load(os.path.join(work,'model_head.npz')); ycut = float(HH['cut'])
 body = np.load(os.path.join(work,'mh_prep.npz'))['body']
 def landmarks(V): return (V[fd['tri']]*fd['w'][...,None]).sum(1)
 V0 = fr.mesh({}, {}); Tl0 = landmarks(V0); mx, my = Tl0[:,:2].mean(0), px.mean(0)

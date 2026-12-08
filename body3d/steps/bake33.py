@@ -514,8 +514,8 @@ del ear_own
 under = smoothstep(0.25, 0.45, -Ns[:, 1]).astype(np.float32)
 # and only under the jaw, from the neck cut to a little above the chin: the underside of the fringe is turned to the
 # floor as well, and there the rule put hair on the temple just the same
-if os.path.exists(os.path.join(D, 'hull_head.npz')):
-    cut_ = float(np.load(os.path.join(D, 'hull_head.npz'))['cut'])
+if os.path.exists(os.path.join(D, 'model_head.npz')):
+    cut_ = float(np.load(os.path.join(D, 'model_head.npz'))['cut'])
     under *= (smoothstep(cut_ - 0.03, cut_ - 0.01, X[:, 1]) * (1 - smoothstep(cut_ + 0.05, cut_ + 0.07, X[:, 1]))).astype(np.float32)
 else:
     under[:] = 0
@@ -577,9 +577,9 @@ garment_edges.clean(D, X, final, tg, conf)         # the edges of the top as one
 garment_edges.strap_specks(D, X, final, tg)         # dark dashes on the skin above the straps (2.66.131)
 import hems
 hems.even(X, final)                  # the hem of a garment on a lower leg as one line (2.51.0)
-if os.path.exists(os.path.join(D, 'hull_head.npz')):
+if os.path.exists(os.path.join(D, 'model_head.npz')):
     import hair_specks               # the background seen through the hair (2.66.127)
-    hair_specks.even(final, X, float(np.load(os.path.join(D, 'hull_head.npz'))['cut']))
+    hair_specks.even(final, X, float(np.load(os.path.join(D, 'model_head.npz'))['cut']))
 
 # the body's skin brought to her look (2.66.107, decision 50): the lock's "skin" target; none -> as before
 _lock = os.path.join(D, 'mh_model.json')
@@ -588,7 +588,7 @@ _skin = _lk.get('skin') or (_lk.get('build') or {}).get('skin')      # model_loc
 _chin = _top = None
 if os.path.exists(os.path.join(D, 'face_lm33.npy')) and 'head_000deg' in cams:
     _c0 = cams['head_000deg']; _chin = float((_c0['cv'] - np.load(os.path.join(D, 'face_lm33.npy'))[152, 1]) / _c0['s'])
-if _skin and os.path.exists(os.path.join(D, 'hull_head.npz')):
+if _skin and os.path.exists(os.path.join(D, 'model_head.npz')):
     import skin_tone
     # which texels lie under her model's top: the skin is told from its colour (2.66.113)
     try:
@@ -597,12 +597,12 @@ if _skin and os.path.exists(os.path.join(D, 'hull_head.npz')):
             _top = np.zeros(len(X), bool); _top[_b[_pt == 1]] = True
     except (OSError, KeyError, ValueError, ImportError) as _e:
         print('膚色：讀不到模型的上衣，只照顏色分：', _e)
-    skin_tone.match(final, X, float(np.load(os.path.join(D, 'hull_head.npz'))['cut']), _skin, top=_top, chin=_chin)
+    skin_tone.match(final, X, float(np.load(os.path.join(D, 'model_head.npz'))['cut']), _skin, top=_top, chin=_chin)
 if _chin is not None:
     import face_light
     face_light.even(final, X, _chin)     # one side of the face against the other (2.66.121)
-if _skin and os.path.exists(os.path.join(D, 'hull_head.npz')):      # and its skin in her body's (2.66.127)
-    skin_tone.match_face(final, X, float(np.load(os.path.join(D, 'hull_head.npz'))['cut']), _skin, chin=_chin)
+if _skin and os.path.exists(os.path.join(D, 'model_head.npz')):      # and its skin in her body's (2.66.127)
+    skin_tone.match_face(final, X, float(np.load(os.path.join(D, 'model_head.npz'))['cut']), _skin, chin=_chin)
 if _chin is not None:
     import neck_skin
     if _top is None:

@@ -1,5 +1,5 @@
 """MakeHuman template, step 3 (Blender): make the photo T-pose the rest pose, put the fitted body on the mesh, move
-the bones to the joints the moved helpers define (rolls kept), remove the helper geometry, replace the head by the hull's (hull_head.npz, bridged at the neck, skin weights
+the bones to the joints the moved helpers define (rolls kept), remove the helper geometry, replace the head by the fitted one (model_head.npz, bridged at the neck, skin weights
 transferred), drop the 'mixamorig:' prefix, split body / head bake groups and
 unwrap them like bl_uv33s.py. Writes uvmesh.npz / uvmesh.blend (the bake33.py inputs) and body_mh.ply.
     blender -b --python mh_build.py -- WORK_DIR"""
@@ -51,17 +51,17 @@ for name, spec in rigdef.items():
     eb.align_roll(z)
 bpy.ops.object.mode_set(mode='OBJECT')
 ExportService.bake_modifiers_remove_helpers(h, bake_masks=True, remove_helpers=True)
-# --- the head from the hull (mh_fit exported it): cut the template at the neck, put the hull's head on, bridge the
+# --- the head (headfuse.py made it): cut the template at the neck, put the head on, bridge the
 # two cut loops and give the new head the template head's skin weights (nearest surface)
 import bmesh
-HH = np.load(os.path.join(D, 'hull_head.npz'))
+HH = np.load(os.path.join(D, 'model_head.npz'))
 zcut = float(HH['cut'])                                     # pipeline y = Blender z
 src = h.copy(); src.data = h.data.copy(); bpy.context.collection.objects.link(src)
 bm = bmesh.new(); bm.from_mesh(h.data)
-# the template's neck is drawn onto the carved neck below the cut (2.48.0): all the way at the cut, not at all one band
+# the template's neck is drawn onto the fitted neck below the cut (2.48.0): all the way at the cut, not at all one band
 # lower, so the two meet in one outline and the bridge is a strip, not a ledge (see mh_fit: neck_r)
 moved = 0
-NK = np.load(os.path.join(D, 'hull_neck.npz')) if os.path.exists(os.path.join(D, 'hull_neck.npz')) else None
+NK = np.load(os.path.join(D, 'model_neck.npz')) if os.path.exists(os.path.join(D, 'model_neck.npz')) else None
 if NK is not None and np.isfinite(NK['neck_r']).all():
     NY, NR, NC = NK['neck_y'], NK['neck_r'], NK['neck_c']; band = float(NY[-1] - NY[0]); nd = NR.shape[1]
     for v in bm.verts:
@@ -78,7 +78,7 @@ if NK is not None and np.isfinite(NK['neck_r']).all():
         w = t * t * (3 - 2 * t)
         new_r = r + w * float(np.clip(want - r, -0.03, 0.03))
         v.co.x = c[0] + dx * new_r / r; v.co.y = -(c[1] + dz * new_r / r); moved += 1
-print('mh_build: neck drawn onto the carved neck: %d vertices' % moved)
+print('mh_build: neck drawn onto the fitted neck: %d vertices' % moved)
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > zcut], context='VERTS')
 nb = len(bm.verts)
 newv = [bm.verts.new(Vector(p)) for p in HH['v']]
@@ -110,14 +110,14 @@ for v, p_ in zip(bm.verts, P_):
     v.co = p_
 bm.normal_update()
 bm.to_mesh(h.data); bm.free(); h.data.update()
-g = h.vertex_groups.new(name='hull_head'); g.add(list(range(nb, nb + len(HH['v']))), 1.0, 'REPLACE')
+g = h.vertex_groups.new(name='model_head'); g.add(list(range(nb, nb + len(HH['v']))), 1.0, 'REPLACE')
 dt = h.modifiers.new('heads', 'DATA_TRANSFER'); dt.object = src
 dt.use_vert_data = True; dt.data_types_verts = {'VGROUP_WEIGHTS'}; dt.vert_mapping = 'POLYINTERP_NEAREST'
-dt.layers_vgroup_select_src = 'ALL'; dt.layers_vgroup_select_dst = 'NAME'; dt.vertex_group = 'hull_head'
+dt.layers_vgroup_select_src = 'ALL'; dt.layers_vgroup_select_dst = 'NAME'; dt.vertex_group = 'model_head'
 bpy.context.view_layer.objects.active = h
 bpy.ops.object.datalayout_transfer(modifier='heads')
 bpy.ops.object.modifier_apply(modifier='heads')
-h.vertex_groups.remove(h.vertex_groups['hull_head'])
+h.vertex_groups.remove(h.vertex_groups['model_head'])
 # every vertex hangs on a bone (2.52.0; the user, 2026-12-02: "各種姿勢都要測試，會不會破圖"). The transfer above
 # reached the new head but for its first few thousand vertices (both avatar_001: 3900, the right side of the hair);
 # a vertex without any weight is hung by the exporter on a bone of its own that never moves ("neutral_bone"), and when
@@ -141,7 +141,7 @@ if bare_ and have_:
 else:
     print('mh_build: every vertex has a bone (%d bones, %d vertices)' % (len(deform_), len(have_)))
 bpy.data.objects.remove(src)
-print('mh_build: head from the hull: %d vertices above %.3f m, %d bridge faces' % (len(HH['v']), zcut, len(r.get('faces', []))))
+print('mh_build: head: %d vertices above %.3f m, %d bridge faces' % (len(HH['v']), zcut, len(r.get('faces', []))))
 for b in rig.data.bones:
     b.name = b.name.replace('mixamorig:', '')
 h.name, rig.name = 'Body', 'Armature'

@@ -85,7 +85,7 @@ np.savez(os.path.join(D, 'mh_prep.npz'), rest=rest, posed=posed, Mv=Mv, body=bod
          faces=np.array([f + [f[-1]] * (4 - len(f)) for f in faces]), nfv=np.array([len(f) for f in faces]),
          targets=json.dumps(targets),
          # after mh_fit the body is at the hull's scale: mh_build re-poses the refitted rig with these
-         targets_hull=json.dumps({side: {key: [T[side][key][0], -T[side][key][2], T[side][key][1]]
+         targets_model=json.dumps({side: {key: [T[side][key][0], -T[side][key][2], T[side][key][1]]
                                          for key in ('wrist', 'knee', 'ankle')} for side in ('Left', 'Right')}))
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(D, 'mh_prep.blend'))
 print('mh_prep: %d vertices (%d body), template / hull scale %.3f' % (n, body.sum(), k))
