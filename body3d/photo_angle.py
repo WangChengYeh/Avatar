@@ -1,6 +1,6 @@
-"""How far each head close-up is really turned (the person, 2026-12-09: 「要去算照片真正轉的角度，帶來模型比較」). An image AI asked for
-45 deg draws about 45 deg, and may tip the head a little; comparing the model at exactly 45 deg then counts the difference in
-pose as a difference in shape. face_sheet.py turns the model to the angle found here.
+"""Where the camera of each head close-up really stood (the person, 2026-12-09: 「要去算照片真正轉的角度，帶來模型比較」). An image AI asked for
+45 deg draws it from about 45 deg, a little higher or lower; comparing the model at exactly 45 deg then counts the difference in
+place as a difference in shape. face_sheet.py moves its camera to the place found here; the model and the photo stay as they are.
 
 The finished model cannot say it: its skin at 45 deg was laid on from the photo at 45 deg, so the two always agree. Here the
 model wears the frontal close-up alone, is drawn at the angle, and the places found on the photo say how it must turn.
@@ -88,10 +88,11 @@ def poses(run, photos, V, F, views=VIEWS):
     return out
 
 
-def upright(im, p):
-    """the photo (or its mask) with the tip of the head to one side taken out"""
-    M = cv2.getRotationMatrix2D(tuple(p['pivot']), p['roll'], 1.0)
-    return cv2.warpAffine(im, M, im.shape[1::-1], flags=cv2.INTER_LINEAR if im.ndim == 3 else cv2.INTER_NEAREST, borderMode=cv2.BORDER_REPLICATE)
+def tipped(im, p, white=True):
+    """the model as its camera saw it (or its mask), with the camera's own tip to one side. The photo is left as it is: it is the camera
+    that moves (the person, 2026-12-09: 「是相機轉」「是相機移動」)"""
+    M = cv2.getRotationMatrix2D(tuple(p['pivot']), -p['roll'], 1.0)
+    return cv2.warpAffine(im, M, im.shape[1::-1], flags=cv2.INTER_LINEAR if im.ndim == 3 else cv2.INTER_NEAREST, borderValue=(255, 255, 255) if white else 0)
 
 
 if __name__ == '__main__':
@@ -101,4 +102,4 @@ if __name__ == '__main__':
     if not glb: raise SystemExit(f'{sys.argv[1]} 沒有成品（*_rigged.glb）')
     V, F = part_compare.load_glb(glb[0])[:2]; got = poses(sys.argv[1], sys.argv[2], V, F)
     for n in VIEWS:
-        p = got.get(n); print(f'{n}: ' + ('照檔名的角度' if p is None else f'轉 {p["cam"]["phi"]:.1f}°（差 {p["turn"][0]:+.1f}°）、鏡頭高低 {p["turn"][1]:+.1f}°、歪 {p["turn"][2]:+.1f}°；{p["points"]} 點，對不上 {p["before"]:.1f} → {p["after"]:.1f} mm，±{p["spread"]:.1f}°'))
+        p = got.get(n); print(f'{n}: ' + ('照檔名的角度' if p is None else f'相機在 {p["cam"]["phi"]:.1f}°（差 {p["turn"][0]:+.1f}°）、高低 {p["turn"][1]:+.1f}°、歪 {p["turn"][2]:+.1f}°；{p["points"]} 點，對不上 {p["before"]:.1f} → {p["after"]:.1f} mm，±{p["spread"]:.1f}°'))

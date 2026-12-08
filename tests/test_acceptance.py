@@ -20,7 +20,7 @@ def test_a_run_is_held_against_it():
 def test_a_drifted_point_and_a_line_that_stands_out():
     a = np.tile([100., 100.], (468, 1)); a[face_sheet.LEFT_OVAL] = np.c_[np.linspace(160, 110, 13), np.linspace(80, 180, 13)]; a[face_sheet.RIGHT_OVAL] = np.c_[np.linspace(40, 110, 13), np.linspace(80, 180, 13)]
     b = a.copy(); b[face_sheet.LEFT_OVAL[:-1]] += [4, 0]
-    v = dict(angle=0, side=False, d=1, s=2000., lm=(a, b), edge=[None, None], named=[{}, {}])
+    v = dict(angle=0, turn=None, side=False, d=1, s=2000., lm=(a, b), edge=[None, None], named=[{}, {}])
     left, right = face_sheet.outlines(v); assert 1 < left[2][:100].mean() < 2.1 and np.abs(right[2][:100]).max() < .1
     assert face_sheet.shade(6) == face_sheet.RED and face_sheet.shade(-6) == face_sheet.RED and face_sheet.shade(1) == face_sheet.GREEN
 
@@ -43,7 +43,7 @@ def test_the_side_eye_is_framed_without_its_lashes():
 def test_a_point_is_looked_for_in_the_picture():
     import cv2
     r = np.random.default_rng(0); im = cv2.GaussianBlur(r.integers(0, 255, (300, 300, 3), np.uint8), (0, 0), 4); im = cv2.normalize(im, None, 0, 255, cv2.NORM_MINMAX); moved = np.roll(im, 12, 1)
-    a = np.tile([150., 150.], (468, 1)); v = dict(angle=0, side=False, d=1, s=2000., lm=(a, a), edge=[None, None], named=[{}, {}], photo=im, model=moved)
+    a = np.tile([150., 150.], (468, 1)); v = dict(angle=0, turn=None, side=False, d=1, s=2000., lm=(a, a), edge=[None, None], named=[{}, {}], photo=im, model=moved)
     got = [x[3] for x in face_sheet.key_points(v)]; assert len(got) == len(face_sheet.MARKS) and all(abs(x - 6) < .6 for x in got)
     v['model'] = np.full_like(im, 200); assert all(np.isnan(x[3]) for x in face_sheet.key_points(v)) and face_sheet.shade(np.nan) == face_sheet.GREY      # nothing alike: not counted
 
@@ -57,12 +57,18 @@ def test_every_row_says_what_it_accepts():
 def test_the_face_is_held_to_5_mm_point_by_point():
     assert (acceptance.NEAR, acceptance.OFF) == (face_sheet.NEAR, face_sheet.OFF)
     got = acceptance.face({45: dict(points=[['左嘴角', 9.2], ['鼻尖', None], ['左眼尾', 1.5], ['下巴', 4.4]], outline={'額頭': 7.1, '嘴': 1.0}), 90: dict(points=[], outline={})})
-    assert [lv for lv, _ in got] == ['FAIL', 'WARN', 'PASS', 'WARN', 'FAIL', 'PASS', 'FAIL'] and got[0][1] == '045° 左嘴角：9.2 mm' and '沒有量' in got[-1][1]
+    assert [lv for lv, t in got if '相機' not in t] == ['FAIL', 'WARN', 'PASS', 'WARN', 'FAIL', 'PASS', 'FAIL'] and got[0][1] == '045° 左嘴角：9.2 mm' and '沒有量' in got[-1][1]
     assert acceptance.FACE_POINTS == len(face_sheet.MARKS) * 3 + len(face_sheet.EDGE) * 2 + len(face_sheet.PROFILE) * 2
 
 
-def test_a_head_tipped_to_one_side_is_set_upright():
+def test_the_model_is_tipped_as_the_camera_was():
     import photo_angle
     im = np.zeros((200, 200), np.uint8); im[98:103, 178:183] = 255; p = dict(pivot=[100., 100.], roll=5.0)
-    y, x = (v.mean() for v in np.nonzero(photo_angle.upright(im, p))); a = np.radians(5)
-    assert abs(x - (100 + 80 * np.cos(a))) < 1 and abs(y - (100 - 80 * np.sin(a))) < 1          # pose(): drawn = found - roll * (-y, x)
+    y, x = (v.mean() for v in np.nonzero(photo_angle.tipped(im, p, False))); a = np.radians(5)
+    assert abs(x - (100 + 80 * np.cos(a))) < 1 and abs(y - (100 + 80 * np.sin(a))) < 1          # pose(): found = drawn + roll * (-y, x)
+
+
+def test_where_the_camera_stood_is_said_but_fails_nothing():
+    v = dict(points=[['鼻尖', 1.0]], outline={})
+    got = [acceptance.face({45: dict(v, turn=t)})[-1] for t in ((1., 2., 0.), (-4.6, 6.4, 0.), None)]
+    assert [lv for lv, _ in got] == ['PASS', 'WARN', 'WARN'] and '-4.6°' in got[1][1]; assert len(acceptance.face({0: v})) == 1
