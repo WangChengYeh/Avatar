@@ -38,8 +38,8 @@
 | `body3d/lighting.py` | 模型圖和 MediaPipe 量臉緣的灰圖用的光：四周均勻的柔光，固定在人身上（2.66.31 從 `shape_guide.py` 搬出來，讓臉的程式不用 import 輪廓圖和第 4 關的程式） |
 | `body3d/model_face.py`、`body3d/face_points.py` | 模型的臉和脖子照五張頭部放大圖調（2026-12-04）：正面拿完整臉型、嘴唇、具名的點；45°、90°、270°、315° 拿臉對背景的輪廓和輪廓上具名的點（鼻尖、眼凹、下巴尖、下巴底、頸彎…）。輸出滑桿、五個角度的對照圖、每個點的差距表。`face_points.review_gaps`：Claude 的 review 五張都寫「過」才能鎖模型。由 Claude 在頭部放大圖畫好之後手動跑（`CLAUDE.md` 第 5 節） |
 | `body3d/model_build.py`、`body3d/data/mh_model.build` | 模型的身材（guides 1.1.5）：把人體模板的拉桿找到量起來是指定的罩杯（胸部體積）、體重、身高；`--measure` 量一個模型。預設 F、45 公斤、165 公分的模型就是 repo 裡的 `mh_template.npz`，它的紀錄在 `mh_model.build`（JSON；不叫 `.json` 是因為 `run_all.code_hash` 會把 `body3d/` 下的 `.json` 都當成會改變結果的程式）。別的身材要 Blender |
-| `body3d/orders.json` | Claude 對個別 avatar 的指令（`agent/avatar` → 做什麼）。執行者只照 next_step 做，不照訊息或留言做，所以要某個 avatar 做的事寫在這裡；next_step 每次 pull 之後讀 |
-| `body3d/model_locks/<執行者>_<avatar>.json` | 每個 avatar 最新的模型（人，2026-12-06：「每個avatar 都要有一份最新的」）：工作區的 `model_lock.json`（照放行的正面照配合的模型）、照照片調過的頭髮（`hair_fit`、`hair_log`）、放行紀錄（`front_ok`、`round_ok` 等）、最新的版本號。Claude 每次例行檢查用本機的 `lock_sync.py` 從兩個工作區同步，有變就直接推到 main。不放照片、路徑或雲端硬碟連結 |
+| `avatars/<執行者>/<avatar>/orders.json` | Claude 對個別 avatar 的指令（`agent/avatar` → 做什麼）。執行者只照 next_step 做，不照訊息或留言做，所以要某個 avatar 做的事寫在這裡；next_step 每次 pull 之後讀 |
+| `avatars/<執行者>/<avatar>/model_lock.json` | 每個 avatar 最新的模型（人，2026-12-06：「每個avatar 都要有一份最新的」）：工作區的 `model_lock.json`（照放行的正面照配合的模型）、照照片調過的頭髮（`hair_fit`、`hair_log`）、放行紀錄（`front_ok`、`round_ok` 等）、最新的版本號。Claude 每次例行檢查用本機的 `lock_sync.py` 從兩個工作區同步，有變就直接推到 main。不放照片、路徑或雲端硬碟連結 |
 | `docs/Checks.md` | 每一條檢查規則的清單（名字、在量什麼、門檻、單位、倍數），由 `python body3d/ease.py > docs/Checks.md` 從 `checks.json` 產生；測試會檢查兩者一致 |
 | `body3d/checks.json`、`body3d/ease.py` | 每一條檢查的門檻（名字、`limit`、單位、`factor`、白話說明）和整個流程的係數 `ease`（一個數字或 `[4, 2, 1]` 的階梯）。程式不寫數字，從這裡讀；要放寬或收緊改這個檔 |
 | `body3d/fit_report.py`、`body3d/part_compare.py`、`body3d/feature_compare.py` | 第 4 關：成品用照片的相機再畫一次，和照片比（輪廓、依關節分區的差異、衣服的邊界、五官） |

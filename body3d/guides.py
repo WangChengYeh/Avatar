@@ -2699,13 +2699,13 @@ def tracked(depend, P):
 
 
 def code_key():
-    """a fingerprint of the code that draws the guides (every .py and .json under body3d/ but next_step.py and
-    orders.json, which draw none): when it changes the guides are drawn again and compared (guide_digest)"""
+    """a fingerprint of the code that draws the guides (every .py and .json under body3d/ but next_step.py,
+    which draws none): when it changes the guides are drawn again and compared (guide_digest)"""
     h = hashlib.sha1()
     for d, dirs, files in sorted(os.walk(HERE)):
         dirs[:] = sorted(x for x in dirs if x != '__pycache__')
         for f in sorted(files):
-            if f.endswith(('.py', '.json')) and f not in ('next_step.py', 'orders.json'):
+            if f.endswith(('.py', '.json')) and f != 'next_step.py':
                 q = os.path.join(d, f); h.update(os.path.relpath(q, HERE).encode()); h.update(open(q, 'rb').read())
     return h.hexdigest()[:12]
 

@@ -6,7 +6,7 @@
 
 | 線 | 用什麼 | 誰寫 | 誰讀 | 在哪裡 |
 | --- | --- | --- | --- | --- |
-| Claude → 執行者 | **指令檔** | Claude | 程式 `next_step` | `body3d/orders.json` |
+| Claude → 執行者 | **指令檔** | Claude | 程式 `next_step` | `avatars/<執行者>/<avatar>/orders.json` |
 | 執行者 → Claude | **訊息** | 執行者 | Claude，每 10 分鐘 | 雲端硬碟 `avatar/<執行者>/<avatar>/message/` |
 | 人 ↔ Claude | **控制台** | 兩邊 | 兩邊 | claude.ai 的成品頁「Avatar 控制台」 |
 | 人 → 執行者 | 對話框 | 人 | 執行者 | 執行者自己的工具（Antigravity、ChatGPT 的工作） |
@@ -16,7 +16,7 @@
 
 執行者只照 `next_step` 印的下一步做；`next_step` 只讀這個 avatar 的資料夾和指令檔，**不讀訊息**。
 
-- 要執行者做事（重畫、留哪幾張、放行正面照、停、繼續、回到第一級）：在 `body3d/orders.json` 那個 avatar 的那一段寫，開 PR 合併。欄位見 `CLAUDE.md` 第 4 節。
+- 要執行者做事（重畫、留哪幾張、放行正面照、停、繼續、回到第一級）：在 `avatars/<執行者>/<avatar>/orders.json` 那個 avatar 的那一段寫，開 PR 合併。欄位見 `CLAUDE.md` 第 4 節。
 - 執行者下一次跑 `next_step` 會先被叫去更新程式，然後拿到新的下一步。
 - 訊息裡寫的「不要重畫」「先停」沒有效力，只能用來說明原因。
 

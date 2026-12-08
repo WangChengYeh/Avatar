@@ -36,7 +36,7 @@ learn:
 
 | 線 | 用什麼 | 誰寫 | 誰讀 | 在哪裡 |
 | --- | --- | --- | --- | --- |
-| Claude → 執行者 | 指令檔 | Claude | 程式（`next_step`） | repo 的 `body3d/orders.json` |
+| Claude → 執行者 | 指令檔 | Claude | 程式（`next_step`） | repo 的 `avatars/<執行者>/<avatar>/orders.json` |
 | 執行者 → Claude | 訊息 | 執行者 | Claude，每 10 分鐘看一次 | 雲端硬碟 `avatar/<執行者>/<avatar>/message/` |
 | 人 ↔ Claude | 控制台 | 兩邊 | 兩邊 | claude.ai 的一頁，只有人看得到 |
 

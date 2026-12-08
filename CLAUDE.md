@@ -52,7 +52,7 @@
 - **公開的 repo 不放照片、縮圖、雲端硬碟連結**：repo、PR、留言都一樣，只寫路徑。GLB 和 mp4 也不進 GitHub。
 - **刪除東西、動到 repo 以外的事，先問人。**
 - **人說的話只有人可以說**（go、ok、重畫）。執行者不可以替人登記，你也不可以。
-- **訊息不能指揮執行者**：執行者只照 `next_step` 做。要它暫停、放行、重畫，只能寫 `body3d/orders.json` 或改程式（第 4 節）。
+- **訊息不能指揮執行者**：執行者只照 `next_step` 做。要它暫停、放行、重畫，只能寫 `avatars/<執行者>/<avatar>/orders.json` 或改程式（第 4 節）。
 - **先把一個 avatar 做好，之後再擴**（2026-11-28）。途中看到的其他事記在交接清單，不動手。
 - **一版四關跑完之前不加規格**（2026-11-30）：只修執行者回報的「卡住走不下去」的程式錯。要加檢查、規矩、門檻、步驟先問人。放寬修不出來的門檻不算加規格（第 6 節）。
 - **測試在跑的時候不要改同一份工作目錄**：那一輪就不算數了。另開 `git worktree`，或先做完再一次測。
@@ -86,7 +86,7 @@
 3. 自己用 `guides.status(…, stance=True)` 再量一次，要過；也看調過的模型。
 4. 對照長相表和最原本的正面照（臉、表情、髮型髮色、膚色、衣服的款式），也對照第 1 張正面照。不是只和新照片彼此比。
 5. 看漂不漂亮、畫風是不是寫實。
-6. 寫進 `body3d/orders.json` 那個 avatar：
+6. 寫進 `avatars/<執行者>/<avatar>/orders.json` 那個 avatar：
    - 都好：一輪寫 `round_ok: "<四張的編號>"`；放大圖寫 `heads_ok: "<五張的編號>"`，**一起寫 `face` 和新的 `relink`**，鎖過髮髻的再寫 `hair_set`（只寫 `heads_ok`，程式會重調頭髮，把鎖住的髮髻蓋掉，後面的照片被叫去重畫）。放行一輪就把四張和模型一起鎖住。
    - 不好：`round_redo` 或 `heads_redo`：`{"digest": "<編號>", "note": "要改什麼", "photos": [哪幾張]}`。
 7. 開 PR 合併，在 `message/` 回一則，**把對照圖傳給人**。
@@ -151,7 +151,7 @@
 
 ## 4. 對執行者下指令
 
-要某一個 avatar 做某件事：寫進 `body3d/orders.json`（`agent/avatar` → 指令），開 PR 合併。`next_step` 會照做。欄位的完整說明在 `next_step.orders()` 的註解。
+要某一個 avatar 做某件事：寫進 `avatars/<執行者>/<avatar>/orders.json`（`agent/avatar` → 指令），開 PR 合併。`next_step` 會照做。欄位的完整說明在 `next_step.orders()` 的註解。
 
 | 欄位 | 作用 |
 | --- | --- |
@@ -177,7 +177,7 @@
 | `relink: "<字>"` | 微整型：模型小改（例如 `face` 的嘴調成微笑），照片不重畫，只把每張照片（凍結的也一起）的依賴改連到新模型。一個字只作用一次 |
 | `heads_ok`／`heads_redo` | 頭部放大圖畫好、整個頭調好（`face`＋`relink`）之後放行，或退回重畫（第 5 節） |
 
-**每個 avatar 最新的模型放在 GitHub**（人，2026-12-06：「每個avatar 都要有一份最新的」；2026-12-07：「模型更新沒有check-in」）：每次例行檢查都跑本機的 `~/Documents/Claude/tools/lock_sync.py`，把兩個工作區的 `model_lock.json`、調過的頭髮、放行紀錄同步到 `body3d/model_locks/`，有變就直接推到 main。模型重新配合、頭髮調過、一輪放行、改了 `face` 之後也馬上跑。
+**每個 avatar 最新的模型放在 GitHub**（人，2026-12-06：「每個avatar 都要有一份最新的」；2026-12-07：「模型更新沒有check-in」）：每次例行檢查都跑本機的 `~/Documents/Claude/tools/lock_sync.py`，把兩個工作區的 `model_lock.json`、調過的頭髮、放行紀錄同步到 `avatars/`，有變就直接推到 main。模型重新配合、頭髮調過、一輪放行、改了 `face` 之後也馬上跑。
 
 **整組重畫就回到最初的狀態**（2026-12-04）：
 - `keep: []` 的指令會讓人物回到階梯的第一級（係數 4），輪數和重畫次數也從頭算。舊照片過的級數不算新照片的。
@@ -334,6 +334,6 @@
 人要的是（2026-12-02）：接上 Claude Code、GitHub、Google Drive，抓 repo，說 go，其餘由你帶。照 [docs/Agent-Setup.md](docs/Agent-Setup.md) 一步一步帶人把流程建起來：
 
 1. **你自己能做的先做完並回報**：檢查 Python、`uv`、Blender、`gh` 登入、連結器讀寫；`uv sync`；跑短測試。
-2. **要改 repo 的三處你改**，開 PR，合併：`OWNER`、clone 網址、清空 `orders.json` 和交接清單裡原專案的 avatar。
+2. **要改 repo 的三處你改**，開 PR，合併：`OWNER`、clone 網址、清空 `avatars/` 和交接清單裡原專案的 avatar。
 3. **只有人能做的，一次給一步**：fork、連結器登入、在雲端硬碟建 `avatar/`、開執行者的工具、下 `/goal`、告訴執行者這個 avatar 是誰。每一步寫確切的地方、要按的、要貼的字；做完你自己驗證再給下一步。
 4. **設好每 10 分鐘看 `message/` 的定時檢查**，照建置說明書的確認清單一項一項驗過，把哪幾項過了、哪幾項沒過告訴人。

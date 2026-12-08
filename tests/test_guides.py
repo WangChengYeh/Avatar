@@ -17,7 +17,7 @@ def setup_module():
     ns.FRONT_REVIEW = False                        # the person's look at the front photo has its own test (test_next_step)
     os.environ['NEXT_STEP_OFFLINE'] = '1'
     ns.code_changed_since = lambda commit: False
-    ns.orders = lambda: {}                         # Claude's live orders (body3d/orders.json) are not part of these tests
+    ns.orders = lambda: {}                         # Claude's live orders (avatars/<agent>/<avatar>/orders.json) are not part of these tests
 
 
 def some(src, dst, names=None):
@@ -1498,7 +1498,9 @@ def test_every_photo_is_told_who_the_person_is_in_the_words_of_the_models_settin
             assert 'teeth' not in text(n) and ('露齒' in text(n)) == ('露齒' in who['zh'])
     g.the_model(None)
     assert g.PERSON_PLAIN['zh'] in text(g.FULL[0])
-    orders = json.load(open(os.path.join(os.path.dirname(g.__file__), 'orders.json'), encoding='utf-8'))
+    import glob
+    found = glob.glob(os.path.join(os.path.dirname(g.__file__), '..', 'avatars', '*', '*', 'orders.json')); assert found
+    orders = {f: json.load(open(f, encoding='utf-8')) for f in found}
     assert all(o['model']['person'][k] for o in orders.values() if isinstance(o, dict) and o.get('model') for k in ('zh', 'en'))
 
 

@@ -19,7 +19,7 @@ Claude Code 進到 repo 會讀 [`CLAUDE.md`](../CLAUDE.md)，裡面有一條：�
 | 角色 | 誰 | 做什麼 | 可以改什麼 |
 | --- | --- | --- | --- |
 | 人 | repo 的擁有者 | 給輸入（這個人長什麼樣）、看對照圖、說可以或不可以 | 全部 |
-| 負責人 agent | Claude（Claude Code） | 擁有 SOP 和程式：改程式、改門檻、寫 `body3d/orders.json`、回覆執行者、複核正面照、判斷成品的毛病是照片還是程式 | 程式、文件、`orders.json` |
+| 負責人 agent | Claude（Claude Code） | 擁有 SOP 和程式：改程式、改門檻、寫 `avatars/<執行者>/<avatar>/orders.json`、回覆執行者、複核正面照、判斷成品的毛病是照片還是程式 | 程式、文件、`orders.json` |
 | 執行者 agent | ChatGPT（ChatGPT 的「工作」）、Gemini（Antigravity），一個或多個 | 各負責一個 avatar：照 `next_step` 印的畫照片、跑流程、上傳結果 | 只有自己的工作區；不改程式和門檻 |
 
 三者之間只有三條線：
@@ -49,7 +49,7 @@ Claude Code 進到 repo 會讀 [`CLAUDE.md`](../CLAUDE.md)，裡面有一條：�
 2. 改三個寫著原擁有者的地方：
    - `body3d/next_step.py` 的 `OWNER`：改成你的 GitHub 帳號。只有這個帳號說的 go 才算數。
    - `docs/Agent-Runbook.md` 的 clone 網址。
-   - `body3d/orders.json`：把裡面現有的 avatar 清掉，留 `{}`。那些是原專案的 avatar 的指令。
+   - `avatars/`：刪掉裡面現有的 avatar 資料夾。那些是原專案的 avatar 的指令和模型。
 3. 在 GitHub 建一個 label `agent:claude`（負責人開 PR 會用）。
 4. 在雲端硬碟建一個資料夾 `avatar/`，讓每個 agent 的連結器都讀得到、寫得到。
 

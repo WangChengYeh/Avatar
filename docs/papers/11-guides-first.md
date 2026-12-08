@@ -438,7 +438,7 @@ python body3d/guides.py ./photos --check        # 把已有的照片照七段量
 python body3d/guides.py ./photos ./guides       # 現在該畫第幾段：寫出那一段的底圖與 guides.md
 ```
 
-執行的 AI 不用自己下這兩個指令：`next_step.py` 在狀態 DRAW 時會算好，告訴它這一段畫哪幾張。人物的模型和描述在 `body3d/orders.json` 的 `model`。
+執行的 AI 不用自己下這兩個指令：`next_step.py` 在狀態 DRAW 時會算好，告訴它這一段畫哪幾張。人物的模型和描述在 `avatars/<執行者>/<avatar>/orders.json` 的 `model`。
 
 ## 參考
 
