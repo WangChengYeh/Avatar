@@ -184,7 +184,7 @@ def gong(dur=3.0):
 def fighter_hits():
     """(second, size) of each hit, as fighter.js has them"""
     h = [(5.95, 1), (6.3, 1), (6.65, 1), (7.25, 1.5), (10.48, 1.6), (12.38, 1.6)] + [(14.1 + i * .1, .8) for i in range(0, 26, 2)] + [(17.1, 1.8), (18.75, 1.1)]
-    h += [(23.7 + i * .19, 1) for i in range(7)] + [(27.75 + i * .5, 1.2) for i in range(4)] + [(32.9, 1), (33.25, 1), (33.65, 1.2), (34.0, 1.4), (34.6, 1.2), (34.85, 1.2), (35.1, 1.4)]
+    h += [(31.3, 1.3), (31.7, 1.2)] + [(23.7 + i * .19, 1) for i in range(7)] + [(27.75 + i * .5, 1.2) for i in range(4)] + [(32.9, 1), (33.25, 1), (33.65, 1.2), (34.0, 1.4), (34.6, 1.2), (34.85, 1.2), (35.1, 1.4)]
     return h + [(40.85 + i * .0833, .9) for i in range(0, 34, 2)] + [(44.1, 1.3), (44.8, 1.4), (46.02, 3)]           # the last in slow motion: 0.12 s later on the screen
 
 
@@ -211,8 +211,8 @@ def fighter():
     for k in range(10): put(fx, whoosh(0.25), 22.8 + k * 0.23, 0.7, pan=0.6 * (-1) ** k)
     n = int(1.7 * SR); put(fx, np.sin(2 * np.pi * np.cumsum(np.linspace(120, 900, n)) / SR) * np.linspace(0, 1, n) ** 2 * 0.3, 38.5, 0.8)      # the charge
     for at in (8.5, 20.4, 25.6, 30.4, 35.95, 51.75, 52.5, 53.25): put(fx, thud(), at, 0.5)
-    for k in range(9): put(fx, thud(), 46.9 + k * 0.17 + rng.uniform(0, .1), 0.4 * rng.uniform(.5, 1), pan=0.5)
-    for at, text, who, rate in ((3.05, 'Round one', 'Samantha', 190), (3.95, 'Fight!', 'Samantha', 190), (47.3, 'K O!', 'Samantha', 150), (51.3, 'You win!', 'Samantha', 180), (52.4, 'Perfect!', 'Samantha', 180)):
+    for at, loud in ((19.2, 0.9), (25.55, 1.0), (35.9, 1.0), (47.75, 1.2)): put(fx, thud(), at, loud, pan=0.4)       # the opponent falls
+    for at, text, who, rate in ((3.05, 'Round one', 'Samantha', 190), (3.95, 'Fight!', 'Samantha', 190), (47.3, 'K O!', 'Samantha', 150), (51.3, 'You win!', 'Samantha', 180)):
         put(voice, say(text, who, rate), at, 0.8)
     for at, text in ((9.6, '氣功拳！'), (11.5, '氣功拳！'), (13.8, '百裂腳！'), (22.0, '迴旋鶴腳蹴！'), (27.1, '喝！'), (34.3, '天昇腳！'), (38.7, '奧義，鳳翼扇！'), (45.5, '喝！'), (55.8, '太好了！謝謝！')):
         put(voice, say(text, 'Meijia', 230), at, 0.85)
