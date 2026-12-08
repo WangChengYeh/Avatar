@@ -444,6 +444,22 @@ def model_head(P, angle, L=None):
     return _MODEL_HEAD_PIC[key]
 
 
+def hair_seen(pic, angle):
+    """the model's head as it is handed to the image tool from behind (135, 180, 225 deg): the hair's light and dark
+    drawn further apart, so its bun shows. ChatGPT avatar_001 v180 head_180deg: a bun in hair of one dark brown could not be
+    seen, it was drawn at half its size, and its ring was baked on the model's bun. Only the picture handed over: the
+    guide's fingerprint (guide_digest) is not changed by it, so no photo is drawn again for it"""
+    if angle not in (135, 180, 225):
+        return pic
+    p = pic.astype(np.float32); b, g, r = p[..., 0], p[..., 1], p[..., 2]; v = p.max(2)
+    m = cv2.morphologyEx(((v < 150) & (r > 1.35 * b) & (g > 1.1 * b)).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3))) > 0
+    if m.sum() < 500:
+        return pic
+    lo, hi = np.percentile(v[m], [2, 98])
+    t = (40 + np.clip((v - lo) / max(hi - lo, 1), 0, 1) * 110) / np.maximum(v, 1)
+    return np.clip(np.where(m[..., None], p * t[..., None], p), 0, 255).astype(np.uint8)
+
+
 HEAD_FIT = (0.82, 1.22)    # how much the model's head may be scaled onto the photo's: beyond, the photo is wrong
 
 
@@ -3364,7 +3380,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             # the first image is the model, matching to the pixel; then the drawings nearest it, nearest
                             # first (the person: 「第一張就是可以100% match 的模型圖」, 「第二張是最接近的第一張之前產生的圖，
                             # 第三張是最接近的第二張之前產生的圖」)
-                            f_ = f'{n}_model_head.png'; cv2.imwrite(os.path.join(out, f_), on_canvas(mh, canvas))
+                            f_ = f'{n}_model_head.png'; cv2.imwrite(os.path.join(out, f_), on_canvas(hair_seen(mh, int(n[5:8])), canvas))
                             hand[n][0] = (os.path.join(os.path.abspath(out), f_),
                                           '底圖：模型的頭，同一個角度、和這張放大圖完全一樣的框，用 4 倍解析度直接畫的：頭的大小、位置、朝向、臉型和下巴、'
                                           '耳朵、髮型和髮髻都照它，在它上面原地畫；灰色的皮膚和臉換成這個人的臉和膚色')

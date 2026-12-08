@@ -2176,7 +2176,7 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None, look=None):
                     mh = guides.model_head(guides.Photos(photos), int(n[5:8]))
                     if mh is not None:
                         os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
-                        cv2.imwrite(os.path.join(req, 'reference', f'{n}_模型的頭.png'), mh)
+                        cv2.imwrite(os.path.join(req, 'reference', f'{n}_模型的頭.png'), guides.hair_seen(mh, int(n[5:8])))
                 except Exception:
                     pass
         if done and guides.model_only():
