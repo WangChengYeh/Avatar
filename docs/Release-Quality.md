@@ -70,7 +70,7 @@ uv run python body3d/release_score.py <重建的輸出資料夾> <seen.json>  > 
 - 同一個資料夾會有 `…_body_compare.jpg`、`…_head_compare.jpg`：全身和頭各 8 個角度，每一組左邊是照片、右邊是成品，直的排（一列一個角度）。評價講的毛病要在這兩張圖上找得到。
 
 ```sh
-uv run python body3d/release.py <重建的輸出資料夾> --agent gemini --release 0.3 --seen seen.json --review review.md --to <放哪裡>
+uv run python body3d/release.py <重建的輸出資料夾> --agent gemini --release 0.3 --seen seen.json --review review.md --tag --to <放哪裡>
 ```
 
 ## Release 1.0 的檢查表
@@ -119,7 +119,9 @@ uv run python body3d/release.py <重建的輸出資料夾> --agent gemini --rele
 
 ## 怎麼組一個 release
 
-    python body3d/release.py <run_all 的輸出資料夾> --agent gemini --avatar avatar_001 --release 0.3 --seen seen.json --to <放哪裡>
+    python body3d/release.py <run_all 的輸出資料夾> --agent gemini --avatar avatar_001 --release 0.3 --seen seen.json --tag --to <放哪裡>
+
+`--tag`（正式發的都要，人 2026-12-08）：在做出成品的 commit 標 GitHub 標籤 `<執行者>-<avatar>-release-<N>`，寫進 release 的 README。重建和錄影都要用那個 commit 的乾淨 checkout。
 
 `release.py` 在 `<放哪裡>/Release 0.3/` 組出整個 release，檔名都帶 release 號碼：兩個 GLB、四個方向的預覽圖、手放下來的圖、九個瑜伽姿勢的圖、**兩支 demo 影片**（瑜伽教練、運動選手，各 60 秒、有聲音）、品質頁、說明頁。
 
