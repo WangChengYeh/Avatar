@@ -1,6 +1,6 @@
 # 比較圖
 
-[返回 README](../README.md) · [怎麼調模型](Model-Tuning.md) · [文件清單](File-List.md)
+[返回 README](../README.md) · [驗收標準](Acceptance.md) · [怎麼調模型](Model-Tuning.md) · [文件清單](File-List.md)
 
 **所有的比較圖都由 repo 裡的程式產生**（人，2026-12-09：「所有的比較圖都要有程式產生」）。給人看的、自己複核用的都一樣。要的圖下面沒有，先在 `body3d/compare.py` 加一種，不要寫一次性的。
 
@@ -26,6 +26,7 @@
 | demo 的某幾秒（不用錄影片） | [`compare.py demo`](#其他五種) |
 | 一輪的照片和模型（放行之前） | [`compare.py round`](#其他五種) |
 | 畫失敗的圖 | [`compare.py fails`](#其他五種) |
+| 臉的關鍵點、臉的輪廓，哪裡跑掉幾 mm | `face_sheet.py`（[驗收標準](Acceptance.md)） |
 | 頭的輪廓，差幾 mm | `head_sheet.py`（[怎麼調模型](Model-Tuning.md)） |
 | 調臉前後 | `model_face.py` 的 `…_turns.jpg` |
 | 調側臉前後 | `model_profile.py` 的 `.jpg` |

@@ -1,0 +1,211 @@
+"""Two pictures of the finished face against its head close-ups (docs/Acceptance.md; the person, 2026-12-09: 「把各個關鍵點點出來，
+才看的出來哪些點跑掉」「臉部輪廓圖match 的圖呢？」):
+
+  points    every key point, numbered, on the photo and on the finished model, joined, with the mm between them
+  outline   the line of the face (not the hair), photo green and finished model red, with the mm at each height
+
+Both are found on the model as it was finished: drawn with the photo's own camera, then read the way the photo is read.
+usage: python body3d/face_sheet.py RUN_OUTPUT PHOTOS POINTS.jpg OUTLINE.jpg"""
+import glob, json, os, sys
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(HERE, 'steps'), HERE]
+import cv2
+import numpy as np
+import client_report as cr
+import face_points
+
+NEAR, OFF = 3.0, face_points.LIMIT_MM                   # mm: over the first it is worth a look, over the second the point has drifted
+GREEN, AMBER, RED, INK = (0, 150, 0), (0, 130, 235), (0, 0, 215), (40, 40, 40)
+FACE = {0: '正面', 45: '左前 45°', 315: '右前 315°'}; SIDE = {90: '左側面 90°', 270: '右側面 270°'}; VIEWS = {**FACE, **SIDE}
+# what is compared from the front and the diagonals: MediaPipe's landmarks (left and right are hers)
+MARKS = (('右眉尾', 70), ('右眉頭', 107), ('左眉頭', 336), ('左眉尾', 300), ('右眼尾', 33), ('右上眼皮', 159), ('右下眼皮', 145), ('右眼頭', 133),
+         ('左眼頭', 362), ('左上眼皮', 386), ('左下眼皮', 374), ('左眼尾', 263), ('鼻根', 168), ('鼻尖', 1), ('右鼻翼', 98), ('左鼻翼', 327),
+         ('右嘴角', 61), ('上唇', 0), ('下唇', 17), ('左嘴角', 291), ('下巴', 152))
+# from the side: the turns of the profile (face_points.named) and what lies inside it (inner_side)
+PROFILE = {'forehead': '額頭', 'eye-hollow': '眼凹', 'nose-tip': '鼻尖', 'under-nose': '鼻下', 'upper-lip': '上唇', 'mouth': '嘴縫', 'lower-lip': '下唇',
+           'lip-chin-hollow': '唇下凹', 'chin-tip': '下巴尖', 'chin-under': '下巴底', 'neck-turn': '脖子轉角', 'brow-tail': '眉尾', 'eye-tail': '眼尾', 'mouth-corner': '嘴角'}
+EDGE = (('眉高的輪廓', (105, 334)), ('眼高的輪廓', (33, 263)), ('鼻高的輪廓', (2,)), ('嘴高的輪廓', (61, 291)))     # the diagonals' far edge at four heights of the front photo
+LEFT_OVAL = [389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152]   # the edge of the face, temple to chin
+RIGHT_OVAL = [162, 127, 234, 93, 132, 58, 172, 136, 150, 149, 176, 148, 152]
+PARTS = ('額頭', '眉眼', '鼻', '嘴', '下巴')
+MM, WIDE, TALL = 3.8, 190, 215                          # px a mm, and the window of a tile (mm)
+
+
+def edge(mask, d, middle, rows, s):
+    """the line of the mask on the side the face points to (d: +1 toward larger x), top -> bottom, a point every px; None without one"""
+    from scipy.ndimage import gaussian_filter1d
+    r0, r1 = (int(np.clip(r, 0, mask.shape[0])) for r in rows); sub = np.ascontiguousarray(mask[r0:r1]).astype(np.uint8)
+    cs = cv2.findContours(sub, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0] if sub.size else []
+    if not cs: return None
+    P = max(cs, key=len)[:, 0].astype(float); keep = (P[:, 1] > 0) & (P[:, 1] < len(sub) - 1) & ((P[:, 0] - middle) * d > 0)
+    if keep.sum() < 20 or keep.all(): return None
+    i = int(np.flatnonzero(~keep)[0]); P, keep = np.roll(P, -i, 0), np.roll(keep, -i)
+    a, b = max(np.flatnonzero(np.diff(np.r_[0, keep.astype(int), 0])).reshape(-1, 2), key=lambda r: r[1] - r[0]); P = P[a:b]
+    if P[0, 1] > P[-1, 1]: P = P[::-1]
+    along = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; u = np.arange(0, along[-1], 1.); k = max(.5, .001 * s)
+    return np.c_[gaussian_filter1d(np.interp(u, along, P[:, 0]), k), gaussian_filter1d(np.interp(u, along, P[:, 1]), k) + r0]
+
+
+def chin_tip(P, named, d):
+    """the chin's tip is what stands out farthest from the straight line between the hollow under the lip and the bottom of the chin (the
+    most forward point of the two is the hollow's own end when the chin lies back, as it does in a smile)"""
+    if P is None or not {'lip-chin-hollow', 'chin-under'} <= set(named): return
+    a, b = (np.array(named[k]) for k in ('lip-chin-hollow', 'chin-under')); part = P[(P[:, 1] >= a[1]) & (P[:, 1] <= b[1])]
+    if len(part) > 5:
+        t = (b - a) / (np.hypot(*(b - a)) + 1e-9); named['chin-tip'] = tuple(float(v) for v in part[np.argmax(((part - a) @ np.array([t[1], -t[0]])) * d)])
+
+
+def dense(P):
+    return np.concatenate([np.linspace(a, b, max(2, int(np.hypot(*(b - a)) * 2))) for a, b in zip(P[:-1], P[1:])])
+
+
+def gap(line, P):
+    """from each of P to the nearest of the line"""
+    from scipy.spatial import cKDTree
+    return cKDTree(line).query(P)[0]
+
+
+def shade(mm):
+    return RED if abs(mm) > OFF else AMBER if abs(mm) > NEAR else GREEN
+
+
+def key_points(view):
+    """[(name, photo xy, model xy, mm)] of one view"""
+    rows = []; s = view['s'] / 1000; a, b = view['lm']
+    if view['side']:
+        names, (p, q) = PROFILE, view['named']
+    else:
+        names, (p, q) = {}, view['named']
+        if a is not None and b is not None:
+            rows = [(n, a[i], b[i], float(np.hypot(*(b[i] - a[i])) / s)) for n, i in MARKS]
+            P, Q = view['edge']
+            if view['angle'] and P is not None and Q is not None:
+                for (n, _), y in zip(EDGE, view['heights']):     # the edge has few turns here: how far apart the two are straight across
+                    x, z = (e[np.abs(e[:, 1] - y) < 1.5] for e in (P, Q))
+                    if len(x) and len(z):
+                        x, z = (np.array([(e[:, 0].max() if view['d'] > 0 else e[:, 0].min()), y]) for e in (x, z)); rows.append((n, x, z, float(abs(z[0] - x[0]) / s)))
+    for k, n in names.items():
+        if k in p and k in q:
+            x, y = np.array(p[k]), np.array(q[k])
+            if k in face_points.SOFT | {'neck-turn'}:                       # a broad rise has no exact place along the line: how far the model's line passes from it
+                y = view['edge'][1][np.argmin(np.hypot(*(view['edge'][1] - x).T))]
+            rows.append((n, x, y, float(np.hypot(*(y - x)) / s)))
+    return rows
+
+
+def outlines(view):
+    """[(photo line, model line, mm at each point of the model's line: + the model stands out)]"""
+    s = view['s'] / 1000; out = []; a, b = view['lm']; P, Q = view['edge']
+    if view['angle'] and P is not None and Q is not None:
+        y0, y1 = max(P[0, 1], Q[0, 1]), min(P[-1, 1], Q[-1, 1]); P, Q = (x[(x[:, 1] >= y0) & (x[:, 1] <= y1)] for x in (P, Q))
+        m = view['mask']; ij = Q.round().astype(int); inside = m[ij[:, 1].clip(0, len(m) - 1), ij[:, 0].clip(0, m.shape[1] - 1)]
+        out.append((P, Q, gap(P, Q) / s * np.where(inside, -1, 1)))
+    if not view['side'] and a is not None and b is not None:
+        ring = LEFT_OVAL + RIGHT_OVAL[-2::-1]; poly = a[ring].astype(np.float32).reshape(-1, 1, 2)
+        far = max((LEFT_OVAL, RIGHT_OVAL), key=lambda o: a[o, 0].mean() * view['d'])
+        for o in (LEFT_OVAL, RIGHT_OVAL):
+            if out and view['angle'] and o is far: continue       # the far side is the edge measured above
+            p, q = dense(a[o]), dense(b[o])
+            sign = [1 if cv2.pointPolygonTest(poly, (float(x), float(y)), False) < 0 else -1 for x, y in q]
+            out.append((p, q, gap(p, q) / s * np.array(sign)))
+    return out
+
+
+def read(run, photos):
+    """the five views: the photo, the model drawn by its camera, and what is found on both"""
+    import camera, facemesh, part_compare
+    work = os.path.join(run, 'work'); glb = sorted(glob.glob(os.path.join(run, '*_rigged.glb')))
+    if not glb: raise SystemExit(f'{run} 沒有成品（*_rigged.glb）')
+    cams = json.load(open(os.path.join(work, 'cams33.json'))); V, F, _, skin = part_compare.load_glb(glb[0], textured=True)
+    lm = np.load(os.path.join(work, 'face_lm33.npy')); c0 = cams['head_000deg']; up = lambda *i: float(np.mean((c0['cv'] - lm[list(i), 1]) / c0['s']))
+    brow, nose, lip, chin = up(105, 334), up(6), up(2), up(152); cuts = (brow + .012, nose - .012, lip, up(17))          # the heights between PARTS
+    for a in VIEWS:
+        n = f'head_{a:03d}deg'; c = cams[n]; m = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0); im = cv2.imread(os.path.join(photos, n + '.jpg'))
+        if im is None or m is None: raise SystemExit(f'沒有 {n} 的照片或遮罩')
+        size = len(m); im = cv2.resize(im, (m.shape[1], size), interpolation=cv2.INTER_AREA); drawn, dm = part_compare.paint(V, F, skin, c, size, size)
+        d = 1 if camera.axes(c['phi'], c['th'])[0][2] > 0 else -1; side = a in SIDE; row = lambda y: c['cv'] - y * c['s']; rows = row(brow + .035), row(chin - .03)
+        find = lambda x: (lambda L: None if L is None else L[:, :2] * [x.shape[1], x.shape[0]])(facemesh.find(x))
+        pic = m > 127; band = np.flatnonzero(pic[int(row(nose))]); middle = float(band.mean()) if len(band) else c['cu']
+        E = [None if a == 0 else edge(x, d, middle, rows, c['s']) for x in (pic, dm)]
+        N = [face_points.named(x, c['s'], d, side) if x is not None else {} for x in E]
+        if side:
+            for e, x in zip(E, N): chin_tip(e, x, d)
+            for k, (x, y) in enumerate(((im, pic), (drawn, dm))):
+                if N[k]: N[k].update(face_points.inner_side(x, y, d, N[k], c['s']))
+        ll = (None, None) if side else (find(im), find(drawn))
+        if side: front = (E[0][:, 0].max() if d > 0 else E[0][:, 0].min()) if E[0] is not None else middle; cx = front - d * .065 * c['s']
+        elif ll[0] is not None:
+            xs = np.r_[ll[0][:, 0], E[0][:, 0] if E[0] is not None else ll[0][:1, 0]]; cx = float(xs.min() + xs.max()) / 2
+        else: cx = middle
+        yield dict(angle=a, side=side, d=d, s=c['s'], photo=im, model=drawn, mask=pic, edge=E, named=N, lm=ll, cuts=[row(y) for y in cuts], heights=[row(up(*i)) for _, i in EDGE],
+                   centre=(cx, (row(brow + .05) + row(chin - .035)) / 2))
+
+
+def window(view, im):
+    """the face's part of a picture at MM px a mm, and what takes a point of the picture there"""
+    z = MM * 1000 / view['s']; w, h = int(WIDE * MM), int(TALL * MM); t = np.array([w / 2, h / 2]) - np.array(view['centre']) * z
+    o = cv2.warpAffine(im, np.float32([[z, 0, t[0]], [0, z, t[1]]]), (w, h), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255))
+    return o, lambda p: tuple(int(v) for v in np.round(np.array(p) * z + t))
+
+
+def number(im, at, text, colour):
+    for c, w in (((255, 255, 255), 5), (colour, 2)): cv2.putText(im, text, (at[0] + 8, at[1] - 6), 0, .62, c, w, cv2.LINE_AA)
+
+
+def title(text, w, px=28, colour=INK):
+    return cr.put_label(np.full((px + 14, w, 3), 255, np.uint8), text, px, colour)
+
+
+def points_tile(view, rows):
+    A, to = window(view, view['photo']); B, _ = window(view, view['model'])
+    for i, (_, p, q, mm) in enumerate(rows, 1):
+        cv2.circle(A, to(p), 5, GREEN, -1, cv2.LINE_AA); number(A, to(p), str(i), INK)
+        c = shade(mm); cv2.line(B, to(p), to(q), c, 2, cv2.LINE_AA); cv2.circle(B, to(p), 6, (0, 200, 0), 2, cv2.LINE_AA); cv2.circle(B, to(q), 5, c, -1, cv2.LINE_AA)
+        number(B, to(q), f'{i}: {mm:.1f}' if mm > NEAR else str(i), c)
+    w = A.shape[1] * 2 + 8; bad = sum(r[3] > OFF for r in rows); off = np.mean([r[2] - r[1] for r in rows], 0) / view['s'] * 1000 if rows else (0, 0)
+    head = title(f'{VIEWS[view["angle"]]}：{len(rows)} 點，跑掉 {bad} 點；平均 {np.mean([r[3] for r in rows]) if rows else 0:.1f} mm（整張偏 {"右" if off[0] > 0 else "左"} {abs(off[0]):.1f}、{"下" if off[1] > 0 else "上"} {abs(off[1]):.1f}）', w)
+    cells = [title(f'{i} {n}  {mm:.1f} mm', w // 4, 24, shade(mm)) for i, (n, _, _, mm) in enumerate(rows, 1)]
+    cells += [np.full_like(title('', w // 4, 24), 255)] * (-len(cells) % 4); grid = [np.hstack(cells[i:i + 4]) for i in range(0, len(cells), 4)]
+    grid = [np.hstack([g, np.full((len(g), w - g.shape[1], 3), 255, np.uint8)]) for g in grid]
+    return np.vstack([head, np.hstack([A, np.full((len(A), 8, 3), 255, np.uint8), B])] + grid + [np.full((20, w, 3), 255, np.uint8)])
+
+
+def outline_tile(view, lines):
+    """the tile and {part of the face: mean mm} (the size, not the direction)"""
+    pale = (view['photo'] * .55 + 115).astype(np.uint8); im, to = window(view, pale); parts = {k: [] for k in PARTS}
+    for p, q, mm in lines:
+        for x, c, t in ((p, GREEN, 6), (q, RED, 2)): cv2.polylines(im, [np.array([to(v) for v in x])], False, c, t, cv2.LINE_AA)
+        for y, v in zip(q[:, 1], mm): parts[PARTS[int(np.searchsorted(view['cuts'], y))]].append(abs(v))
+        step = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))] / view['s'] * 1000
+        for at in np.arange(6, step[-1], 13):
+            i = int(np.searchsorted(step, at)); x, y = to(q[i]); out = 1 if q[i, 0] > view['centre'][0] else -1
+            if not (0 < x < im.shape[1] and 14 < y < im.shape[0]): continue
+            cv2.line(im, (x, y), (x + out * 14, y), shade(mm[i]), 1, cv2.LINE_AA); number(im, (max(-6, x + (10 if out > 0 else -76)), y + 12), f'{mm[i]:+.1f}', shade(mm[i]))
+    w = im.shape[1]; every = np.abs(np.concatenate([x[2] for x in lines])) if lines else np.zeros(1); got = {k: float(np.mean(v)) for k, v in parts.items() if v}
+    return np.vstack([title(f'{VIEWS[view["angle"]]}  平均 {every.mean():.1f}，最多 {every.max():.1f} mm', w), im, title('　'.join(f'{k} {v:.1f}' for k, v in got.items()), w, 24)]), got
+
+
+def save(out, im):
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    if not cv2.imwrite(out, im, [cv2.IMWRITE_JPEG_QUALITY, 90]): raise SystemExit(f'寫不出 {out}')
+
+
+def sheets(run, photos, points, outline):
+    """draw both; {angle: {'points': [[name, mm]], 'outline': {part: mm}}}"""
+    pt, ot, said = [], [], {}
+    for v in read(run, photos):
+        rows = key_points(v); pt.append(points_tile(v, rows)); t, parts = outline_tile(v, outlines(v)); ot.append(t)
+        said[v['angle']] = dict(points=[[n, round(mm, 1)] for n, _, _, mm in rows], outline={k: round(x, 1) for k, x in parts.items()})
+    w = pt[0].shape[1]
+    save(points, np.vstack([title('關鍵點　左：照片（綠點）　右：成品（綠圈＝照片的位置，實心點＝成品的位置）', w),
+                            title(f'綠 ≤ {NEAR:g} mm　橘 {NEAR:g}–{OFF:g} mm　紅 > {OFF:g} mm＝跑掉', w)] + pt))
+    ot += [np.full_like(ot[0], 255)] * (len(ot) % 2); w = ot[0].shape[1] * 2
+    save(outline, np.vstack([title('臉部輪廓　綠粗線＝照片，紅細線＝成品；數字是 mm，＋成品凸出、－成品凹進', w),
+                             title('斜面和側面的外緣是剪影，其餘是臉的邊（不含頭髮）', w, 24)] + [np.hstack(ot[i:i + 2]) for i in range(0, len(ot), 2)]))
+    return said
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 5: sys.exit(__doc__)
+    for a, r in sheets(*sys.argv[1:]).items():
+        bad = [f'{n} {mm}' for n, mm in r['points'] if mm > OFF]
+        print(f'{a:03d}: {len(r["points"])} 點，跑掉 {len(bad)}（{"、".join(bad)}）；輪廓 {r["outline"]}')

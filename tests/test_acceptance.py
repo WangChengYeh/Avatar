@@ -1,0 +1,32 @@
+"""the register of checks and comparison pictures (docs/Acceptance.md) and the two pictures of the face"""
+import os, sys
+import numpy as np
+ROOT = os.path.join(os.path.dirname(__file__), '..'); sys.path.insert(0, os.path.join(ROOT, 'body3d'))
+import acceptance, face_sheet, run_all
+
+
+def test_the_page_is_the_register():
+    doc = open(os.path.join(ROOT, 'docs', 'Acceptance.md'), encoding='utf-8').read(); assert doc == acceptance.page()
+    for f in ('face_sheet.py', 'acceptance.py'): assert f in run_all.CONTROL_FILES
+    for p in acceptance.PICTURES: assert os.path.exists(os.path.join(ROOT, 'body3d', p[1].split('.py')[0] + '.py'))
+
+
+def test_a_run_is_held_against_it():
+    log = '\n$ a\n[PASS] 光線跟著相機轉: x\n[WARN] 新的檢查: y\n總結: 0 個 FAIL'; wrong, bad = acceptance.audit(log)
+    assert any('跑了 1 關' in w for w in wrong) and any('沒有登記的檢查「新的檢查」' in w for w in wrong)
+    assert any('兩隻腳的位置' in w for w in wrong) and not any('光線固定' in w for w in wrong) and bad == [(acceptance.GATES[0], 'WARN', '新的檢查: y')]
+
+
+def test_a_drifted_point_and_a_line_that_stands_out():
+    a = np.tile([100., 100.], (468, 1)); a[face_sheet.LEFT_OVAL] = np.c_[np.linspace(160, 110, 13), np.linspace(80, 180, 13)]; a[face_sheet.RIGHT_OVAL] = np.c_[np.linspace(40, 110, 13), np.linspace(80, 180, 13)]
+    b = a.copy(); b[1] += [12, 0]; b[face_sheet.LEFT_OVAL[:-1]] += [4, 0]
+    v = dict(angle=0, side=False, d=1, s=2000., lm=(a, b), edge=[None, None], named=[{}, {}])
+    got = {n: mm for n, _, _, mm in face_sheet.key_points(v)}; assert abs(got['鼻尖'] - 6) < 1e-6 and got['左眼尾'] == 0 and len(got) == len(face_sheet.MARKS)
+    left, right = face_sheet.outlines(v); assert 1 < left[2][:100].mean() < 2.1 and np.abs(right[2][:100]).max() < .1
+    assert face_sheet.shade(6) == face_sheet.RED and face_sheet.shade(-6) == face_sheet.RED and face_sheet.shade(1) == face_sheet.GREEN
+
+
+def test_the_edge_is_on_the_side_the_face_points_to():
+    m = np.zeros((300, 300), bool); m[20:280, 80:200] = True
+    for d, x in ((1, 199), (-1, 80)):
+        P = face_sheet.edge(m, d, 140, (50, 250), 1000.); assert np.abs(P[10:-10, 0] - x).max() < 1.5 and P[0, 1] < P[-1, 1]
