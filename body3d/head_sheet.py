@@ -41,7 +41,7 @@ def sheet(work, photos, out):
     if not glb:
         raise SystemExit(f'{work} 旁邊沒有成品（*_rigged.glb）')
     import face_sheet
-    red = drawn_face(glb[0], cams, photos, work); tiles, said = [], {}; beside = {x['angle']: face_sheet.frames(x) for x in face_sheet.read(os.path.dirname(os.path.abspath(work)), photos) if x['side']}
+    red = drawn_face(glb[0], cams, photos, work); tiles, said = [], {}; beside = {x['angle']: face_sheet.frames(x) for x in face_sheet.read(os.path.dirname(os.path.abspath(work)), photos, turned=False) if x['side']}
     for a in ANGLES:
         n = f'head_{a:03d}deg'; c = cams[n]; m = cv2.imread(at(f'mask_{n}.png'), 0); im = cv2.imread(os.path.join(photos, n + '.jpg'))
         if im is None:
