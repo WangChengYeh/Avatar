@@ -7,7 +7,7 @@ import acceptance, face_sheet, run_all
 
 def test_the_page_is_the_register():
     doc = open(os.path.join(ROOT, 'docs', 'Acceptance.md'), encoding='utf-8').read(); assert doc == acceptance.page()
-    for f in ('face_sheet.py', 'acceptance.py'): assert f in run_all.CONTROL_FILES
+    for f in ('face_sheet.py', 'photo_angle.py', 'acceptance.py'): assert f in run_all.CONTROL_FILES
     for p in acceptance.PICTURES: assert os.path.exists(os.path.join(ROOT, 'body3d', p[1].split('.py')[0] + '.py'))
 
 
@@ -59,3 +59,10 @@ def test_the_face_is_held_to_5_mm_point_by_point():
     got = acceptance.face({45: dict(points=[['左嘴角', 9.2], ['鼻尖', None], ['左眼尾', 1.5], ['下巴', 4.4]], outline={'額頭': 7.1, '嘴': 1.0}), 90: dict(points=[], outline={})})
     assert [lv for lv, _ in got] == ['FAIL', 'WARN', 'PASS', 'WARN', 'FAIL', 'PASS', 'FAIL'] and got[0][1] == '045° 左嘴角：9.2 mm' and '沒有量' in got[-1][1]
     assert acceptance.FACE_POINTS == len(face_sheet.MARKS) * 3 + len(face_sheet.EDGE) * 2 + len(face_sheet.PROFILE) * 2
+
+
+def test_a_head_tipped_to_one_side_is_set_upright():
+    import photo_angle
+    im = np.zeros((200, 200), np.uint8); im[98:103, 178:183] = 255; p = dict(pivot=[100., 100.], roll=5.0)
+    y, x = (v.mean() for v in np.nonzero(photo_angle.upright(im, p))); a = np.radians(5)
+    assert abs(x - (100 + 80 * np.cos(a))) < 1 and abs(y - (100 - 80 * np.sin(a))) < 1          # pose(): drawn = found - roll * (-y, x)

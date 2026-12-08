@@ -155,7 +155,7 @@ def code_version():
 
 # decide what to do next or what to draw; make no result of a run
 CONTROL_FILES = ('next_step.py', 'escalate.py', 'data_repo.py', 'guides.py', 'shape_guide.py', 'model_build.py', 'state_page.py', 'photo_size.py',
-                 'model_face.py', 'model_profile.py', 'model_eyes.py', 'face_marks.py', 'face_sliders.py', 'head_sheet.py', 'face_sheet.py', 'acceptance.py', 'compare.py', 'bl_compare.py')       # (Claude's tools: they make a model_lock.json, a run only reads it)
+                 'model_face.py', 'model_profile.py', 'model_eyes.py', 'face_marks.py', 'face_sliders.py', 'head_sheet.py', 'face_sheet.py', 'photo_angle.py', 'acceptance.py', 'compare.py', 'bl_compare.py')       # (Claude's tools: they make a model_lock.json, a run only reads it)
 
 
 def code_hash(root=HERE, control=False):
