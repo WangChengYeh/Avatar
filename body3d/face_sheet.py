@@ -186,8 +186,8 @@ def outlines(view):
 
 
 def read(run, photos, turned=True):
-    """the five views: the photo, the model drawn by its camera, and what is found on both. turned: the model at the angle the photo
-    is really turned to (photo_angle.py), not the one in its name"""
+    """the five views: the photo, the model drawn by its camera, and what is found on both. turned: seen from where the photo's camera
+    really stood (photo_angle.py), not from the angle in its name"""
     import camera, facemesh, part_compare, photo_angle
     work = os.path.join(run, 'work'); glb = sorted(glob.glob(os.path.join(run, '*_rigged.glb')))
     if not glb: raise SystemExit(f'{run} 沒有成品（*_rigged.glb）')
@@ -199,8 +199,9 @@ def read(run, photos, turned=True):
         n = f'head_{a:03d}deg'; c = cams[n]; p = pose.get(n); m = cv2.imread(os.path.join(work, f'mask_{n}.png'), 0); im = cv2.imread(os.path.join(photos, n + '.jpg'))
         if im is None or m is None: raise SystemExit(f'沒有 {n} 的照片或遮罩')
         size = len(m); im = cv2.resize(im, (m.shape[1], size), interpolation=cv2.INTER_AREA)
-        if p: c = p['cam']; im, m = photo_angle.upright(im, p), photo_angle.upright(m, p)
+        if p: c = p['cam']
         drawn, dm = part_compare.paint(V, F, skin, c, size, size)
+        if p: drawn, dm = photo_angle.tipped(drawn, p), photo_angle.tipped(dm.astype(np.uint8), p, False) > 0
         d = 1 if camera.axes(c['phi'], c['th'])[0][2] > 0 else -1; side = a in SIDE; row = lambda y: float(camera.project(np.array([[0, y, ahead if p else 0]]), c)[1][0]); rows = row(brow + .035), row(chin - .03)
         find = lambda x: (lambda L: None if L is None else L[:, :2] * [x.shape[1], x.shape[0]])(facemesh.find(x))
         pic = m > 127; band = np.flatnonzero(pic[int(row(nose))]); middle = float(band.mean()) if len(band) else c['cu']
@@ -234,6 +235,10 @@ def title(text, w, px=28, colour=INK):
     return cr.put_label(np.full((px + 14, w, 3), 255, np.uint8), text, px, colour)
 
 
+def place(view):
+    return '' if not view.get('turn') else f'（相機實際在 {view["angle"] + view["turn"][0]:.0f}°）'
+
+
 def points_tile(view, rows):
     A, to = window(view, view['photo']); B, _ = window(view, view['model'])
     draw = lambda im, P, colour, wide: P is not None and cv2.polylines(im, [np.array([to(v) for v in P])], True, colour, wide, cv2.LINE_AA)
@@ -245,8 +250,7 @@ def points_tile(view, rows):
         c = shade(mm); cv2.line(B, to(p), to(q), c, 2, cv2.LINE_AA); cv2.circle(B, to(p), 6, (0, 200, 0), 2, cv2.LINE_AA); cv2.circle(B, to(q), 5, c, -1, cv2.LINE_AA)
         number(B, to(q), f'{i}: {mm:.1f}' if mm > NEAR else str(i), c)
     w = A.shape[1] * 2 + 8; sure = [r for r in rows if not np.isnan(r[3])]; bad = sum(r[3] > OFF for r in sure)
-    said = '' if not view['turn'] else f'（照片實際 {(view["angle"] + view["turn"][0]):.0f}°）'
-    head = title(f'{VIEWS[view["angle"]]}{said}：{len(sure)} 點，跑掉 {bad} 點；平均 {np.mean([r[3] for r in sure]) if sure else 0:.1f} mm' + (f'；{len(rows) - len(sure)} 點量不準，不算' if len(sure) < len(rows) else ''), w)
+    head = title(f'{VIEWS[view["angle"]]}{place(view)}：{len(sure)} 點，跑掉 {bad} 點；平均 {np.mean([r[3] for r in sure]) if sure else 0:.1f} mm' + (f'；{len(rows) - len(sure)} 點量不準，不算' if len(sure) < len(rows) else ''), w)
     cells = [title(f'{i} {n}  ' + ('量不準' if np.isnan(mm) else f'{mm:.1f} mm'), w // 4, 24, shade(mm)) for i, (n, _, _, mm) in enumerate(rows, 1)]
     cells += [np.full_like(title('', w // 4, 24), 255)] * (-len(cells) % 4); grid = [np.hstack(cells[i:i + 4]) for i in range(0, len(cells), 4)]
     grid = [np.hstack([g, np.full((len(g), w - g.shape[1], 3), 255, np.uint8)]) for g in grid]
@@ -268,7 +272,7 @@ def outline_tile(view, lines):
         for x, c, t in zip(pair, (GREEN, RED), (4, 2)):
             if x is not None: cv2.polylines(im, [np.array([to(v) for v in x])], True, c, t, cv2.LINE_AA)
     w = im.shape[1]; every = np.abs(np.concatenate([x[2] for x in lines])) if lines else np.zeros(1); got = {k: float(np.mean(v)) for k, v in parts.items() if v}
-    return np.vstack([title(f'{VIEWS[view["angle"]]}  平均 {every.mean():.1f}，最多 {every.max():.1f} mm', w), im, title('　'.join(f'{k} {v:.1f}' for k, v in got.items()), w, 24)]), got
+    return np.vstack([title(f'{VIEWS[view["angle"]]}{place(view)}  平均 {every.mean():.1f}，最多 {every.max():.1f} mm', w), im, title('　'.join(f'{k} {v:.1f}' for k, v in got.items()), w, 24)]), got
 
 
 def save(out, im):
@@ -278,11 +282,11 @@ def save(out, im):
 
 def measure(run, photos):
     """what sheets() says, without the pictures"""
-    return {v['angle']: figures(key_points(v), outline_tile(v, outlines(v))[1]) for v in read(run, photos)}
+    return {v['angle']: figures(key_points(v), outline_tile(v, outlines(v))[1], v) for v in read(run, photos)}
 
 
-def figures(rows, parts):
-    return dict(points=[[n, None if np.isnan(mm) else round(mm, 1)] for n, _, _, mm in rows], outline={k: round(x, 1) for k, x in parts.items()})
+def figures(rows, parts, view):
+    return dict(turn=view['turn'], points=[[n, None if np.isnan(mm) else round(mm, 1)] for n, _, _, mm in rows], outline={k: round(x, 1) for k, x in parts.items()})
 
 
 def sheets(run, photos, points, outline):
@@ -290,7 +294,7 @@ def sheets(run, photos, points, outline):
     pt, ot, said = [], [], {}
     for v in read(run, photos):
         rows = key_points(v); pt.append(points_tile(v, rows)); t, parts = outline_tile(v, outlines(v)); ot.append(t)
-        said[v['angle']] = figures(rows, parts)
+        said[v['angle']] = figures(rows, parts, v)
     w = pt[0].shape[1]
     save(points, np.vstack([title('關鍵點　左：照片（綠點）　右：成品（綠圈＝照片的位置，實心點＝成品的位置）', w),
                             title(f'綠 ≤ {NEAR:g} mm　橘 {NEAR:g}–{OFF:g} mm　紅 > {OFF:g} mm＝跑掉　灰 ?＝量不準', w)] + pt))

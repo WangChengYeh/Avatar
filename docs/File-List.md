@@ -40,7 +40,7 @@
 | `docs/Compare-Pictures.md`、`body3d/compare.py`、`body3d/bl_compare.py` | 所有的比較圖：照片和成品、改前改後、兩版照片、影片、一輪複核、畫失敗的圖，各用哪個指令 |
 | `docs/Acceptance.md`、`body3d/acceptance.py` | 驗收標準：程式檢查幾項、AI 看的比較圖幾張、各比哪裡；拿一次重建的結果來對 |
 | `body3d/face_sheet.py` | 成品的臉和照片：關鍵點圖、臉部輪廓圖，各差幾 mm |
-| `body3d/photo_angle.py` | 每張頭部放大圖真正轉幾度，給 `face_sheet.py` 用 |
+| `body3d/photo_angle.py` | 每張頭部放大圖的相機真正在幾度，給 `face_sheet.py` 用 |
 | `docs/Model-Tuning.md` | 怎麼調模型：哪一支程式調哪裡、指令、怎麼看結果、不對的時候改哪個設定 |
 | `body3d/model_profile.py` | 模型的側臉照兩張側面頭部放大圖調，正面固定（2026-12-09） |
 | `body3d/model_eyes.py` | 模型的眼睛照頭部放大圖調（2026-12-09） |

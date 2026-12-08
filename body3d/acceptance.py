@@ -88,12 +88,13 @@ def page():
           '- **五官的範圍寬**：位置差 {:g} mm 以內算過，{:g} mm 才不過。因為量法本身會差 5 mm，連完美照片都有 5.4 mm。'.format(*(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'checks.json'), encoding='utf-8'))['rules'][k]['limit'] for k in ('gate4.PLACE_PASS', 'gate4.PLACE_FAIL'))),
           '- **先挪再量**：第 2 關把 45° 整體移到對齊才量，整個偏掉看不出來。', '- **取平均**：整張嘴算一個數字，一邊嘴角差 9 mm 會被其他地方拉低。', '- **沒有量**：側面的眼睛、嘴角、眉尾，45° 的眼尖和輪廓。', '',
           f'### 臉的關鍵點：{FACE_POINTS} 點', '', '上面抓不到的由這一段補：一點一點量，不取平均，側面也量。', '', '| 量什麼 | 過（PASS） | 提醒（WARN） | 不過（FAIL） |', '| --- | --- | --- | --- |',
-          f'| 正面 21 點、45° 和 315° 各 25 點、兩側面各 14 點 | ≤ {NEAR:g} mm | {NEAR:g}–{OFF:g} mm，或量不準 | > {OFF:g} mm |', f'| 五個角度的臉部輪廓，每一段的平均 | ≤ {NEAR:g} mm | {NEAR:g}–{OFF:g} mm | > {OFF:g} mm |', '',
+          f'| 正面 21 點、45° 和 315° 各 25 點、兩側面各 14 點 | ≤ {NEAR:g} mm | {NEAR:g}–{OFF:g} mm，或量不準 | > {OFF:g} mm |', f'| 五個角度的臉部輪廓，每一段的平均 | ≤ {NEAR:g} mm | {NEAR:g}–{OFF:g} mm | > {OFF:g} mm |',
+          f'| 45°、315°、兩側面的照片，相機實際的角度（左右、高低） | ≤ {TURN:g}° | > {TURN:g}°，或算不準 | 沒有：模型在同一個角度量 |', '',
           '只算 Claude 的驗收，不在四道關卡裡：關卡不過會叫執行者重畫照片，這裡不過多半是模型要調。', '', f'## 第二關：AI 看比較圖（{len(PICTURES)} 張）', '', '| # | 圖 | 幾格 | 比的是哪裡 | 不過的條件 | 記到哪一項分數 | 程式 |', '| --- | --- | --- | --- | --- | --- | --- |']
     L += [f'| {i} | {n} | {k} | {w} | {bad} | {s} | `{p}` |' for i, (n, p, k, w, bad, s) in enumerate(PICTURES, 1)]
     L += ['', '### 前兩張怎麼看', '', '```sh', 'python body3d/face_sheet.py <輸出資料夾> <照片> 關鍵點.jpg 輪廓.jpg', '```', '',
           '- 關鍵點：左邊照片、右邊成品。綠圈是照片的位置，實心點是成品的位置，中間的線就是跑掉的方向。綠 ≤ 3 mm，橘 3–5 mm，紅 > 5 mm。',
-          '- 輪廓：綠線照片、紅線成品，數字是差幾 mm，＋是成品凸出。', '- 照片真正轉幾度先算出來（`photo_angle.py`：拿只貼正面照片的模型去對），模型轉到一樣的角度才比。AI 畫的 45° 常常不是 45°。算不準、或差超過 8° 的照檔名的角度。', '- 正面、45°、315° 的點是拿照片的那一小塊到成品上找的，來回找得到同一點才算；灰色是量不準的，不算跑掉。', '- 45° 和 315° 往外、側面往前都差，是模型的深淺不對；只有一張差，才懷疑那張照片。', '']
+          '- 輪廓：綠線照片、紅線成品，數字是差幾 mm，＋是成品凸出。', '- 先算照片的相機真正在幾度（`photo_angle.py`：拿只貼正面照片的模型去對），再把相機移到那裡看模型；模型和照片都不動。照片是 40°，就在 40° 量。算不準、或差超過 8° 的照檔名的角度。', '- 正面、45°、315° 的點是拿照片的那一小塊到成品上找的，來回找得到同一點才算；灰色是量不準的，不算跑掉。', '- 45° 和 315° 往外、側面往前都差，是模型的深淺不對；只有一張差，才懷疑那張照片。', '']
     return '\n'.join(L)
 
 
@@ -123,6 +124,8 @@ def audit(log):
 FACE_POINTS = 99                                        # the key points of five close-ups: 21 + 25 + 25 + 14 + 14
 NEAR, OFF = 3.0, 5.0                                    # mm: passes, fails (face_sheet's colours; a test keeps them the same). The person, 2026-12-09: 「收緊」
 
+TURN = 3.0                                              # deg: a close-up drawn from farther off than this is said
+
 
 def face(said):
     """[(level, what)] of face_sheet's figures: each key point, and each part of the face's outline. A point that could not be measured is a
@@ -133,6 +136,8 @@ def face(said):
         at = f'{int(a):03d}°'
         for n, mm in [*v['points'], *((k + '的輪廓（平均）', x) for k, x in v['outline'].items())]:
             rows.append(('WARN', f'{at} {n}：量不準') if mm is None else ('FAIL' if mm > OFF else 'WARN' if mm > NEAR else 'PASS', f'{at} {n}：{mm:.1f} mm'))
+        if int(a):                                      # where the photo's camera stood: the model is measured from there, so it is no fault of the model's
+            t = v.get('turn'); rows.append(('WARN', f'{at} 照片的相機角度：算不準，照檔名比') if not t else ('WARN' if max(abs(t[0]), abs(t[1])) > TURN else 'PASS', f'{at} 照片的相機角度：左右差 {t[0]:+.1f}°、高低差 {t[1]:+.1f}°'))
         if not v['points']: rows.append(('FAIL', f'{at}：找不到臉，沒有量'))
     return rows
 
