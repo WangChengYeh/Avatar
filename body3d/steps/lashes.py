@@ -17,7 +17,9 @@ import model_wear                          # noqa: E402
 import verify_glb as vg                    # noqa: E402
 
 NAME, MATERIAL = 'eyelashes01', 'Lashes'
-LONGEST = 0.0075                           # m: the longest lash. The asset's own grows with the eye it is laid on (12-15 mm)
+LONGEST, SHORTEST, WHOLE = 0.0068, 0.1, 0.4  # m: a lash, 5-6 mm in the side close-ups; by the nose this share of it, all of it from WHOLE of the lid on
+RISE = (-5.0, 42.0)                        # deg up from straight forward at the root and at the tip
+FAN = (-8.0, 30.0)                         # deg outward from straight forward by the nose and at the outer corner
 DARK = 0.8                                 # how opaque
 NEAR = 0.0025                              # m: the skin a lash stands on is looked for this far to each side
 OUT = 0.0002                               # m: the root stands this far before the skin
@@ -60,6 +62,18 @@ def columns(faces):
     return out
 
 
+def forward(root, t, rows, side):
+    """(rows, columns, 3): lashes from `root` straight forward, curling up at the tip, fanned out towards the outer corner, as in
+    the side close-ups (the person, 2026-12-09: 「睫毛有方向，照片是往前」; the asset's own stand up, 45 deg).
+    t: 0 by the nose to 1 at the outer corner; side: +1 or -1, which way is outward"""
+    long = LONGEST * (SHORTEST + (1 - SHORTEST) * np.clip(t / WHOLE, 0, 1)); fan = np.radians(FAN[0] + (FAN[1] - FAN[0]) * t)
+    P = [root]
+    for k in range(1, rows):
+        up = np.radians(RISE[0] + (RISE[1] - RISE[0]) * (k - 1) / max(1, rows - 2))
+        P.append(P[-1] + (long / (rows - 1))[:, None] * np.c_[side * np.sin(fan) * np.cos(up), np.full(len(t), np.sin(up)), np.cos(fan) * np.cos(up)])
+    return np.array(P)
+
+
 def on_lids(v, strips, skin, px):
     """the upper strips with their roots on her own eyelids' edges (px: the front close-up's landmarks, x and y in metres,
     where the photo's eyes are painted) and on the skin; the vertices of the other strips are nan"""
@@ -83,8 +97,7 @@ def on_lids(v, strips, skin, px):
             i = tree.query_ball_point(p, NEAR) or [tree.query(p)[1]]
             depth.append(np.median(front[i, 2]) + OUT)
         root = np.c_[xy, gaussian_filter1d(depth, 1.0, mode='nearest')]
-        long = LONGEST / np.linalg.norm(v[s[-1]] - v[s[0]], axis=1).max()
-        out[s] = root[None] + long * (v[s] - v[s[0]][None])
+        out[s] = forward(root, t, len(s), np.sign(root[:, 0].mean() - mid))
     return out
 
 
