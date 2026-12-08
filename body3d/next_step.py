@@ -2354,7 +2354,7 @@ def main(argv=None):
         if state.get('front_review') and not state['front_review'].get('posted'):
             state['front_review']['posted'] = name_
         else:
-            for k_ in ('round', 'back', 'sides'):
+            for k_ in ('round', 'back', 'sides', 'heads'):
                 rv_ = state.get(f'{k_}_review')
                 if rv_ and not rv_.get('posted') and state.get(f'{k_}_ok') != rv_.get('digest'):
                     rv_['posted'] = name_
