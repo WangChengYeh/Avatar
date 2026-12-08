@@ -2,7 +2,7 @@
 
 [返回 README](../README.md)
 
-成品的 rigged GLB 在 three.js 的 3D 空間裡，用它自己的骨架做 60 秒的動作，可以連聲音錄成影片。九個 demo：
+成品的 rigged GLB 在 three.js 的 3D 空間裡，用它自己的骨架做 60 秒（格鬥是 30 秒、60 fps）的動作，可以連聲音錄成影片。九個 demo：
 
 | demo | 頁面 | 程式 | 內容 |
 | --- | --- | --- | --- |
