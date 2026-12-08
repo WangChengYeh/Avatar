@@ -40,6 +40,8 @@
 | `docs/Compare-Pictures.md`、`body3d/compare.py`、`body3d/bl_compare.py` | 所有的比較圖：照片和成品、改前改後、兩版照片、影片、一輪複核、畫失敗的圖，各用哪個指令 |
 | `docs/Model-Tuning.md` | 怎麼調模型：哪一支程式調哪裡、指令、怎麼看結果、不對的時候改哪個設定 |
 | `body3d/model_profile.py` | 模型的側臉照兩張側面頭部放大圖調，正面固定（2026-12-09） |
+| `body3d/model_eyes.py` | 模型的眼睛照頭部放大圖調（2026-12-09） |
+| `body3d/face_marks.py` | 修正模型臉上 468 個點（`data/mh_face.npz`）：左右對稱、都在皮膚上 |
 | `body3d/face_sliders.py` | 臉的拉桿表；把調好的臉加到模型上 |
 | `body3d/head_sheet.py` | 成品的頭八個角度的輪廓圖：照片綠、成品紅、差幾 mm |
 | `body3d/model_build.py`、`body3d/data/mh_model.build` | 模型的身材（guides 1.1.5）：把人體模板的拉桿找到量起來是指定的罩杯（胸部體積）、體重、身高；`--measure` 量一個模型。預設 F、45 公斤、165 公分的模型就是 repo 裡的 `mh_template.npz`，它的紀錄在 `mh_model.build`（JSON；不叫 `.json` 是因為 `run_all.code_hash` 會把 `body3d/` 下的 `.json` 都當成會改變結果的程式）。別的身材要 Blender |

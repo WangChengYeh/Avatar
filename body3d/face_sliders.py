@@ -49,6 +49,13 @@ S.update({'ear-scale':L2('ears/{s}-ear-scale-incr','ears/{s}-ear-scale-decr'), '
  'ear-rot':L2('ears/{s}-ear-rot-forward','ears/{s}-ear-rot-backward'), 'ear-wing':L2('ears/{s}-ear-wing-incr','ears/{s}-ear-wing-decr'),
  'ear-lobe':L2('ears/{s}-ear-lobe-incr','ears/{s}-ear-lobe-decr')})
 
+# the shape of the eye, moved only by model_eyes.py: model_face.py's fit is left as it is
+_eye = lambda a, b: L2('eyes/{s}-eye-' + a, 'eyes/{s}-eye-' + b)
+EYE_SHAPE = {'eye-corner-out': _eye('corner1-up', 'corner1-down'), 'eye-corner-in': _eye('corner2-up', 'corner2-down'), 'eye-open-in': _eye('height1-incr', 'height1-decr'),
+ 'eye-open-mid': _eye('height2-incr', 'height2-decr'), 'eye-open-out': _eye('height3-incr', 'height3-decr'), 'eye-fold': _eye('eyefold-up', 'eyefold-down'),
+ 'eye-fold-angle': _eye('eyefold-angle-up', 'eyefold-angle-down'), 'eye-fold-full': _eye('eyefold-convex', 'eyefold-concave'), 'eye-epicanthus': _eye('epicanthus-out', 'epicanthus-in')}
+S.update(EYE_SHAPE)
+
 
 def put_on(lock, face, name=None):
     """the model `lock` with the sliders `face` ({'targets': …}, as model_face.py and model_profile.py write them) moved on it"""

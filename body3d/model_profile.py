@@ -17,6 +17,7 @@ HOLD = ('lip-up-vol', 'lip-lo-vol', 'philtrum', 'fore-z')      # left as model_f
 VIEWS = ('head_090deg', 'head_270deg')
 K = 2                                                          # the close-ups are compared at this many times their size
 EPS = 1e-6
+STOP = {'neck-double': (-1, 0), 'head-z': (0, EPS)}             # no double chin; the hair sits on the skull
 
 
 def pairs(k):
@@ -31,13 +32,13 @@ def current(targets, k):
     return targets.get(up, 0) - targets.get(down, 0)
 
 
-def limits(targets, names=NAMES, hold=HOLD, cap=0.7):
+def limits(targets, names=NAMES, hold=HOLD, cap=0.7, stop=STOP):
     """(lo, hi): how far each slider may move from where it stands"""
     unknown = [h for h in hold if h not in names]
     if unknown:
         raise SystemExit('沒有這個拉桿：' + '、'.join(unknown) + '。可以固定的：' + '、'.join(names))
     now = np.array([current(targets, k) for k in names]); lo = np.maximum(-1 - now, -cap); hi = np.minimum(1 - now, cap)
-    stop = {h: (0, EPS) for h in hold}; stop.update({'neck-double': (-1, 0), 'head-z': (0, EPS)})    # no double chin; the hair sits on the skull
+    stop = dict({h: (0, EPS) for h in hold}, **stop)
     for k, (a, b) in stop.items():
         j = names.index(k); lo[j] = max(lo[j], a); hi[j] = max(min(hi[j], b), lo[j] + EPS)
     return lo, hi
@@ -166,20 +167,30 @@ def main(argv=None):
     ap.add_argument('--cap', type=float, default=0.7, help='每根拉桿最多動多少（預設 0.7）')
     ap.add_argument('--trust', type=float, default=3.0, help='越大越保守（預設 3）')
     ap.add_argument('--rounds', type=int, default=8)
-    a = ap.parse_args(argv)
+    a = ap.parse_args(argv); lock = start(ap, a)
+    w, p = fit(a.work, lock['targets'], a.front, [h for h in a.hold.split(',') if h], a.cap, a.trust, a.rounds, say=lambda *x: print(*x, flush=True))
+    w = finish(a, lock, w); p.picture(np.array([w.get(k, 0.0) for k in NAMES]), a.out[:-len('.json')] + '.jpg')
+    return 0
+
+
+def start(ap, a):
+    """the model to tune, checked to be the one the rebuild was made with"""
     if not a.out.endswith('.json'):
         ap.error('OUT 要是 .json')
     used = os.path.join(a.work, 'mh_model.json'); lock = json.load(open(a.lock or used, encoding='utf-8')); lock = lock.get('model_lock', lock)
     if a.lock and os.path.exists(used) and json.load(open(used, encoding='utf-8')).get('targets') != lock['targets']:
         ap.error(f'{a.lock} 不是那次重建用的模型（{used}）：先用 run_all.py --model {a.lock} 重建，再調')
-    w, p = fit(a.work, lock['targets'], a.front, [h for h in a.hold.split(',') if h], a.cap, a.trust, a.rounds, say=lambda *x: print(*x, flush=True))
+    return lock
+
+
+def finish(a, lock, w):
+    """OUT.json and OUT_face.json written; what moved"""
     w = {k: v for k, v in w.items() if abs(v) >= 0.01}
     print('moved: ' + ', '.join(f'{k} {v:+.2f} -> {current(lock["targets"], k) + v:+.2f}' for k, v in sorted(w.items(), key=lambda kv: -abs(kv[1]))))
     stem = a.out[:-len('.json')]
     json.dump(dict(lock, targets=moved(lock['targets'], w), face=a.id), open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     json.dump(dict(id=a.id, targets=moved({}, w)), open(stem + '_face.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    p.picture(np.array([w.get(k, 0.0) for k in NAMES]), stem + '.jpg')
-    return 0
+    return w
 
 
 if __name__ == '__main__':

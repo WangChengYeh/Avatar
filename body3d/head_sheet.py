@@ -4,10 +4,9 @@ usage: python body3d/head_sheet.py WORK PHOTOS OUT.jpg"""
 import json, os, sys
 _HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(_HERE, 'steps'), _HERE]
 import numpy as np
+from face_marks import EYES
 
 ANGLES = (0, 45, 90, 270, 315, 135, 180, 225); GREEN, RED = (0, 160, 0), (0, 0, 225); K = 2
-EYES = [[33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7],            # MediaPipe's rings of the two eyes
-        [263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249]]
 
 
 def apart(photo, result):

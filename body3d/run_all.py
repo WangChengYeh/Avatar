@@ -41,7 +41,7 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
 """
 import argparse, json, os, shutil, subprocess, sys, time
 
-__version__ = '2.67.12'
+__version__ = '2.67.13'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUTOFIX_ROUNDS = 3                 # photo-stage fix-and-check rounds (autofix.py)
 STEPS_DIR = os.path.join(HERE, 'steps')
@@ -155,7 +155,7 @@ def code_version():
 
 # decide what to do next or what to draw; make no result of a run
 CONTROL_FILES = ('next_step.py', 'escalate.py', 'data_repo.py', 'guides.py', 'shape_guide.py', 'model_build.py', 'state_page.py', 'photo_size.py',
-                 'model_face.py', 'model_profile.py', 'face_sliders.py', 'head_sheet.py', 'compare.py', 'bl_compare.py')       # (Claude's tools: they make a model_lock.json, a run only reads it)
+                 'model_face.py', 'model_profile.py', 'model_eyes.py', 'face_marks.py', 'face_sliders.py', 'head_sheet.py', 'compare.py', 'bl_compare.py')       # (Claude's tools: they make a model_lock.json, a run only reads it)
 
 
 def code_hash(root=HERE, control=False):

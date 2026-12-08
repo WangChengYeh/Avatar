@@ -6,8 +6,8 @@ import sys, os, json
 _HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(_HERE, 'steps')); sys.path.insert(0, _HERE)
 import numpy as np, cv2, trimesh, camera, model_build as mb
 work, out = sys.argv[1], sys.argv[2]; OUT = out; _a = ['x', work, out] + sys.argv[3:4]; ROUNDS = int(sys.argv[4]) if len(sys.argv) > 4 else 6
-from face_sliders import S, ONE      # the sliders
-SKIP = ('head-angle','head-back'); names = [k for k in S if not k.startswith(SKIP)]
+from face_sliders import S, ONE, EYE_SHAPE      # the sliders
+SKIP = ('head-angle','head-back'); names = [k for k in S if not k.startswith(SKIP) and k not in EYE_SHAPE]
 CAP = 0.6
 fr = mb._Frame(os.path.join(work,'mh_prep.npz'), 1024)
 fd = np.load(os.path.join(_HERE, 'data', 'mh_face.npz')); cams = json.load(open(os.path.join(work,'cams33.json')))
