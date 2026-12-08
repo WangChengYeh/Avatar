@@ -577,6 +577,12 @@ garment_edges.clean(D, X, final, tg, conf)         # the edges of the top as one
 garment_edges.strap_specks(D, X, final, tg)         # dark dashes on the skin above the straps (2.66.131)
 import hems
 hems.even(X, final)                  # the hem of a garment on a lower leg as one line (2.51.0)
+try:                                  # the top of the trousers as one line (2.67.1)
+    _b = np.flatnonzero(tg == 0); _pt = garment_edges.parts(D, X[_b]); _c = final[_b]
+    if _pt is not None and hems.waist(X[_b], _c, _pt):
+        final[_b] = _c
+except (OSError, KeyError, ValueError, ImportError) as _e:
+    print('褲腰：讀不到模型的衣服，不動：', _e)
 if os.path.exists(os.path.join(D, 'fused_head.npz')):
     import hair_specks               # the background seen through the hair (2.66.127)
     hair_specks.even(final, X, float(np.load(os.path.join(D, 'fused_head.npz'))['cut']))

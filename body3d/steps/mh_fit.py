@@ -214,9 +214,26 @@ def arm_roots(X, height, grow):
     return X
 
 
+def shoulder_tops(X, near, height, rounds=40):
+    """the top of each shoulder made even (2.67.1). Turned up into the T-pose the model's skin folds there, a step of 5 mm
+    within 2 cm: a notch on the outline, deeper with the arms raised (Gemini avatar_001 Release 1.1). Taubin, whole round
+    the joint, nothing at the neck, the elbow, the armpit. near: row-normalised neighbours"""
+    k = height / 1.65; x = np.abs(X[:, 0]); y = X[:, 1]; out = X.copy()
+    ok = (x > 0.10 * k) & (x < 0.32 * k) & (y > 0.70 * height)
+    ring = ok & (x > 0.15 * k) & (x < 0.25 * k)
+    if ring.sum() < 20:
+        return out
+    top = np.percentile(y[ring], 98)
+    w = soft(x, 0.11 * k, 0.15 * k) * (1 - soft(x, 0.24 * k, 0.30 * k)) * soft(y, top - 0.075 * k, top - 0.035 * k) * ok
+    for i in range(rounds):
+        out += (0.5 if i % 2 == 0 else -0.505) * w[:, None] * (near @ out - out)
+    return out
+
+
 SHOULDER, ARM_ROOT = 0.094, 0.063         # the shoulder joint (share of the height: arm_length's); how much fuller
 X = arm_widths_to(X, tri_, cams_, {n: sdfs[n] < 0 for n in sdfs}, HEIGHT)
 X = arm_roots(X, HEIGHT, ARM_ROOT)
+X = shoulder_tops(X, sp.diags(1 / np.maximum(deg, 1)) @ A, HEIGHT)
 fold = (vnormals(X) * vnormals(X0)).sum(1) < 0; far = 1000 * np.linalg.norm(X - X0, axis=1)
 print('vertices turned over (normal > 90 deg from the model): %d; the model moved %.1f mm on average, p90 %.1f, at most %.1f' % (fold.sum(), far.mean(), np.percentile(far, 90), far.max()))
 # --- helpers follow the nearest body vertices
