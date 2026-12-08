@@ -135,7 +135,7 @@ VIDEO_MAX = 7.0e6      # bytes: the Drive connector the releases are uploaded wi
 
 def fit_size(path, limit=VIDEO_MAX, seconds=FRAMES / FPS, hevc=False):
     """A video over the upload limit is encoded again, two passes, at the bit rate that fits (sound 128k). hevc: as H.265, twice the
-    picture for the size (60 frames a second in 7 MB; phones play it). True when it was."""
+    picture for the size (60 frames a second in 7 MB, at 720 lines: a 1080-line picture has too few bits there; phones play it). True when it was."""
     if os.path.getsize(path) <= limit:
         return False
     rate = int(limit * 8 * 0.97 / seconds) - 128000
@@ -143,7 +143,7 @@ def fit_size(path, limit=VIDEO_MAX, seconds=FRAMES / FPS, hevc=False):
     if hevc:
         try:
             for n in (1, 2):
-                subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', os.path.abspath(path), '-c:v', 'libx265', '-tag:v', 'hvc1', '-pix_fmt', 'yuv420p', '-b:v', str(rate), '-preset', 'medium', '-x265-params',
+                subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', os.path.abspath(path), '-c:v', 'libx265', '-tag:v', 'hvc1', '-vf', 'scale=-2:720', '-pix_fmt', 'yuv420p', '-b:v', str(rate), '-preset', 'medium', '-x265-params',
                                 f'pass={n}:stats={os.path.basename(log)}.log:log-level=error'] + (['-an', '-f', 'null', os.devnull] if n == 1 else ['-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', os.path.basename(tmp)]),
                                check=True, cwd=os.path.dirname(os.path.abspath(path)))
             os.replace(tmp, path)

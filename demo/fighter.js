@@ -8,19 +8,21 @@ import { mat, occlusion } from './scan.js';
 import { buildStreet } from './street.js';
 import { FACES, faceUniforms, faced } from './face.js';
 import { tails } from './tails.js';
+import { boots, SOLE } from './boots.js';
+import { spacing } from './contact.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const W = 1280, H = 720, FPS = 60, SECONDS = 30;
+const W = 1280, H = 720, PX = 1.5, FPS = 60, SECONDS = 30;
 const params = new URLSearchParams(location.search), WHO = params.get('avatar') || 'gemini';
 const HERO = 'LUNA', FOE = 'NOVA';
 const statusEl = document.getElementById('status');
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1); renderer.setSize(W, H, false); renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setPixelRatio(1); renderer.setSize(W * PX, H * PX, false); renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const out = document.createElement('canvas'); out.width = W; out.height = H; document.getElementById('stage').appendChild(out);
-const ctx = out.getContext('2d');
+const out = document.createElement('canvas'); out.width = W * PX; out.height = H * PX; document.getElementById('stage').appendChild(out);
+const ctx = out.getContext('2d'); ctx.scale(PX, PX);      // 字照 1280×720 排，畫成 1920×1080
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, W / H, 0.1, 120);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 })); composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W, H, { radius: .4 })); composer.addPass(new OutputPass());
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W * PX, H * PX, { type: THREE.HalfFloatType, samples: 4 })); composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W * PX, H * PX, { radius: .4 })); composer.addPass(new OutputPass());
 function rnd(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 function tex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o }), glow = (o) => new THREE.MeshBasicMaterial({ toneMapped: false, ...o });
@@ -163,7 +165,7 @@ at(32.55, 'low', { x: 0.2 }); at(32.75, 'guard', { x: 0.32 });                  
 at(32.9, 'jab', { snap: 1 }); hit(32.9, 'LeftHand', 'head', 1.5); struck(32.9, 'head', 1.05); at(33.05, 'guard'); at(33.25, 'cross', { snap: 1, x: 0.4 }); hit(33.25, 'RightHand', 'chest', 2); struck(33.25, 'chest', 1.2); at(33.5, 'chamber', { x: 0.22 }); at(33.65, 'kickMid', { snap: 1 }); hit(33.65, 'LeftFoot', 'chest', 2.5, 1.2); struck(33.65, 'chest', 1.25); at(33.85, 'chamber');
 at(34.0, 'axe', { snap: 1, x: 0.4 }); hit(34.0, 'LeftFoot', 'head', 3, 1.4); struck(34.0, 'head', 1.3); at(34.35, 'low', { x: 0.55 }); call(34.4, '天昇腳', 1.8); fat(34.4, 'daze', { x: 1.35 });
 at(34.6, 'rise1', { hip: 1.15, x: 0.6, snap: 1 }); hit(34.6, 'LeftFoot', 'chest', 2, 1.2); at(34.85, 'rise2', { hip: 1.55, x: 0.68, snap: 1 }); hit(34.85, 'RightFoot', 'chest', 2, 1.2); at(35.1, 'rise1', { hip: 1.8, x: 0.75, snap: 1 }); hit(35.1, 'LeftFoot', 'chest', 2, 1.4);
-fat(34.6, 'daze'); fat(34.84, 'fly', { x: 1.5, hip: 1.55, snap: 1 }); fat(35.1, 'fly', { x: 1.6, hip: 1.9 }); fat(35.5, 'fall', { x: 2.0, hip: 1.7 }); fat(35.9, 'lie', { x: 2.2, hip: 0.11 }); FALLS.push([35.9, 2.25]); fat(36.9, 'lie', { hip: 0.11 }); fat(37.4, 'sit', { hip: 0.2 }); fat(37.9, 'low', { x: 2.0 }); fat(38.4, 'guard', { x: 1.8 }); fat(39.6, 'guard2'); fat(40.5, 'block', { x: 1.75 });
+fat(34.6, 'daze'); fat(34.84, 'fly', { x: 1.5, hip: 1.75, snap: 1 }); fat(35.1, 'fly', { x: 1.6, hip: 2.1 }); fat(35.5, 'fall', { x: 2.0, hip: 1.8 }); fat(35.9, 'lie', { x: 2.2, hip: 0.11 }); FALLS.push([35.9, 2.25]); fat(36.9, 'lie', { hip: 0.11 }); fat(37.4, 'sit', { hip: 0.2 }); fat(37.9, 'low', { x: 2.0 }); fat(38.4, 'guard', { x: 1.8 }); fat(39.6, 'guard2'); fat(40.5, 'block', { x: 1.75 });
 at(35.55, 'jump', { hip: 1.5, x: 0.3 }); at(35.95, 'low', { x: -0.1 }); at(36.4, 'guard'); at(37.0, 'walk', { x: -0.8 }); at(37.5, 'guard', { x: -1.2 });
 at(38.2, 'charge'); at(40.2, 'charge'); call(38.6, '奧義・鳳翼扇', 2.2);                                          // 超必殺：閃光停格 → 衝 → 連踢 → 收尾
 at(40.35, 'dash', { x: -0.9, snap: 1 }); at(40.65, 'dash', { x: 0.5 }); at(40.75, 'chamber', { x: 0.75 });
@@ -175,7 +177,7 @@ at(42.95, 'coil', { x: 1.6 }); at(43.1, 'elbow', { snap: 1, x: 1.78 }); hit(43.1
 at(43.25, 'guard', { x: 1.8 }); at(43.4, 'knee', { snap: 1, x: 1.9 }); hit(43.4, null, 'chest', 1.5, 1.1); struck(43.4, 'chest', 2.44, { pose: 'bent' });
 at(43.56, 'coil', { x: 1.8 }); at(43.72, 'upper', { snap: 1, x: 1.8 }); hit(43.72, 'RightHand', 'head', 2, 1.4); struck(43.72, 'head', 2.5, { pose: 'hurtUp', hip: 1.15 });
 at(43.95, 'hookCh', { x: 1.8 }); at(44.1, 'cross', { snap: 1, x: 1.86 }); hit(44.1, 'RightHand', 'chest', 2, 1.3); struck(44.1, 'chest', 2.65, { pose: 'hurtMid' }); at(44.5, 'low', { x: 1.85 });
-at(44.8, 'rise1', { hip: 1.1, x: 1.8, snap: 1 }); hit(44.8, 'LeftFoot', 'head', 2, 1.4); struck(44.8, 'head', 2.8, { pose: 'hurtUp', hip: 1.2 }); fat(45.5, 'daze2', { x: 2.9 }); at(45.1, 'low', { x: 1.6 });
+at(44.8, 'rise1', { hip: 1.1, x: 1.8, snap: 1 }); hit(44.8, 'LeftFoot', 'head', 2, 1.4); struck(44.8, 'head', 2.8, { pose: 'hurtUp', hip: 1.05 }); fat(45.5, 'daze2', { x: 2.9 }); at(45.1, 'low', { x: 1.6 });
 const KO = 45.9; at(45.3, 'coil', { x: 1.55 }); at(45.5, 'jump', { hip: 1.1, x: 1.7 }); at(45.75, 'sideCh', { hip: 1.32, yaw: -215, linear: 1, x: 1.9 }); at(KO, 'side', { hip: 1.28, yaw: -348, snap: 1, x: 2.0 }); hit(KO, 'LeftFoot', 'head', 99, 2.0);      // 跳起來轉一圈踢出去，落地蹲住，站起來背對
 at(KO + 0.18, 'side', { hip: 1.22, x: 2.08 }); at(KO + 0.42, 'land', { x: 2.2, yaw: -320 }); at(47.5, 'land'); at(48.3, 'low', { yaw: -350 }); at(49.2, 'rest', { yaw: -340 }); last.yaw = 20; at(49.21, 'rest', { yaw: 20 });
 fat(KO, 'daze2'); fat(KO + 0.06, 'hurtHi', { x: 3.0, snap: 1 }); fat(KO + 0.36, 'fly', { x: 3.5, hip: 1.12, yaw: -100 }); fat(KO + 0.72, 'fall', { x: 4.1, hip: 0.6 }); fat(KO + 0.92, 'lie', { x: 4.4, hip: 0.11 }); FALLS.push([KO + 0.92, 4.45]); fat(KO + 1.08, 'lie', { x: 4.55, hip: 0.28 }); fat(KO + 1.24, 'lie', { x: 4.7, hip: 0.11 }); FALLS.push([KO + 1.24, 4.75]); fat(60, 'lie', { hip: 0.11 });
@@ -196,7 +198,7 @@ const SLOW = [KO - 0.1, KO + 1.6];
 const FREEZE = [38.9, 40.0];
 
 // ---------------------------------------------------------------- 骨架
-const FEET = ['LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase'], q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(); let A_ = null, B_ = null;      // A_ 她、B_ 對手
+const FEET = ['LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase'], q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(); let A_ = null, B_ = null, space = null;      // A_ 她、B_ 對手
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const quat = (turns) => { const q = new THREE.Quaternion(); for (const [a, d] of turns || []) q.premultiply(q1.setFromAxisAngle(v1.set(...a), THREE.MathUtils.degToRad(d))); return q; };
 const ease = (u) => u * u * u * (u * (u * 6 - 15) + 10), fast = (u) => 1 - (1 - u) ** 3;
@@ -206,7 +208,7 @@ function lit(m, foe, face) {
   n.onBeforeCompile = (s) => { if (face) faced(s, face);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vR; float suitOn;').replace('#include <color_fragment>', `#include <color_fragment>
-      suitOn = 0.; ${foe ? '' : `{ vec3 c = diffuseColor.rgb; float ax = abs(vR.x), y = vR.y, ny = y - 1.355 - .42 * ax, arm = smoothstep(.168, .172, ax) * step(1.1, y), glove = smoothstep(.40, .403, ax) * smoothstep(.535, .532, ax) * step(1.1, y);
+      suitOn = 0.; if (vR.y < .405) discard; ${foe ? '' : `{ vec3 c = diffuseColor.rgb; float ax = abs(vR.x), y = vR.y, ny = y - 1.355 - .42 * ax, arm = smoothstep(.168, .172, ax) * step(1.1, y), glove = smoothstep(.40, .403, ax) * smoothstep(.535, .532, ax) * step(1.1, y);
         float on = max(smoothstep(.002, -.002, ny) * (1. - arm), glove); vec3 blue = vec3(.010, .055, .21), gold = vec3(.62, .42, .12), white = vec3(.62, .64, .68), navy = vec3(.010, .014, .03), k = blue;
         k = mix(k, navy, step(y, .93)); k = mix(k, white, smoothstep(.032, .030, abs(vR.x - .10 * (1.36 - y))) * step(.995, y) * step(0., vR.z)); k = mix(k, gold, smoothstep(.005, .003, abs(abs(vR.x - .10 * (1.36 - y)) - .033)) * step(.995, y) * step(0., vR.z));
         k = mix(k, white, smoothstep(.42, .417, y)); k = mix(k, gold, smoothstep(.009, .006, abs(y - .42))); k = mix(k, gold, max(smoothstep(.026, .023, abs(y - .985)), smoothstep(.007, .005, abs(ny + .007)))); k = mix(k, blue, glove); k = mix(k, gold, glove * smoothstep(.007, .005, abs(ax - .41)));
@@ -223,7 +225,7 @@ function actor(root, keys, foe, f) {
   const a = { root, keys, BONES: {}, REST: {}, WORLD: {}, WINV: {}, PQ: {}, floorRest: {}, HIP: V(), HEAD: V(), foe, face: f && faceUniforms(f) }; scene.add(root);
   root.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.material = Array.isArray(o.material) ? o.material.map((m) => lit(m, foe, a.face)) : lit(o.material, foe, a.face); } if (o.isBone) a.BONES[o.name] = o; }); root.updateMatrixWorld(true);
   for (const [n, b] of Object.entries(a.BONES)) { a.REST[n] = b.quaternion.clone(); a.WORLD[n] = b.getWorldQuaternion(Q()); a.WINV[n] = a.WORLD[n].clone().invert(); }
-  for (const f of FEET) a.floorRest[f] = a.BONES[f].getWorldPosition(V()).y;
+  for (const f of FEET) a.floorRest[f] = a.BONES[f].getWorldPosition(V()).y + SOLE;
   for (const [k, p] of Object.entries(POSE)) { a.PQ[k] = {}; for (const b of Object.keys(a.BONES)) a.PQ[k][b] = quat(p[b]); }
   return a; }
 const LAG = (n) => /Head|Neck/.test(n) ? 0.045 : /Hand/.test(n) ? 0.04 : /ForeArm/.test(n) ? 0.03 : /Arm|Shoulder/.test(n) ? 0.018 : /Hips|Spine/.test(n) ? -0.015 : 0;      // 屁股和腰先動，手和頭慢一點跟上，動作才不像一格一格的姿勢
@@ -232,7 +234,7 @@ function applyAt(a, t) {
   const [[, , A], [, , B], lin, u] = moment(a.keys, t), w = B.linear || B.hip || A.hip ? lin : u, at_ = {};
   for (const n of Object.keys(a.BONES)) { const lag = LAG(n), [[, pa], [, pb], , k] = at_[lag] ||= moment(a.keys, t - lag); q2.copy(a.PQ[pa][n]).slerp(a.PQ[pb][n], k); a.BONES[n].quaternion.copy(a.REST[n]).multiply(q1.copy(a.WINV[n]).multiply(q2).multiply(a.WORLD[n])); }
   a.root.rotation.y = THREE.MathUtils.degToRad(A.yaw + (B.yaw - A.yaw) * (B.linear ? lin : u));
-  a.root.position.set(A.x + (B.x - A.x) * w, 0, 0); a.root.updateMatrixWorld(true);
+  a.root.position.set(A.x + (B.x - A.x) * w + (a.foe && space ? space.shift(t) : 0), 0, 0); a.root.updateMatrixWorld(true);
   let low = Infinity; for (const f of FEET) low = Math.min(low, a.BONES[f].getWorldPosition(v1).y - a.floorRest[f]);
   const hips = a.BONES.Hips.getWorldPosition(v1).y, stand = hips - low, from = A.hip ?? stand, to = B.hip ?? stand;      // 站著：最低的腳貼地；離地、躺下：屁股的高度，上升減速、下降加速
   const k = A.hip && B.hip ? (A.hip > B.hip ? lin * lin : lin) : B.hip ? (B.hip < stand ? lin * lin : 1 - (1 - lin) ** 2) : A.hip ? lin * lin : lin;
@@ -242,10 +244,11 @@ function applyAt(a, t) {
 // 打中的地方：對手那一段身體靠攻擊者的那一面
 const PART = { head: ['Head', 0.04, 0.10], chest: ['Spine1', 0.05, 0.13], leg: ['LeftLeg', 0.02, 0.06], top: ['Head', 0.2, 0.02] };
 function where(h) { const to = h.by === 'A' ? B_ : A_, by = h.by === 'A' ? A_ : B_, [bone, up, out] = PART[h.part], p = to.BONES[bone].getWorldPosition(V()); p.y += up; p.x += out * Math.sign(by.HIP.x - to.HIP.x || -1); return p; }
+const touch = (h) => h.spot ? where(h).sub(h.was).multiplyScalar(0.5).add(h.spot) : where(h);      // 打中的點（contact.js 量的）：火花在手腳碰到的地方，跟著身體走一半
 const spin = (bone, q) => { const pq = bone.parent.getWorldQuaternion(Q()); bone.quaternion.premultiply(pq.clone().invert().multiply(q).multiply(pq)); bone.updateMatrixWorld(true); };      // 世界座標轉 q
 const CHAIN = { LeftHand: ['LeftArm', 'LeftForeArm', 0.07], RightHand: ['RightArm', 'RightForeArm', 0.07], LeftFoot: ['LeftUpLeg', 'LeftLeg', 0.07], RightFoot: ['RightUpLeg', 'RightLeg', 0.07] };
 function reach(a, h, w) {                                       // 兩段骨頭的 IK：出招那一刻手腳伸到打中的地方
-  const [un, ln, tip] = CHAIN[h.limb], U = a.BONES[un], Lo = a.BONES[ln], E = a.BONES[h.limb], goal = where(h); if (h.part === 'top') goal.y += 0.06;
+  const [un, ln, tip] = CHAIN[h.limb], U = a.BONES[un], Lo = a.BONES[ln], E = a.BONES[h.limb], goal = where(h); if (h.part === 'top') goal.y += 0.06; if (h.part === 'head') { const H = V().set(0, 0.07, 0).applyQuaternion((h.by === 'A' ? B_ : A_).BONES.Head.getWorldQuaternion(Q()).multiply((h.by === 'A' ? B_ : A_).WINV.Head)).add((h.by === 'A' ? B_ : A_).BONES.Head.getWorldPosition(V())), d = U.getWorldPosition(V()).sub(H).setLength(0.1); goal.copy(H).add(d); }
   const A = U.getWorldPosition(V()), B = Lo.getWorldPosition(V()), C = E.getWorldPosition(V()); goal.sub(A); goal.setLength(Math.max(0.1, goal.length() - tip)).add(A); goal.lerpVectors(C, goal, w);
   const l1 = A.distanceTo(B), l2 = B.distanceTo(C), d = Math.min(l1 + l2 - 0.004, Math.max(Math.abs(l1 - l2) + 0.02, A.distanceTo(goal)));
   const ang = (x, y, z) => Math.acos(Math.max(-1, Math.min(1, (x * x + y * y - z * z) / (2 * x * y)))), was = ang(l1, l2, A.distanceTo(C)), now = ang(l1, l2, d), ax = V().crossVectors(B.clone().sub(A), C.clone().sub(B));
@@ -254,10 +257,10 @@ function reach(a, h, w) {                                       // 兩段骨頭�
 function mood(a, t) {                                           // 打的時候板著臉；挨打閉眼張嘴；贏了才笑
   if (!a.face) return; const by = a === A_ ? 'B' : 'A'; let p = 0; for (const h of HITS) { const d = t - h.t; if (h.by === by && d >= -0.02 && d < 0.5) p = Math.max(p, Math.min(1, (d + 0.02) / 0.05) * Math.min(1, (0.5 - d) / 0.25)); }
   if (a === B_ && t > KO) p = Math.max(p, Math.min(1, (t - KO) / 0.05) * (t > KO + 2 ? 0.95 : 1)); a.face.pain.value = p; a.face.stern.value = a === A_ && t > 50 ? 0 : 1; }
+function strike(t) { for (const a of [A_, B_]) { const by = a === A_ ? 'A' : 'B', h = HITS.filter((x) => x.by === by && x.limb && t > x.t - 0.08 && t < x.t + 0.12).sort((x, y) => Math.abs(x.t - t) - Math.abs(y.t - t))[0]; if (h) { const u = t < h.t ? (t - h.t + 0.08) / 0.08 : Math.min(1, 1 - (t - h.t - 0.06) / 0.06); reach(a, h, u * u * (3 - 2 * u)); } } }
 function fight(t) {
   A_.cloth.remember(t, applyAt); B_.cloth.remember(t, applyAt); mood(A_, t); mood(B_, t);
-  for (const a of [A_, B_]) { const by = a === A_ ? 'A' : 'B', h = HITS.filter((x) => x.by === by && x.limb && t > x.t - 0.08 && t < x.t + 0.12).sort((x, y) => Math.abs(x.t - t) - Math.abs(y.t - t))[0]; if (h) { const u = t < h.t ? (t - h.t + 0.08) / 0.08 : Math.min(1, 1 - (t - h.t - 0.06) / 0.06); reach(a, h, u * u * (3 - 2 * u)); } }
-  A_.cloth.drape(t); B_.cloth.drape(t);
+  strike(t); A_.cloth.drape(t); B_.cloth.drape(t);
   const m = (A_.HIP.x + B_.HIP.x) / 2; rimL.position.set(m - 1.6, 2.1, -1.5); rimR.position.set(m + 1.8, 2.2, -1.3); key.position.set(m - 3, 7, 6); key.target.position.set(m, 0, 0); key.target.updateMatrixWorld();
 }
 function bracelets({ BONES }) {                                         // 護腕：黑色的環加釘
@@ -282,11 +285,11 @@ const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.95, 64, 1, 0, Math.PI
 const aura = sprite(soft); aura.material.depthTest = true;
 function effects(t) {
   const on = HITS.filter((h) => t >= h.t && t < h.t + 0.16).slice(-6); flash.intensity = 0;
-  sparks.forEach((s, i) => { const h = on[i]; s.visible = !!h; if (!h) return; const u = (t - h.t) / 0.16, r = rnd(Math.round(h.t * 1000)); s.position.copy(where(h)); s.position.z += 0.12; s.scale.setScalar(h.size * (0.22 + 0.4 * u)); s.material.opacity = 1 - u * u; s.material.rotation = r() * 6; flash.position.copy(s.position); flash.position.z += 0.45; flash.intensity = 0.18 * h.size * (1 - u); });
-  for (const h of on) if (!h.p) h.p = where(h);
-  const beat = HITS.filter((h) => h.size >= 1.1 && t >= h.t && t < h.t + 0.3).slice(-1)[0]; shock.visible = streak.visible = !!beat; if (beat) { const u = (t - beat.t) / 0.3, dir = beat.by === 'A' ? 1 : -1; shock.position.copy(where(beat)); shock.position.z += 0.05; shock.scale.setScalar(beat.size * (0.15 + 0.75 * Math.sqrt(u))); shock.material.opacity = 0.22 * (1 - u) ** 2; streak.position.copy(shock.position); streak.position.x += dir * 0.35 * Math.sqrt(u); streak.scale.set(dir * beat.size * (0.5 + 0.5 * u), beat.size * 0.5, 1); streak.material.opacity = 0.65 * (1 - u); }
-  { const pa = dropGeo.attributes.position, hs = HITS.filter((h) => h.size > 0.95 && t >= h.t && t < h.t + 0.55).slice(-3); let k = 0; for (const h of hs) { h.p ||= where(h); const d = t - h.t, r = rnd(Math.round(h.t * 977)), dir = h.by === 'A' ? 1 : -1; for (let i = 0; i < 22; i++, k++) { const vx = dir * (0.6 + 2.2 * r()), vy = 0.2 + 2.2 * r(), vz = (r() - 0.3) * 1.6; pa.setXYZ(k, h.p.x + vx * d, Math.max(0.01, h.p.y + vy * d - 4.9 * d * d), h.p.z + vz * d); } } for (; k < pa.count; k++) pa.setXYZ(k, 0, -9, 0); pa.needsUpdate = true; }
-  const dust = [...HITS.filter((h) => h.size > 1.1).map((h) => [h.t, h.p || where(h), h.size * 0.42]), ...FALLS.map(([a, x]) => [a, new THREE.Vector3(x, 0.15, 0.1), 1.3])].filter(([a]) => t >= a && t < a + 0.7).slice(-8);      // 打重的地方、倒地的地方揚起灰
+  sparks.forEach((s, i) => { const h = on[i]; s.visible = !!h; if (!h) return; const u = (t - h.t) / 0.16, r = rnd(Math.round(h.t * 1000)); s.position.copy(touch(h)); s.position.z += 0.06; s.scale.setScalar(h.size * (0.22 + 0.4 * u)); s.material.opacity = 1 - u * u; s.material.rotation = r() * 6; flash.position.copy(s.position); flash.position.z += 0.45; flash.intensity = 0.18 * h.size * (1 - u); });
+  for (const h of on) if (!h.p) h.p = touch(h);
+  const beat = HITS.filter((h) => h.size >= 1.1 && t >= h.t && t < h.t + 0.3).slice(-1)[0]; shock.visible = streak.visible = !!beat; if (beat) { const u = (t - beat.t) / 0.3, dir = beat.by === 'A' ? 1 : -1; shock.position.copy(touch(beat)); shock.position.z += 0.05; shock.scale.setScalar(beat.size * (0.15 + 0.75 * Math.sqrt(u))); shock.material.opacity = 0.22 * (1 - u) ** 2; streak.position.copy(shock.position); streak.position.x += dir * 0.35 * Math.sqrt(u); streak.scale.set(dir * beat.size * (0.5 + 0.5 * u), beat.size * 0.5, 1); streak.material.opacity = 0.65 * (1 - u); }
+  { const pa = dropGeo.attributes.position, hs = HITS.filter((h) => h.size > 0.95 && t >= h.t && t < h.t + 0.55).slice(-3); let k = 0; for (const h of hs) { h.p ||= touch(h); const d = t - h.t, r = rnd(Math.round(h.t * 977)), dir = h.by === 'A' ? 1 : -1; for (let i = 0; i < 22; i++, k++) { const vx = dir * (0.6 + 2.2 * r()), vy = 0.2 + 2.2 * r(), vz = (r() - 0.3) * 1.6; pa.setXYZ(k, h.p.x + vx * d, Math.max(0.01, h.p.y + vy * d - 4.9 * d * d), h.p.z + vz * d); } } for (; k < pa.count; k++) pa.setXYZ(k, 0, -9, 0); pa.needsUpdate = true; }
+  const dust = [...HITS.filter((h) => h.size > 1.1).map((h) => [h.t, h.p || touch(h), h.size * 0.42]), ...FALLS.map(([a, x]) => [a, new THREE.Vector3(x, 0.15, 0.1), 1.3])].filter(([a]) => t >= a && t < a + 0.7).slice(-8);      // 打重的地方、倒地的地方揚起灰
   puffs.forEach((s, i) => { const d = dust[i]; s.visible = !!d; if (!d) return; const u = (t - d[0]) / 0.7; s.position.copy(d[1]); s.position.y += 0.12 * u; s.scale.setScalar(d[2] * (0.6 + 1.1 * Math.sqrt(u))); s.material.opacity = 0.4 * (1 - u); s.material.rotation = i + u * 0.5; });
   ball.visible = ballCore.visible = false;
   for (const [a, b] of BALLS) { const g = (t - (a - 0.8)) / 0.75;                // 先在手邊聚氣，再飛過去
@@ -368,7 +371,7 @@ function draw(screen) {
     const s = warp(t - (i / n) * SHUTTER); fight(s); shake = effects(s);
     for (const [k, l] of lanterns.entries()) l.rotation.z = 0.06 * Math.sin(t * 1.4 + k);
     if (i === 0) cameraAt(t, shake);
-    composer.render(); ctx.globalAlpha = 1 / (i + 1); ctx.drawImage(renderer.domElement, 0, 0); ctx.globalAlpha = 1;
+    composer.render(); ctx.globalAlpha = 1 / (i + 1); ctx.drawImage(renderer.domElement, 0, 0, W, H); ctx.globalAlpha = 1;
   }
   ink(t); overlay(t, screen);
 }
@@ -392,7 +395,8 @@ Promise.all([load(`assets/${WHO}.glb`), fetch('assets/rival.glb', { method: 'HEA
   A_ = actor(a.scene, KEYS, false, FACES[WHO]); B_ = actor(b.scene, FOEKEYS, true, FACES[WHO === 'gemini' ? 'chatgpt' : 'gemini']);
   A_.cloth = tails(scene, A_, { color: '#123a8c', trim: '#d9b04a', panels: [{ x: 0, w: .075, y: .975, z: .115, len: .52 }, { x: 0, w: .095, y: .975, z: -.14, len: .6 }] });
   B_.cloth = tails(scene, B_, { color: '#15161b', trim: '#a01424', panels: [{ x: -.085, w: .07, y: .975, z: -.135, len: .62 }, { x: .085, w: .07, y: .975, z: -.135, len: .62 }] });
-  bracelets(A_); bracelets(B_); window.__ready = true; window.__draw = draw; statusEl.textContent = '載入完成';
+  boots(A_, { color: 0xd8dce4, trim: 0xb8862a, sole: 0x3a3f4c }); boots(B_, { color: 0x1a1b21, trim: 0x8a1020, sole: 0x0c0c0f }); spacing({ use: (m) => { space = m; }, A: A_, B: B_, applyAt, strike, where, HITS, from: CUTS[0][0] - .2, to: CUTS[CUTS.length - 1][1], cuts: CUTS });
+  bracelets(A_); bracelets(B_); if (params.get('sheet')) console.log(JSON.stringify(space.report)); window.__ready = true; window.__draw = draw; statusEl.textContent = '載入完成';
   if (params.get('sheet')) { const x = new XMLHttpRequest(); x.open('POST', '/frame?i=0&run=sheet', false); const d = atob(window.__sheet(params.get('sheet').split(',').map(Number)).split(',')[1]), u = new Uint8Array(d.length); for (let k = 0; k < d.length; k++) u[k] = d.charCodeAt(k); x.send(u); fetch('/done?run=sheet', { method: 'POST' }); }
   else if (params.get('t')) draw(+params.get('t')); else if (params.get('record') === '1') record(0); else play();
 }).catch((e) => { statusEl.textContent = '載入失敗（assets/ 裡要有這個 avatar 的 GLB）：' + e; window.__error = String(e); console.error(e); });
