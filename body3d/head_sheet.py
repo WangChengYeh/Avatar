@@ -37,13 +37,11 @@ def sheet(work, photos, out):
     from headfuse import LIPS, INNER_LIPS
     at = lambda n: os.path.join(work, n)
     cams = json.load(open(at('cams33.json'))); H = np.load(at('fused_head.npz')); v = H['v']; V = np.c_[v[:, 0], v[:, 2], -v[:, 1]]; F = H['f']; cut = float(H['cut'])
-    lm = np.load(at('face_lm33.npy')); c0 = cams['head_000deg']; px = np.c_[(lm[:, 0] - c0['cu']) / c0['s'], (c0['cv'] - lm[:, 1]) / c0['s']]
-    P = trimesh.sample.sample_surface(trimesh.Trimesh(V, F, process=False), 600000, seed=1)[0]; P = P[P[:, 2] > 0]; tree = cKDTree(P[:, :2])
-    L = np.array([np.r_[p, P[tree.query_ball_point(p, .0015) or [tree.query(p)[1]], 2].max()] for p in px])     # her face's points on the result
     glb = sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(work)), '*_rigged.glb')))
     if not glb:
         raise SystemExit(f'{work} 旁邊沒有成品（*_rigged.glb）')
-    red = drawn_face(glb[0], cams, photos, work); tiles, said = [], {}
+    import face_sheet
+    red = drawn_face(glb[0], cams, photos, work); tiles, said = [], {}; beside = {x['angle']: face_sheet.frames(x) for x in face_sheet.read(os.path.dirname(os.path.abspath(work)), photos) if x['side']}
     for a in ANGLES:
         n = f'head_{a:03d}deg'; c = cams[n]; m = cv2.imread(at(f'mask_{n}.png'), 0); im = cv2.imread(os.path.join(photos, n + '.jpg'))
         if im is None:
@@ -61,16 +59,11 @@ def sheet(work, photos, out):
             for p, p2 in zip(x[:-1], x[1:]):
                 if max(p[1], p2[1]) < r - 4: cv2.line(im, tuple(map(int, p)), tuple(map(int, p2)), colour, 6 if colour == GREEN else 3)
         if a in (0, 45, 315, 90, 270):
-            side = a in (90, 270); toward = np.sign(camera.axes(c['phi'], c['th'])[2][0]); f = at('face_lm33.npy' if a == 0 else f'face_lm33_{a:03d}.npy')
-            for ring in (LIPS, INNER_LIPS, *EYES):
-                p = L[ring]; eye = ring in EYES
-                if side:
-                    if eye and np.sign(p[:, 0].mean() - px[168, 0]) != toward: continue               # the eye on the far side
-                    p = p[toward * (p[:, 0] - px[1, 0]) > -.001]
-                if side:
-                    cv2.polylines(im, [to(p)], eye, RED, 3); continue
-                for q, colour, wide in ((np.load(f)[:, :2] if os.path.exists(f) else None, GREEN, 5), (red.get(a), RED, 2)):      # red last and thinner: both are seen
-                    if q is not None: cv2.polylines(im, [(q[ring] * K).round().astype(np.int32)], True, colour, wide, cv2.LINE_AA)
+            f = at('face_lm33.npy' if a == 0 else f'face_lm33_{a:03d}.npy'); own = np.load(f)[:, :2] if os.path.exists(f) else None
+            pairs = beside[a] if a in beside else [tuple(None if x is None else x[ring] for x in (own, red.get(a))) for ring in (LIPS, INNER_LIPS, *EYES)]
+            for pair in pairs:
+                for q, colour, wide in zip(pair, (GREEN, RED), (5, 2)):                                    # red last and thinner: both are seen
+                    if q is not None: cv2.polylines(im, [(q * K).round().astype(np.int32)], True, colour, wide, cv2.LINE_AA)
         x0, x1 = line[0][:, 0].min() - 40, line[0][:, 0].max() + 40; top = min(x[:, 1].min() for x in line) - 60; z = 700 / (r + 30 - top)
         o = cv2.warpAffine(im, np.float32([[z, 0, 350 - (x0 + x1) // 2 * z], [0, z, -top * z]]), (700, 700), borderValue=(255, 255, 255), flags=cv2.INTER_AREA)
         cv2.putText(o, f'{a:03d}   mean {said[a][0]:.1f} mm   worst {said[a][1]:.1f} mm', (12, 34), 0, .85, (0, 0, 0), 2, cv2.LINE_AA); tiles.append(o)

@@ -30,3 +30,12 @@ def test_the_edge_is_on_the_side_the_face_points_to():
     m = np.zeros((300, 300), bool); m[20:280, 80:200] = True
     for d, x in ((1, 199), (-1, 80)):
         P = face_sheet.edge(m, d, 140, (50, 250), 1000.); assert np.abs(P[10:-10, 0] - x).max() < 1.5 and P[0, 1] < P[-1, 1]
+
+
+def test_the_side_eye_is_framed_without_its_lashes():
+    import cv2
+    im = np.full((300, 300, 3), (170, 195, 230), np.uint8); mask = np.zeros((300, 300), bool); mask[:, 100:] = True; im[:, :100] = 255      # she looks to the left, 2 px a mm
+    cv2.fillPoly(im, [np.array([[118, 138], [120, 158], [148, 152]])], (45, 45, 50)); cv2.line(im, (108, 139), (118, 139), (45, 45, 50), 1)
+    P = face_sheet.side_eye(im, mask, -1, (101, 143), 2000.); assert P is not None
+    assert 114 < P[:, 0].min() < 122 and 140 < P[:, 0].max() < 151 and 134 < P[:, 1].min() and P[:, 1].max() < 161
+    assert face_sheet.side_eye(np.full((300, 300, 3), (170, 195, 230), np.uint8), mask, -1, (101, 143), 2000.) is None
