@@ -15,3 +15,10 @@ def test_load_solid_leaves_out_the_see_through_parts(monkeypatch):
     gl = dict(materials=[dict(name='Body'), dict(name='Lashes', alphaMode='BLEND')], meshes=[dict(primitives=[dict(material=0), dict(material=1)])])
     monkeypatch.setattr(verify_glb, 'load_glb', lambda path: (gl, b''))
     assert [p['material'] for p in verify_glb.load_solid('x')[0]['meshes'][0]['primitives']] == [0]
+
+
+def test_the_lashes_point_forward_and_curl_up():
+    t = np.linspace(0, 1, 13); root = np.c_[0.017 + 0.028 * t, np.zeros(13), np.zeros(13)]; P = lashes.forward(root, t, 5, 1); d = P[-1] - P[0]
+    assert (P[0] == root).all() and (d[:, 2] > np.abs(d[:, :2]).max(1)).all()                 # forward more than up or out
+    assert (np.diff(P[:, 6, 1], 2) > 0).all() and d[-1, 0] > 0 and d[0, 2] < 0.2 * d[6, 2]    # the tip curls up; out at the corner; short by the nose
+    assert np.allclose(lashes.forward(root * [-1, 1, 1], t, 5, -1), P * [-1, 1, 1])
