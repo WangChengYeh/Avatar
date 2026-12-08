@@ -1,0 +1,118 @@
+"""The fused head (headfuse.py, the model's head with the model's hair) onto the outlines of the eight head close-ups.
+
+Why (2026-12-08, Gemini 1.0 and ChatGPT 1.3): the head is the model's, and the model is fitted with a handful of sliders.
+Its outline is up to 15 mm off the photos': the top of the head pointed from the front, the hair above the forehead too far
+forward from the side, the ears standing out past the photo's (the hair behind them is painted on them: a black
+ear), the neck thinner.
+
+What: in each close-up, the vertices on the head's own outline move to the photo's outline, in the plane of the photo;
+the moves are spread smoothly over the surface and limited (MOST). Views that disagree meet halfway. The face itself stays (tried: the close-ups from the diagonals pulled
+the cheeks forward and the jaw wide, and the lips and the nose lost their shape). At the neck's rim
+nothing moves up or down, so that the rim stays in its plane. Only outlines are read, never colours."""
+import os
+import cv2, numpy as np, trimesh
+import scipy.sparse as sp
+from scipy import ndimage as ndi
+from scipy.sparse.linalg import factorized
+from scipy.spatial import cKDTree
+import camera, facemask
+
+ROUNDS = 5
+MOST = 0.015           # m: a vertex moves this far at most
+REACH = 0.03           # m: an outline farther than this is another thing's
+SMOOTH = 8000.0        # how stiff the surface is against bending (20: the bun came out pointed, a tip on the crown)
+EARS = 60.0            # ... and the ears, in a pass of their own
+EDGE = 3               # px at half size: this close to the head's own outline counts as on it
+RIM = (0.004, 0.02)    # m above the neck's cut: no move up or down below the first, all of it above the second
+
+
+def own(X, F, c, shape):
+    """the head's silhouette in camera c, at half size"""
+    P = np.round(np.stack(camera.project(X, c), 1)[F] * 8).astype(np.int32); m = np.zeros((shape[0] // 2, shape[1] // 2), np.uint8)
+    for t in P:
+        cv2.fillConvexPoly(m, t, 1, shift=4)
+    return m
+
+
+def fit(V, F, cams, masks, cut, rounds=ROUNDS, hold=None, stiff=None):
+    """hold: 0-1 per vertex, 1 stays where it is (the face). Returns (the vertices moved, the mean miss in mm on the outlines before, after). masks: name -> uint8 figure mask"""
+    X0 = np.asarray(V, float); X = X0.copy(); F = np.asarray(F); n = len(X); cams = {k: c for k, c in cams.items() if k in masks}
+    sdf = {k: (cv2.distanceTransform(1 - m, cv2.DIST_L2, 5) - cv2.distanceTransform(m, cv2.DIST_L2, 5)).astype(np.float32) for k, m in masks.items()}
+    E = trimesh.Trimesh(X, F, process=False).edges_unique
+    A = sp.coo_matrix((np.ones(2 * len(E)), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), shape=(n, n)).tocsr()
+    L = sp.diags(np.asarray(A.sum(1)).ravel()) - A; LtL = (L.T @ L).tocsc()
+    free = np.ones_like(X); free[:, 1] = np.clip((X0[:, 1] - cut - RIM[0]) / (RIM[1] - RIM[0]), 0, 1)
+    if hold is not None:
+        free *= (1 - hold)[:, None]
+    may = free[:, 0] > 0.5; miss = []
+    for it in range(rounds + 1):
+        N = trimesh.Trimesh(X, F, process=False).vertex_normals; move = np.zeros_like(X); cnt = np.zeros(n); off = []
+        for k, c in cams.items():
+            f = camera.axes(c['phi'], c['th'])[2]; col, row = camera.project(X, c); nf = N @ f
+            inside = cv2.distanceTransform(own(X, F, c, sdf[k].shape), cv2.DIST_L2, 5)
+            at = lambda im, s: ndi.map_coordinates(im, [row / s, col / s], order=1, mode='nearest')
+            sd = at(sdf[k], 1) / c['s']
+            e = (np.abs(nf) < 0.45) & (at(inside, 2) <= EDGE) & (np.abs(sd) < REACH) & (X0[:, 1] > cut + 0.004) & may
+            ip = N[e] - nf[e, None] * f; ip /= np.linalg.norm(ip, axis=1, keepdims=True) + 1e-9
+            move[e] -= ip * sd[e, None]; cnt[e] += 1
+            if e.any():
+                off.append(np.abs(sd[e]).mean())
+        miss.append(1000 * float(np.mean(off)) if off else 0.0); has = cnt > 0
+        if it == rounds or not has.any():
+            break
+        move[has] /= cnt[has, None]; W = sp.diags(has + 1e-3); solve = factorized((W + (stiff or SMOOTH) * LtL).tocsc())
+        D = X - X0 + np.stack([solve(W @ move[:, j]) for j in range(3)], 1) * free * 0.8
+        X = X0 + D * np.minimum(1, MOST / np.maximum(np.linalg.norm(D, axis=1), 1e-9))[:, None]
+    return X, miss[0], miss[-1]
+
+
+def face(V, ear_z, chin_y, hair_y):
+    """0-1 per vertex: the face, in front of the ears from under the chin to the hairline"""
+    t = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1)
+    return t(ear_z + 0.012, ear_z + 0.035, V[:, 2]) * t(chin_y - 0.03, chin_y - 0.015, V[:, 1]) * (1 - t(hair_y - 0.005, hair_y + 0.02, V[:, 1]))
+
+
+def head(V, F, cams, masks, cut, ear_z, chin_y, brow_y, hair_y):
+    """the head without the face, then the ears: (the vertices moved, the mean miss in mm before, after)"""
+    X, a, _ = fit(V, F, cams, masks, cut, hold=face(V, ear_z, chin_y, hair_y))
+    t = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1); xm = float(np.median(V[:, 0]))
+    ears = (t(0.04, 0.025, np.abs(V[:, 2] - ear_z)) * t(chin_y + 0.01, chin_y + 0.025, V[:, 1]) * t(brow_y + 0.02, brow_y + 0.005, V[:, 1])
+            * t(0.05, 0.065, np.abs(V[:, 0] - xm)))
+    X, _, b = fit(X, F, cams, masks, cut, rounds=3, hold=1 - ears, stiff=EARS)
+    return X, a, fit(X, F, cams, masks, cut, rounds=0, hold=face(V, ear_z, chin_y, hair_y))[2]
+
+
+def masks_of(work, cams):
+    out = {}
+    for k, c in cams.items():
+        f = os.path.join(work, f'mask_{k}.png')
+        if c.get('kind') == 'head' and os.path.exists(f):
+            out[k] = (facemask.trunk(cv2.imread(f, 0), c['s']) > 0).astype(np.uint8)
+    return out
+
+
+def carried(P, V0, V1):
+    """points P moved along with the surface V0 -> V1 (the model's head and hair under it)"""
+    d, i = cKDTree(V0).query(P, k=8); w = 1 / (d + 1e-3); w /= w.sum(1, keepdims=True)
+    return P + ((V1 - V0)[i] * w[..., None]).sum(1) * np.clip(1 - (d[:, :1] - 0.01) / 0.03, 0, 1)
+
+
+EYE_BACK, MOUTH_BACK = 0.006, 0.004    # m: how much further back the outer corners of the eyes and of the mouth go
+
+
+def corners_back(V, px, ear_z):
+    """the outer corners of the eyes (with the tails of the brows) and of the mouth further back, the surface round them
+    following. The template's face is flat across: from the side both eyes were slits of 5 mm (the photos 13) and the
+    mouth 9 (15) (Gemini 1.0, ChatGPT 1.3). Only front to back: from the front nothing moves. px: the 468 landmarks of
+    the frontal close-up in metres (x, y); V the fused head. The vertices moved"""
+    s = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+    xm = float(px[[1, 4, 168], 0].mean()); X = V.copy(); ahead = s(ear_z + 0.015, ear_z + 0.04, V[:, 2])
+    for sg in (1, -1):
+        pick = lambda a, b: a if sg * (px[a, 0] - xm) > sg * (px[b, 0] - xm) else b
+        x = sg * (V[:, 0] - xm); at = lambda i: (sg * (px[i, 0] - xm), px[i, 1])
+        o, n = pick(33, 263), (133 if pick(33, 263) == 33 else 362); (ox, oy), (nx, _) = at(o), at(n); mid = 0.6 * nx + 0.4 * ox
+        dy = V[:, 1] - oy; up = np.exp(-0.5 * (dy / np.where(dy > 0, 0.020, 0.014)) ** 2)
+        X[:, 2] -= EYE_BACK * ahead * up * s(mid, ox + 0.004, x) * (1 - s(ox + 0.006, ox + 0.032, x))
+        mx, my = at(pick(61, 291)); dy = V[:, 1] - my
+        X[:, 2] -= MOUTH_BACK * ahead * np.exp(-0.5 * (dy / 0.011) ** 2) * s(0.35 * mx, 1.05 * mx, x) * (1 - s(mx + 0.004, mx + 0.028, x))
+    return X

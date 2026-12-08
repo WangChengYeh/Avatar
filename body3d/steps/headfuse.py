@@ -30,7 +30,7 @@ from scipy.spatial import cKDTree
 from skimage import measure
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import camera
+import camera, head_outline
 
 VS = 0.0025            # voxel, m
 HAIR_GAP = 0.010       # m: half the widest gap between the model's bun and her head that is filled (bridged)
@@ -656,6 +656,16 @@ def fuse(work, photos, say=print, hair_fit=True):
     M.update_faces(~(M.vertices[M.faces][:, :, 1] < ycut + VS * 0.6).all(1)); M.remove_unreferenced_vertices()
     M.vertices[:, 1] = np.maximum(M.vertices[:, 1], ycut)
     how.update(smoothed(M, ycut))
+    if wig is not None:                                              # the photos' outlines (head_outline)
+        masks_ = head_outline.masks_of(work, cams)
+        if len(masks_) >= 4:
+            V0 = np.asarray(M.vertices).copy(); V1, a_, b_ = head_outline.head(V0, M.faces, cams, masks_, ycut, zear, float(px[152, 1]), float(px[9, 1]), float(px[10, 1])); V1 = head_outline.corners_back(V1, px, zear); M.vertices = V1
+            mh = os.path.join(work, 'model_head.npz'); d_ = dict(np.load(mh))
+            for k_ in ('head_v', 'wig_v'):
+                if len(d_[k_]):
+                    d_[k_] = head_outline.carried(d_[k_], V0, V1).astype(np.float32)
+            np.savez_compressed(mh, **d_); how['outline_mm'] = [round(a_, 2), round(b_, 2)]
+            say(f"headfuse: the head onto the close-ups' outlines: {a_:.1f} -> {b_:.1f} mm off on average, moved {1000 * np.linalg.norm(V1 - V0, axis=1).max():.0f} mm at most")
     litre = lambda o: float(o.sum() * VS ** 3 * 1000)
     how['ear_z_mm'] = round(1000 * zear, 1)
     how.update(carved_l=round(litre(OH), 2), template_l=round(litre(OT), 2), new_l=round(litre(new), 2),
