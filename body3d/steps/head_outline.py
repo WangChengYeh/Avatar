@@ -97,7 +97,7 @@ def carried(P, V0, V1):
     return P + ((V1 - V0)[i] * w[..., None]).sum(1) * np.clip(1 - (d[:, :1] - 0.01) / 0.03, 0, 1)
 
 
-EYE_BACK, MOUTH_BACK = 0.006, 0.004    # m: how much further back the outer corners of the eyes and of the mouth go
+EYE_BACK, MOUTH_BACK = 0.008, 0.008    # m: how much further back the outer corners of the eyes and of the mouth go
 
 
 def corners_back(V, px, ear_z):
