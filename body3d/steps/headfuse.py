@@ -737,6 +737,9 @@ def fuse(work, photos, say=print, hair_fit=True):
             say(f"headfuse: the head onto the close-ups' outlines: {a_:.1f} -> {b_:.1f} mm off on average, moved {1000 * np.linalg.norm(V1 - V0, axis=1).max():.0f} mm at most")
     if model_eyes_out(work):
         how['eyes_out_mm'] = eyes_out(M, px, model_eyes_out(work))
+    side_lm = {k: os.path.join(work, f'face_lm33_{k[5:8]}.npy') for k in head_outline.EDGE_OF_EYE}
+    M.vertices, how['eye_edge_mm'] = head_outline.eye_edge(M.vertices, np.asarray(M.faces), cams, masks_, {k: np.load(f)[:, :2] for k, f in side_lm.items() if os.path.exists(f)}, px, zear)
+    say(f"headfuse: the outline beside the far eye, mm off (before, after): {how['eye_edge_mm']}")
     if wig is not None:
         how['rim_mm'] = rim_eased(M, rim)
     litre = lambda o: float(o.sum() * VS ** 3 * 1000)
