@@ -1,6 +1,7 @@
 // 看房 demo：一棟 3D 的現代住宅（程式建的，加 Poly Haven 的 CC0 掃描），rigged GLB 走進去一間一間用中文介紹，60 秒。人說的：「可以有個房子的3d 模型，然後avatar 可以去介紹房子」
 // 開啟：house.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 import * as THREE from 'three';
+import { lightUp } from './lit.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -189,7 +190,7 @@ document.getElementById('play').onclick = play; document.getElementById('rec').o
 window.__sheet = (ts, cols = +(params.get('cols') || 4)) => { playing = false; const c = document.createElement('canvas'), w = cols < 3 ? 900 : 480, h = w * 9 / 16; c.width = cols * w; c.height = Math.ceil(ts.length / cols) * h; const g = c.getContext('2d'); ts.forEach((t, i) => { draw(t); g.drawImage(out, (i % cols) * w, Math.floor(i / cols) * h, w, h); g.fillStyle = '#fff'; g.font = '16px sans-serif'; g.fillText(t, (i % cols) * w + 6, Math.floor(i / cols) * h + 18); }); return c.toDataURL('image/jpeg', 0.9); };
 new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   avatar = gltf.scene; scene.add(avatar);
-  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material = mouthed(o.material); } if (o.isBone) BONES[o.name] = o; }); avatar.updateMatrixWorld(true);
+  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material = mouthed(o.material); } if (o.isBone) BONES[o.name] = o; }); lightUp(avatar, { gain: 1.3, rim: .4, left: 0xfff0d8 }); avatar.updateMatrixWorld(true);
   for (const [n, b] of Object.entries(BONES)) { REST[n] = b.quaternion.clone(); WORLD[n] = b.getWorldQuaternion(new THREE.Quaternion()); WINV[n] = WORLD[n].clone().invert(); }
   for (const f of FEET) floorRest[f] = BONES[f].getWorldPosition(V3()).y;
   for (const [k, p] of Object.entries(POSE)) { PQ[k] = {}; for (const b of Object.keys(BONES)) PQ[k][b] = quat(p[b]); }

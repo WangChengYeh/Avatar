@@ -2,6 +2,7 @@
 // 開啟：ktv.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 // 換成自己的歌：ktv.html?lrc=assets/ktv/song.lrc&audio=assets/ktv/song.mp3（自己有權利用的檔；assets/ktv/ 不進 GitHub）
 import * as THREE from 'three';
+import { lightUp } from './lit.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -64,7 +65,7 @@ const PETALS = []; for (let i = 0; i < 90; i++) { const m = new THREE.Mesh(new T
 // 舞台在第 1 層，另外畫成一張背景；人和花瓣在第 0 層。燈兩層都照
 for (const o of [stage, screen3, mirror, bulbs, ...BEAMS]) o.traverse((q) => { if (q.isLight) q.layers.enable(1); else q.layers.set(1); }); mirror.camera?.layers.enable(1);
 // 麥克風
-const mic = new THREE.Group(); { const L_ = new THREE.DirectionalLight(0xfff0e0, 2.2); L_.position.set(2, 4, 4); scene.add(L_, new THREE.AmbientLight(0x8890b0, 1.2));
+const mic = new THREE.Group(); { const L_ = new THREE.DirectionalLight(0xffe8d0, 2.6); L_.position.set(2.2, 4.2, 3.4); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; L_.castShadow = true; L_.shadow.mapSize.set(2048, 2048); Object.assign(L_.shadow.camera, { left: -2.2, right: 2.2, top: 2.4, bottom: -2.4, near: .5, far: 12 }); L_.shadow.bias = -.0005; L_.shadow.normalBias = .012; L_.shadow.radius = 3; L_.target.position.set(0, .9, 0); scene.add(L_, L_.target, new THREE.AmbientLight(0xa890a8, 1.1));
   const body = new THREE.Mesh(new THREE.CylinderGeometry(.0165, .0115, .155, 32), new THREE.MeshStandardMaterial({ color: 0x1a1a20, roughness: .4, metalness: .2 })); body.position.y = -.0775; mic.add(body);
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(.0235, .019, .012, 32), new THREE.MeshStandardMaterial({ color: 0xd9b25c, roughness: .3, metalness: .3 })); mic.add(ring);
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#555a64'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#c8ccd4'; g.lineWidth = 2; for (let i = -128; i < 256; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 128, 128); g.moveTo(i + 128, 0); g.lineTo(i, 128); g.stroke(); }
@@ -178,7 +179,7 @@ if (lrc) { fromLrc(await (await fetch(lrc)).text()); SECONDS = SONG.lines.at(-1)
 if (params.get('audio')) { audio = new Audio(params.get('audio')); audio.onloadedmetadata = () => { SECONDS = audio.duration; }; }
 new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   avatar = gltf.scene; scene.add(avatar);
-  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.material = mouthed(o.material); } if (o.isBone) BONES[o.name] = o; }); avatar.updateMatrixWorld(true);
+  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.material = mouthed(o.material); } if (o.isBone) BONES[o.name] = o; }); lightUp(avatar, { glow: .3, gain: 1.2, rim: 1.4, left: 0xff6a3a, right: 0xc85aff }); avatar.updateMatrixWorld(true);
   for (const [n, b] of Object.entries(BONES)) { REST[n] = b.quaternion.clone(); WORLD[n] = b.getWorldQuaternion(new THREE.Quaternion()); WINV[n] = WORLD[n].clone().invert(); RESTP[n] = b.getWorldPosition(V3()); }
   headInv.copy(BONES.Head.matrixWorld).invert(); for (const f of FEET) floorRest[f] = RESTP[f].y;
   for (const [k, p] of Object.entries(POSE)) { PQ[k] = {}; for (const b of Object.keys(BONES)) PQ[k][b] = quat(p[b]); }

@@ -1,6 +1,7 @@
 // 沙灘排球 demo：rigged GLB 換上運動款比基尼，在海邊和自己的分身打排球 60 秒。人說的：「幫我換比基尼衣服到海邊打排球」
 // 泳裝只畫在這一頁的材質裡，GLB 沒有改。球照重力飛，每次擊球都打在手上。開啟：beach.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 import * as THREE from 'three';
+import { lightUp } from './lit.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -191,7 +192,7 @@ document.getElementById('play').onclick = play; document.getElementById('rec').o
 window.__sheet = (ts, cols = +(params.get('cols') || 4)) => { playing = false; const c = document.createElement('canvas'), w = cols < 3 ? 900 : 480, h = w * 9 / 16; c.width = cols * w; c.height = Math.ceil(ts.length / cols) * h; const g = c.getContext('2d'); ts.forEach((t, i) => { draw(t); g.drawImage(out, (i % cols) * w, Math.floor(i / cols) * h, w, h); g.fillStyle = '#fff'; g.font = '16px sans-serif'; g.fillText(t, (i % cols) * w + 6, Math.floor(i / cols) * h + 18); }); return c.toDataURL('image/jpeg', 0.9); };
 new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   for (const [P, c, tr] of [[A, 0x16181d, 0x2c3038], [B, 0x0d8f84, 0x2fb5a8]]) { const g = P === A ? gltf.scene : cloneSkinned(gltf.scene); P.g = g; scene.add(g); g.updateMatrixWorld(true); g.traverse((o) => { if (o.isBone) P.B[o.name] = o; if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; } }); }
-  for (const [P, c, tr] of [[A, 0x16181d, 0x2c3038], [B, 0x0d8f84, 0x2fb5a8]]) P.g.traverse((o) => { if (o.isSkinnedMesh) o.material = swim(o.material, c, tr, true); });
+  for (const [P, c, tr] of [[A, 0x16181d, 0x2c3038], [B, 0x0d8f84, 0x2fb5a8]]) P.g.traverse((o) => { if (o.isSkinnedMesh) o.material = swim(o.material, c, tr, true); }); for (const P of [A, B]) lightUp(P.g, { gain: 1.1, max: 1.25, rim: .4, left: 0xfff2d8 });
   for (const [n, b] of Object.entries(A.B)) { REST[n] = b.quaternion.clone(); WORLD[n] = b.getWorldQuaternion(Q()); RP[n] = b.getWorldPosition(V3()); }
   prepare(); window.__ready = true; window.__draw = draw; statusEl.textContent = '載入完成';
   if (params.get('sheet')) { send(0, 'sheet', window.__sheet(params.get('sheet').split(',').map(Number))); fetch('/done?run=sheet', { method: 'POST' }); }

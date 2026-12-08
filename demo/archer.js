@@ -1,6 +1,7 @@
 // 精靈弓手 demo：月光下的森林，rigged GLB 扮成精靈弓手，用自己的骨架拉弓 60 秒（連箭、扇射、大招）。人說的：「扮演傳說對決裡的特爾安娜絲」，造型、場景、技能名和聲音都是自己做的
 // 開啟：archer.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 import * as THREE from 'three';
+import { lightUp } from './lit.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -238,7 +239,7 @@ document.getElementById('play').onclick = play; document.getElementById('rec').o
 window.__sheet = (ts, cols = +(params.get('cols') || 4)) => { playing = false; const c = document.createElement('canvas'), w = cols < 3 ? 900 : 480, h = w * 9 / 16; c.width = cols * w; c.height = Math.ceil(ts.length / cols) * h; const g = c.getContext('2d'); ts.forEach((t, i) => { draw(t); g.drawImage(out, (i % cols) * w, Math.floor(i / cols) * h, w, h); g.fillStyle = '#fff'; g.font = '16px sans-serif'; g.fillText(t, (i % cols) * w + 6, Math.floor(i / cols) * h + 18); }); return c.toDataURL('image/jpeg', 0.9); };
 new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   avatar = gltf.scene; scene.add(avatar);
-  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material = elfCloth(o.material); } if (o.isBone) BONES[o.name] = o; }); avatar.updateMatrixWorld(true);
+  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material = elfCloth(o.material); } if (o.isBone) BONES[o.name] = o; }); lightUp(avatar, { gain: 1.35, rim: .9, left: 0x9fe8d8, right: 0xd8f0ff }); avatar.updateMatrixWorld(true);
   for (const [n, b] of Object.entries(BONES)) { REST[n] = b.quaternion.clone(); WORLD[n] = b.getWorldQuaternion(new THREE.Quaternion()); WINV[n] = WORLD[n].clone().invert(); RESTP[n] = b.getWorldPosition(V3()); }
   for (const f of FEET) floorRest[f] = RESTP[f].y; s2inv.copy(BONES.Spine2.matrixWorld).invert(); dress();
   for (const [k, p] of Object.entries(POSE)) { PQ[k] = {}; for (const b of Object.keys(BONES)) PQ[k][b] = quat(p[b]); }

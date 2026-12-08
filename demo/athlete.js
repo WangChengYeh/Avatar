@@ -1,6 +1,7 @@
 // 運動選手 demo：three.js 的國際賽場館裡，rigged GLB 用自己的骨架做 60 秒的地板動作。
 // 開啟：athlete.html?avatar=gemini|chatgpt      錄影：頁面上的按鈕，或 window.__sync(a, b)（一格一格算，送到 server.py 存成 JPEG）
 import * as THREE from 'three';
+import { lightUp } from './lit.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -382,7 +383,7 @@ document.getElementById('rec').onclick = () => record(0);
 
 new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   avatar = gltf.scene; scene.add(avatar);
-  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material = leotard(o.material); } if (o.isBone) BONES[o.name] = o; });
+  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material = leotard(o.material); } if (o.isBone) BONES[o.name] = o; }); lightUp(avatar, { gain: 1.25, rim: .7, left: 0x9fc0ff });
   avatar.updateMatrixWorld(true);
   for (const [n, b] of Object.entries(BONES)) { REST[n] = b.quaternion.clone(); WORLD[n] = b.getWorldQuaternion(new THREE.Quaternion()); WORLD_INV[n] = WORLD[n].clone().invert(); }
   BONES.Hips.getWorldPosition(HIPS0);

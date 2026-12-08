@@ -1,6 +1,7 @@
 // 瑜伽教練 demo：一間 3D 建的健身房（gym3d.js）裡，rigged GLB 用自己的骨架做 60 秒的動作，人站在原地。
 // 開啟：yoga_gym.html?avatar=gemini|chatgpt      錄影：頁面上的按鈕，或 window.__sync(a, b)（一格一格算，送到 server.py 存成 JPEG）
 import * as THREE from 'three';
+import { lightUp } from './lit.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { occludeScreen } from './scan.js';
 import { buildGym } from './gym3d.js';
@@ -12,7 +13,7 @@ const statusEl = document.getElementById('status');
 const num = (k, d) => (params.get(k) === null ? d : parseFloat(params.get(k)));
 const EXPOSURE = num('exposure', 0.95), TINT = num('tint', 1), PLACE = [0, 0], DIST = num('dist', 4.0), SWAY = num('sway', 0.5), FACE = 0;   // 調場景用的參數
 
-// ---------------------------------------------------------------- 場景：3D 建的健身房（gym3d.js）；人物用不受光的 GLB
+// ---------------------------------------------------------------- 場景：3D 建的健身房（gym3d.js）；人物由 lit.js 打光
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1); renderer.setSize(W, H, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = EXPOSURE;
@@ -207,10 +208,10 @@ document.getElementById('play').onclick = play;
 document.getElementById('rec').onclick = () => record(0);
 
 world.position.set(PLACE[0], 0, PLACE[1]); world.rotation.y = THREE.MathUtils.degToRad(FACE);
-  // 人物用不受光的 GLB：它的光影是照片裡的。受光的那一個在場景的光底下，眼睛那一帶會出現一條暗帶（頭部的法線）
+  // 人物用不受光的 GLB，lit.js 換成吃場景的光（頭的法線抹平過，臉上不會有暗帶）
   new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
     avatar = gltf.scene; world.add(avatar);
-    avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material.toneMapped = false; o.material.color.setScalar(TINT); } if (o.isBone) BONES[o.name] = o; });
+    avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material.toneMapped = false; o.material.color.setScalar(TINT); } if (o.isBone) BONES[o.name] = o; }); lightUp(avatar, { gain: 1.5, rim: .5 });
     world.updateMatrixWorld(true);
     const base = world.getWorldQuaternion(new THREE.Quaternion()).invert();          // 姿勢是用人自己的軸寫的：把整組在房間裡的轉向拿掉
     for (const [n, b] of Object.entries(BONES)) { REST[n] = b.quaternion.clone(); WORLD[n] = base.clone().multiply(b.getWorldQuaternion(new THREE.Quaternion())); WORLD_INV[n] = WORLD[n].clone().invert(); }
