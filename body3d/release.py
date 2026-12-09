@@ -15,6 +15,7 @@ DEST/Release <N>/ gets (the person, 2026-12-02: "Release 內的file name 要有r
     <agent>_<avatar>_release_<N>_yoga_coach_demo.mp4 the yoga coach demo, 60 s, with sound (demo/)
     <agent>_<avatar>_release_<N>_athlete_demo.mp4    the athlete demo, 60 s, with sound (demo/)
     <agent>_<avatar>_release_<N>_fighter_demo.mp4    the fighting demo, 30 s, with sound (demo/)
+    <agent>_<avatar>_release_<N>_wrestle_demo.mp4    the women's wrestling demo, 30 s, with sound (demo/)
     <agent>_<avatar>_release_<N>_ice_demo.mp4        the ice magic demo, 60 s, with sound (demo/)
     <agent>_<avatar>_release_<N>_archer_demo.mp4     the elf archer demo, 60 s, with sound (demo/)
     <agent>_<avatar>_release_<N>_house_demo.mp4      the house tour demo, 60 s, with sound (demo/)
@@ -65,7 +66,8 @@ def demo_list():
             ('ice', 'ice.html', 'ice', '冰雪魔法 demo', 23, '極光下的雪山：雪花、冰宮、冰的禮服'),
             ('archer', 'archer.html', 'archer', '精靈弓手 demo', 23, '月光下的森林：連箭、扇射、大招'),
             ('house', 'house.html', 'house', '看房 demo', 23, '走進一棟現代平房，用中文一間一間介紹'),
-            ('beach', 'beach.html', 'beach', '沙灘排球 demo', 23, '海邊：換上比基尼，和自己的分身打沙灘排球'))
+            ('beach', 'beach.html', 'beach', '沙灘排球 demo', 23, '海邊：換上比基尼，和自己的分身打沙灘排球'),
+            ('wrestle', 'wrestle.html', 'wrestle', '女子摔角 demo', 23, '坐滿人的場館、四角的擂台，和另一個 avatar 打冠軍賽'))
 FRAMES, FPS = 1800, 60        # every video: 30 seconds, 60 frames a second, 1080 lines (the person, 2026-12-08: 「改成30 sec 可以放到YouTube」); demo/cuts.json says which
 CHROME = ('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
           'google-chrome', 'chromium', 'chromium-browser')
@@ -242,9 +244,9 @@ def readme(pre, who, release, out, res, files, missing, below, notes=None, tag=N
              '## 檔案', '']
     what = {'rigged.glb': '帶骨架，無光照材質（照片已含光影，建議用這個）', 'rigged_lit.glb': '帶骨架，一般 PBR 材質', 'preview.jpg': '成品四個方向',
             'arms_down.jpg': '手放下來，六個方向（第 4 關）', 'poses.jpg': '九個瑜伽姿勢（第 4 關）', 'yoga_coach_demo.mp4': '瑜伽教練 demo，60 秒，有聲音',
-            'athlete_demo.mp4': '運動選手 demo，60 秒，有聲音', 'fighter_demo.mp4': '格鬥 demo，30 秒，有聲音', 'ice_demo.mp4': '冰雪魔法 demo，60 秒，有聲音', 'archer_demo.mp4': '精靈弓手 demo，60 秒，有聲音', 'house_demo.mp4': '看房 demo，60 秒，有聲音', 'beach_demo.mp4': '沙灘排球 demo，60 秒，有聲音', 'QUALITY.md': '品質分數', 'README.md': '這一頁',
+            'athlete_demo.mp4': '運動選手 demo，60 秒，有聲音', 'fighter_demo.mp4': '格鬥 demo，30 秒，有聲音', 'wrestle_demo.mp4': '女子摔角 demo，30 秒，有聲音', 'ice_demo.mp4': '冰雪魔法 demo，60 秒，有聲音', 'archer_demo.mp4': '精靈弓手 demo，60 秒，有聲音', 'house_demo.mp4': '看房 demo，60 秒，有聲音', 'beach_demo.mp4': '沙灘排球 demo，60 秒，有聲音', 'QUALITY.md': '品質分數', 'README.md': '這一頁',
             'REVIEW.md': 'Claude 的評價：好的地方、毛病是誰的、接下來怎麼做',
-            'report.jpg': '報告，先看這一張：分數，和臉的每一個點標在照片和成品上（五個角度）',
+            'report.jpg': '報告，先看這一張：分數，和驗收的每一張圖（臉的點、輪廓、五官、全身、姿勢）',
             'head_data.jpg': '頭的數據，一頁的圖：臉過幾項、頭的輪廓差幾 mm、每一個點、照片的角度', 'head_points.jpg': '臉的每一個點標在照片和成品上，跑掉幾 mm',
             'head_face_outline.jpg': '臉的輪廓，綠是照片、紅是成品', 'head_outline.jpg': '整顆頭的輪廓（含頭髮），綠是照片、紅是成品',
             'body_compare.jpg': '全身 8 個角度，一列一個角度，左邊是照片、右邊是成品', 'head_compare.jpg': '頭 8 個角度，一列一個角度，左邊是照片、右邊是成品'}
