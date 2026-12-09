@@ -2,7 +2,7 @@
 // 泳裝只畫在這一頁的材質裡，GLB 沒有改。球照重力飛，每次擊球都打在手上。開啟：beach.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 import * as THREE from 'three';
 import { lightUp } from './lit.js';
-import { clip, PX } from './cut.js';
+import { clip, closeUp, PX } from './cut.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -146,7 +146,7 @@ const SHOTS = [[0, (s) => ({ pos: [-7.5 + .75 * s, 3.4 - .25 * s, 10.5 - .5 * s]
   [20.2, (s) => ({ pos: [8.0, 1.9, 1.6], look: [0, 1.75, 0], fov: 44 })], [23.0, wide], [24.6, (s) => ({ pos: [-4.0 + .3 * s, 1.1, 3.9], look: [A.x * .7 - .6, 1.5, 0], fov: 44 })], [25.9, () => ({ pos: [1.7, .95, 2.8], look: [-.9, 1.85, 0], fov: 46 })], [26.55, (s) => ({ pos: [2.2, .8, 4.2], look: [3.9, .85 + .5 * s, .4], fov: 44 })], [27.7, wide], [31.2, (s) => ({ pos: [-3.6 + .5 * s, 1.2, 3.7], look: [-1.4, 1.6, 0], fov: 44 })], [32.6, (s) => ({ pos: [2.6, 1.5, 4.2], look: [.4, 1.5, -.2], fov: 46 })], [34.3, (s) => at(A, .4, 1.3, 2.7 - .08 * s, 1.3, 36)],
   [36.4, (s) => at(A, 1.6, 1.3, 1.9 - .1 * s, 1.2, 42)], [37.6, () => ({ pos: [-8.0, 1.9, 1.5], look: [0, 1.75, 0], fov: 44 })], [39.3, wide], [42.65, (s) => ({ pos: [-2.4, .75, 4.1], look: [-4.2, .9 + .3 * s, .5], fov: 46 })], [44.0, (s) => ({ pos: [-3.5 + .5 * s, 1.1, 3.8], look: [-1.8, 1.6, 0], fov: 46 })], [45.35, (s) => { const a = -1.0 + .30 * s; return { pos: [-1.0 + 2.9 * Math.sin(a), .9 + .12 * s, 2.9 * Math.cos(a)], look: [-.95, 1.72, 0], fov: 46 }; }], [48.35, (s) => ({ pos: [7.4, .5, 2.6], look: [2.5, 1.0, .3], fov: 50 })], [49.4, (s) => at(A, .4, 1.25, 3.2 - .12 * s, 1.25, 40)],
   [END + 2.1, (s) => ({ pos: [-2.5 + .05 * s, 1.4, 8.6 - .06 * s], look: [-2.2, 1.15, 5.2], fov: 40 })], [56.4, (s) => ({ pos: [-2.2, 1.5 + .12 * s, 9.0 + .5 * s], look: [-2.2, 1.35 + .1 * s, 5.2], fov: 42 })]];
-function cameraAt(t) { let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++; const c = SHOTS[i][1](t - SHOTS[i][0]); camera.position.set(...c.pos); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(...c.look); camera.updateMatrixWorld(true); }
+function cameraAt(t) { if (closeUp(camera, { A: A.g, B: B.g })) return; let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++; const c = SHOTS[i][1](t - SHOTS[i][0]); camera.position.set(...c.pos); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(...c.look); camera.updateMatrixWorld(true); }
 
 // ---------------------------------------------------------------- 字：比分、得分、慢動作
 const POINTS = RALLY.map((R) => R.at(-1)[0] + (R.at(-1)[0] > 46 ? (SL[1] - SL[0]) * (1 - SL[2]) : 0)), CALL = ['漂亮的扣球！', '輕輕一吊，得分！', '比賽結束！'];

@@ -162,10 +162,10 @@ def fit_size(path, limit=VIDEO_MAX, seconds=FRAMES / FPS, hevc=False):
     return True
 
 
-def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=1800, rival=None):
+def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=1800, rival=None, only=None, query=''):
     """render one demo with this GLB in a headless Chrome and put its sound on it; returns dest. rival: the GLB she fights
-    in the fighting demo (none: herself in the other suit)"""
-    browser = chrome(); fps, need_n, seconds = FPS, FRAMES, FRAMES // FPS
+    in the fighting demo (none: herself in the other suit); only: just these frames, as pictures in the folder dest"""
+    browser = chrome(); fps, need_n, seconds = FPS, len(set(only)) if only else FRAMES, FRAMES // FPS
     for need, have in (('Chrome（無頭瀏覽器）', browser), ('ffmpeg', shutil.which('ffmpeg')), ('say（macOS 的語音）', shutil.which('say'))):
         if not have:
             raise RuntimeError(f'這台機器沒有 {need}')
@@ -182,7 +182,7 @@ def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=1800
             time.sleep(1.0)
             view = subprocess.Popen([browser, '--headless=new', '--no-first-run', '--no-default-browser-check', '--mute-audio', '--hide-scrollbars',
                                      '--enable-unsafe-swiftshader', '--window-size=1400,900', f'--user-data-dir={os.path.join(work, "profile")}',
-                                     f'http://localhost:{port}/{page}?avatar={agent}&record=1&run={run}'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                     f'http://localhost:{port}/{page}?avatar={agent}&' + ('frames=' + ','.join(map(str, only)) if only else 'record=1') + f'&run={run}{query}'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             t0 = time.time(); seen_ = -1
             while not os.path.exists(os.path.join(frames, 'done')):
                 if time.time() - t0 > timeout:
@@ -204,6 +204,9 @@ def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=1800
         got = len(glob.glob(os.path.join(frames, '*.jpg')))
         if got != need_n:
             raise RuntimeError(f'{name}: 收到 {got} 格，應該是 {need_n} 格')
+        if only:
+            for f in glob.glob(os.path.join(frames, '*.jpg')): shutil.copy(f, dest)
+            return dest
         wav = os.path.join(work, f'{sound}.wav')
         subprocess.run([sys.executable, os.path.join(site, 'make_audio.py'), sound, wav], check=True, stdout=subprocess.DEVNULL)
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(fps), '-i', os.path.join(frames, '%05d.jpg'), '-i', wav, '-c:v', 'libx264',
