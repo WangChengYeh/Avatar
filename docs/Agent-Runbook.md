@@ -121,6 +121,21 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 /goal 照 Avatar/docs/Agent-Runbook.md 做 AVATAR：反覆跑 python Avatar/body3d/next_step.py --workspace avatar-run/AGENT/AVATAR，照它印的做，做完再跑一次。只有它印 DONE 才算完成。印 WAITING、REVIEW、STOP 時照它印的 --wait 10 繼續等，不要停下來問人。
 ```
 
+### 一個 avatar 一個環境
+
+人（2026-12-09）：「環境不能互相干擾，包含source code version」。同一個執行者的第二個 avatar 起，各有自己的 base dir、程式分支、工作區和對話：
+
+```text
+~/Documents/ChatGPT/            avatar_001：程式跟 main
+~/Documents/ChatGPT-avatar_002/ avatar_002：
+├── Avatar/                     程式停在分支 avatar/chatgpt/avatar_002，Claude 沒有更新那個分支就不會變
+└── avatar-run/chatgpt/avatar_002/
+```
+
+- `next_step` 在分支 `avatar/<執行者>/<avatar>` 上只跟那個分支更新，不跟 main；拿去做別的 avatar 會拒絕。
+- `orders.json` 有 `"own_code": true` 的 avatar，用 main 的程式做也會拒絕。
+- 它的 `orders.json` 以它自己的分支為準。main 的修正要給它，由 Claude 合併到它的分支。
+
 全新的 agent 在下這一句之前先做三件事：在 base dir 裡 clone 程式並照 README 裝好環境；讀這一份 runbook；用 Google Drive 連結器讀 `avatar/AGENT/AVATAR/message/` 裡編號最大的 `NNNN_claude…`（有的話）。
 
 用的工具沒有 `/goal`、每回覆一次就結束一輪時：把同一句話貼給它，後面加「在同一個回覆裡一直做下去；因為長度或工具限制必須中斷時，最後一行寫『未完成：下一步是 <next_step.md 的狀態>』，我回『繼續』就從 next_step 接著做，不要重新規劃、不要問問題」。

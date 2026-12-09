@@ -199,17 +199,40 @@ def gh(*args):
         return None
 
 
-def behind_main():
-    """(commits the local checkout is behind origin/main, the new commits' subjects) after a git fetch;
-    (None, error) when GitHub cannot be reached — next_step then goes on with what it has"""
+LINE = 'avatar/'
+
+
+def line():
+    """the branch this checkout takes its program from. One avatar may have a checkout and a version of its own (branch
+    avatar/<agent>/<avatar>), so a change made for another never reaches it (the person, 2026-12-09: 「環境不能互相干擾，包含source code
+    version」); every other checkout follows main"""
     try:
-        f = subprocess.run(['git', '-C', REPO, 'fetch', '--quiet', 'origin', 'main'], capture_output=True, text=True,
+        b = subprocess.run(['git', '-C', REPO, 'symbolic-ref', '--short', '-q', 'HEAD'], capture_output=True, text=True, timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        b = ''
+    return b if b.startswith(LINE) else 'main'
+
+
+def wrong_place(agent, avatar, on):
+    """why this checkout must not touch this avatar, or None"""
+    if on != 'main' and on != f'{LINE}{agent}/{avatar}':
+        return f'這一份程式是 {on[len(LINE):]} 專用的，不能拿來做 {agent}/{avatar}'
+    own = load(os.path.join(AVATARS, agent, avatar, 'orders.json'), {}) or {}
+    return f'{agent}/{avatar} 有自己的程式（分支 {LINE}{agent}/{avatar}），不能用 main 的程式做' if on == 'main' and own.get('own_code') else None
+
+
+def behind_main():
+    """(commits the local checkout is behind its branch on GitHub (line), the new commits' subjects) after a git fetch;
+    (None, error) when GitHub cannot be reached — next_step then goes on with what it has"""
+    on = line()
+    try:
+        f = subprocess.run(['git', '-C', REPO, 'fetch', '--quiet', 'origin', f'+refs/heads/{on}:refs/remotes/origin/{on}'], capture_output=True, text=True,
                            timeout=120)
         if f.returncode != 0:
             return None, (f.stderr or 'git fetch 失敗').strip().splitlines()[-1]
-        n = subprocess.run(['git', '-C', REPO, 'rev-list', '--count', 'HEAD..origin/main'], capture_output=True,
+        n = subprocess.run(['git', '-C', REPO, 'rev-list', '--count', f'HEAD..origin/{on}'], capture_output=True,
                            text=True).stdout.strip()
-        log = subprocess.run(['git', '-C', REPO, 'log', '--format=%h %s', 'HEAD..origin/main', '-n', '8'],
+        log = subprocess.run(['git', '-C', REPO, 'log', '--format=%h %s', f'HEAD..origin/{on}', '-n', '8'],
                              capture_output=True, text=True).stdout.strip().splitlines()
         return int(n or 0), log
     except (OSError, ValueError, subprocess.SubprocessError) as error:
@@ -295,6 +318,7 @@ def orders():
         photos: the dependency records of the photos are re-linked to the model and the guides of now, and nothing is
         drawn again for that change (guides.stale_photos; the person, 2026-12-07: 「微整型的時候，不重畫照片，只修正照片的依賴」)
     "hair_set": "<any word>": once per word, the order's model.hair_fit replaces the hair tuned to the photos (decision 51)
+    "own_code": true: this avatar is made only with its own branch (line)
     "hold": "<why>": the avatar waits (WAITING, asking again every few minutes) until Claude takes this away
     "through": "<any word>": once per word, a run that stopped at a gate is run again with --force to the end, into
     <version>/output_through, and its four gates are sent to Claude (the whole picture); then the work goes on"""
@@ -1476,8 +1500,8 @@ def decide(ws, avatar, agent, name, state):
             # makes the results (run_all.code_hash). Every merge used to force a rerun in a new version, docs and
             # next_step-only changes included (Gemini v014 -> v015, ChatGPT v061 -> v062: the same photos, the same
             # numbers).
-            steps = [f'cd {shlex.quote(REPO)} && git pull origin main   # {n_behind} 個新的 commit：' + '；'.join(info[:3]), me]
-            return dict(state='UPDATE', why=f'GitHub 上的 main 比本機新 {n_behind} 個 commit（Claude 合併了新的 SOP／程式）：'
+            steps = [f'cd {shlex.quote(REPO)} && git pull origin {line()}   # {n_behind} 個新的 commit：' + '；'.join(info[:3]), me]
+            return dict(state='UPDATE', why=f'GitHub 上的 {line()} 比本機新 {n_behind} 個 commit（Claude 合併了新的 SOP／程式）：'
                                             '先 pull，再跑一次 next_step；重建或檢查的程式有變才需要重跑',
                         steps=steps)
     # the environment the program is written for (2.47.0; the person, 2026-12-02: "Python 使用uv and Python 3.14"). A pull
@@ -1676,7 +1700,7 @@ def decide(ws, avatar, agent, name, state):
         if st in ('CLOSED', 'MERGED'):
             state['waiting'] = None
             return dict(state='RUN', why=f'{kind} #{num} 已解決（{st}）：拿新的 SOP／程式從頭重跑', steps=[
-                f'cd {shlex.quote(REPO)} && git pull origin main'] + next_version_steps(ws, cn + 1, photos, name, reuse=out) + [me])
+                f'cd {shlex.quote(REPO)} && git pull origin {line()}'] + next_version_steps(ws, cn + 1, photos, name, reuse=out) + [me])
         if kind == 'message':
             # the user, 2026-11-30: then the SOP can look at the Drive every minute. The program cannot reach the Drive
             # (the executor's connector can), so one minute of waiting on GitHub, then the executor looks, and again
@@ -2334,12 +2358,15 @@ def main(argv=None):
     ap.add_argument('--wait', type=float, nargs='?', const=0, default=None, metavar='分鐘',
                     help='WAITING（等 Claude）時不馬上結束：每分鐘檢查一次，最多等這麼久就回來；不給數字就自己學沙盒的時限')
     a = ap.parse_args(argv)
-    ws = os.path.abspath(a.workspace); os.makedirs(ws, exist_ok=True)
+    ws = os.path.abspath(a.workspace)
     a.avatar = a.avatar or os.path.basename(ws)
     a.agent = a.agent or {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(os.path.basename(os.path.dirname(ws)).lower(),
                                                                        os.path.basename(os.path.dirname(ws)))
+    why_not = wrong_place(a.agent.lower(), a.avatar, line())
+    if why_not:
+        print(why_not + '。換到那個 avatar 自己的資料夾再跑（docs/Agent-Runbook.md「一個 avatar 一個環境」）。'); return 2
     a.name = a.name or a.avatar
-    sp = os.path.join(ws, 'avatar_state.json')
+    os.makedirs(ws, exist_ok=True); sp = os.path.join(ws, 'avatar_state.json')
     state = load(sp, {}) or {}
     if a.waiting_issue or a.waiting_pr or a.waiting_message:
         state['waiting'] = dict(kind='pr' if a.waiting_pr else 'message', number=a.waiting_pr or 0,     # --waiting-issue: a message now
