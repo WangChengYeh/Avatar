@@ -1,6 +1,6 @@
 ---
 layout: paper
-number: 10
+number: 1
 revised: true
 title: 為什麼是這 33 張
 subtitle: 每一塊表面都要有一張夠正的照片；沒拍到的那一面，算不出來
@@ -51,7 +51,7 @@ charts:
 1. 一張正面、一張背面、一張側面，能不能生出 33 張？
 2. 能不能把正面照做空間上的對應，直接變成 45°？
 
-動機很合理。33 張裡出問題的，幾乎都是 AI 要「推測」的角度：斜角照的手臂（[第 2 篇]({{ '/papers/02-visual-hull.html' | relative_url }})）、側面的頭部放大圖（[第 4 篇]({{ '/papers/04-head-mirror.html' | relative_url }})）。如果這些角度可以用算的，就不必一輪一輪重畫。
+動機很合理。33 張裡出問題的，幾乎都是 AI 要「推測」的角度：斜角照的手臂（[第 5 篇]({{ '/papers/02-visual-hull.html' | relative_url }})）、側面的頭部放大圖（[第 6 篇]({{ '/papers/04-head-mirror.html' | relative_url }})）。如果這些角度可以用算的，就不必一輪一輪重畫。
 
 實際試一次就知道為什麼不行。
 
@@ -88,7 +88,7 @@ charts:
 
 不用算的。33 張仍然由 AI 各自畫出來，再由四道關卡檢查。那三張有把握的照片，交給 AI 當**參考圖**：臉、膚色、布料照著它畫。
 
-形狀和位置照人物的模型，每一張再附一兩張已經畫好的照片當長相的參考（[第 11 篇]({{ '/papers/11-guides-first.html' | relative_url }})）。
+形狀和位置照人物的模型，每一張再附一兩張已經畫好的照片當長相的參考（[第 2 篇]({{ '/papers/11-guides-first.html' | relative_url }})）。
 
 ### 結果
 
@@ -118,7 +118,7 @@ charts:
 | 正上方 | 1 | 頭頂、肩膀與手臂的正上方（只有這一張正對著它們） |
 | 頭部放大圖一圈 | 8 | 臉的細節：全身照裡的頭太小 |
 
-手臂的上方只有正上方那一張看得清楚；那一張畫得太淡，整條手臂的顏色就偏掉（[第 6 篇]({{ '/papers/06-texture-bake.html' | relative_url }})）。
+手臂的上方只有正上方那一張看得清楚；那一張畫得太淡，整條手臂的顏色就偏掉（[第 9 篇]({{ '/papers/06-texture-bake.html' | relative_url }})）。
 
 ## 這一篇教的事
 
@@ -145,5 +145,5 @@ python body3d/run_all.py ./photos ./output --name body
 ## 參考
 
 - [流程與驗收]({{ site.repo }}/blob/main/docs/Workflow-and-Validation.md)：「輸入照片」與「生圖規格」。
-- [第 1 篇]({{ '/papers/01-consistency.html' | relative_url }})（檢查都是比對各自畫的照片）、[第 11 篇]({{ '/papers/11-guides-first.html' | relative_url }})（先給輪廓再畫）。
+- [第 4 篇]({{ '/papers/01-consistency.html' | relative_url }})（檢查都是比對各自畫的照片）、[第 2 篇]({{ '/papers/11-guides-first.html' | relative_url }})（先給輪廓再畫）。
 - Issue [#65]({{ site.repo }}/issues/65)。

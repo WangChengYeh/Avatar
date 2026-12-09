@@ -1,10 +1,10 @@
 ---
 layout: paper
-number: 9
+number: 14
 revised: true
 title: 三個 AI 的迴圈：什麼時候等、什麼時候停
 subtitle: 執行的 AI 不會問人，所以「下一步」要由程式算出來。三顆雷：說了等就沒人回來看、修圖單一次列出所有沒過的照片、整個系統沒有出口
-summary: 執行的 AI 不會停下來問人，所以每一步之後「接下來做什麼」由程式算出來。本篇講這個程式和三顆和「等」有關的雷。交給生圖工具的東西另寫在第 15 篇。
+summary: 執行的 AI 不會停下來問人，所以每一步之後「接下來做什麼」由程式算出來。本篇講這個程式和三顆和「等」有關的雷。交給生圖工具的東西另寫在第 3 篇。
 date_text: 2026-12-07
 version: body3d 2.66.117 · guides 1.14.1（next_step.py、run_all.py、ai_request.py）
 state: mitigated
@@ -59,7 +59,7 @@ charts:
 
 | 答案 | 意思 | 執行的 AI 做什麼 |
 | --- | --- | --- |
-| 分段畫（DRAW） | 照片還沒畫完：33 張分段畫（現在是七段），每一段照程式算好的輪廓圖畫（[第 11 篇]({{ '/papers/11-guides-first.html' | relative_url }})） | 畫這一段指定的那幾張，再問一次 |
+| 分段畫（DRAW） | 照片還沒畫完：33 張分段畫（現在是七段），每一段照程式算好的輪廓圖畫（[第 2 篇]({{ '/papers/11-guides-first.html' | relative_url }})） | 畫這一段指定的那幾張，再問一次 |
 | 重跑（RUN） | 有照片，但結果不是現在這一版程式算的 | 同一組照片再跑一次 |
 | 重畫（RETOUCH） | 診斷指出是哪幾張照片的問題 | 照修圖單重畫那幾張，再跑 |
 | 改程式（CODE） | 診斷指出是程式的問題 | 照單修改，交給維護的 AI 審 |
@@ -122,7 +122,7 @@ charts:
 
 ### 遇到的問題
 
-照片不是各自獨立的。背面照正面畫，側面照正面與背面，斜角照前面四張，放大圖、俯視、俯角仰角再照水平這八張（[第 11 篇]({{ '/papers/11-guides-first.html' | relative_url }})的「一生二、二生四、四生八」）。
+照片不是各自獨立的。背面照正面畫，側面照正面與背面，斜角照前面四張，放大圖、俯視、俯角仰角再照水平這八張（[第 2 篇]({{ '/papers/11-guides-first.html' | relative_url }})的「一生二、二生四、四生八」）。
 
 所以上游的照片不對時，下游的每一張都是照一張錯的圖畫的。把它們一起修，有兩種下場：
 
@@ -179,7 +179,7 @@ ChatGPT 的人物就是第二種：俯角仰角照片裡的腳修了二十輪，
 
 每一個會繞圈的地方各有各的上限：
 
-- 同一張照片連續 3 次沒照著線，先放行。（2026-12-01 改了：不再放行，第 4 次起沒過的那一項每次放寬 1.2 倍，量過才往下；見[第 12 篇](12-every-check.html)。）
+- 同一張照片連續 3 次沒照著線，先放行。（2026-12-01 改了：不再放行，第 4 次起沒過的那一項每次放寬 1.2 倍，量過才往下；見[第 13 篇](13-every-check.html)。）
 - 同一個項目連續 2 輪沒進步，或連續 5 輪都在，交給 Claude。
 - 重建 30 分鐘沒動靜，判定中斷，重跑。
 
@@ -242,7 +242,7 @@ go 只有兩個來源：Claude 寫進指令檔（`orders.json`），或人在對
 - **真正的時限還沒有量到。** 等待的機制只在自己的電腦上測過；在執行的 AI 的環境裡第一次用到時，才會知道它學到的時限是多少、有沒有被砍。
 - **程式只能在一個指令裡等。** 執行的 AI 整個回合被平台結束之後，仍然要人或排程去對它說「繼續」。等的時候也持續消耗它的用量。
 - **進步只看項數。** 一項從「差很多」變成「差一點」，項數沒變，不算進步，可能太早求救。
-- **求救之後修的方向不一定對。** ChatGPT 在外殼覆蓋那一項來回了二十輪，每一輪規則都照走，修的卻不是成品差的地方（[第 2 篇]({{ '/papers/02-visual-hull.html' | relative_url }})前面）。迴圈會轉，不代表轉的方向對。
+- **求救之後修的方向不一定對。** ChatGPT 在外殼覆蓋那一項來回了二十輪，每一輪規則都照走，修的卻不是成品差的地方（[第 5 篇]({{ '/papers/02-visual-hull.html' | relative_url }})前面）。迴圈會轉，不代表轉的方向對。
 
 ## 重現
 
@@ -256,6 +256,6 @@ python -m pytest -q tests/test_next_step.py tests/test_escalate.py
 
 - [專案迴圈]({{ site.repo }}/blob/main/docs/Project-Loop.md)：三個角色怎麼操作、什麼時候求救。
 - [執行者手冊]({{ site.repo }}/blob/main/docs/Agent-Runbook.md)、[SOP]({{ site.repo }}/blob/main/docs/SOP.md)。
-- [第 7 篇]({{ '/papers/07-acceptance.html' | relative_url }})（通過不等於好）、[第 11 篇]({{ '/papers/11-guides-first.html' | relative_url }})（畫完再量的迴圈）。
+- [第 12 篇]({{ '/papers/07-acceptance.html' | relative_url }})（通過不等於好）、[第 2 篇]({{ '/papers/11-guides-first.html' | relative_url }})（畫完再量的迴圈）。
 - [版本與量測紀錄]({{ site.repo }}/blob/main/CHANGELOG.md)：body3d 2.21.0（進步）、2.24.0（等待）、2.24.1、2.26.0（指紋、冒號、整圈重畫）。
 - Issue [#65]({{ site.repo }}/issues/65)、[#79]({{ site.repo }}/issues/79)、[#84]({{ site.repo }}/issues/84)；PR [#95]({{ site.repo }}/pull/95)、[#99]({{ site.repo }}/pull/99)、[#102]({{ site.repo }}/pull/102)。

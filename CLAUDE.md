@@ -187,7 +187,7 @@
 
 ## 5. 照片和模型現在的做法
 
-道理和圖在[技術報告第 11 篇](https://wangchengyeh.github.io/Avatar/papers/11-guides-first.html)，流程在 [docs/Workflow-and-Validation.md](docs/Workflow-and-Validation.md)「分段畫」。
+道理和圖在[技術報告第 2 篇](https://wangchengyeh.github.io/Avatar/papers/11-guides-first.html)，流程在 [docs/Workflow-and-Validation.md](docs/Workflow-and-Validation.md)「分段畫」。
 
 **模型有身體、頭髮、衣服**（2026-12-03）：
 - 人物的 `model` 有 `cup`、`kg`、`cm`，還有 `hair`、`top`、`bottom`（素材的名字，`body3d/model_wear.py`、`body3d/data/wear/`）和 `colours`。每個人物三樣都要有。
