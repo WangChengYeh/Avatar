@@ -4,6 +4,10 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## release 的報告用關鍵點對照圖（2026-12-09，結果不變）
+
+- 人：「用這種圖出release report」。`head_data.py` 多一張 `report.jpg`，每份 release 都有。
+
 ## 一個 avatar 一個環境（2026-12-09，結果不變）
 
 - 人：「GitHub tag & branch avatar_001, 繼續專門給001 用, main 要給_002 開發」。`next_step` 自己叫 001 換到分支 `avatar_001`；002 跟 `main`；資料夾用錯就拒絕。

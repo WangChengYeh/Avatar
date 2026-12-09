@@ -1,5 +1,7 @@
 """the head's figures of a release as pictures (the person, 2026-12-09: 「以後的release 就是要用圖示的呈現頭的數據」):
 
+  report.jpg              the release's report (the person, 2026-12-09: 「用這種圖出release report」): the score and the tally, then every key
+                          point of the face on the photo and on the result, one direction under the other
   head_data.jpg           one page for a phone: how many points pass, the outline (hair included) in eight directions, every point of the
                           face in five, and where each close-up's camera stood
   head_points.jpg         every key point of the face, photo and result (face_sheet)
@@ -12,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(
 import numpy as np
 import acceptance, client_report as cr
 
-FILES = ('head_data.jpg', 'head_points.jpg', 'head_face_outline.jpg', 'head_outline.jpg')
+FILES = ('report.jpg', 'head_data.jpg', 'head_points.jpg', 'head_face_outline.jpg', 'head_outline.jpg')
 NAMES = {0: '正面 0°', 45: '左前 45°', 90: '左側面 90°', 135: '左後 135°', 180: '背面 180°', 225: '右後 225°', 270: '右側面 270°', 315: '右前 315°'}
 W, K = 1080, 2                                           # px wide; drawn K times as large, then made smaller
 PAPER, INK, SOFT, LINE, BLUE = '#fcfcfb', '#0b0b0b', '#52514e', '#e1e0d9', '#2a78d6'
@@ -93,12 +95,29 @@ def page(face, outline, title, out):
     P.save(out)
 
 
-def make(run, photos, folder, prefix='', title='頭的數據'):
-    """draw the four into folder; their names (FILES)"""
+def report(face, outline, points, title, facts, out):
+    """the report: the title, the facts, the tally, and under them the sheet of key points"""
+    from PIL import Image
+    sheet = Image.open(points).convert('RGB'); sheet = sheet.resize((W, round(sheet.height * W / sheet.width)), Image.LANCZOS)
+    n, unsure = tally(face); bad = [f'{NAMES[a]} {k} {mm:.1f} mm' for a in NAMES if a in face for k, mm in [*face[a]['points'], *face[a]['outline'].items()] if mm is not None and level(mm) == 'FAIL']
+    lines = [*facts, '跑掉的：' + ('沒有' if not bad else '、'.join(bad[:4]) + (f'，還有 {len(bad) - 4} 項' if len(bad) > 4 else ''))]
+    wrap = [x[i:i + 38] for x in lines for i in range(0, len(x), 38)]
+    tall = 290 + 42 * len(wrap); P = Page(tall); P.text(40, 56, title, 40); P.line(40, 100, W - 40, 100)
+    stats = [*((str(n[k]), LEVEL[k][1], LEVEL[k][0]) for k in LEVEL), (str(unsure), '量不準', None), (f'{np.mean([m for m, _ in outline.values()]):.1f} mm', '頭的輪廓平均差', None)]
+    for (big, small, colour), x in zip(stats, (40, 220, 400, 580, 780)):
+        P.text(x, 165, big, 60)
+        if colour: P.dot(x + 10, 228, colour)
+        P.text(x + (30 if colour else 0), 228, small, 28, SOFT)
+    for i, x in enumerate(wrap): P.text(40, 280 + 42 * i, x, 26, SOFT)
+    head = P.im.resize((W, tall), Image.LANCZOS); im = Image.new('RGB', (W, tall + sheet.height), PAPER); im.paste(head, (0, 0)); im.paste(sheet, (0, tall)); im.save(out, quality=92)
+
+
+def make(run, photos, folder, prefix='', title='頭的數據', facts=()):
+    """draw the five into folder; their names (FILES)"""
     import face_sheet, head_sheet
     at = lambda f: os.path.join(folder, prefix + f); os.makedirs(folder, exist_ok=True)
-    face = face_sheet.sheets(run, photos, at(FILES[1]), at(FILES[2])); outline = head_sheet.sheet(os.path.join(run, 'work'), photos, at(FILES[3]))
-    page(face, outline, title, at(FILES[0])); return list(FILES)
+    face = face_sheet.sheets(run, photos, at(FILES[2]), at(FILES[3])); outline = head_sheet.sheet(os.path.join(run, 'work'), photos, at(FILES[4]))
+    page(face, outline, title, at(FILES[1])); report(face, outline, at(FILES[2]), title, facts, at(FILES[0])); return list(FILES)
 
 
 if __name__ == '__main__':
