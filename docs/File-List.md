@@ -68,7 +68,7 @@
 | `body3d/ai_request.py`、`body3d/autofix.py` | 第 1 關沒過時的修圖單（`ai_fix_request/`）；能由程式修的小問題（放大圖平移） |
 | `body3d/photo_size.py` | 生圖工具出不了 1024 × 1024 時改回 1024：一般是把外圍裁掉；指令有 `tool_size` 的（ChatGPT）用 `--scale` 整張縮回。只有這支程式可以動照片的大小 |
 | `body3d/deliver.py`、`body3d/client_report.py` | 把結果包成四個階段的成果（`deliver/`）和給客戶看的頁面（`client/`） |
-| `body3d/camera_benchmark.py` | 量相機估計的誤差（技術報告第 3 篇用） |
+| `body3d/camera_benchmark.py` | 量相機估計的誤差（技術報告第 7 篇用） |
 | `body3d/escalate.py <output> --agent … --avatar …` | 整理求救訊息的內文（給 Claude） |
 | `body3d/data_repo.py publish／fetch／list` | GitHub 資料 repo `WangChengYeh/avatar_data` 的 Release（備用，預設不用：repo 是公開的；只在 `AVATAR_DATA_PUBLISH=1` 時上傳） |
 | `body3d/diagnose.py photos|prebake …` | 單獨看一次診斷樹 |

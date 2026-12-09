@@ -1,6 +1,6 @@
 ---
 layout: paper
-number: 11
+number: 2
 revised: true
 title: 先給底圖再畫：形狀照模型，長相照照片
 subtitle: 與其 33 張畫完再量，不如畫之前就把形狀交給 AI。三顆雷：畫完才量、平均對上胸圍卻差兩個罩杯、側面照比模型厚
@@ -52,7 +52,7 @@ charts:
 | 複核 | 模型配合四張照片調一次，Claude 看過，四張和模型一起鎖住 | | |
 | 1.4 | 四張斜角 | 模型從斜角看 | 相鄰的照片 |
 | 1.5 | 八張頭部放大圖 | 模型的頭，四倍解析度 | 同角度的全身照、正面放大圖 |
-| 微調 | 模型的頭照放大圖再調一次（[第 5 篇]({{ '/papers/05-face-relief.html' | relative_url }})） | | |
+| 微調 | 模型的頭照放大圖再調一次（[第 8 篇]({{ '/papers/05-face-relief.html' | relative_url }})） | | |
 | 1.6 | 正上方 | 模型從上面看 | 正面、背面照 |
 | 1.7 | 俯角、仰角 16 張 | 模型從那台相機看 | 同角度的照片 |
 
@@ -75,7 +75,7 @@ charts:
 | 原因 | 例子 |
 | --- | --- |
 | 文字帶不動幾何 | 「手臂水平、每張同高」寫在文字裡，畫出來仍差 1–2 cm；AI 不知道差在哪 |
-| 檢查說得不夠準 | 卡在外殼覆蓋的那一段，前 10 輪訊息叫它修相機距離，量到的其實是腳（[第 2 篇]({{ '/papers/02-visual-hull.html' | relative_url }})） |
+| 檢查說得不夠準 | 卡在外殼覆蓋的那一段，前 10 輪訊息叫它修相機距離，量到的其實是腳（[第 5 篇]({{ '/papers/02-visual-hull.html' | relative_url }})） |
 | 門檻以下的不一致會留下來 | 正面放大圖的眼睛比其他放大圖低約 7 mm；每一項都只到「提醒」，合起來臉就不對 |
 
 共同點：**不一致是畫出來之後才被發現的**，而且只能用「這項沒過」這種話告訴畫的人。
@@ -240,6 +240,6 @@ python body3d/guides.py ./photos ./guides       # 現在該畫第幾段：寫出
 ## 參考
 
 - [迴圈工程的理論]({{ site.repo }}/blob/main/docs/Loop-Engineering-Theory.md)：推論三（檢查是給 AI 的規格書）、推論四（以原始照片為錨點）。
-- [第 2 篇]({{ '/papers/02-visual-hull.html' | relative_url }})（檢查說不出少在哪裡）；[第 4 篇]({{ '/papers/04-head-mirror.html' | relative_url }})（對面的放大圖互為鏡像）；[第 5 篇]({{ '/papers/05-face-relief.html' | relative_url }})（模型的臉）；[第 9 篇]({{ '/papers/09-agent-loop.html' | relative_url }})（三個 AI 的迴圈）；[第 10 篇]({{ '/papers/10-fewer-photos.html' | relative_url }})（為什麼是這 33 張）。
+- [第 5 篇]({{ '/papers/02-visual-hull.html' | relative_url }})（檢查說不出少在哪裡）；[第 6 篇]({{ '/papers/04-head-mirror.html' | relative_url }})（對面的放大圖互為鏡像）；[第 8 篇]({{ '/papers/05-face-relief.html' | relative_url }})（模型的臉）；[第 14 篇]({{ '/papers/09-agent-loop.html' | relative_url }})（三個 AI 的迴圈）；[第 1 篇]({{ '/papers/10-fewer-photos.html' | relative_url }})（為什麼是這 33 張）。
 - [流程與驗收]({{ site.repo }}/blob/main/docs/Workflow-and-Validation.md)：每一段的底圖和門檻。
 - [版本與量測紀錄]({{ site.repo }}/blob/main/CHANGELOG.md)。
