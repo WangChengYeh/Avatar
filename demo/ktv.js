@@ -2,10 +2,13 @@
 // 開啟：ktv.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 // 換成自己的歌：ktv.html?lrc=assets/ktv/song.lrc&audio=assets/ktv/song.mp3（自己有權利用的檔；assets/ktv/ 不進 GitHub）
 import * as THREE from 'three';
+import { lightUp } from './lit.js';
+import { clip, closeUp, PX } from './cut.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { clean } from './scan.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mu, mouthed, mouthAt, line, songLines, MOUTH } from './mouth.js';
 import { buildStage, townPicture, backPlate } from './ktvstage.js';
@@ -13,11 +16,11 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 
 const W = 1280, H = 720, FPS = 30; let SECONDS = 60;
 const params = new URLSearchParams(location.search), WHO = params.get('avatar') || 'gemini', statusEl = document.getElementById('status');
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(1); renderer.setSize(W, H, false);
-const out = document.createElement('canvas'); out.width = W; out.height = H; document.getElementById('stage').appendChild(out); const ctx = out.getContext('2d');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(1); renderer.setSize(W * PX, H * PX, false);
+const out = document.createElement('canvas'); out.width = W * PX; out.height = H * PX; document.getElementById('stage').appendChild(out); const ctx = out.getContext('2d'); ctx.scale(PX, PX);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, W / H, 0.05, 100); scene.background = new THREE.Color(0x0a0612);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.35, 0.6, 1.0)); composer.addPass(new OutputPass());
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W * PX, H * PX, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(clean()); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W * PX, H * PX), 0.35, 0.6, 1.0)); composer.addPass(new OutputPass());
 const V3 = (...a) => new THREE.Vector3(...a), rad = THREE.MathUtils.degToRad, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }, FONT = '-apple-system, "PingFang TC", sans-serif';
 
@@ -35,7 +38,7 @@ function fromLrc(s) {                                         // 一行一句 [�
 // ---------------------------------------------------------------- 背景：小城的夜（石橋、河、亮著的窗），畫在大螢幕上
 const BW = 1536, BH = 704, bc = document.createElement('canvas'); bc.width = BW; bc.height = BH; const bg = bc.getContext('2d');
 const town = document.createElement('canvas'); town.width = BW; town.height = BH;
-const street = await townPicture(renderer, BW, 470), plate = backPlate(renderer, W, H);
+const street = await townPicture(renderer, BW, 470), plate = backPlate(renderer, W * PX, H * PX);
 (() => {
   const g = town.getContext('2d'), sky = g.createLinearGradient(0, 0, 0, 470); sky.addColorStop(0, '#12123a'); sky.addColorStop(.55, '#3a2560'); sky.addColorStop(1, '#b0566a'); g.fillStyle = sky; g.fillRect(0, 0, BW, 470);
   for (let i = 0; i < 130; i++) { g.fillStyle = `rgba(255,245,220,${.2 + .6 * hash(i)})`; g.fillRect(hash(i * 3) * BW, hash(i * 5) * 260, 2, 2); }
@@ -64,7 +67,7 @@ const PETALS = []; for (let i = 0; i < 90; i++) { const m = new THREE.Mesh(new T
 // 舞台在第 1 層，另外畫成一張背景；人和花瓣在第 0 層。燈兩層都照
 for (const o of [stage, screen3, mirror, bulbs, ...BEAMS]) o.traverse((q) => { if (q.isLight) q.layers.enable(1); else q.layers.set(1); }); mirror.camera?.layers.enable(1);
 // 麥克風
-const mic = new THREE.Group(); { const L_ = new THREE.DirectionalLight(0xfff0e0, 2.2); L_.position.set(2, 4, 4); scene.add(L_, new THREE.AmbientLight(0x8890b0, 1.2));
+const mic = new THREE.Group(); { const L_ = new THREE.DirectionalLight(0xffe8d0, 2.6); L_.position.set(2.2, 4.2, 3.4); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; L_.castShadow = true; L_.shadow.mapSize.set(2048, 2048); Object.assign(L_.shadow.camera, { left: -2.2, right: 2.2, top: 2.4, bottom: -2.4, near: .5, far: 12 }); L_.shadow.bias = -.0005; L_.shadow.normalBias = .012; L_.shadow.radius = 3; L_.target.position.set(0, .9, 0); scene.add(L_, L_.target, new THREE.AmbientLight(0xa890a8, 1.1));
   const body = new THREE.Mesh(new THREE.CylinderGeometry(.0165, .0115, .155, 32), new THREE.MeshStandardMaterial({ color: 0x1a1a20, roughness: .4, metalness: .2 })); body.position.y = -.0775; mic.add(body);
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(.0235, .019, .012, 32), new THREE.MeshStandardMaterial({ color: 0xd9b25c, roughness: .3, metalness: .3 })); mic.add(ring);
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#555a64'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#c8ccd4'; g.lineWidth = 2; for (let i = -128; i < 256; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 128, 128); g.moveTo(i + 128, 0); g.lineTo(i, 128); g.stroke(); }
@@ -130,7 +133,7 @@ const B0 = 60 / 92, SHOTS = [
   [64 * B0 - .2, (u) => orbit(26 - 14 * u, 3.0 - .2 * u, 1.3, V3(0, 1.2, 0), 27)],
   [72 * B0 - .2, (u) => orbit(-20 + 14 * u, 2.0, 1.45, V3(HEAD.x * .6, 1.40, 0), 20)],
   [80 * B0 - .2, (u) => orbit(-12 + 12 * u, 2.5 + 2.6 * ease(clamp(u * 1.25)), 1.45 + .2 * u, V3(0, 1.36 - .16 * u, 0), 27 + 7 * u)]];
-function cameraAt(t) { const T = params.get('lrc') ? t % (88 * B0) : t; let i = 0; while (i < SHOTS.length - 1 && T >= SHOTS[i + 1][0]) i++; const [p, to, fov] = SHOTS[i][1](clamp((T - SHOTS[i][0]) / ((SHOTS[i + 1]?.[0] ?? 60) - SHOTS[i][0]))); camera.position.copy(p); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(to); }
+function cameraAt(t) { if (closeUp(camera, BONES)) return; const T = params.get('lrc') ? t % (88 * B0) : t; let i = 0; while (i < SHOTS.length - 1 && T >= SHOTS[i + 1][0]) i++; const [p, to, fov] = SHOTS[i][1](clamp((T - SHOTS[i][0]) / ((SHOTS[i + 1]?.[0] ?? 60) - SHOTS[i][0]))); camera.position.copy(p); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(to); }
 
 // ---------------------------------------------------------------- 字幕：兩行輪流，唱到的字由左往右變色
 function words(l, x, y, right, t, size) {
@@ -157,18 +160,18 @@ function draw(t) {
   const c = new THREE.Color(); for (let i = 0; i < 90; i++) { const k = .5 + .5 * Math.sin(i * .7 - t * Math.PI / SONG.beat); bulbs.setColorAt(i, c.setRGB(.4 + 1.2 * k, .25 + .75 * k, .1 + .3 * k)); } bulbs.instanceColor.needsUpdate = true;
   PETALS.forEach((m, i) => { const y = 4.2 - (hash(i * 3) * 4.2 + t * (.28 + .2 * hash(i))) % 4.2; m.position.set(-4 + 8 * hash(i * 7 + 1) + .3 * Math.sin(t * .8 + i), y, -3.4 + 2.7 * hash(i * 11 + 2)); m.rotation.set(t * (.6 + hash(i)) + i, t * .7 + i * 2, t * .4 + i); });
   motes.forEach((s, i) => { const y = (hash(i * 3) * 4 + t * (.05 + .07 * hash(i))) % 4; s.position.set(-4 + 8 * hash(i * 7) + .2 * Math.sin(t * .5 + i), y, -3.2 + 2.4 * hash(i * 11)); s.material.opacity = .32 * Math.sin(Math.PI * y / 4); });
-  const near = clamp((30 - camera.fov) / 10); plate(scene, camera, 22 * near); composer.render(); ctx.drawImage(renderer.domElement, 0, 0); overlay(t);
+  const near = clamp((30 - camera.fov) / 10); plate(scene, camera, 22 * near); composer.render(); ctx.drawImage(renderer.domElement, 0, 0, W, H); overlay(t);
 }
 
 // ---------------------------------------------------------------- 播放和錄影（同 athlete.js）
 let clock0 = 0, playing = false, audio = null;
-function loop() { if (!playing) return; const t = audio ? audio.currentTime : ((performance.now() - clock0) / 1000) % SECONDS; draw(t); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
+function loop() { if (!playing) return; const t = audio ? audio.currentTime : ((performance.now() - clock0) / 1000) % CUT.seconds; audio ? draw(t) : CUT.draw(draw, t, ctx); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
 function play() { clock0 = performance.now(); if (audio) { audio.currentTime = 0; audio.play().catch(() => { statusEl.textContent = '按「重播」開始'; }); } if (!playing) { playing = true; loop(); } }
 const bytes = (url) => { const d = atob(url.split(',')[1]), u = new Uint8Array(d.length); for (let k = 0; k < d.length; k++) u[k] = d.charCodeAt(k); return u; };
 const send = (i, run, url) => { const x = new XMLHttpRequest(); x.open('POST', `/frame?i=${i}&run=${encodeURIComponent(run)}`, false); x.send(bytes(url)); };
-window.__sync = (a, b, run = WHO + '_ktv') => { playing = false; for (let i = a; i < b; i++) { draw(i / FPS); send(i, run, out.toDataURL('image/jpeg', 0.93)); } };
+window.__sync = (a, b, run = WHO + '_ktv') => { playing = false; for (let i = a; i < b; i++) { CUT.draw(draw, i / CUT.fps, ctx); send(i, run, out.toDataURL('image/jpeg', 0.93)); } };
 function record(i = 0) {
-  const n = Math.round(SECONDS * FPS); if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
+  const n = Math.round(CUT.seconds * CUT.fps); if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
   window.__sync(i, Math.min(n, i + 60), params.get('run') || undefined); statusEl.textContent = `錄影中 ${Math.min(n, i + 60)} / ${n} 格`; setTimeout(() => record(i + 60), 0);
 }
 document.getElementById('play').onclick = play; document.getElementById('rec').onclick = () => record(0);
@@ -176,9 +179,10 @@ window.__sheet = (ts, cols = +(params.get('cols') || 4)) => { playing = false; c
 const lrc = params.get('lrc');
 if (lrc) { fromLrc(await (await fetch(lrc)).text()); SECONDS = SONG.lines.at(-1).t1 + 4; } else fromJson(await (await fetch('assets/ktv/song.json')).json());
 if (params.get('audio')) { audio = new Audio(params.get('audio')); audio.onloadedmetadata = () => { SECONDS = audio.duration; }; }
+const CUT = await clip('ktv', params.get('lrc') || params.get('audio') ? SECONDS : 0);
 new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   avatar = gltf.scene; scene.add(avatar);
-  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.material = mouthed(o.material); } if (o.isBone) BONES[o.name] = o; }); avatar.updateMatrixWorld(true);
+  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.material = mouthed(o.material); } if (o.isBone) BONES[o.name] = o; }); lightUp(avatar, { glow: .3, gain: 1.2, rim: 1.4, left: 0xff6a3a, right: 0xc85aff }); avatar.updateMatrixWorld(true);
   for (const [n, b] of Object.entries(BONES)) { REST[n] = b.quaternion.clone(); WORLD[n] = b.getWorldQuaternion(new THREE.Quaternion()); WINV[n] = WORLD[n].clone().invert(); RESTP[n] = b.getWorldPosition(V3()); }
   headInv.copy(BONES.Head.matrixWorld).invert(); for (const f of FEET) floorRest[f] = RESTP[f].y;
   for (const [k, p] of Object.entries(POSE)) { PQ[k] = {}; for (const b of Object.keys(BONES)) PQ[k][b] = quat(p[b]); }

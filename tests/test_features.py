@@ -242,7 +242,7 @@ def test_a_release_of_80_points_may_not_tear(tmp_path):
     assert skin['tear'][0] == 'torn' and '戰士二（一層皮被拉開，多出 222 平方公分）' == skin['tear'][1] and not rs.reaches(skin, 80)
 
 
-def test_a_release_is_put_together_with_its_number_in_every_name(tmp_path):
+def test_a_release_is_put_together_with_its_number_in_every_name(tmp_path, monkeypatch):
     """the person, 2026-12-02: "Release 內的file name 要有release 0.1 0.2 version name"; "demo mp4 影片是release 的一部分，
     整個code 製作mp4 放進release script". release.py puts the folder together; what it could not make is listed, not
     silently left out; a release below its bar ends with code 2 unless someone says to release it anyway"""
@@ -272,19 +272,20 @@ def test_a_release_is_put_together_with_its_number_in_every_name(tmp_path):
     names = sorted(os.listdir(dest)); assert all(n.startswith('gemini_avatar_001_release_0.3_') for n in names), names
     assert {n.split('release_0.3_')[1] for n in names} == {'rigged.glb', 'rigged_lit.glb', 'preview.jpg', 'arms_down.jpg', 'QUALITY.md', 'README.md', 'REVIEW.md', 'head_compare.jpg'}
     assert open(os.path.join(dest, 'gemini_avatar_001_release_0.3_rigged.glb'), 'rb').read() == b'glTFx_avatar_001_rigged.glb'      # the unlit one, not the lit
-    assert {f for f, _ in missing} == {'poses.jpg', 'yoga_coach_demo.mp4', 'athlete_demo.mp4', 'fighter_demo.mp4', 'ice_demo.mp4', 'archer_demo.mp4', 'house_demo.mp4', 'beach_demo.mp4', 'body_compare.jpg'}
+    assert {f for f, _ in missing} == {'poses.jpg', 'yoga_coach_demo.mp4', 'athlete_demo.mp4', 'fighter_demo.mp4', 'ice_demo.mp4', 'archer_demo.mp4', 'house_demo.mp4', 'beach_demo.mp4', 'wrestle_demo.mp4', 'body_compare.jpg', 'report.jpg', 'head_data.jpg', 'head_points.jpg', 'head_face_outline.jpg', 'head_outline.jpg'}
     text = open(os.path.join(dest, 'gemini_avatar_001_release_0.3_README.md'), encoding='utf-8').read()
     assert '門檻 80 分：達到' in text and '破圖（九個瑜伽姿勢）：沒有' in text and 'yoga_coach_demo.mp4`：沒有做（--no-demos）' in text and 'body3d 2.54.0' in text
+    import head_data; monkeypatch.setattr(head_data, 'make', lambda *x, **k: list(head_data.FILES))      # its pictures need a real head: tests/test_head_data.py
     # torn in a pose: 100 points and still not a 0.3; the same result is a 0.2
     fit['poses'] = [dict(pose='前彎', level='FAIL', grew=75.2)]; json.dump(fit, open(out / 'fit_report.json', 'w'))
-    args = [str(out), '--agent', 'gemini', '--release', '0.3', '--seen', str(seen), '--to', str(tmp_path / 'torn'), '--no-demos']
+    args = [str(out), '--agent', 'gemini', '--release', '0.3', '--seen', str(seen), '--to', str(tmp_path / 'torn'), '--no-demos', '--photos', str(tmp_path / 'none')]
     assert release.main(args + ['--below-bar']) == 3                       # no review: not a release, whatever its score
     thin = tmp_path / 'thin.md'; thin.write_text('## 一句話\n\n好。', encoding='utf-8')
     assert release.main(args + ['--below-bar', '--review', str(thin)]) == 3 and '少了「毛病」那一段' in release.review_gaps(str(thin))
     args += ['--review', str(review)]
     assert release.main(args) == 2 and release.main(args + ['--below-bar']) == 0
     assert '沒有達到' in open(os.path.join(tmp_path, 'torn', 'Release 0.3', 'gemini_avatar_001_release_0.3_README.md'), encoding='utf-8').read()
-    assert release.main([str(out), '--agent', 'chatgpt', '--release', '0.2', '--seen', str(seen), '--to', str(tmp_path / 'two'), '--no-demos', '--review', str(review)]) == 0
+    assert release.main([str(out), '--agent', 'chatgpt', '--release', '0.2', '--seen', str(seen), '--to', str(tmp_path / 'two'), '--no-demos', '--photos', str(tmp_path / 'none'), '--review', str(review)]) == 0
     assert os.path.exists(os.path.join(tmp_path, 'two', 'Release 0.2', 'chatgpt_avatar_001_release_0.2_QUALITY.md'))
 
 

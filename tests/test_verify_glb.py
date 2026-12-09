@@ -83,18 +83,11 @@ def test_vertices_on_a_joint_that_never_moves_fail(rigged_glb, tmp_path):
     import pose_view
     whole = {r['pose']: r['grew'] for r in pose_view.tears(str(rigged_glb))}; torn = {r['pose']: r['grew'] for r in pose_view.tears(str(bad))}
     assert len(whole) == 9 and max(torn[k] - whole[k] for k in whole) > 10, (whole, torn)       # cm: drawn out, in one pose at least
-    # 2.54.0: a rig with the hull template's few bones (the fallback, not what is delivered) is told, not failed; the centimetres stay.
-    # This test GLB is itself a hull rig (22 joints): read as a MakeHuman rig first, then as what it is
     import pytest
     mp = pytest.MonkeyPatch()
     try:
         mp.setattr(pose_view, 'TEAR_PASS', 0.01); mp.setattr(pose_view, 'TEAR_FAIL', 0.02)
-        mp.setattr(pose_view, 'HULL_BONES', 0)
         assert any(r['level'] == 'FAIL' for r in pose_view.tears(str(bad)))
-        mp.setattr(pose_view, 'HULL_BONES', 10 ** 6)
-        as_hull = pose_view.tears(str(bad))
-        assert not any(r['level'] == 'FAIL' for r in as_hull) and any('外殼樣板' in r['line'] for r in as_hull)
-        assert {r['pose']: r['grew'] for r in as_hull} == torn
     finally:
         mp.undo()
 
@@ -103,7 +96,7 @@ def test_the_weights_around_the_shoulders_are_smoothed(rigged_glb, tmp_path):
     """2.56.0, the user on the yoga coach with the arms raised: 「手臂舉直，肩膀有凹洞」. steps/skin_smooth.py averages the skin
     weights around the two shoulder joints and the two hip joints with their neighbours': no vertex moves, the weights still add up to one, vertices
     at the same place keep the same weights (or the mesh opens), the GLB still passes, and the step from one vertex to the
-    next gets smaller. A rig without those joints (the hull template) is left as it is"""
+    next gets smaller. A rig without those joints is left as it is"""
     import os, sys
     import pose_view
     sys.path.insert(0, os.path.join(os.path.dirname(pose_view.__file__), 'steps'))
@@ -326,7 +319,7 @@ def test_a_fist_that_draws_the_fingers_out_is_seen():
                     local={i: pv.vg.trs_matrix(nd) for i, nd in enumerate(nodes)}, pos=np.array(P), J=np.array(J)[:, None], Wt=np.ones((len(P), 1)))
     assert pv.fist(rig(False)) < 0 and pv.fist(rig(True)) > pv.FIST_CM
     bare = rig(False); bare['nodes'][1]['name'] = 'x'
-    assert pv.fist(bare) is None                      # no fingers (the hull template): not measured
+    assert pv.fist(bare) is None                      # no fingers: not measured
 
 
 def test_thin_arms_are_found():
@@ -347,3 +340,19 @@ def test_the_upper_arm_belongs_to_the_arm_below_the_shoulder():
     G = np.array([[0.16, 1.34, 0], [0.25, 1.34, 0], [0.25, 1.1, 0]]); D = np.array([[0.5, 0.5, 0], [0.3, 0.7, 0], [0.3, 0.7, 0]])
     assert k.upper_arms(D, G, names, at).tolist() == [False, True, False]
     assert np.allclose(D, [[0.5, 0.5, 0], [0, 1, 0], [0.3, 0.7, 0]])
+
+
+def test_a_bone_that_drops_out_of_the_four_is_at_nothing_when_it_does():
+    """2.67.3: the GLB keeps four bones of a vertex. Where the fourth and the fifth change places from one vertex to the next
+    (the arm and the head at the collar) the weights must not jump: the neckline stood in bumps with the arms raised"""
+    import os, sys
+    import pose_view
+    sys.path.insert(0, os.path.join(os.path.dirname(pose_view.__file__), 'steps'))
+    import skin_smooth
+    t = np.linspace(0, 1, 201)[:, None]                                # along a line of vertices: five bones, the last two change places
+    D = (1 - t) * [0.5, 0.2, 0.14, 0.1, 0.06] + t * [0.5, 0.2, 0.14, 0.06, 0.1]
+    top, w = skin_smooth.four(D)
+    full = np.zeros_like(D); np.put_along_axis(full, top, w, 1)
+    assert abs(np.diff(full, axis=0)).max() < 0.005 and abs(full.sum(1) - 1).max() < 1e-9 and w.min() >= 0
+    top, w = skin_smooth.four(np.full((1, 5), 0.2)); assert abs(w - 0.25).max() < 1e-9
+    top, w = skin_smooth.four(np.array([[0.7, 0.3, 0, 0, 0]])); assert abs(w[0, :2] - [0.7, 0.3]).max() < 1e-9

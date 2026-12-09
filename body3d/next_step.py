@@ -199,17 +199,44 @@ def gh(*args):
         return None
 
 
-def behind_main():
-    """(commits the local checkout is behind origin/main, the new commits' subjects) after a git fetch;
-    (None, error) when GitHub cannot be reached — next_step then goes on with what it has"""
+def line():
+    """the branch this checkout takes its program from: a finished avatar's own (avatar_NNN), or main, where the next one is developed
+    (the person, 2026-12-09: 「GitHub tag & branch avatar_001, 繼續專門給001 用, main 要給_002 開發」)"""
     try:
-        f = subprocess.run(['git', '-C', REPO, 'fetch', '--quiet', 'origin', 'main'], capture_output=True, text=True,
+        b = subprocess.run(['git', '-C', REPO, 'symbolic-ref', '--short', '-q', 'HEAD'], capture_output=True, text=True, timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        b = ''
+    return b if re.fullmatch(r'avatar_\d+', b) else 'main'
+
+
+def home(avatar):
+    """the branch an avatar is made with: its own when GitHub has one, else main; None when GitHub cannot be asked"""
+    try:
+        r = subprocess.run(['git', '-C', REPO, 'ls-remote', '--heads', 'origin', f'refs/heads/{avatar}'], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return None if r.returncode else avatar if r.stdout.strip() else 'main'
+
+
+def wrong_place(avatar, on):
+    """why this checkout must not touch this avatar, or None"""
+    base = re.findall(r'avatar_\d+', os.path.basename(os.path.dirname(os.path.abspath(REPO))))
+    own = on if on != 'main' else base[-1] if base else None
+    return f'這一份程式是 {own} 專用的，不能拿來做 {avatar}' if own and re.fullmatch(r'avatar_\d+', avatar) and own != avatar else None
+
+
+def behind_main():
+    """(commits the local checkout is behind its branch on GitHub (line), the new commits' subjects) after a git fetch;
+    (None, error) when GitHub cannot be reached — next_step then goes on with what it has"""
+    on = line()
+    try:
+        f = subprocess.run(['git', '-C', REPO, 'fetch', '--quiet', 'origin', f'+refs/heads/{on}:refs/remotes/origin/{on}'], capture_output=True, text=True,
                            timeout=120)
         if f.returncode != 0:
             return None, (f.stderr or 'git fetch 失敗').strip().splitlines()[-1]
-        n = subprocess.run(['git', '-C', REPO, 'rev-list', '--count', 'HEAD..origin/main'], capture_output=True,
+        n = subprocess.run(['git', '-C', REPO, 'rev-list', '--count', f'HEAD..origin/{on}'], capture_output=True,
                            text=True).stdout.strip()
-        log = subprocess.run(['git', '-C', REPO, 'log', '--format=%h %s', 'HEAD..origin/main', '-n', '8'],
+        log = subprocess.run(['git', '-C', REPO, 'log', '--format=%h %s', f'HEAD..origin/{on}', '-n', '8'],
                              capture_output=True, text=True).stdout.strip().splitlines()
         return int(n or 0), log
     except (OSError, ValueError, subprocess.SubprocessError) as error:
@@ -1129,24 +1156,23 @@ def round_fails(ws, n):
 EASE = 1.0                            # this avatar's coefficient now (set by decide)
 
 
-def run_cmd(photos, out, name, template, reuse=None):
-    t = f' --template {template}' if template not in (None, 'auto') else ''
+def run_cmd(photos, out, name, reuse=None):
     q = shlex.quote
     # the same photos under changed code: the steps of the last version whose code did not change are reused
     r = f' --reuse {q(reuse)}' if reuse and os.path.exists(os.path.join(reuse, 'work', 'checkpoint.json')) else ''
     # the coefficient of every check (ease.py). Always written: without it run_all takes the first rung of checks.json
     # (Gemini v080, 2026-12-01: coefficient 2 passed, the run meant for 1 was measured at 4 and "passed")
     e = f' --ease {EASE:g}'
-    return f'{q(sys.executable)} {q(os.path.join(REPO, "body3d", "run_all.py"))} {q(photos)} {q(out)} --name {q(name)}{t}{r}{e}'
+    return f'{q(sys.executable)} {q(os.path.join(REPO, "body3d", "run_all.py"))} {q(photos)} {q(out)} --name {q(name)}{r}{e}'
 
 
-def next_version_steps(ws, n, photos, name, template, why='', reuse=None):
+def next_version_steps(ws, n, photos, name, why='', reuse=None):
     """copy this round's photos into a new version v(n) and run it there (a rerun never overwrites a version).
     reuse: the output folder of the version these photos were run in last"""
     new = vdir(ws, n)
     q = shlex.quote                                    # paths may have spaces
     return [f'mkdir -p {q(new + "/photos")} && cp {q(photos)}/*.jpg {q(new + "/photos")}/' + (f'   # {why}' if why else ''),
-            run_cmd(f'{new}/photos', f'{new}/output', name, template, reuse)]
+            run_cmd(f'{new}/photos', f'{new}/output', name, reuse)]
 
 
 def auto_publish(ws, state):
@@ -1453,7 +1479,7 @@ def passed_words(gates, rungs):
     return '。**可以交付**'
 
 
-def decide(ws, avatar, agent, name, template, state):
+def decide(ws, avatar, agent, name, state):
     no_issue(state)                                # nothing waits on a GitHub issue any more
     global EASE
     EASE, rungs = ease_now(orders().get(f'{(agent or "").lower()}/{avatar}'), state)
@@ -1466,6 +1492,10 @@ def decide(ws, avatar, agent, name, template, state):
     me = f'{q(sys.executable)} {q(os.path.join(REPO, "body3d", "next_step.py"))} --workspace {q(ws)}'   # the same Python, with the packages
     # a newer SOP / program on GitHub (Claude merged something): pull it first, then run again under it
     if not state.get('offline') and not os.environ.get('NEXT_STEP_OFFLINE'):
+        to = home(avatar) if re.fullmatch(r'avatar_\d+', avatar or '') else None
+        if to not in (None, 'main') and line() == 'main':
+            return dict(state='UPDATE', why=f'{avatar} 現在有自己的程式分支 {to}（main 給下一個 avatar 開發）：先換過去，再跑一次 next_step。照片和結果都不動',
+                        steps=[f'cd {q(REPO)} && git fetch origin +refs/heads/{to}:refs/remotes/origin/{to} && (git switch {to} || git switch -c {to} origin/{to})', me])
         n_behind, info = behind_main()
         if n_behind is None:
             state['update_check'] = f'查不到 GitHub 上的 main（{info}）：先用本機的版本繼續'
@@ -1477,8 +1507,8 @@ def decide(ws, avatar, agent, name, template, state):
             # makes the results (run_all.code_hash). Every merge used to force a rerun in a new version, docs and
             # next_step-only changes included (Gemini v014 -> v015, ChatGPT v061 -> v062: the same photos, the same
             # numbers).
-            steps = [f'cd {shlex.quote(REPO)} && git pull origin main   # {n_behind} 個新的 commit：' + '；'.join(info[:3]), me]
-            return dict(state='UPDATE', why=f'GitHub 上的 main 比本機新 {n_behind} 個 commit（Claude 合併了新的 SOP／程式）：'
+            steps = [f'cd {shlex.quote(REPO)} && git pull origin {line()}   # {n_behind} 個新的 commit：' + '；'.join(info[:3]), me]
+            return dict(state='UPDATE', why=f'GitHub 上的 {line()} 比本機新 {n_behind} 個 commit（Claude 合併了新的 SOP／程式）：'
                                             '先 pull，再跑一次 next_step；重建或檢查的程式有變才需要重跑',
                         steps=steps)
     # the environment the program is written for (2.47.0; the person, 2026-12-02: "Python 使用uv and Python 3.14"). A pull
@@ -1677,7 +1707,7 @@ def decide(ws, avatar, agent, name, template, state):
         if st in ('CLOSED', 'MERGED'):
             state['waiting'] = None
             return dict(state='RUN', why=f'{kind} #{num} 已解決（{st}）：拿新的 SOP／程式從頭重跑', steps=[
-                f'cd {shlex.quote(REPO)} && git pull origin main'] + next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
+                f'cd {shlex.quote(REPO)} && git pull origin {line()}'] + next_version_steps(ws, cn + 1, photos, name, reuse=out) + [me])
         if kind == 'message':
             # the user, 2026-11-30: then the SOP can look at the Drive every minute. The program cannot reach the Drive
             # (the executor's connector can), so one minute of waiting on GitHub, then the executor looks, and again
@@ -1703,7 +1733,7 @@ def decide(ws, avatar, agent, name, template, state):
                               [os.path.join(photos, '*.jpg'), os.path.join(ws, 'state_machine.html'), os.path.join(ws, 'next_step.md')],
                               '跑 run_all，跑完回報結果')
         return dict(state='RUN', why=f'{os.path.basename(cur)} 的照片還沒跑過', steps=[
-            run_cmd(photos, os.path.join(cur, 'output'), name, template)
+            run_cmd(photos, os.path.join(cur, 'output'), name)
             + f'   # 約 45 分鐘。跑的時候每 {PROGRESS_EVERY} 分鐘看一次 {os.path.join(cur, "output", "progress.json")}，'
               '放一則「進度」訊息（跑到哪一步、過了幾分鐘）'] + told + [me])
     order_d = orders().get(f'{agent.lower()}/{avatar}') or {}
@@ -1727,7 +1757,7 @@ def decide(ws, avatar, agent, name, template, state):
         if idle > STALE_RUN:
             return dict(state='RUN', why=f'{os.path.basename(cur)} 的重建被中斷了（progress.json 已經 {round(idle / 60)} 分鐘沒有更新，'
                                          '沒有東西在跑）：用同一組照片在新的版本從頭重跑',
-                        steps=next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
+                        steps=next_version_steps(ws, cn + 1, photos, name, reuse=out) + [me])
         return dict(state='WAITING', why=f'{os.path.basename(cur)} 還在跑', steps=[f'等它跑完，再跑：{me}'])
     # results made by older code are not results: rerun the same photos with the code of this checkout
     made_by = (gates.get('code') or progress.get('code') or {})
@@ -1745,11 +1775,11 @@ def decide(ws, avatar, agent, name, template, state):
         why = (f'{os.path.basename(cur)} 是舊的程式跑的（commit {str(made_by.get("commit"))[:7]}，之後 body3d/ 改過）'
                if changed else f'{os.path.basename(cur)} 沒有記錄是哪一版程式跑的')
         return dict(state='RUN', why=why + '：用目前的程式、同一組照片重跑（程式沒有變的步驟會沿用上一版的，從第一個有變的步驟開始）',
-                    steps=next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
+                    steps=next_version_steps(ws, cn + 1, photos, name, reuse=out) + [me])
     if abs(float(gates.get('ease') or 1) - EASE) > 1e-9:
         return dict(state='RUN', why=f'{os.path.basename(cur)} 是用檢查係數 {float(gates.get("ease") or 1):g} 量的，現在是 {EASE:g}'
                                       '（1 是原來的門檻，2 放寬兩倍）：同一組照片用現在的係數重量、重跑',
-                    steps=next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
+                    steps=next_version_steps(ws, cn + 1, photos, name, reuse=out) + [me])
     if gates.get('deliverable') and state.get('ease_i', 0) < len(rungs) - 1:
         # this rung is passed. The next, harder one is not taken by itself (the user, 2026-12-02: "x4 完成的時候Claude
         # 就應該判斷這些問題是不是x2 x1 修的掉，修不掉不能進x2 x1"): Gemini avatar_001 went from 4 to 2 to 1 in some thirty
@@ -1793,7 +1823,7 @@ def decide(ws, avatar, agent, name, template, state):
         state['rounds_from'] = cn + 1
         return dict(state='RUN', why=f'{os.path.basename(cur)} 通過了檢查係數 {passed:g}：換下一級 {nxt:g}，同一組照片再量',
                     steps=[message_step(ws, agent, note, [os.path.join(out, 'gates.json')], title=f'係數{passed:g}全過')]
-                    + next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
+                    + next_version_steps(ws, cn + 1, photos, name, reuse=out) + [me])
     if gates.get('deliverable'):
         return dict(state='DONE', why=f'{os.path.basename(cur)}：四道關卡全部 0 FAIL，四包都是好的', steps=[
             '照 docs/SOP.md#可以交付了嗎 做交付檢查：逐項看需複核（WARN）記在 Issue；在 Yoga2 匯入 GLB 截圖（站姿、抬手）',
@@ -1809,7 +1839,7 @@ def decide(ws, avatar, agent, name, template, state):
         if not os.path.exists(os.path.join(whole, 'gates.json')):
             return dict(state='RUN', why=f'Claude 要看全局：{os.path.basename(cur)} 停在關卡，用同一組照片加 --force 跑到最後'
                                           '（四道關卡、GLB、成品和原圖的比對都做出來；照片不用改，結果另外放，不影響原本的結果）',
-                        steps=[run_cmd(photos, whole, name, template, reuse=out) + ' --force', me])
+                        steps=[run_cmd(photos, whole, name, reuse=out) + ' --force', me])
         state['through'] = through
         note = os.path.join(ws, 'through.md')
         gt = (load(os.path.join(whole, 'gates.json'), {}) or {}).get('gates', {})
@@ -1829,7 +1859,7 @@ def decide(ws, avatar, agent, name, template, state):
     if not any(v['FAIL'] for v in g_.values()) and progress.get('state') != 'stopped':
         # nothing failed but not deliverable: the four gates did not all run (e.g. --only / --from): run it all
         return dict(state='RUN', why=f'{os.path.basename(cur)} 沒有跑完四道關卡（沒有 FAIL，但也還不能交付）：從頭完整跑',
-                    steps=next_version_steps(ws, cn + 1, photos, name, template, reuse=out) + [me])
+                    steps=next_version_steps(ws, cn + 1, photos, name, reuse=out) + [me])
     # the same FAIL item, no progress -> escalate (the executor does not decide this). A retry makes progress when it
     # fails fewer items or gets to a later gate: a small redraw that fixes some photos keeps going (R52: ChatGPT
     # escalated after fixing 5 of 7). Only runs of the same code count: after an update the new SOP gets its own
@@ -1882,7 +1912,7 @@ def decide(ws, avatar, agent, name, template, state):
                 '人物的大小和位置才會和畫出來的一致；修圖單最後一節有說明）') if wide else ''),
             f'mkdir -p {q(new + "/photos")} && cp {q(photos)}/*.jpg {q(new + "/photos")}/   # 先複製整組，再用重畫好的覆蓋那 {len(redo)} 張',
             f'把重畫好的照片（同檔名）放進 {new}/photos',
-            run_cmd(f'{new}/photos', f'{new}/output', name, template), me])
+            run_cmd(f'{new}/photos', f'{new}/output', name), me])
     if not reason and first and first['owner'] != '照片' and os.path.exists(os.path.join(out, 'ai_code_request', 'AI改code單.md')):
         return dict(state='CODE', why=f'程式的問題（{first["item"]}，信心{first["confidence"]}）', steps=[
             f'照 {os.path.join(out, "ai_code_request", "AI改code單.md")} 在 {REPO} 開分支、補檢查、改程式、驗收（兩組完美照片全部通過）',
@@ -2177,7 +2207,7 @@ def sheet_pasted(req, photos, stance=False, model=None, cache=None, look=None):
                     mh = guides.model_head(guides.Photos(photos), int(n[5:8]))
                     if mh is not None:
                         os.makedirs(os.path.join(req, 'reference'), exist_ok=True)
-                        cv2.imwrite(os.path.join(req, 'reference', f'{n}_模型的頭.png'), mh)
+                        cv2.imwrite(os.path.join(req, 'reference', f'{n}_模型的頭.png'), guides.hair_seen(mh, int(n[5:8])))
                 except Exception:
                     pass
         if done and guides.model_only():
@@ -2325,8 +2355,6 @@ def main(argv=None):
     ap.add_argument('--avatar', help='預設：資料夾名稱（avatar_NNN）')
     ap.add_argument('--agent', help='預設：上一層資料夾名稱（chatgpt／gemini）')
     ap.add_argument('--name', help='GLB 名稱，預設：avatar 名稱')
-    ap.add_argument('--template', default=None, choices=['makehuman', 'hull', 'auto'],
-                    help='不寫就是 run_all 的預設：MakeHuman 模板（沒有 MakeHuman 擴充時 run_all 會自動安裝，裝不了才退回外殼）')
     ap.add_argument('--waiting-issue', type=int, help='不再使用（2026-12-03）：求救放雲端硬碟的 message/，用 --waiting-message'); ap.add_argument('--waiting-pr', type=int)
     ap.add_argument('--waiting-message', action='store_true', help='登記：求救的訊息已經放到雲端硬碟 message/，等 Claude')
     ap.add_argument('--said', metavar='人的原話', help='人直接在對話框對你說的話（ok／可以／重畫 …／go／繼續），一字不改地登記；人沒說的不可以登記')
@@ -2337,12 +2365,15 @@ def main(argv=None):
     ap.add_argument('--wait', type=float, nargs='?', const=0, default=None, metavar='分鐘',
                     help='WAITING（等 Claude）時不馬上結束：每分鐘檢查一次，最多等這麼久就回來；不給數字就自己學沙盒的時限')
     a = ap.parse_args(argv)
-    ws = os.path.abspath(a.workspace); os.makedirs(ws, exist_ok=True)
+    ws = os.path.abspath(a.workspace)
     a.avatar = a.avatar or os.path.basename(ws)
     a.agent = a.agent or {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(os.path.basename(os.path.dirname(ws)).lower(),
                                                                        os.path.basename(os.path.dirname(ws)))
+    why_not = wrong_place(a.avatar, line())
+    if why_not:
+        print(why_not + '。換到那個 avatar 自己的資料夾再跑（docs/Agent-Runbook.md「一個 avatar 一個環境」）。'); return 2
     a.name = a.name or a.avatar
-    sp = os.path.join(ws, 'avatar_state.json')
+    os.makedirs(ws, exist_ok=True); sp = os.path.join(ws, 'avatar_state.json')
     state = load(sp, {}) or {}
     if a.waiting_issue or a.waiting_pr or a.waiting_message:
         state['waiting'] = dict(kind='pr' if a.waiting_pr else 'message', number=a.waiting_pr or 0,     # --waiting-issue: a message now
@@ -2357,7 +2388,7 @@ def main(argv=None):
         if state.get('front_review') and not state['front_review'].get('posted'):
             state['front_review']['posted'] = name_
         else:
-            for k_ in ('round', 'back', 'sides'):
+            for k_ in ('round', 'back', 'sides', 'heads'):
                 rv_ = state.get(f'{k_}_review')
                 if rv_ and not rv_.get('posted') and state.get(f'{k_}_ok') != rv_.get('digest'):
                     rv_['posted'] = name_
@@ -2381,9 +2412,9 @@ def main(argv=None):
         hb_path = os.path.join(ws, 'wait_heartbeat.json')
         budget = wait_budget(state, hb_path, fixed=60 * a.wait if a.wait else None)
         json.dump(state, open(sp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-        r, waited = wait_slice(lambda: decide(ws, a.avatar, a.agent, a.name, a.template, state), budget, hb_path)
+        r, waited = wait_slice(lambda: decide(ws, a.avatar, a.agent, a.name, state), budget, hb_path)
     else:
-        r = decide(ws, a.avatar, a.agent, a.name, a.template, state)
+        r = decide(ws, a.avatar, a.agent, a.name, state)
     on_claude = bool(r.pop('claude', False))
     late = half_hour(ws, state, r, a.agent, on_claude)
     if late:
@@ -2406,13 +2437,8 @@ def main(argv=None):
                  '誰是 Claude、人，或你自己；最新一則的第一行就是現在輪到誰。Claude 每一則都會回。不用 GitHub issue。']
     vs_ = versions(ws)
     made = (load(os.path.join(vs_[-1][1], 'output', 'gates.json'), {}) or {}) if vs_ else {}
-    if made.get('template'):                            # which template this version was built with, and why
-        text += ['', '**模板**：' + ('MakeHuman（含手指的 52 根骨頭）' if made['template'] == 'makehuman' else '外殼流程（22 根骨頭）')
-                 + ('；MakeHuman 擴充是這一次自動安裝的' if str(made.get('mpfb_install') or '').startswith('installed') else '')
-                 + ('；預設是 MakeHuman，但這台機器的 Blender 沒有 MakeHuman 擴充（MPFB），自動安裝也沒有成功（'
-                    + str(made.get('mpfb_install') or '沒有嘗試')[:200] + '），所以退回外殼流程。能連網時手動安裝：'
-                    '`blender --online-mode --command extension install -s -e mpfb`，裝好後下一版就是 MakeHuman'
-                    if made['template'] == 'hull' and made.get('mpfb') is False else '')]
+    if str(made.get('mpfb_install') or '').startswith('installed'):
+        text += ['', '**模型**：MakeHuman 擴充是這一次自動安裝的']
     df = drive_files(ws)
     if page:
         text += ['', f'**走過的路**：`{page}`（狀態圖：階段 1.1 → 1.2 → … → 四道關卡，哪一關沒過退回哪裡、每一站量到的數字和照片的小圖；'

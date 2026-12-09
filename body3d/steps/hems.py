@@ -139,3 +139,50 @@ def even(points, colour, log=print):
             f'({100 * (np.nanmax(h) - np.nanmin(h)):.1f} cm apart), evened to {100 * (new.min() - y0):.1f}-{100 * (new.max() - y0):.1f} cm; '
             f'{changed[side]} texels recoloured')
     return changed
+
+
+WAIST = 0.05                 # metres above and below the top of her model's trousers: where their edge is looked for
+WAIST_MOVE = 0.03            # metres the waist's edge may be moved in one direction
+
+
+def waist(points, colour, part, log=print):
+    """the top edge of the trousers as one line round the waist, in place (2.67.1; ChatGPT avatar_001 Release 1.5: a step
+    in front, where the photo that paints it changes). part: per point 0 her skin, 1 the top, 2 the trousers
+    (garment_edges.parts). The edge's height, read in every direction, is drawn again as a curve that rises and falls at
+    most twice round the body; texels on its wrong side take the colour of the right one. Returns how many changed"""
+    low = part == 2
+    if low.sum() < 2000:
+        return 0
+    top = float(np.percentile(points[low, 1], 99.5)); wide = np.abs(points[low & (points[:, 1] > top - 0.03), 0]).max() + 0.02
+    sel = np.nonzero((np.abs(points[:, 1] - top) < WAIST) & (np.abs(points[:, 0]) < wide) & (part != 1))[0]
+    if len(sel) < 2000:
+        return 0
+    P = points[sel]; y = P[:, 1]; lab = _lab(colour[sel])
+    skin, cloth = np.median(lab[y > top + 0.7 * WAIST], 0), np.median(lab[y < top - 0.7 * WAIST], 0)
+    n2 = float(((skin - cloth) ** 2).sum())
+    if n2 < APART ** 2:
+        log('waist: the trousers and the skin have one colour, left alone'); return 0
+    t = (lab - cloth) @ (skin - cloth) / n2; upper = t > 0.5
+    ang = np.arctan2(P[:, 2] - np.median(P[:, 2]), P[:, 0] - np.median(P[:, 0]))
+    tb = np.floor((ang + np.pi) / (2 * np.pi) * BINS).astype(int) % BINS
+    h = edge_heights(tb, y, upper); ok = np.isfinite(h)
+    if ok.sum() < 0.75 * BINS:
+        log('waist: no edge found round the body, left alone'); return 0
+    basis = lambda a: np.stack([np.ones_like(a), np.cos(a), np.sin(a), np.cos(2 * a), np.sin(2 * a)], -1)
+    mid = (np.arange(BINS) + 0.5) / BINS * 2 * np.pi - np.pi; A, w = basis(mid[ok]), np.ones(ok.sum())
+    for _ in range(10):                                     # a direction off the curve by 5 mm and more counts for less
+        q = np.linalg.lstsq(A * w[:, None], h[ok] * w, rcond=None)[0]; w = 1 / np.sqrt(1 + ((A @ q - h[ok]) / 0.005) ** 2)
+    move = np.abs(h[ok] - A @ q)
+    if move.max() > WAIST_MOVE:
+        log(f'waist: the edge would have to move {100 * move.max():.1f} cm, left alone'); return 0
+    off = y - basis(ang) @ q; reach = move.max() + 0.006; mine = colour[sel]
+    up_col = colours(tb, mine, upper & (off > reach) & (off < reach + NEXT), np.median(mine[upper], 0))
+    low_col = colours(tb, mine, ~upper & (off < -reach) & (off > -reach - NEXT), np.median(mine[~upper], 0))
+    u = (ang + np.pi) / (2 * np.pi) * BINS - 0.5; b0 = np.floor(u).astype(int); u = (u - b0)[:, None]
+    mix = lambda c: (1 - u) * c[b0 % BINS] + u * c[(b0 + 1) % BINS]
+    f = np.clip(off / SOFT * 0.5 + 0.5, 0, 1)
+    k = np.clip((reach + 0.004 - np.abs(off)) / 0.004, 0, 1)      # the whole band: what is left of the old edge shows as a thin line
+    want = f[:, None] * mix(up_col) + (1 - f[:, None]) * mix(low_col)
+    colour[sel] = (mine + k[:, None] * (want - mine)).astype(colour.dtype)
+    log(f'waist: the edge was up to {1000 * move.max():.0f} mm off its line; {int((k > 0.5).sum())} texels recoloured')
+    return int((k > 0.5).sum())

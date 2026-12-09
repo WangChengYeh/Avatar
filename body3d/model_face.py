@@ -6,61 +6,14 @@ import sys, os, json
 _HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(_HERE, 'steps')); sys.path.insert(0, _HERE)
 import numpy as np, cv2, trimesh, camera, model_build as mb
 work, out = sys.argv[1], sys.argv[2]; OUT = out; _a = ['x', work, out] + sys.argv[3:4]; ROUNDS = int(sys.argv[4]) if len(sys.argv) > 4 else 6
-P2 = lambda a,b: (a,b,False); L2 = lambda a,b: (a,b,True)
-S = {  # signed sliders: +1 first target, -1 second
- 'head-fat':P2('head/head-fat-incr','head/head-fat-decr'), 'head-depth':P2('head/head-scale-depth-incr','head/head-scale-depth-decr'),
- 'head-back':P2('head/head-back-scale-depth-incr','head/head-back-scale-depth-decr'), 'head-h':P2('head/head-scale-horiz-incr','head/head-scale-horiz-decr'),
- 'head-v':P2('head/head-scale-vert-incr','head/head-scale-vert-decr'), 'head-angle':P2('head/head-angle-in','head/head-angle-out'),
- 'chin-width':P2('chin/chin-width-incr','chin/chin-width-decr'), 'chin-jaw':P2('chin/chin-jaw-drop-incr','chin/chin-jaw-drop-decr'),
- 'chin-bones':P2('chin/chin-bones-incr','chin/chin-bones-decr'), 'chin-prom':P2('chin/chin-prominent-incr','chin/chin-prominent-decr'),
- 'chin-prog':P2('chin/chin-prognathism-incr','chin/chin-prognathism-decr'), 'chin-h':P2('chin/chin-height-incr','chin/chin-height-decr'),
- 'cheek-bones':L2('cheek/{s}-cheek-bones-incr','cheek/{s}-cheek-bones-decr'), 'cheek-vol':L2('cheek/{s}-cheek-volume-incr','cheek/{s}-cheek-volume-decr'),
- 'cheek-inner':L2('cheek/{s}-cheek-inner-incr','cheek/{s}-cheek-inner-decr'), 'cheek-y':L2('cheek/{s}-cheek-trans-up','cheek/{s}-cheek-trans-down'),
- 'fore-z':P2('forehead/forehead-trans-forward','forehead/forehead-trans-backward'), 'fore-nub':P2('forehead/forehead-nubian-incr','forehead/forehead-nubian-decr'),
- 'fore-v':P2('forehead/forehead-scale-vert-incr','forehead/forehead-scale-vert-decr'), 'fore-temple':P2('forehead/forehead-temple-incr','forehead/forehead-temple-decr'),
- 'nose-depth':P2('nose/nose-scale-depth-incr','nose/nose-scale-depth-decr'), 'nose-z':P2('nose/nose-trans-forward','nose/nose-trans-backward'),
- 'nose-point':P2('nose/nose-point-up','nose/nose-point-down'), 'nose-base':P2('nose/nose-base-up','nose/nose-base-down'),
- 'nose-hump':P2('nose/nose-hump-incr','nose/nose-hump-decr'), 'nose-curve':P2('nose/nose-curve-convex','nose/nose-curve-concave'),
- 'nose-greek':P2('nose/nose-greek-incr','nose/nose-greek-decr'), 'nose-h':P2('nose/nose-scale-horiz-incr','nose/nose-scale-horiz-decr'),
- 'nose-v':P2('nose/nose-scale-vert-incr','nose/nose-scale-vert-decr'), 'nose-y':P2('nose/nose-trans-up','nose/nose-trans-down'),
- 'nose-vol':P2('nose/nose-volume-incr','nose/nose-volume-decr'), 'nose-w1':P2('nose/nose-width1-incr','nose/nose-width1-decr'),
- 'nose-w2':P2('nose/nose-width2-incr','nose/nose-width2-decr'), 'nose-w3':P2('nose/nose-width3-incr','nose/nose-width3-decr'),
- 'mouth-depth':P2('mouth/mouth-scale-depth-incr','mouth/mouth-scale-depth-decr'), 'mouth-z':P2('mouth/mouth-trans-forward','mouth/mouth-trans-backward'),
- 'mouth-h':P2('mouth/mouth-scale-horiz-incr','mouth/mouth-scale-horiz-decr'), 'mouth-v':P2('mouth/mouth-scale-vert-incr','mouth/mouth-scale-vert-decr'),
- 'mouth-y':P2('mouth/mouth-trans-up','mouth/mouth-trans-down'), 'lip-up-vol':P2('mouth/mouth-upperlip-volume-incr','mouth/mouth-upperlip-volume-decr'),
- 'lip-lo-vol':P2('mouth/mouth-lowerlip-volume-incr','mouth/mouth-lowerlip-volume-decr'),
- 'eye-y':L2('eyes/{s}-eye-trans-up','eyes/{s}-eye-trans-down'), 'eye-x':L2('eyes/{s}-eye-trans-out','eyes/{s}-eye-trans-in'), 'eye-scale':L2('eyes/{s}-eye-scale-incr','eyes/{s}-eye-scale-decr'),
- 'brow-y':P2('eyebrows/eyebrows-trans-up','eyebrows/eyebrows-trans-down'),
- # one-sided shapes: only 0..1 (second target is the same: the solver is bounded at 0)
- 'oval':P2('head/head-oval','head/head-oval'), 'round':P2('head/head-round','head/head-round'), 'square':P2('head/head-square','head/head-square'),
- 'triangular':P2('head/head-triangular','head/head-triangular'), 'inv-tri':P2('head/head-invertedtriangular','head/head-invertedtriangular'),
- 'diamond':P2('head/head-diamond','head/head-diamond'), 'rect':P2('head/head-rectangular','head/head-rectangular'), 'chin-tri':P2('chin/chin-triangle','chin/chin-triangle')}
-ONE = {'oval','round','square','triangular','inv-tri','diamond','rect','chin-tri'}
-S.update({'philtrum':P2('mouth/mouth-philtrum-volume-incr','mouth/mouth-philtrum-volume-decr'), 'lip-up-h':P2('mouth/mouth-upperlip-height-incr','mouth/mouth-upperlip-height-decr'),
- 'lip-lo-h':P2('mouth/mouth-lowerlip-height-incr','mouth/mouth-lowerlip-height-decr'), 'lip-up-mid':P2('mouth/mouth-upperlip-middle-up','mouth/mouth-upperlip-middle-down'),
- 'lip-lo-mid':P2('mouth/mouth-lowerlip-middle-up','mouth/mouth-lowerlip-middle-down'), 'mouth-angles':P2('mouth/mouth-angles-up','mouth/mouth-angles-down'),
- 'laugh-lines':P2('mouth/mouth-laugh-lines-out','mouth/mouth-laugh-lines-in'),
- 'smile':P2('expression/units/asian/mouth-corner-puller','expression/units/asian/mouth-corner-puller'), 'retract':P2('expression/units/asian/mouth-retraction','expression/units/asian/mouth-retraction')})
-S.update({'neck-z':P2('neck/neck-trans-forward','neck/neck-trans-backward'), 'neck-depth':P2('neck/neck-scale-depth-incr','neck/neck-scale-depth-decr'),
- 'neck-back':P2('neck/neck-back-scale-depth-incr','neck/neck-back-scale-depth-decr'), 'neck-w':P2('neck/neck-scale-horiz-incr','neck/neck-scale-horiz-decr'),
- 'neck-len':P2('neck/neck-scale-vert-incr','neck/neck-scale-vert-decr'), 'neck-y':P2('neck/neck-trans-up','neck/neck-trans-down'),
- 'neck-double':P2('neck/neck-double-incr','neck/neck-double-decr'), 'head-z':P2('head/head-trans-forward','head/head-trans-backward')})
-ONE = ONE | {'smile','retract'}
-S.update({'eye-push1':L2('eyes/{s}-eye-push1-out','eyes/{s}-eye-push1-in'), 'eye-push2':L2('eyes/{s}-eye-push2-out','eyes/{s}-eye-push2-in'),
- 'eye-bag':L2('eyes/{s}-eye-bag-out','eyes/{s}-eye-bag-in'), 'brow-z':P2('eyebrows/eyebrows-trans-forward','eyebrows/eyebrows-trans-backward'),
- 'brow-angle':P2('eyebrows/eyebrows-angle-up','eyebrows/eyebrows-angle-down')})       # the depth of the eye socket, the brow ridge
-# her ears (the person, 2026-12-05: 「模型的耳朵沒有調整？」): seen against the background in the front close-up only
-S.update({'ear-scale':L2('ears/{s}-ear-scale-incr','ears/{s}-ear-scale-decr'), 'ear-v':L2('ears/{s}-ear-scale-vert-incr','ears/{s}-ear-scale-vert-decr'),
- 'ear-y':L2('ears/{s}-ear-trans-up','ears/{s}-ear-trans-down'), 'ear-z':L2('ears/{s}-ear-trans-forward','ears/{s}-ear-trans-backward'),
- 'ear-rot':L2('ears/{s}-ear-rot-forward','ears/{s}-ear-rot-backward'), 'ear-wing':L2('ears/{s}-ear-wing-incr','ears/{s}-ear-wing-decr'),
- 'ear-lobe':L2('ears/{s}-ear-lobe-incr','ears/{s}-ear-lobe-decr')})
-SKIP = ('head-angle','head-back'); names = [k for k in S if not k.startswith(SKIP)]
+from face_sliders import S, ONE, EYE_SHAPE      # the sliders
+SKIP = ('head-angle','head-back'); names = [k for k in S if not k.startswith(SKIP) and k not in EYE_SHAPE]
 CAP = 0.6
 fr = mb._Frame(os.path.join(work,'mh_prep.npz'), 1024)
 fd = np.load(os.path.join(_HERE, 'data', 'mh_face.npz')); cams = json.load(open(os.path.join(work,'cams33.json')))
 c0 = cams['head_000deg']; lm0 = np.load(os.path.join(work,'face_lm33.npy'))
 px = np.c_[(lm0[:,0]-c0['cu'])/c0['s'], (c0['cv']-lm0[:,1])/c0['s']]
-HH = np.load(os.path.join(work,'hull_head_carved.npz')); ycut = float(HH['cut'])
+HH = np.load(os.path.join(work,'fused_head.npz')); ycut = float(HH['cut'])
 body = np.load(os.path.join(work,'mh_prep.npz'))['body']
 def landmarks(V): return (V[fd['tri']]*fd['w'][...,None]).sum(1)
 V0 = fr.mesh({}, {}); Tl0 = landmarks(V0); mx, my = Tl0[:,:2].mean(0), px.mean(0)
@@ -495,6 +448,8 @@ print('sliders that moved: ' + ', '.join(f'{k} {v:+.2f}' for k, v in sorted(w.it
 json.dump(dict(weights={k: round(float(v),3) for k,v in w.items()}, targets=mb.as_targets({k:v for k,v in w.items() if k not in ONE}, {k:S[k] for k in S if k not in ONE}) | {S[k][0]: round(float(w[k]),3) for k in ONE if w[k] > 0.02}, dz=dz, scale=sc), open(OUT,'w'), indent=1, ensure_ascii=False)
 
 P_ = sys.argv[5] if len(sys.argv) > 5 else os.path.join(os.path.dirname(os.path.abspath(work)), 'photos')      # the head close-ups the sheet is drawn on
+EYE_R = [33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246]; EYE_L = [263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466]
+LIP_R = [0,37,39,40,185,61,146,91,181,84,17]; LIP_L = [0,267,269,270,409,291,375,321,405,314,17]
 RING = [61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185]
 def draw(w, dz):
     W = place(fr.mesh(w, S), dz); Lm = landmarks(W); tiles = []
@@ -520,6 +475,16 @@ def draw(w, dz):
             if n == 'head_000deg':
                 order = OV[np.argsort(np.arctan2(*(px[OV] - px[OV].mean(0)).T))]
                 for p, colr in ((lmP, (0, 170, 0)), (lmM, (0, 0, 230))): cv2.polylines(im, [p[order].astype(np.int32)], True, colr, th, cv2.LINE_AA)
+        if n in NI:                                                        # the points inside the face on the sides (the person, 2026-12-09: 「側面要補上眼睛的眼尾、嘴尾」)
+            said = side_inner(W, Lm)[1]
+            for name, (x_, y_) in NI[n][1].items():
+                dx, dy = said[(n[5:8], name)]; x2, y2 = x_ + NI[n][0]*dx*c['s']/1000, y_ + dy*c['s']/1000
+                cv2.circle(im, (int(x_), int(y_)), th*3, (0, 110, 0), -1, cv2.LINE_AA); cv2.line(im, (int(x_), int(y_)), (int(x2), int(y2)), (255, 0, 255), th, cv2.LINE_AA); cv2.circle(im, (int(x2), int(y2)), th*2, (0, 0, 200), -1, cv2.LINE_AA)
+                cv2.putText(im, f'{name} {np.hypot(dx, dy):.0f}', (int(min(x_, x2)) if NI[n][0] < 0 else int(min(x_, x2)) - th*45, int(min(y_, y2)) - th*4), cv2.FONT_HERSHEY_SIMPLEX, th*0.22, (120, 0, 120), max(1, th//2), cv2.LINE_AA)
+                TABLE.append((TAG[0], n[5:8], name, f'{np.hypot(dx, dy):.1f} (forward {dx:+.1f}, lower {dy:+.1f})'))
+            col, row = camera.project(Lm, c); sd = -1 if camera.depth(Lm[[33]], c)[0] > camera.depth(Lm[[263]], c)[0] else 1
+            for ring in (EYE_R if sd < 0 else EYE_L, LIP_R if sd < 0 else LIP_L):          # the model's eye and the near half of its lips
+                cv2.polylines(im, [np.c_[col, row][ring].astype(np.int32)], ring in (EYE_R, EYE_L), (0, 0, 230), max(1, th//2), cv2.LINE_AA)
         e = np.hypot(*res.reshape(-1, 2).T); cn, rn = camera.project(Lm[[1, 10, 152]], c); cb, _ = camera.project(np.array([[my[0], Lm[1,1], -0.10]]), c)
         y0, y1 = int(rn[1] - 0.04*c['s']), int(rn[2] + 0.05*c['s']); x = int(cn[0]) if n == 'head_000deg' else int((cn[0] + cb[0])/2); h = y1 - y0
         tl = cv2.resize(im[max(0, y0):y1, max(0, x - h//2):x + h//2], (480, 480)); cv2.putText(tl, f'{n[5:8]}: {len(e)} points, worst {e.max():.1f} mm' if len(e) else n[5:8], (8, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2); tiles.append(tl)

@@ -1,8 +1,10 @@
 // 冰雪魔法 demo：極光下的雪山，rigged GLB 用自己的骨架施 60 秒的冰雪魔法（掌心的雪花、天上的大雪花、腳下結冰、冰晶、冰宮、冰的禮服）。
 // 開啟：ice.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { load, mat, scatter, light, growPine, plant, leafMat, rnd, occlusion } from './scan.js';
+import { load, mat, scatter, light, growPine, plant, leafMat, rnd, occlusion, clean } from './scan.js';
 import * as THREE from 'three';
+import { lightUp } from './lit.js';
+import { clip, closeUp, PX } from './cut.js';
 import { mu, mouthed, mouthAt, songLines } from './mouth.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -16,14 +18,14 @@ const W = 1280, H = 720, FPS = 30, SECONDS = 60;
 const params = new URLSearchParams(location.search), WHO = params.get('avatar') || 'gemini';
 const statusEl = document.getElementById('status');
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1); renderer.setSize(W, H, false); renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setPixelRatio(1); renderer.setSize(W * PX, H * PX, false); renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const out = document.createElement('canvas'); out.width = W; out.height = H; document.getElementById('stage').appendChild(out);
-const ctx = out.getContext('2d');
+const out = document.createElement('canvas'); out.width = W * PX; out.height = H * PX; document.getElementById('stage').appendChild(out);
+const ctx = out.getContext('2d'); ctx.scale(PX, PX);
 await load({ tex: ['snow_02', 'rock_face_03', 'pine_bark'], models: ['rock_moss_set_01', 'boulder_01', 'rock_face_01'] });
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, W / H, 0.1, 200);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W, H, { radius: .5 })); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.42, 0.55, 1.0)); composer.addPass(new OutputPass());
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W * PX, H * PX, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W * PX, H * PX, { radius: .5 })); composer.addPass(clean()); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W * PX, H * PX), 0.42, 0.55, 1.0)); composer.addPass(new OutputPass());
 const V3 = (...a) => new THREE.Vector3(...a), rad = THREE.MathUtils.degToRad, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const TIME = { value: 0 }, AURORA = { value: 0.4 }, DRESS = { value: 0 }, FLOOR = { value: 0 };
@@ -227,7 +229,7 @@ const handAt = (s, t) => { const f = clamp(t * FPS, 0, SECONDS * FPS - 1), i = M
 const PMAX = 16000, pPos = new Float32Array(PMAX * 3), pCol = new Float32Array(PMAX * 3), pSize = new Float32Array(PMAX), pKind = new Float32Array(PMAX); let pn = 0;
 const pGeo = new THREE.BufferGeometry(); for (const [n, a, k] of [['position', pPos, 3], ['color', pCol, 3], ['size', pSize, 1], ['kind', pKind, 1]]) pGeo.setAttribute(n, new THREE.BufferAttribute(a, k));
 const points = new THREE.Points(pGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: flakeTex } },
-  vertexShader: 'attribute float size, kind; attribute vec3 color; varying vec3 c; varying float k; void main(){ c = color; k = kind; vec4 m = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * m; float px = size * 720. * projectionMatrix[1][1] * .5 / -m.z; gl_PointSize = clamp(px, 1.2, 90.); c *= clamp(px / 1.2, .25, 1.) * smoothstep(.25, .7, -m.z); }',
+  vertexShader: 'attribute float size, kind; attribute vec3 color; varying vec3 c; varying float k; void main(){ c = color; k = kind; vec4 m = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * m; float px = size * 720. * projectionMatrix[1][1] * .5 / -m.z; gl_PointSize = 1.5 * clamp(px, 1.2, 90.); c *= clamp(px / 1.2, .25, 1.) * smoothstep(.25, .7, -m.z); }',
   fragmentShader: 'uniform sampler2D map; varying vec3 c; varying float k; void main(){ vec2 q = gl_PointCoord - .5; float r = length(q), a; if (k > .5) { float s = sin(k), o = cos(k); a = texture2D(map, mat2(o, -s, s, o) * q + .5).a; } else a = exp(-r * r * 26.) + .6 * smoothstep(.5, .0, r) * smoothstep(.06, .0, min(abs(q.x), abs(q.y))); gl_FragColor = vec4(c * a, 1.); }' }));
 points.frustumCulled = false; scene.add(points);
 function put(x, y, z, size, r, g, b, kind = 0) { if (pn >= PMAX) return; pPos[pn * 3] = x; pPos[pn * 3 + 1] = y; pPos[pn * 3 + 2] = z; pCol[pn * 3] = r; pCol[pn * 3 + 1] = g; pCol[pn * 3 + 2] = b; pSize[pn] = size; pKind[pn] = kind; pn++; }
@@ -316,7 +318,7 @@ const SHOTS = [
   [52.3, (s) => ({ pos: [0.18, 1.48, 1.9 - 0.06 * s], look: [-0.02, 1.47, 0], fov: 30 })],
   [56.6, (s) => ({ pos: [0, 1.2 + 0.3 * s, 5.4 + 1.1 * s], look: [0, 2.3, -3], fov: 58 })],
 ];
-function cameraAt(t) { let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++; const c = SHOTS[i][1](t - SHOTS[i][0]), k = t > T_FLOOR && t < T_FLOOR + 0.5 ? 0.03 * (1 - (t - T_FLOOR) * 2) : 0; camera.position.set(c.pos[0] + k * Math.sin(t * 90), c.pos[1] + k * Math.cos(t * 77), c.pos[2]); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(...c.look); }
+function cameraAt(t) { if (closeUp(camera, BONES)) return; let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++; const c = SHOTS[i][1](t - SHOTS[i][0]), k = t > T_FLOOR && t < T_FLOOR + 0.5 ? 0.03 * (1 - (t - T_FLOOR) * 2) : 0; camera.position.set(c.pos[0] + k * Math.sin(t * 90), c.pos[1] + k * Math.cos(t * 77), c.pos[2]); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(...c.look); }
 
 // ---------------------------------------------------------------- 畫面邊的霜、片頭片尾
 const frost = (() => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.lineCap = 'round'; let k = 1;
@@ -334,7 +336,7 @@ function overlay(t) {
   if (f > 0) { lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, W, H); lg.drawImage(frost, 0, 0); lg.globalCompositeOperation = 'destination-out'; const r = 760 - 400 * f, m = lg.createRadialGradient(W / 2, H / 2, r * 0.75, W / 2, H / 2, r); m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(1, 'rgba(0,0,0,0)'); lg.fillStyle = m; lg.fillRect(0, 0, W, H); ctx.drawImage(layer, 0, 0); }
   lyrics(t);
   const title = t > 0.8 && t < 3.5 ? smooth(0.8, 1.5, t) * smooth(3.5, 2.9, t) : t > 57.2 ? smooth(57.2, 58.0, t) * smooth(59.6, 59.1, t) : 0;
-  if (title > 0) { ctx.globalAlpha = title; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = '#4fb8ff'; ctx.shadowBlur = 26; ctx.fillStyle = '#eef9ff'; ctx.font = '300 68px "Songti TC","PingFang TC",serif'; const s = '冰 雪 魔 法'; ctx.fillText(s, t < 10 ? 360 : 640, t < 10 ? 230 : 646); ctx.shadowBlur = 0; ctx.globalAlpha = 1; }
+  if (title > 0) { ctx.globalAlpha = title; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = '#4fb8ff'; ctx.shadowBlur = 26; ctx.fillStyle = '#eef9ff'; ctx.font = '300 68px "Songti TC","PingFang TC",serif'; const s = '冰 雪 魔 法'; ctx.fillText(s, t < 10 ? 360 : 640, t < 10 ? 230 : 560); ctx.shadowBlur = 0; ctx.globalAlpha = 1; }
   for (const [a, d] of [[T_FLOOR, 0.35], [40.2, 0.6]]) if (t >= a && t < a + d) { ctx.fillStyle = `rgba(225,243,255,${0.4 * (1 - (t - a) / d)})`; ctx.fillRect(0, 0, W, H); }
   const black = Math.max(1 - t / 0.9, (t - 59.0) / 0.9); if (black > 0) { ctx.fillStyle = `rgba(3,8,26,${Math.min(1, black)})`; ctx.fillRect(0, 0, W, H); }
 }
@@ -347,25 +349,26 @@ function draw(t) {
   const p = handAt(R, t), hold = smooth(6.0, 6.8, t) * smooth(7.95, 7.5, t) + smooth(53.0, 53.4, t) * smooth(54.05, 53.9, t); palmFlake.visible = hold > 0; palmFlake.position.set(p.x, p.y + 0.15 + 0.012 * Math.sin(t * 2.6), p.z + 0.02); palmFlake.scale.setScalar(Math.max(0.01, hold * (t > 50 ? 0.5 : 1))); palmFlake.quaternion.copy(camera.quaternion); palmFlake.rotateY(0.9 * Math.sin(t * 1.4)); palmFlake.rotateZ(t * 0.6);
   const lk = smooth(32.4, 33.6, t); lamp.visible = lamp2.visible = lk > 0; lamp.material.opacity = 0.85 * lk; lamp.rotation.y = t * 0.35; lamp2.rotation.y = t * 0.35 + Math.PI / 2; lamp.scale.setScalar(0.2 + 0.8 * lk); lamp2.scale.copy(lamp.scale);
   let li = 1.2 * hold; spell.position.copy(p); for (const [s, t0, t1, rate] of STREAMS) if (t > t0 && t < t1 + 0.4 && rate > 400) { li = 2; spell.position.copy(handAt(s, Math.min(t, t1))); } spell.intensity = li;
-  blob.position.set(HIP.x, 0.012, HIP.z); blob.scale.set(1.1, 0.9, 1); particles(t); composer.render(); ctx.drawImage(renderer.domElement, 0, 0); overlay(t);
+  blob.position.set(HIP.x, 0.012, HIP.z); blob.scale.set(1.1, 0.9, 1); particles(t); composer.render(); ctx.drawImage(renderer.domElement, 0, 0, W, H); overlay(t);
 }
 
 // ---------------------------------------------------------------- 播放和錄影（同 athlete.js）
 let clock0 = 0, playing = false;
-function loop() { if (!playing) return; const t = ((performance.now() - clock0) / 1000) % SECONDS; draw(t); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
+function loop() { if (!playing) return; const t = ((performance.now() - clock0) / 1000) % CUT.seconds; CUT.draw(draw, t, ctx); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
 function play() { clock0 = performance.now(); if (!playing) { playing = true; loop(); } }
 const bytes = (url) => { const d = atob(url.split(',')[1]), u = new Uint8Array(d.length); for (let k = 0; k < d.length; k++) u[k] = d.charCodeAt(k); return u; };
 const send = (i, run, url) => { const x = new XMLHttpRequest(); x.open('POST', `/frame?i=${i}&run=${encodeURIComponent(run)}`, false); x.send(bytes(url)); };
-window.__sync = (a, b, run = WHO + '_ice') => { playing = false; for (let i = a; i < b; i++) { draw(i / FPS); send(i, run, out.toDataURL('image/jpeg', 0.93)); } };
+window.__sync = (a, b, run = WHO + '_ice') => { playing = false; for (let i = a; i < b; i++) { CUT.draw(draw, i / CUT.fps, ctx); send(i, run, out.toDataURL('image/jpeg', 0.93)); } };
 function record(i = 0) {
-  const n = SECONDS * FPS; if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
+  const n = Math.round(CUT.seconds * CUT.fps); if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
   window.__sync(i, Math.min(n, i + 60), params.get('run') || undefined); statusEl.textContent = `錄影中 ${Math.min(n, i + 60)} / ${n} 格`; setTimeout(() => record(i + 60), 0);
 }
 document.getElementById('play').onclick = play; document.getElementById('rec').onclick = () => record(0);
 window.__sheet = (ts, cols = +(params.get('cols') || 4)) => { playing = false; const c = document.createElement('canvas'), w = cols < 3 ? 900 : 480, h = w * 9 / 16; c.width = cols * w; c.height = Math.ceil(ts.length / cols) * h; const g = c.getContext('2d'); ts.forEach((t, i) => { draw(t); g.drawImage(out, (i % cols) * w, Math.floor(i / cols) * h, w, h); g.fillStyle = '#fff'; g.font = '16px sans-serif'; g.fillText(t, (i % cols) * w + 6, Math.floor(i / cols) * h + 18); }); return c.toDataURL('image/jpeg', 0.9); };
+const CUT = await clip('ice');
 new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
   avatar = gltf.scene; scene.add(avatar);
-  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material = mouthed(frostCloth(o.material)); } if (o.isBone) BONES[o.name] = o; }); avatar.updateMatrixWorld(true);
+  avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material = mouthed(frostCloth(o.material)); } if (o.isBone) BONES[o.name] = o; }); lightUp(avatar, { glow: .35, gain: 1.9, rim: 1.1, left: 0x9fd8ff, right: 0xb8a8ff }); avatar.updateMatrixWorld(true);
   for (const [n, b] of Object.entries(BONES)) { REST[n] = b.quaternion.clone(); WORLD[n] = b.getWorldQuaternion(new THREE.Quaternion()); WINV[n] = WORLD[n].clone().invert(); }
   for (const f of FEET) floorRest[f] = BONES[f].getWorldPosition(V3()).y;
   for (const [k, p] of Object.entries(POSE)) { PQ[k] = {}; for (const b of Object.keys(BONES)) PQ[k][b] = quat(p[b]); }

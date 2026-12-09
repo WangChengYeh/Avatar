@@ -125,8 +125,9 @@ def test_the_face_fit_has_her_ears():
     they stand out, the lobe), with a term that sees them: their outline against the background in the front close-up,
     from the eyes down to under the nose. The cap stays (decision 24 A: lifted, the face aged)"""
     src = open(os.path.join(os.path.dirname(__file__), '..', 'body3d', 'model_face.py'), encoding='utf-8').read()
+    import face_sliders
     for k in ('ear-scale', 'ear-v', 'ear-y', 'ear-z', 'ear-rot', 'ear-wing', 'ear-lobe'):
-        assert f"'{k}':L2('ears/" in src
+        assert face_sliders.S[k][0].startswith('ears/')
     assert 'def ears(W)' in src and '[EW*np.clip(ears(W), -20, 20)]' in src and "ears front" in src
     assert "CAP = float(os.environ.get('FACE_CAP', 0.8))" in src
 

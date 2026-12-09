@@ -46,7 +46,6 @@ TEAR_PASS, TEAR_FAIL = ease.rule('gate4.POSE_TEAR_PASS', 10.0), ease.rule('gate4
 SKIN_PASS, SKIN_FAIL = ease.rule('gate4.POSE_SKIN_PASS', 60.0), ease.rule('gate4.POSE_SKIN_FAIL', 120.0)   # cm² added by triangles grown to 3 times their area
 SKIN_TIMES = 3.0
 FIST_CM = 2.0                                           # cm a closed hand may reach beyond the open one: it reaches 6 less (2.66.137)
-HULL_BONES = 40                                         # fewer joints than this is the hull template's rig (22); MakeHuman's has 52 and more
 X_, Y_, Z_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 # name, {bone: [(axis of the room, degrees), ...]}: each turn as it reads in the T-pose (x her left, y up, z forward)
 POSES = (
@@ -93,7 +92,7 @@ SIDES = (('上面', (0, 1, 0)), ('下面', (0, -1, 0)), ('前面', (0, 0, 1)), (
 
 def lowered(path, down=ARM_DOWN):
     """(vertices of the result with both arms down, vertices at rest), in the order of the file's skinned primitives"""
-    gl, bin_ = vg.load_glb(path); nodes = gl['nodes']; skin = gl['skins'][0]; joints = skin['joints']
+    gl, bin_ = vg.load_solid(path); nodes = gl['nodes']; skin = gl['skins'][0]; joints = skin['joints']
     idx = {nodes[i].get('name'): i for i in joints}
     ibm = vg.accessor(gl, bin_, skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
     W, parent = vg.world_matrices(gl); local = {i: vg.trs_matrix(nd) for i, nd in enumerate(nodes)}
@@ -120,7 +119,7 @@ def lowered(path, down=ARM_DOWN):
 
 
 def _rig(path):
-    gl, bin_ = vg.load_glb(path); nodes = gl['nodes']; skin = gl['skins'][0]; joints = skin['joints']
+    gl, bin_ = vg.load_solid(path); nodes = gl['nodes']; skin = gl['skins'][0]; joints = skin['joints']
     ibm = vg.accessor(gl, bin_, skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
     W, _ = vg.world_matrices(gl); local = {i: vg.trs_matrix(nd) for i, nd in enumerate(nodes)}
     pos, J, Wt = [], [], []
@@ -187,7 +186,6 @@ def _areas(P, F):
 def tears(path, poses=POSES):
     """[{'pose', 'level', 'grew' (cm), 'long' (edges grown by more than the FAIL limit), 'line'}], one for each pose"""
     V, F, _, rig, k = _drawn(path); rest = _edges(V, F); a0 = _areas(V, F); rows = []
-    hull = len(rig['joints']) < HULL_BONES        # the hull template: 22 bones with automatic weights, the fallback when MakeHuman is not there
     reach = fist(rig) if poses is POSES else None
     for name, turns in (*poses, *((FIST,) if reach is not None else ())):
         P = posed(rig, turns)[k]; grow = 100 * (_edges(P, F) - rest); worst = float(grow.max()); many = int((grow > TEAR_FAIL).sum())
@@ -197,14 +195,11 @@ def tears(path, poses=POSES):
         closed = {} if name != FIST[0] else dict(fist=reach)
         if closed and reach > FIST_CM:
             level = 'FAIL'
-        note = ''
-        if hull and level == 'FAIL':               # its legs do tear; it is not what is delivered, and a release is judged on the centimetres (release_score.tears)
-            level, note = 'WARN', '；這個成品是外殼樣板（22 根骨頭、自動權重），不是要交付的 MakeHuman 樣板，只提醒；Release 仍照公分數判破圖'
         rows.append(dict(pose=name, level=level, grew=worst, long=many, skin=skin, **closed,
                          line=f'[{level}] 姿勢 {name}: 三角形的邊最多被拉長 {worst:.1f} 公分'
                               + (f'，有 {many} 條超過 {TEAR_FAIL:g} 公分' if many else '')
                               + f'（應 ≤ {TEAR_PASS:g}，> {TEAR_FAIL:g} 判 FAIL：關節彎起來最多拉長 7 公分；'
-                                '更長就是有頂點沒有跟著骨架，留在原地被拉成一條，就是破圖' + note + '）'
+                                '更長就是有頂點沒有跟著骨架，留在原地被拉成一條，就是破圖）'
                               + f'；面積變成 {SKIN_TIMES:g} 倍以上的三角形多出 {skin:.0f} 平方公分（應 ≤ {SKIN_PASS:g}，> {SKIN_FAIL:g} 判 FAIL：'
                                 '一層皮被拉開，例如戰士二胯下）'
                               + (f'；握起來手指離手腕比張開時遠 {reach:.1f} 公分（應該變近，是負的；> {FIST_CM:g} 判 FAIL：手指的關節不在手上）' if closed else '')))
@@ -264,7 +259,7 @@ def thickness(path, down=65):
     """the upper arms with the arms down, against the T-pose: [{'arm', 'level', 'lost', 'line'}]. A skin that lies between
     the chest's turn and the arm's is pulled in (2.66.146)"""
     import trimesh
-    rig = _rig(path); gl, bin_ = vg.load_glb(path); F, o = [], 0
+    rig = _rig(path); gl, bin_ = vg.load_solid(path); F, o = [], 0
     for nd in gl['nodes']:
         if 'mesh' in nd and 'skin' in nd:
             for p in gl['meshes'][nd['mesh']]['primitives']:

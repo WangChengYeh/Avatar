@@ -24,7 +24,7 @@ verify_glb.py — 用純 Python 驗證附骨架的人物 GLB（取代 three.js �
 import argparse, json, os, shutil, struct, subprocess, sys, tempfile
 import numpy as np
 
-__version__ = '1.3.0'
+__version__ = '1.4.0'
 REQ = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand',
        'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase',
        'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase']
@@ -35,6 +35,19 @@ PARENT = {'Spine': 'Hips', 'Spine1': 'Spine', 'Spine2': 'Spine1', 'Neck': 'Spine
           'RightUpLeg': 'Hips', 'RightLeg': 'RightUpLeg', 'RightFoot': 'RightLeg', 'RightToeBase': 'RightFoot'}
 COMP = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 NCOMP = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
+
+PIXELS = 32 * 1024 * 1024                            # Yoga2 takes no GLB whose pictures hold more pixels than this in all
+
+
+def picture(gl, bin_, k):
+    import cv2
+    v = gl['bufferViews'][gl['images'][k]['bufferView']]; o = v.get('byteOffset', 0)
+    return cv2.imdecode(np.frombuffer(bin_[o:o + v['byteLength']], np.uint8), cv2.IMREAD_UNCHANGED)
+
+
+def pixels(gl, bin_):
+    """how many pixels each picture of the GLB holds"""
+    return [int(np.prod(picture(gl, bin_, k).shape[:2])) for k in range(len(gl.get('images', [])))]
 
 
 class Report:
@@ -67,6 +80,15 @@ def load_glb(path):
         off += 8 + clen
     if gl is None:
         raise ValueError('沒有 JSON 區塊')
+    return gl, bin_
+
+
+def load_solid(path):
+    """load_glb without its see-through parts (the eyelashes, steps/lashes.py): a check that draws the model with no
+    see-through would draw them as solid black cards"""
+    gl, bin_ = load_glb(path); mats = gl.get('materials', [])
+    for m in gl.get('meshes', []):
+        m['primitives'] = [p for p in m['primitives'] if p.get('material') is None or mats[p['material']].get('alphaMode', 'OPAQUE') == 'OPAQUE']
     return gl, bin_
 
 
@@ -340,12 +362,15 @@ def verify(path, expect_unlit=False, height=1.65, validator=True, render_dir=Non
         longest = max(longest, float(posed_edges.max(initial=0)))
     rep('FAIL' if stretched else 'PASS', '擺姿勢網格連續性',
         f'{stretched} 條三角形邊同時超過 8 cm 和原長 4 倍；變形後最長邊 {longest:.3f} m')
+    if cv2 is not None:
+        n = sum(pixels(gl, bin_))
+        rep('PASS' if n <= PIXELS else 'FAIL', '貼圖總量', f'{n:,} 像素（Yoga2 最多 {PIXELS:,}）')
     # ---- textured head renders: long straight dark lines on the skin (texture stripes, misregistered seams)
     if cv2 is not None:
         texs = {}
         for k, m in enumerate(mats):
             bct = m.get('pbrMetallicRoughness', {}).get('baseColorTexture')
-            if bct is not None:
+            if bct is not None and m.get('alphaMode', 'OPAQUE') == 'OPAQUE':        # see-through eyelashes are no stripe on the skin
                 img = gl['images'][gl['textures'][bct['index']]['source']]
                 bv = gl['bufferViews'][img['bufferView']]
                 texs[k] = cv2.imdecode(np.frombuffer(bin_, np.uint8, bv['byteLength'], bv.get('byteOffset', 0)), cv2.IMREAD_COLOR)

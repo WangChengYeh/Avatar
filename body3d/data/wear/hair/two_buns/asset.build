@@ -1,0 +1,7 @@
+{
+ "kind": "hair",
+ "name": "two_buns",
+ "author": "Rehman Polanski",
+ "license": "AGPL3 (see also http://www.makehuman.org/doc/node/external_tools_license.html)",
+ "source": "MakeHuman Community asset packs (static.makehumancommunity.org/assets/assetpacks.html); changed by body3d/model_wear.py --two-buns two_buns"
+}

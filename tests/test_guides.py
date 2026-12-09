@@ -245,7 +245,7 @@ def test_after_three_tries_the_item_grows_easier_and_no_photo_goes_through_unmet
 def test_a_new_avatar_is_drawn_stage_by_stage(synth_set, tmp_path):
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'; ws.mkdir(parents=True)
     state = dict(staged=dict(order=None, version=1, stance=False))     # these photos were not drawn on the template
-    go = lambda: ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', None, state)
+    go = lambda: ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', state)
     r = go()
     assert r['state'] == 'DRAW' and '階段 1.1' in r['why']
     photos = str(ws / 'v001' / 'photos')
@@ -273,7 +273,7 @@ def test_claudes_order_moves_an_avatar_to_stages(synth_set, tmp_path, monkeypatc
     (v1 / 'output' / 'run_all.log').write_text('  [FAIL] 45° 全視角外殼覆蓋: x\n', encoding='utf-8')
     state = dict(waiting=dict(kind='issue', number=130, code='x'))
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': dict(do='staged', id='t1', issue=130, why='理由。')})
-    go = lambda: ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
+    go = lambda: ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     r = go()
     assert r['state'] == 'DRAW' and 'v002' in r['steps'][0] and 'cp ' in r['steps'][0] and '理由' in r['why']
     # a new order is Claude's answer: nothing is waited for; and no GitHub issue is reported on (2026-12-03: the
@@ -299,7 +299,7 @@ def test_an_empty_newest_version_is_filled_from_the_last_one_never_started_over(
               open(v1 / 'output' / 'gates.json', 'w'))
     (ws / 'v002' / 'photos').mkdir(parents=True)
     state = dict(staged=dict(order='t1', version=2))
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', state)
     assert r['state'] == 'DRAW' and 'cp ' in r['steps'][0] and 'v001/photos' in r['steps'][0] and 'v002/photos' in r['steps'][0]
     assert '階段 1.1' not in r['why'] and '01_000deg_front' not in r['steps'][0]
 
@@ -337,7 +337,7 @@ def test_the_33_are_counted_by_name(synth_set, tmp_path):
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'
     photos = some(synth_set, str(ws / 'v001' / 'photos'), [n for n in g.ALL if n != 'top'])
     shutil.copyfile(os.path.join(photos, g.FULL[0] + '.jpg'), os.path.join(photos, 'extra.jpg'))   # 33 files, 32 of the spec
-    r = ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', None, {})
+    r = ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', {})
     assert r['state'] == 'DRAW' and '階段 1.6' in r['why'] and 'top' in r['steps'][0]
 
 
@@ -365,7 +365,7 @@ def test_a_photo_saved_under_another_name_is_not_asked_for_again(synth_set, tmp_
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'
     photos = some(synth_set, str(ws / 'v001' / 'photos'), [g.FULL[a] for a in (0, 45, 90, 135)])
     cv2.imwrite(os.path.join(photos, g.FULL[180] + '.png'), cv2.imread(os.path.join(str(synth_set), g.FULL[180] + '.jpg')))
-    r = ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', None, {})
+    r = ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', {})
     assert r['state'] == 'DRAW' and f'{g.FULL[180]}.png → {g.FULL[180]}.jpg' in r['why'] and '不用重畫' in r['why']
     assert '改檔名' in open(ws / 'v001' / 'guides' / 'guides.md', encoding='utf-8').read()
 
@@ -374,7 +374,7 @@ def test_when_the_measuring_breaks_the_executor_is_told_to_ask_claude(synth_set,
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'
     photos = some(synth_set, str(ws / 'v001' / 'photos'), [g.FULL[0]])
     monkeypatch.setattr(g, 'make', lambda *a, **k: (_ for _ in ()).throw(ValueError('operands could not be broadcast')))
-    r = ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', None, {})
+    r = ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', {})
     body = open(ws / 'issue.md', encoding='utf-8').read()
     assert r['state'] == 'ESCALATE' and '不要重畫' in r['why'] and '/message/' in r['steps'][0] and 'NNNN_gemini' in r['steps'][0] and '--waiting-message' in r['steps'][-1]
     assert 'operands could not be broadcast' in body and '由 **Gemini** 發' in body and g.FULL[0] in body
@@ -490,7 +490,7 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
     import json
     # a new avatar: the stance of the template is binding from the start
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'; ws.mkdir(parents=True); state = {}
-    r = ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', None, state)
+    r = ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', state)
     assert r['state'] == 'DRAW' and state['staged']['stance'] is True
     assert os.path.exists(ws / 'v001' / 'guides' / (g.FULL[0] + '_guide.png'))                   # the first photo has an outline
     # Claude's order for an avatar that has 33 photos: keep the front and the back photo, draw the rest again
@@ -505,23 +505,23 @@ def test_a_new_avatar_is_drawn_on_the_template_and_an_order_can_keep_only_the_de
     state = {}
     # what was tried on the photos: the kept ones keep theirs (they are the same photos), the others start again
     json.dump({g.FULL[180]: ['a', 'b', 'c'], g.FULL[225]: ['d', 'e', 'f']}, open(ws / 'stage_log.json', 'w'))
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', state)
     step = r['steps'][0]
     assert json.load(open(ws / 'stage_log.json')) == {g.FULL[180]: ['a', 'b', 'c']}
     assert g.FULL[225] in json.load(open(ws / 'stage_log_before_v002.json'))
     assert r['state'] == 'DRAW' and g.FULL[0] + '.jpg' in step and g.FULL[180] + '.jpg' in step and '*.jpg' not in step
     assert g.FULL[90] not in step and state['staged'] == dict(order='t2', version=2, stance=True, follow=False)
     some(v1 / 'photos', str(ws / 'v002' / 'photos'), [g.FULL[0], g.FULL[180]])
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', state)
     assert r['state'] == 'DRAW' and '階段 1.3' in r['why'] and g.FULL[90] in r['steps'][0]
     # an order that keeps nothing: all 33 again, the front photo first, the old front photo kept for her look only
     monkeypatch.setattr(ns, 'orders', lambda: {'gemini/avatar_001': dict(do='staged', id='t3', issue=84, why='理由。', stance=True, keep=[])})
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', state)
     assert r['state'] == 'DRAW' and '整組重畫' in r['why'] and '/*.jpg' not in r['steps'][0] and ns.LOOK in r['steps'][0]
     assert ns.LOOK_HEADS in r['steps'][0] and 'head_*.jpg' in r['steps'][0]      # the old close-ups too, as the look; no photo is copied
     assert state['staged'] == dict(order='t3', version=3, stance=True, follow=False)
     (ws / 'v003' / 'photos').mkdir(parents=True); shutil.copy(v1 / 'photos' / (g.FULL[0] + '.jpg'), ws / 'v003' / ns.LOOK)
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', state)
     assert r['state'] == 'DRAW' and '階段 1.1' in r['why'] and g.FULL[0] in r['steps'][0]
     # the look goes as a sheet of pieces the program cuts (the whole old photo gets copied by the image AI), never whole
     assert g.LOOK_SHEET in r['steps'][0] and ns.LOOK not in r['steps'][0].replace('look_reference', ns.LOOK).split('這一張要交的是')[1].split('。')[0]
@@ -639,7 +639,7 @@ def test_a_figure_picks_the_build_of_its_model_and_whoever_draws_is_told(tmp_pat
     st = g.make(str(photos), str(tmp_path / 'guides'), stance=True)
     assert st['model'] == rec and said in open(st['guides'], encoding='utf-8').read()
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_007'; ws.mkdir(parents=True)
-    r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', None, {})
+    r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', {})
     assert r['state'] == 'DRAW' and said in r['steps'][0] and g.SHEET_FILE in r['steps'][0]
 
 
@@ -675,13 +675,13 @@ def test_every_photo_is_handed_over_with_the_photos_it_is_drawn_from(synth_set, 
     st = g.make(str(empty), str(tmp_path / 'g0'))
     assert st['references'] == {F[0]: []} and len(st['hand'][F[0]]) == 2      # the guide and the model's five sides, no look yet
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_005'; (ws / 'v001' / 'photos').mkdir(parents=True)
-    r = ns.decide(str(ws), 'avatar_005', 'Gemini', 'avatar_005', None, {})
+    r = ns.decide(str(ws), 'avatar_005', 'Gemini', 'avatar_005', {})
     assert r['state'] == 'DRAW' and F[0] + '.jpg' not in r['steps'][0].split('畫這')[0]
     some(synth_set, str(ws / 'v001' / 'photos'), [F[0]])
     for k in ('FRONT_SHAPE_FAIL', 'POSE_FAIL', 'FACE_FAIL', 'BAND_FAIL', 'WIDTH_FAIL', 'DIAG_CENTRE_FAIL'):
         setattr(g, k, 999.0)
     try:
-        r = ns.decide(str(ws), 'avatar_005', 'Gemini', 'avatar_005', None, {})
+        r = ns.decide(str(ws), 'avatar_005', 'Gemini', 'avatar_005', {})
     finally:
         g.FRONT_SHAPE_FAIL, g.POSE_FAIL, g.FACE_FAIL, g.BAND_FAIL, g.WIDTH_FAIL, g.DIAG_CENTRE_FAIL = 8.0, 10.0, 9.0, 12.0, 5.0, 15.0
     assert '階段 1.2' in r['why'] and '這一張要交的是' in r['steps'][0] and os.path.join('photos', F[0] + '.jpg') in r['steps'][0]
@@ -732,7 +732,7 @@ def test_a_go_after_the_front_photo_stopped_gives_more_tries(synth_set, tmp_path
     json.dump({g.FULL[0]: ['a', 'b', 'c', 'd', 'e']}, open(ws / 'stage_log.json', 'w'))
     state = dict(staged=dict(order=None, version=1, stance=True))
     # through the whole of next_step (ChatGPT, 0004: decide cleared the stop before draw_step could read the go)
-    go = lambda: ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
+    go = lambda: ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     r = go()
     assert r['state'] == 'STOP' and '正面照畫了' in r['why'] and state['stopped_at']
     at = state['stopped_at']
@@ -757,7 +757,7 @@ def test_a_front_photo_is_1024_or_2048_as_it_was_drawn(synth_set, tmp_path):
         ws = tmp_path / str(side) / 'avatar' / 'chatgpt' / 'avatar_001'; ph = ws / 'v001' / 'photos'; ph.mkdir(parents=True)
         cv2.imwrite(str(ph / (g.FULL[0] + '.jpg')), cv2.resize(full, (side, side), interpolation=cv2.INTER_AREA))
         state = dict(staged=dict(order=None, version=1, stance=False), front_ok=ns.front_digest(str(ph)))
-        r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
+        r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
         assert r['state'] == 'DRAW'
         if ok:
             assert '階段 1.2' in r['why']                 # 1024 is a size of the spec: on to the back photo
@@ -775,13 +775,13 @@ def test_every_part_that_is_done_is_told_and_its_files_go_to_the_drive(synth_set
     # the back photo released too (2.66.56: it waits for a review before the sides)
     state = dict(staged=dict(order=None, version=1, stance=False), front_ok=ns.front_digest(str(ph)),
                  back_ok=ns.front_digest(str(ph), g.FULL[180]))
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', state)
     assert r['state'] == 'DRAW' and '階段 1.3' in r['why']
     assert 'avatar/gemini/avatar_001/v001/' in r['steps'][2] and g.FULL[180] + '.jpg' in r['steps'][2] and 'state_machine.html' in r['steps'][2]
     assert '進度_階段1.2完成' in r['steps'][3] and '/message/' in r['steps'][3]
     note = (ws / 'progress.md').read_text(encoding='utf-8')
     assert note.startswith('球在：gemini（接著畫 階段 1.3）') and '階段 1.2' in note and '翻轉的輪廓' in note
-    again = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    again = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', state)
     assert again['state'] == 'DRAW' and '/message/' not in ' '.join(again['steps'])   # told once
 
 
@@ -794,11 +794,11 @@ def test_a_released_front_photo_is_not_sent_back_when_its_numbers_move(synth_set
     some(synth_set, str(ph), [g.FULL[0]]); moved(str(ph / (g.FULL[0] + '.jpg')), dy=-200)     # does not follow the model
     json.dump({g.FULL[0]: ['a', 'b', 'c', 'd']}, open(ws / 'stage_log.json', 'w'))
     state = dict(staged=dict(order=None, version=1, stance=True))
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, dict(state))
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', dict(state))
     assert r['state'] == 'STOP'                                              # not released: the fifth try stops it
     json.dump({g.FULL[0]: ['a', 'b', 'c', 'd']}, open(ws / 'stage_log.json', 'w'))
     state.update(front_ok=ns.front_digest(str(ph)), stopped='正面照畫了 5 次', stopped_kind='front', stopped_at='2026-11-30T00:00:00+00:00')
-    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', None, state)
+    r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', state)
     assert r['state'] == 'DRAW' and '階段 1.2' in r['why'] and 'stopped' not in state
 
 
@@ -834,13 +834,13 @@ def test_a_tool_that_cannot_give_1024_draws_on_a_margin_that_is_cut_off(synth_se
     cv2.imwrite(str(ph / (g.FULL[0] + '.jpg')), drawn, [cv2.IMWRITE_JPEG_QUALITY, 100])
     state = dict(staged=dict(order=None, version=1, stance=False))
     state['front_ok'] = ns.front_digest(str(ph))                                   # released as it was drawn
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] == 'DRAW' and 'photo_size.py' in r['steps'][0] and '裁掉' in r['why'] and '不縮放' in r['why']
     assert photo_size.main(['--photos', str(ph)]) == 0
     cut = cv2.imread(str(ph / (g.FULL[0] + '.jpg')))
     assert cut.shape[:2] == (1024, 1024) and np.abs(cut.astype(int) - full.astype(int)).mean() < 2.0      # the same pixels (JPEG twice)
     assert cv2.imread(str(ws / 'v001' / 'photos_as_drawn' / (g.FULL[0] + '.jpg'))).shape[:2] == (1254, 1254)
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] != 'REVIEW' and '階段 1.1' not in r['why']                  # measured as a 1024 photo, on to the next part
     for side in (1024, 2048):
         d = tmp_path / str(side); d.mkdir(); cv2.imwrite(str(d / 'a.jpg'), cv2.resize(full, (side, side)))
@@ -879,7 +879,7 @@ def test_the_front_photo_comes_first_and_the_model_follows_it(synth_set, tmp_pat
     import shape_guide
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'; ws.mkdir(parents=True); state = {}
     monkeypatch.setattr(ns, 'FRONT_REVIEW', True)
-    go = lambda: ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', None, state)
+    go = lambda: ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', state)
     calls = []
     def fake_fit(photo, build=None, cache=None, say=print):               # the fit itself: test_the_model_is_fitted_to_a_front_photo
         dg = ns.front_digest(os.path.dirname(photo)); calls.append(dg); d = os.path.join(cache, 'fitted_' + dg); os.makedirs(d, exist_ok=True)
@@ -961,7 +961,7 @@ def test_the_model_is_fitted_to_a_front_photo(synth_set, tmp_path):
         assert rec['fitted_to'] == ns.front_digest(str(synth_set)) and set(rec['place']) == {'top', 'floor', 'cx'} and rec['targets']
         assert all(-1 <= v <= 1 for v in list(rec['weights']['body'].values()) + list(rec['weights']['face'].values()))
         # the record says what the fitted model measures, not what it started from, and the executor is told that
-        assert rec['started_from']['kg'] and rec['measured']['kg'] and rec['measured']['cup'] is None and '調過的模型' in model_build.words(rec)
+        assert rec['started_from']['kg'] and rec['measured']['kg'] and rec['measured']['cup'] and '調過的模型' in model_build.words(rec)
         P = g.Photos(str(synth_set)); before = {x['item']: abs(x['value']) for x in g.check_front(P, True)}
         shape_guide.use_model(npz, place=rec['place']); after = {x['item']: abs(x['value']) for x in g.check_front(P, True)}
         # the synthetic figure is no body of the template's kind: the model comes nearer (19 mm -> 14 mm), it does not reach it.
@@ -1081,7 +1081,7 @@ def test_no_part_is_let_through_unmet(tmp_path):
     _model_photo(ph, g.FULL[0], 0); _model_photo(ph, g.FULL[180], 180, dy=-60)           # the back drawn 60 px too high
     json.dump({g.FULL[180]: ['an earlier try', 'another']}, open(ws / 'stage_log.json', 'w'))
     state = dict(staged=dict(order=None, version=1, stance=False, follow=False), front_ok=ns.front_digest(ph))
-    r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', None, state)
+    r = ns.decide(str(ws), 'avatar_007', 'Gemini', 'avatar_007', state)
     assert r['state'] == 'DRAW' and '階段 1.2' in r['why'] and g.FULL[180] in r['steps'][0]
     assert json.load(open(ws / 'v001' / 'guides' / 'stage.json'))['waived'] == []
 
@@ -1630,7 +1630,7 @@ def test_a_tool_that_draws_only_its_own_size_is_handed_enlarged_images_and_its_p
     cv2.imwrite(str(d / (g.FULL[0] + '.jpg')), big, [cv2.IMWRITE_JPEG_QUALITY, 100])
     monkeypatch.setattr(ns, 'orders', lambda: {'chatgpt/avatar_001': {'id': 'x', 'tool_size': 1254}})
     state = dict(staged=dict(order=None, version=1, stance=False)); state['front_ok'] = ns.front_digest(str(d))
-    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', None, state)
+    r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] == 'DRAW' and 'photo_size.py' in r['steps'][0] and '--scale' in r['steps'][0] and '縮回' in r['why']
     assert photo_size.main(['--photos', str(d), '--scale']) == 0
     back = cv2.imread(str(d / (g.FULL[0] + '.jpg')))

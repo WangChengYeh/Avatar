@@ -70,8 +70,24 @@ uv run python body3d/release_score.py <重建的輸出資料夾> <seen.json>  > 
 - 同一個資料夾會有 `…_body_compare.jpg`、`…_head_compare.jpg`：全身和頭各 8 個角度，每一組左邊是照片、右邊是成品，直的排（一列一個角度）。評價講的毛病要在這兩張圖上找得到。
 
 ```sh
-uv run python body3d/release.py <重建的輸出資料夾> --agent gemini --release 0.3 --seen seen.json --review review.md --tag --to <放哪裡>
+uv run python body3d/release.py <重建的輸出資料夾> --agent gemini --release 0.3 --seen seen.json --review review.md --photos <照片> --tag --to <放哪裡>
 ```
+
+## 影片的特寫
+
+錄影片之前，照 [Demo-Camera.md](Demo-Camera.md) 用這個 avatar 的成品看一次特寫的檢查圖。
+
+## 頭的數據用圖呈現
+
+人在 2026-12-09 定的：「以後的release 就是要用圖示的呈現頭的數據」。`release.py --photos <照片>` 自動做五張（`head_data.py`），沒有就發不出去：
+
+| 圖 | 內容 |
+| --- | --- |
+| **`report`** | **Release 的報告，先看這一張**（人，2026-12-09：「用這種圖出release report」）：分數、過幾項、跑掉哪幾項，下面是驗收的每一張圖：臉的點、臉的輪廓、頭的輪廓、五官、耳朵和脖子、頭、全身、分區、手放下來、九個姿勢（人：「至少還有輪廓圖」） |
+| `head_data` | 一頁看完：臉過幾項、頭的輪廓（含頭髮）八個方向差幾 mm、臉的每一個點、照片真正的角度 |
+| `head_points` | 臉的每一個點標在照片和成品上 |
+| `head_face_outline` | 臉的輪廓 |
+| `head_outline` | 整顆頭的輪廓，含頭髮 |
 
 ## Release 1.0 的檢查表
 
@@ -119,7 +135,7 @@ uv run python body3d/release.py <重建的輸出資料夾> --agent gemini --rele
 
 ## 怎麼組一個 release
 
-    python body3d/release.py <run_all 的輸出資料夾> --agent gemini --avatar avatar_001 --release 0.3 --seen seen.json --tag --to <放哪裡>
+    python body3d/release.py <run_all 的輸出資料夾> --agent gemini --avatar avatar_001 --release 0.3 --seen seen.json --photos <照片> --tag --to <放哪裡>
 
 `--tag`（正式發的都要，人 2026-12-08）：在做出成品的 commit 標 GitHub 標籤 `<執行者>-<avatar>-release-<N>`，寫進 release 的 README。重建和錄影都要用那個 commit 的乾淨 checkout。
 

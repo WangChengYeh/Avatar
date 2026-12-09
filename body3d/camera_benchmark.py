@@ -28,7 +28,7 @@ def main():
     ap.add_argument('--true-distance', type=float)
     ap.add_argument('--full', action='store_true')
     a = ap.parse_args()
-    steps = ['check', 'cams', 'refine'] + (['arms', 'round', 'legs', 'mesh', 'headreg', 'face', 'face3d'] if a.full else [])
+    steps = ['check', 'cams', 'refine'] + (['headreg', 'face', 'face3d'] if a.full else [])
     for st in steps:
         r = subprocess.run([sys.executable, os.path.join(HERE, 'run_all.py'), a.photos, a.out, '--only', st, '--force'],
                            capture_output=True, text=True)

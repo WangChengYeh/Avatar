@@ -1,6 +1,8 @@
 // 瑜伽教練 demo：一間 3D 建的健身房（gym3d.js）裡，rigged GLB 用自己的骨架做 60 秒的動作，人站在原地。
 // 開啟：yoga_gym.html?avatar=gemini|chatgpt      錄影：頁面上的按鈕，或 window.__sync(a, b)（一格一格算，送到 server.py 存成 JPEG）
 import * as THREE from 'three';
+import { lightUp } from './lit.js';
+import { clip, closeUp, PX } from './cut.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { occludeScreen } from './scan.js';
 import { buildGym } from './gym3d.js';
@@ -12,14 +14,14 @@ const statusEl = document.getElementById('status');
 const num = (k, d) => (params.get(k) === null ? d : parseFloat(params.get(k)));
 const EXPOSURE = num('exposure', 0.95), TINT = num('tint', 1), PLACE = [0, 0], DIST = num('dist', 4.0), SWAY = num('sway', 0.5), FACE = 0;   // 調場景用的參數
 
-// ---------------------------------------------------------------- 場景：3D 建的健身房（gym3d.js）；人物用不受光的 GLB
+// ---------------------------------------------------------------- 場景：3D 建的健身房（gym3d.js）；人物由 lit.js 打光
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+renderer.setPixelRatio(1); renderer.setSize(W * PX, H * PX, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = EXPOSURE;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const out = document.createElement('canvas'); out.width = W; out.height = H;        // 畫面 + 字幕，顯示和錄影都用這一張
+const out = document.createElement('canvas'); out.width = W * PX; out.height = H * PX;        // 畫面 + 字幕，顯示和錄影都用這一張
 document.getElementById('stage').appendChild(out);
-const ctx = out.getContext('2d');
+const ctx = out.getContext('2d'); ctx.scale(PX, PX);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, W / H, 0.1, 200);
@@ -47,7 +49,7 @@ shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.016; world.add(shadow);
 const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(2.2, 7, 3.4); sun.castShadow = true;        // 頭頂的燈
 sun.shadow.mapSize.set(4096, 4096); sun.shadow.camera.left = sun.shadow.camera.bottom = -7.5; sun.shadow.camera.right = sun.shadow.camera.top = 7.5;
 sun.shadow.camera.near = 1; sun.shadow.camera.far = 20; sun.shadow.radius = 5; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02; world.add(sun, sun.target);
-await buildGym(scene, renderer); const ao = occludeScreen(renderer, scene, camera, W, H, { radius: .35, strength: .7 });
+await buildGym(scene, renderer); const ao = occludeScreen(renderer, scene, camera, W * PX, H * PX, { radius: .35, strength: .7 });
 
 // ---------------------------------------------------------------- 姿勢：每根骨頭繞房間的軸轉幾度（T 字站姿時的讀法；x 她的左手邊，y 上，z 前）
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
@@ -139,6 +141,7 @@ function level(x, y, z) {
   e[9] = e[5] * (y - p.y) / Math.hypot(x - p.x, z - p.z); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 }
 function cameraAt(t) {
+  if (closeUp(camera, BONES, FACE)) return;
   // 場景是立體的：相機慢慢繞到左右兩邊
   const az = THREE.MathUtils.degToRad(FACE) + SWAY * Math.sin(2 * Math.PI * t / 24);
   const dist = DIST - 0.15 * Math.sin(2 * Math.PI * t / 30), h = 1.4 + 0.08 * Math.sin(2 * Math.PI * t / 17);
@@ -173,26 +176,26 @@ function classOverlay(t) {
 }
 function draw(t) {
   const name = applyAt(t); cameraAt(t); renderer.render(scene, camera); ao();
-  ctx.drawImage(renderer.domElement, 0, 0);
+  ctx.drawImage(renderer.domElement, 0, 0, W, H);
   if (CLASS) classOverlay(t);
   ctx.font = '600 30px -apple-system, "PingFang TC", sans-serif'; ctx.textBaseline = 'alphabetic';
   const by = CLASS ? 68 : 0;
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText(name, 42, H - 40 - by); ctx.fillStyle = '#ffffff'; ctx.fillText(name, 40, H - 42 - by);
   ctx.font = '16px -apple-system, "PingFang TC", sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 5;
   ctx.fillText(`${WHO} avatar_001 · three.js`, 40, 40);
-  const m = Math.floor(t / 60), s = Math.floor(t % 60); ctx.textAlign = 'right';
-  ctx.fillText(`${m}:${String(s).padStart(2, '0')} / 1:00`, W - 40, 40); ctx.textAlign = 'left'; ctx.shadowBlur = 0;
+  const at = CUT.now || t, m = Math.floor(at / 60), s = Math.floor(at % 60); ctx.textAlign = 'right';
+  ctx.fillText(`${m}:${String(s).padStart(2, '0')} / ${CUT.seconds >= 60 ? '1:00' : '0:' + CUT.seconds}`, W - 40, 40); ctx.textAlign = 'left'; ctx.shadowBlur = 0;
 }
 
 // ---------------------------------------------------------------- 播放和錄影
 let clock0 = performance.now(), playing = false;
-function loop() { if (!playing) return; const t = ((performance.now() - clock0) / 1000) % SECONDS; draw(t); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
+function loop() { if (!playing) return; const t = ((performance.now() - clock0) / 1000) % CUT.seconds; CUT.draw(draw, t, ctx); statusEl.textContent = `播放中 ${t.toFixed(1)} 秒`; requestAnimationFrame(loop); }
 function play() { clock0 = performance.now(); if (!playing) { playing = true; loop(); } }
 // 一格一格算、同步送出去：頁面在背景時瀏覽器會把非同步的工作放慢，同步的不會
 window.__sync = (a, b, run = WHO + '_yoga_coach') => {
   playing = false; const t0 = performance.now();
   for (let i = a; i < b; i++) {
-    draw(i / FPS);
+    CUT.draw(draw, i / CUT.fps, ctx);
     const d = atob(out.toDataURL('image/jpeg', 0.93).split(',')[1]), u = new Uint8Array(d.length);
     for (let k = 0; k < d.length; k++) u[k] = d.charCodeAt(k);
     const x = new XMLHttpRequest(); x.open('POST', `/frame?i=${i}&run=${encodeURIComponent(run)}`, false); x.send(u);
@@ -200,17 +203,18 @@ window.__sync = (a, b, run = WHO + '_yoga_coach') => {
   return Math.round(performance.now() - t0);
 };
 function record(i = 0) {
-  const n = SECONDS * FPS; if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
+  const n = Math.round(CUT.seconds * CUT.fps); if (i >= n) { statusEl.textContent = `錄完了：${n} 格`; window.__done = true; fetch('/done?run=' + encodeURIComponent(params.get('run') || ''), { method: 'POST' }); return; }
   window.__sync(i, Math.min(n, i + 60), params.get('run') || undefined); statusEl.textContent = `錄影中 ${Math.min(n, i + 60)} / ${n} 格`; setTimeout(() => record(i + 60), 0);
 }
 document.getElementById('play').onclick = play;
 document.getElementById('rec').onclick = () => record(0);
 
 world.position.set(PLACE[0], 0, PLACE[1]); world.rotation.y = THREE.MathUtils.degToRad(FACE);
-  // 人物用不受光的 GLB：它的光影是照片裡的。受光的那一個在場景的光底下，眼睛那一帶會出現一條暗帶（頭部的法線）
+  // 人物用不受光的 GLB，lit.js 換成吃場景的光（頭的法線抹平過，臉上不會有暗帶）
+const CUT = await clip('yoga', params.get('class') === '1' || document.body.dataset.class === '1' ? SECONDS : 0);
   new GLTFLoader().load(`assets/${WHO}.glb`, (gltf) => {
     avatar = gltf.scene; world.add(avatar);
-    avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material.toneMapped = false; o.material.color.setScalar(TINT); } if (o.isBone) BONES[o.name] = o; });
+    avatar.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.material.toneMapped = false; o.material.color.setScalar(TINT); } if (o.isBone) BONES[o.name] = o; }); lightUp(avatar, { gain: 1.5, rim: .5 });
     world.updateMatrixWorld(true);
     const base = world.getWorldQuaternion(new THREE.Quaternion()).invert();          // 姿勢是用人自己的軸寫的：把整組在房間裡的轉向拿掉
     for (const [n, b] of Object.entries(BONES)) { REST[n] = b.quaternion.clone(); WORLD[n] = base.clone().multiply(b.getWorldQuaternion(new THREE.Quaternion())); WORLD_INV[n] = WORLD[n].clone().invert(); }

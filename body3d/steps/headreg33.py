@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import camera       # angle limits shared with the other cameras (±10° around the file-name angle)
 from scipy import ndimage as ndi
 cams = json.load(open('cams33.json'))
-v = trimesh.load('body33s.ply').vertices
+v = trimesh.load('model33.ply').vertices
 head = v[v[:, 1] > 1.36]                       # head + upper neck
 import glob as _glob
 H, W = cv2.imread(sorted(_glob.glob('mask_*.png'))[0], 0).shape      # the frame of this set (1024 or 2048), from its masks

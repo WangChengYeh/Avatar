@@ -16,6 +16,9 @@ gl = json.loads(chunks[0][1].decode().rstrip(' \x00'))
 for m in gl.get('materials', []):
     m.setdefault('extensions', {})['KHR_materials_unlit'] = {}
     pbr = m.setdefault('pbrMetallicRoughness', {})
+    for k in ('emissiveTexture', 'emissiveFactor'):      # a lit GLB made by glb_lit.py (a run taken up again)
+        m.pop(k, None)
+    pbr.pop('baseColorFactor', None)
     pbr['metallicFactor'] = 0.0
     pbr['roughnessFactor'] = 1.0
 used = set(gl.get('extensionsUsed', [])) | {'KHR_materials_unlit'}

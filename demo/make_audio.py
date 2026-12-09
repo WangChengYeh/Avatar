@@ -183,17 +183,30 @@ def gong(dur=3.0):
 
 def fighter_hits():
     """(second, size) of each hit, as fighter.js has them"""
-    h = [(5.95, 1), (6.3, 1), (6.65, 1), (7.25, 1.5), (10.48, 1.6), (12.38, 1.6)] + [(14.1 + i * .1, .8) for i in range(0, 26, 2)] + [(17.1, 1.8), (18.75, 1.1)]
-    h += [(23.7 + i * .19, 1) for i in range(7)] + [(27.75 + i * .5, 1.2) for i in range(4)] + [(32.9, 1), (33.25, 1), (33.65, 1.2), (34.0, 1.4), (34.6, 1.2), (34.85, 1.2), (35.1, 1.4)]
-    return h + [(40.85 + i * .0833, .9) for i in range(0, 34, 2)] + [(44.1, 1.3), (44.8, 1.4), (46.02, 3)]           # the last in slow motion: 0.12 s later on the screen
+    return [(5.95, .6), (6.3, 1.1), (6.75, 1.1), (7.1, 1.2), (7.58, 1.5), (14.15, 1.1), (14.5, 1.4), (14.98, .6), (15.2, .9), (15.42, .9), (15.9, 1.6), (17.05, 1.5), (17.46, 1), (17.98, .6), (18.55, 1.2),
+            (31.3, 1.3), (31.7, 1.2), (32.85, .6), (33.2, 1.1), (33.6, 1.2), (34.08, 1.4), (34.65, 1.6), (40.85, .6), (41.05, 1), (41.25, 1), (41.45, 1), (42.15, 1.5), (43.58, .6), (43.92, 1.2), (44.42, 2), (46.02, 3)]      # the last in slow motion: 0.12 s later on the screen
+
+
+# the parts of fighter.js's timeline that the film shows, joined (CUTS there)
+FIGHT_CUTS = [(3.0, 4.7), (5.3, 8.2), (13.5, 19.5), (30.6, 35.9), (38.4, 49.4), (51.0, 54.1)]
+def on_screen(t):
+    """the second of the film at which the timeline's second t shows, or None"""
+    s = 0.0
+    for a, b in FIGHT_CUTS:
+        if a <= t < b: return s + t - a
+        s += b - a
+def on(mix, x, at, *a, **k):
+    s = on_screen(at)
+    if s is not None: put(mix, x, s, *a, **k)
 
 
 def fighter():
     music = np.zeros((N, 2)); fx = np.zeros((N, 2)); voice = np.zeros((N, 2))
     beat = 60 / 150; penta = [57, 60, 62, 64, 67, 69, 72, 74, 76]; tune = [5, 6, 7, 5, 4, 5, 2, 3, 5, 7, 8, 7, 6, 5, 4, 5]; roots = [45, 45, 41, 43]
     b = 0
-    while 4.2 + b * beat < 45.7:
-        at = 4.2 + b * beat; hush = 38.5 < at < 40.2
+    start, end, quiet = on_screen(4.2), on_screen(45.7), (on_screen(38.5), on_screen(40.2))
+    while start + b * beat < end:
+        at = start + b * beat; hush = quiet[0] < at < quiet[1]
         if not hush:
             if b % 2 == 0: put(music, kick(), at, 0.6)
             if b % 4 == 2: put(music, snare(), at, 0.45)
@@ -202,21 +215,19 @@ def fighter():
         if not hush: put(music, zither(penta[m]), at, 0.42, pan=-0.3)
         if b % 3 == 0 and not hush: put(music, zither(penta[max(0, m - 2)] + 12, 0.35), at + beat / 2, 0.25, pan=0.4)
         b += 1
-    for i in range(16): put(music, zither(penta[i % 9] + 12 * (i // 9), 0.6), 0.3 + i * 0.09, 0.3, pan=0.5 - i / 16)
-    for k, m in enumerate([5, 6, 7, 8, 8, 7, 8]): put(music, zither(penta[m] + 12, 1.2), 51.2 + k * 0.4, 0.5); put(music, pad([57, 64, 69], 1.2, 0.5), 51.2 + k * 0.4, 0.12)
-    put(music, pad([57, 64, 69, 73], 5.0, 0.6), 54.0, 0.4)
-    put(fx, gong(), 3.95, 0.8); put(fx, gong(4), 46.1, 0.9)
-    for at, size in fighter_hits(): put(fx, whoosh(0.16), at - 0.1, 0.4); put(fx, blow(size), at, 0.9, pan=0.15)
-    for at in (9.95, 11.85): put(fx, whoosh(0.6), at, 1.0)
-    for k in range(10): put(fx, whoosh(0.25), 22.8 + k * 0.23, 0.7, pan=0.6 * (-1) ** k)
-    n = int(1.7 * SR); put(fx, np.sin(2 * np.pi * np.cumsum(np.linspace(120, 900, n)) / SR) * np.linspace(0, 1, n) ** 2 * 0.3, 38.5, 0.8)      # the charge
-    for at in (8.5, 20.4, 25.6, 30.4, 35.95, 51.75, 52.5, 53.25): put(fx, thud(), at, 0.5)
-    for k in range(9): put(fx, thud(), 46.9 + k * 0.17 + rng.uniform(0, .1), 0.4 * rng.uniform(.5, 1), pan=0.5)
-    for at, text, who, rate in ((3.05, 'Round one', 'Samantha', 190), (3.95, 'Fight!', 'Samantha', 190), (47.3, 'K O!', 'Samantha', 150), (51.3, 'You win!', 'Samantha', 180), (52.4, 'Perfect!', 'Samantha', 180)):
-        put(voice, say(text, who, rate), at, 0.8)
-    for at, text in ((9.6, '氣功拳！'), (11.5, '氣功拳！'), (13.8, '百裂腳！'), (22.0, '迴旋鶴腳蹴！'), (27.1, '喝！'), (34.3, '天昇腳！'), (38.7, '奧義，鳳翼扇！'), (45.5, '喝！'), (55.8, '太好了！謝謝！')):
-        put(voice, say(text, 'Meijia', 230), at, 0.85)
-    return duck(music * 0.8 + fx, voice.mean(1), 0.35) + voice
+    for i in range(16): put(music, zither(penta[i % 9] + 12 * (i // 9), 0.6), i * 0.07, 0.3, pan=0.5 - i / 16)
+    for k, m in enumerate([5, 6, 7, 8, 8, 7, 8]): on(music, zither(penta[m] + 12, 1.2), 51.2 + k * 0.4, 0.5); on(music, pad([57, 64, 69], 1.2, 0.5), 51.2 + k * 0.4, 0.12)
+    on(fx, gong(), 3.95, 0.8); on(fx, gong(4), 46.1, 0.9)
+    for at, size in fighter_hits(): on(fx, whoosh(0.16), at - 0.1, 0.4); on(fx, blow(size), at, 0.9, pan=0.15)
+    for at in (13.75, 16.7, 32.25, 41.8, 45.4): on(fx, whoosh(0.25), at, 0.8)       # kicks that miss
+    n = int(1.7 * SR); on(fx, np.sin(2 * np.pi * np.cumsum(np.linspace(120, 900, n)) / SR) * np.linspace(0, 1, n) ** 2 * 0.3, 38.5, 0.8)      # the charge
+    for at in (35.75, 42.6, 51.75, 52.5, 53.25): on(fx, thud(), at, 0.5)
+    for at, loud in ((19.0, 0.9), (35.55, 1.0), (47.65, 1.2), (47.82, 0.6)): on(fx, thud(), at, loud, pan=0.4)       # the opponent falls
+    for at, text, who, rate in ((3.0, 'Round one', 'Samantha', 190), (3.95, 'Fight!', 'Samantha', 190), (47.3, 'K O!', 'Samantha', 150), (51.3, 'You win!', 'Samantha', 180)):
+        on(voice, say(text, who, rate), at, 0.8)
+    for at, text in ((14.5, '百裂腳！'), (34.3, '天昇腳！'), (38.7, '奧義，鳳翼扇！'), (45.5, '喝！'), (55.8, '太好了！謝謝！')):
+        on(voice, say(text, 'Meijia', 230), at, 0.85)
+    return (duck(music * 0.8 + fx, voice.mean(1), 0.35) + voice)[:round(SR * sum(b - a for a, b in FIGHT_CUTS))]
 
 
 def celesta(m, dur=1.6):
@@ -460,10 +471,52 @@ def beach():
     return duck(music + fx, voice.mean(1), 0.55) + voice
 
 
+def wrestle():
+    """the wrestling ring (wrestle.js's E has the seconds): crowd, a rock beat, the mat, the count, the bell"""
+    music = np.zeros((N, 2)); fx = np.zeros((N, 2)); voice = np.zeros((N, 2)); beat = 60 / 138; b = 0; roots = [40, 40, 43, 45]
+    def mat(size):
+        n = int(.5 * SR); t = t_(n); return (np.sin(2 * np.pi * (48 + 60 * np.exp(-t * 18)) * t) * np.exp(-t * 9) + .5 * band(rng.standard_normal(n), 150, 1800) * np.exp(-t * 22)) * size
+    def bell():
+        n = int(1.4 * SR); t = t_(n); return sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * d) for f, a, d in ((1180, 1, 3), (2370, .6, 5), (3140, .4, 7), (4210, .2, 10))) * .4
+    while b * beat < 29:
+        at = b * beat; count = 14.1 < at < 15.3 or 23.6 < at < 25.7                                       # the count: no music
+        if not count:
+            put(music, kick() if b % 2 == 0 else snare(), at, .5); put(music, hat(), at + beat / 2, .25, pan=.3)
+            for h in (0, .5): put(music, np.tanh(4 * bass(roots[b // 8 % 4], beat * .45)), at + h * beat, .20); put(music, np.tanh(5 * bass(roots[b // 8 % 4] + 7, beat * .45)), at + h * beat, .10, pan=-.3)
+        b += 1
+    put(fx, crowd_bed(N, 1.0), 0, .55)
+    for at, d in ((0, 2.2), (6.0, 2.0), (9.05, 1.8), (13.3, 1.6), (15.4, 1.6), (19.6, 2.2), (21.6, 1.6), (23.6, 1.6), (25.6, 4.2)): put(fx, cheer(d), at, .5)
+    put(fx, applause(4.0), 25.8, .5)
+    for at in (2.0, 25.75, 26.15, 26.55): put(fx, bell(), at, .55)
+    for at, size in ((5.95, 1.3), (9.0, 1.6), (17.8, 1.1)): put(fx, whoosh(.16), at - .1, .4); put(fx, blow(size), at, .9)
+    for at, size in ((6.42, .9), (9.9, .7), (13.3, 1.4), (19.6, 1.6), (23.57, 1.6)): put(fx, mat(size), at, .9)
+    for at in (14.2, 14.9, 24.1, 24.8, 25.5): put(fx, mat(.7), at, .8)                                       # the referee's hand
+    for at in (5.2, 22.75): put(fx, whoosh(.4), at, .6)
+    for i in range(9): put(fx, thud(), 4.5 + i * .17, .22)                                                  # running
+    for at, text in ((14.2, 'One!'), (14.9, 'Two!'), (24.1, 'One!'), (24.8, 'Two!'), (25.5, 'Three!')): put(voice, say(text, 'Samantha', 200), at, .9)
+    for at, text in ((.2, '女子摔角冠軍賽！'), (9.2, '飛身雙腳踢！'), (19.0, '後翻摔！'), (26.4, '新的冠軍，露娜！')): put(voice, say(text, 'Meijia', 220), at, .85)
+    return duck(music * .8 + fx, voice.mean(1), .45) + voice
+
+
+def cut(x, which):
+    """The pieces the video keeps (cuts.json, seconds), joined with a short crossfade; a sound that is not listed there stays whole"""
+    import json
+    segs = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cuts.json'))).get(which)
+    if not segs:
+        return x
+    half = int({'yoga': .2, 'house': .12}.get(which, .03) * SR); out = np.zeros((round(sum(b - a for a, b in segs) * SR) + 2 * half, 2)); at = half
+    for a, b in segs:                                                                              # each piece a little longer at both ends, so that the sum of two never dips
+        i0, n = int(a * SR) - half, int((b - a) * SR) + 2 * half; k = np.clip(np.arange(i0, i0 + n), 0, len(x) - 1); y = x[k].copy()
+        w = np.sin(np.linspace(0, np.pi / 2, 2 * half))[:, None]; y[:2 * half] *= w; y[-2 * half:] *= w[::-1]
+        p = at - half; y = y[:len(out) - p]; out[p:p + len(y)] += y; at += n - 2 * half
+    return out[half:-half]
+
+
 if __name__ == '__main__':
     which, out = sys.argv[1], sys.argv[2]
-    x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter, 'ice': ice, 'archer': archer, 'house': house, 'beach': beach, 'ktv': ktv}[which]()
+    x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter, 'ice': ice, 'archer': archer, 'house': house, 'beach': beach, 'ktv': ktv, 'wrestle': wrestle}[which]()
+    x = cut(x, which)
     fade = int(0.4 * SR); x[:fade] *= np.linspace(0, 1, fade)[:, None]; x[-fade:] *= np.linspace(1, 0, fade)[:, None]
-    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85, 'ice': 0.8, 'archer': 0.85, 'house': 0.8, 'beach': 0.85, 'ktv': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
+    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85, 'ice': 0.8, 'archer': 0.85, 'house': 0.8, 'beach': 0.85, 'ktv': 0.85, 'wrestle': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
     f = wave.open(out, 'w'); f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR); f.writeframes((x * 32767).astype(np.int16).tobytes()); f.close()
     print(out, 'seconds', len(x) / SR, 'peak %.2f' % np.abs(x).max(), 'rms %.3f' % np.sqrt((x ** 2).mean()))

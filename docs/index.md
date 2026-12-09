@@ -25,13 +25,13 @@ Avatar 把一張好看的人物圖片，變成很像她、可以擺姿勢的 3D 
 {%- endfor %}
 </ul>
 
-不熟的名詞（剪影、外殼、烘焙、骨架…）可以查[名詞小辭典]({{ '/glossary.html' | relative_url }})。這些報告是寫給沒學過影像處理、3D 建模、遊戲製作或攝影的人看的：目標是讀完能懂這個技術的關鍵道理。
+不熟的名詞（剪影、烘焙、骨架…）可以查[名詞小辭典]({{ '/glossary.html' | relative_url }})。這些報告是寫給沒學過影像處理、3D 建模、遊戲製作或攝影的人看的：目標是讀完能懂這個技術的關鍵道理。
 
 ## 共同的設定
 
 **輸入。** 33 張 1024 × 1024 的圖：水平、俯角 30°、仰角 20° 三圈全身照各 8 張（每 45° 一張），頭部放大圖一圈 8 張，正上方 1 張。規格是「人物擺 T-pose 不動，一台正交相機繞著拍」：全身圖畫面寬 1.95 m、對準離地半個身高的點；放大圖放大 4 倍。
 
-**流程。** 18 步：照片檢查 → 相機 → 外殼雕刻 → 手臂、腿、軀幹 → 網格 → 頭部對位與修整 → 臉部立體 → UV → 烘焙 → 匯出 → 骨架 → 驗證 → 與原圖比對。
+**流程。** 12 步：照片檢查 → 相機 → 頭部對位 → 把模型調到照片 → 烘焙 → 匯出 → 驗證 → 與原圖比對。
 
 **四道關卡。** 每一關印出 FAIL／WARN／PASS 的項數，有 FAIL 就停。
 
@@ -57,6 +57,8 @@ Avatar 把一張好看的人物圖片，變成很像她、可以擺姿勢的 3D 
 ## 其他文件
 
 - [流程與驗收]({{ site.repo }}/blob/main/docs/Workflow-and-Validation.md)：每一項檢查的門檻。
+- [怎麼調模型]({{ site.repo }}/blob/main/docs/Model-Tuning.md)：身材、頭髮、臉、側臉，各用哪一支程式、怎麼看、怎麼改。
+- [比較圖]({{ site.repo }}/blob/main/docs/Compare-Pictures.md)：每一種比較圖用哪個指令產生。
 - [Loop engineering 的理論基礎]({{ site.repo }}/blob/main/docs/Loop-Engineering-Theory.md)：七條推論的原文。
 - [標準作業流程（SOP）]({{ site.repo }}/blob/main/docs/SOP.md)與[專案迴圈]({{ site.repo }}/blob/main/docs/Project-Loop.md)：三個 AI 怎麼分工。
 - [三方怎麼說話]({{ site.repo }}/blob/main/docs/Communication.md)：人、Claude、執行者之間的三條線，各怎麼用。

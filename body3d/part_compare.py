@@ -75,8 +75,8 @@ def load_glb(path, textured=False):
         mat = getattr(m.visual, 'material', None)
         img = getattr(mat, 'baseColorTexture', None) or getattr(mat, 'emissiveTexture', None) or getattr(mat, 'image', None)
         uv = getattr(m.visual, 'uv', None)
-        if img is None or uv is None or len(F) < 100:
-            continue                                   # helper geometry without a texture
+        if img is None or uv is None or len(F) < 100 or getattr(mat, 'alphaMode', None) in ('BLEND', 'MASK'):
+            continue                                   # helper geometry without a texture; the see-through eyelashes
         tex = cv2.cvtColor(np.asarray(img.convert('RGB')), cv2.COLOR_RGB2BGR); h, w = tex.shape[:2]
         c = np.asarray(uv, float)[F].mean(1)
         Cs.append(tex[np.clip(((1 - c[:, 1]) * h).astype(int), 0, h - 1), np.clip((c[:, 0] * w).astype(int), 0, w - 1)])

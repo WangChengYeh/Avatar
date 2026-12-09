@@ -17,7 +17,7 @@ area (57 triangles over three times, 222 cm² added, on 0.6). The same smoothing
 Vertices at the same place (a UV seam, the join of two primitives) are one vertex here and get the same weights, or the mesh
 would open. Only the weights change: no vertex moves, the T-pose is the same to the last bit.
 
-run_all.py runs it on the MakeHuman template's export only; the hull template (the fallback) is left as it is. A rig without
+A rig without
 all four of these joints is not touched.
 """
 import json
@@ -99,6 +99,7 @@ def armpits(D, G, names, at):
     return changed
 
 
+NECK, UP = (0.11, 0.17), (-0.01, 0.02)      # metres from the neck's joint (none above it, or the chin would follow the neck): the neckline, smoothed once more
 COLLAR = 0.03, 0.10                # metres from the middle of the body over which the upper arms take hold of the skin of the chest
 
 
@@ -113,6 +114,15 @@ def collar(D, G, names, at):
     take = np.where(np.abs(G[:, 1] - at['LeftArm'][1]) < 0.25, 1 - t, 0.0)[:, None]; give = (D[:, own] * take).sum(1)
     D[:, own] *= 1 - take; D[:, names.index('Spine2')] += give
     return give > 1e-6
+
+
+def four(out):
+    """the four bones the GLB keeps of each vertex, and their weights: each less the fifth's, so a bone that drops out of the four
+    is at nothing when it does. Cut off as they were, two neighbours at the collar kept one 7 % of the arm and the other 7 % of
+    the head in its place, and with the arms raised the edge of the neckline stood in bumps a centimetre high (Gemini 1.2)"""
+    top = np.argsort(-out, 1)[:, :5]; w = np.take_along_axis(out, top, 1); w4 = w[:, :4] - w[:, 4:]
+    flat = w4.sum(1) < 1e-9; w4[flat] = w[flat, :4]                    # (five alike: the four as they are)
+    return top[:, :4], w4 / w4.sum(1, keepdims=True)
 
 
 def smooth(gl, bin_):
@@ -148,14 +158,20 @@ def smooth(gl, bin_):
     dist = np.min([np.linalg.norm(G - c, axis=1) for c in at_joint], axis=0)
     m = 1 - np.clip((dist - FULL) / (NONE - FULL), 0, 1)
     deg = np.maximum(np.bincount(e[:, 0], minlength=n), 1).astype(float)
-    for _ in range(ROUNDS):
-        S = np.zeros_like(D); np.add.at(S, e[:, 0], D[e[:, 1]]); S /= deg[:, None]
-        D += (STEP * m)[:, None] * (S - D)
+    def mean(m):
+        for _ in range(ROUNDS):
+            S = np.zeros_like(D); np.add.at(S, e[:, 0], D[e[:, 1]]); S /= deg[:, None]
+            D[:] += (STEP * m)[:, None] * (S - D)
+    mean(m)
     names = [gl['nodes'][i].get('name') for i in skin['joints']]
     at_ = {x: world[i][:3, 3] for x, i in zip(names, skin['joints'])}
     bent = upper_arms(D, G, names, at_); bent |= armpits(D, G, names, at_); bent |= elbows(D, G, names, at_)
     bent |= collar(D, G, names, at_)
-    out = D[inv]; top = np.argsort(-out, 1)[:, :4]; w4 = np.take_along_axis(out, top, 1); w4 /= w4.sum(1, keepdims=True)
+    if 'Neck' in at_:
+        r = G - at_['Neck']; down = 1 - np.clip((r[:, 1] - UP[0]) / (UP[1] - UP[0]), 0, 1)
+        near = down * (1 - np.clip((np.linalg.norm(r, axis=1) - NECK[0]) / (NECK[1] - NECK[0]), 0, 1)); mean(near); bent |= near > 0
+        bent |= collar(D, G, names, at_)           # (that carried the arms' hold back to the middle: ChatGPT's neckline folded)
+    top, w4 = four(D[inv])
     top[w4 == 0] = 0                                                   # glTF: a joint with no weight is joint 0
     touched = (m > 0)[inv] | bent[inv]
     for k, (at, *_x) in enumerate(prims):

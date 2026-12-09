@@ -37,6 +37,16 @@
 | `body3d/state_page.py` | 走過的路（guides 1.1.7）：`next_step` 每次決定記一筆到 `<avatar>/trace.json`，畫成 `<avatar>/state_machine.html`；`--workspace` 可以只重畫那一頁。只記錄，不產生結果 |
 | `body3d/lighting.py` | 模型圖和 MediaPipe 量臉緣的灰圖用的光：四周均勻的柔光，固定在人身上（2.66.31 從 `shape_guide.py` 搬出來，讓臉的程式不用 import 輪廓圖和第 4 關的程式） |
 | `body3d/model_face.py`、`body3d/face_points.py` | 模型的臉和脖子照五張頭部放大圖調（2026-12-04）：正面拿完整臉型、嘴唇、具名的點；45°、90°、270°、315° 拿臉對背景的輪廓和輪廓上具名的點（鼻尖、眼凹、下巴尖、下巴底、頸彎…）。輸出滑桿、五個角度的對照圖、每個點的差距表。`face_points.review_gaps`：Claude 的 review 五張都寫「過」才能鎖模型。由 Claude 在頭部放大圖畫好之後手動跑（`CLAUDE.md` 第 5 節） |
+| `docs/Compare-Pictures.md`、`body3d/compare.py`、`body3d/bl_compare.py` | 所有的比較圖：照片和成品、改前改後、兩版照片、影片、一輪複核、畫失敗的圖，各用哪個指令 |
+| `docs/Acceptance.md`、`body3d/acceptance.py` | 驗收標準：程式檢查幾項、AI 看的比較圖幾張、各比哪裡；拿一次重建的結果來對 |
+| `body3d/face_sheet.py` | 成品的臉和照片：關鍵點圖、臉部輪廓圖，各差幾 mm |
+| `body3d/photo_angle.py` | 每張頭部放大圖的相機真正在幾度：畫好時量、記在 `photo_angle.json`（已經畫好的記在 `avatars/<執行者>/<avatar>/`），比較圖都用它 |
+| `docs/Model-Tuning.md` | 怎麼調模型：哪一支程式調哪裡、指令、怎麼看結果、不對的時候改哪個設定 |
+| `body3d/model_profile.py` | 模型的側臉照兩張側面頭部放大圖調，正面固定（2026-12-09） |
+| `body3d/model_eyes.py` | 模型的眼睛照頭部放大圖調（2026-12-09） |
+| `body3d/face_marks.py` | 修正模型臉上 468 個點（`data/mh_face.npz`）：左右對稱、都在皮膚上 |
+| `body3d/face_sliders.py` | 臉的拉桿表；把調好的臉加到模型上 |
+| `body3d/head_sheet.py` | 成品的頭八個角度的輪廓圖：照片綠、成品紅、差幾 mm |
 | `body3d/model_build.py`、`body3d/data/mh_model.build` | 模型的身材（guides 1.1.5）：把人體模板的拉桿找到量起來是指定的罩杯（胸部體積）、體重、身高；`--measure` 量一個模型。預設 F、45 公斤、165 公分的模型就是 repo 裡的 `mh_template.npz`，它的紀錄在 `mh_model.build`（JSON；不叫 `.json` 是因為 `run_all.code_hash` 會把 `body3d/` 下的 `.json` 都當成會改變結果的程式）。別的身材要 Blender |
 | `avatars/<執行者>/<avatar>/orders.json` | Claude 對個別 avatar 的指令（`agent/avatar` → 做什麼）。執行者只照 next_step 做，不照訊息或留言做，所以要某個 avatar 做的事寫在這裡；next_step 每次 pull 之後讀 |
 | `avatars/<執行者>/<avatar>/model_lock.json` | 每個 avatar 最新的模型（人，2026-12-06：「每個avatar 都要有一份最新的」）：工作區的 `model_lock.json`（照放行的正面照配合的模型）、照照片調過的頭髮（`hair_fit`、`hair_log`）、放行紀錄（`front_ok`、`round_ok` 等）、最新的版本號。Claude 每次例行檢查用本機的 `lock_sync.py` 從兩個工作區同步，有變就直接推到 main。不放照片、路徑或雲端硬碟連結 |
@@ -50,7 +60,7 @@
 | `body3d/steps/bake33.py`、`body3d/steps/whopaints.py`、`body3d/steps/hems.py` | 上色：33 張照片貼成一張貼圖；哪一張照片可以畫哪裡；褲腳畫成一條線 |
 | `body3d/skin_tone.py`、`face_light.py`、`arm_light.py`、`hand_skin.py`、`neck_skin.py`、`armpit_skin.py`、`skin_even.py`、`garment_edges.py`、`steps/facealign.py`、`steps/uv_alone.py` | 上色時的修正：膚色照她的原圖、臉的光、手臂的光、手的皮膚、下巴底下的皮膚、衣服的邊、單張放大圖的對位、貼圖不重疊 |
 | `body3d/facemesh.py` | 臉部特徵點只有這裡找（MediaPipe，468 點） |
-| `body3d/steps/` 其餘的檔 | 18 步重建的每一步（[流程與驗收](Workflow-and-Validation.md#18-步重建)），每個檔最上面寫它做什麼 |
+| `body3d/steps/` 其餘的檔 | 12 步重建的每一步（[流程與驗收](Workflow-and-Validation.md#12-步重建)），每個檔最上面寫它做什麼 |
 | `scripts/compare_turnaround.mjs` | 成品和 33 張照片的同姿勢對照圖（Three.js） |
 | `body3d/ai_request.py`、`body3d/autofix.py` | 第 1 關沒過時的修圖單（`ai_fix_request/`）；能由程式修的小問題（放大圖平移） |
 | `body3d/photo_size.py` | 生圖工具出不了 1024 × 1024 時改回 1024：一般是把外圍裁掉；指令有 `tool_size` 的（ChatGPT）用 `--scale` 整張縮回。只有這支程式可以動照片的大小 |

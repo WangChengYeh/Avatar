@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const AT = 'assets/scene/', tl = new THREE.TextureLoader(), gl = new GLTFLoader(), kept = {};
@@ -51,6 +52,8 @@ export const has = (name) => !!MODEL[name];
 export async function light(renderer, scene, sky, strength = .5) { const t = await quiet(new RGBELoader().loadAsync(`${AT}sky/${sky}.hdr`)); if (!t) return; t.mapping = THREE.EquirectangularReflectionMapping; const g = new THREE.PMREMGenerator(renderer); scene.environment = g.fromEquirectangular(t).texture; scene.environmentIntensity = strength; g.dispose(); return t; }
 
 // 環境遮蔽：東西和地面、東西和東西貼近的地方變暗
+// 光暈之前：把算壞的像素（NaN、無限大）清成黑點；不清的話光暈會把一點糊成一大塊黑，一閃一閃
+export const clean = () => new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 u; void main() { vec4 c = texture2D(tDiffuse, u); if (any(isnan(c)) || any(isinf(c))) c = vec4(0., 0., 0., 1.); gl_FragColor = clamp(c, 0., 200.); }' });
 export function occlusion(scene, camera, W, H, { radius = .5, strength = 1 } = {}) { const p = new GTAOPass(scene, camera, W, H); p.output = GTAOPass.OUTPUT.Default; p.blendIntensity = strength; let sky; const back = p.restoreVisibility.bind(p); p.restoreVisibility = () => { scene.background = sky; back(); }; p.overrideVisibility = function () { sky = scene.background; scene.background = null; scene.traverse((o) => { this._visibilityCache.set(o, o.visible); const m = o.material; if (o.isPoints || o.isLine || o.isSprite || o.userData.noAO || (m && !Array.isArray(m) && (m.transparent || m.alphaTest > 0 || m.blending === THREE.AdditiveBlending))) o.visible = false; }); }; p.updateGtaoMaterial({ radius, distanceExponent: 1.4, thickness: 1, scale: 1, samples: 12, distanceFallOff: 1, screenSpaceRadius: false }); p.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 }); return p; }
 
 // 起伏的雜訊

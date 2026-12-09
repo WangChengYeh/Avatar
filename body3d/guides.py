@@ -49,7 +49,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.15.7'
+__version__ = '1.16.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -148,7 +148,7 @@ def unchanged(P, n):
     return d if d is not None and d < UNCHANGED else None
 # items added after photos had been tried for others: their tries start with the item (decision 30 B, 2026-12-06: the
 # full-body heads of Gemini avatar_001 v181 were eased 1.73 times on the first look, 45° passing at 8.1 % for 5)
-FRESH_ITEMS = ('頭對模型的頭', '碰到畫面邊緣', '地面陰影', '輪廓清晰度', '翻轉複製', '腳踝（她的右腳）', '腳踝（她的左腳）', '腳踝（兩腳）',
+FRESH_ITEMS = ('相機角度', '頭對模型的頭', '碰到畫面邊緣', '地面陰影', '輪廓清晰度', '翻轉複製', '腳踝（她的右腳）', '腳踝（她的左腳）', '腳踝（兩腳）',
                '耳朵位置', '放大圖鏡像')   # gate 1's, measured on each photo from 2.66.92
 # items that send back a photo even when it is locked (released, kept, or passed gate 1 before: next_step.locked_photos),
 # the front photo always excepted. Decision 30 B (the person, 2026-12-06: 「讓六張全身照照模型的髮髻重畫」): Gemini
@@ -442,6 +442,22 @@ def model_head(P, angle, L=None):
         pic = cv2.warpAffine(big, M2, (W, H), flags=cv2.INTER_AREA, borderValue=(255, 255, 255))
         _MODEL_HEAD_PIC[key] = fit_head(pic, head_reference(P, angle)[1])
     return _MODEL_HEAD_PIC[key]
+
+
+def hair_seen(pic, angle):
+    """the model's head as it is handed to the image tool from behind (135, 180, 225 deg): the hair's light and dark
+    drawn further apart, so its bun shows. ChatGPT avatar_001 v180 head_180deg: a bun in hair of one dark brown could not be
+    seen, it was drawn at half its size, and its ring was baked on the model's bun. Only the picture handed over: the
+    guide's fingerprint (guide_digest) is not changed by it, so no photo is drawn again for it"""
+    if angle not in (135, 180, 225):
+        return pic
+    p = pic.astype(np.float32); b, g, r = p[..., 0], p[..., 1], p[..., 2]; v = p.max(2)
+    m = cv2.morphologyEx(((v < 150) & (r > 1.35 * b) & (g > 1.1 * b)).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3))) > 0
+    if m.sum() < 500:
+        return pic
+    lo, hi = np.percentile(v[m], [2, 98])
+    t = (40 + np.clip((v - lo) / max(hi - lo, 1), 0, 1) * 110) / np.maximum(v, 1)
+    return np.clip(np.where(m[..., None], p * t[..., None], p), 0, 255).astype(np.uint8)
 
 
 HEAD_FIT = (0.82, 1.22)    # how much the model's head may be scaled onto the photo's: beyond, the photo is wrong
@@ -1430,6 +1446,17 @@ def head_items(P, a):
             out.append(_item(n, '放大圖鏡像', 'FAIL' if d > lim else 'PASS',
                              f'和 head_{b:03d}deg 左右鏡像後不重合的部分 {d:.1f}%（應 ≤ {lim:.0f}%）：從正對面看是同一顆頭，'
                              '頭的大小、後腦勺、髮髻、鼻尖和下巴的高度照它', d, lim, '%'))
+    if model_only():                                   # where its camera really stood (photo_angle: measured once, then written down)
+        try:
+            import photo_angle
+            r = photo_angle.check(P, a)
+        except Exception as error:                     # said, never silently: the comparisons rest on it
+            print(f'{n}：相機角度量不了（{type(error).__name__}: {error}）', flush=True); r = None
+        if r and r['turn'] is not None:
+            d = abs(r['turn'])
+            out.append(_item(n, '相機角度', 'FAIL' if d > photo_angle.MOST else 'PASS',
+                             f'{photo_angle.said(a, r["turn"])}：頭朝正前方、和身體同方向，只有相機繞著轉到 {a}°',
+                             d, photo_angle.MOST, '°'))
     if a in (0, 45, 315):
         def mine(rows):
             return [_item(n, lab, lvl, msg) for lvl, lab, msg in rows if lab.startswith(f'head {a}°')]
@@ -2118,6 +2145,9 @@ USES_EN = [
      'framing or size, those follow the base image; do not hand this photo back'),
     ('同角度的頭部放大圖（之前畫好的）', "the close-up of the head from the same angle (drawn before): only this person's face, skin, "
      'hair colour and strands as in it; it is an enlarged head: not its framing, size or camera; the whole body follows the base image'),
+    ('旁邊角度（左後）的頭部放大圖', 'the close-up of her head from the back left (drawn before): the same person, the bun, hair colour '
+     'and strands as in it, the bun as large and as full as here; the angle as in the base image: seen from straight behind, the bun '
+     'faces the camera and is as wide as in the base image'),
     ('同角度的全身照（最接近的、之前畫好的圖）', 'the full-body photo of the same angle (the nearest drawing made before): '
      "this person's face, skin, hair colour and strands at this angle as in it; it is a full-body photo: not its framing or "
      'size, those follow the base image (draw the head only)'),
@@ -3364,13 +3394,19 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
                             # the first image is the model, matching to the pixel; then the drawings nearest it, nearest
                             # first (the person: 「第一張就是可以100% match 的模型圖」, 「第二張是最接近的第一張之前產生的圖，
                             # 第三張是最接近的第二張之前產生的圖」)
-                            f_ = f'{n}_model_head.png'; cv2.imwrite(os.path.join(out, f_), on_canvas(mh, canvas))
+                            f_ = f'{n}_model_head.png'; cv2.imwrite(os.path.join(out, f_), on_canvas(hair_seen(mh, int(n[5:8])), canvas))
                             hand[n][0] = (os.path.join(os.path.abspath(out), f_),
                                           '底圖：模型的頭，同一個角度、和這張放大圖完全一樣的框，用 4 倍解析度直接畫的：頭的大小、位置、朝向、臉型和下巴、'
                                           '耳朵、髮型和髮髻都照它，在它上面原地畫；灰色的皮膚和臉換成這個人的臉和膚色')
                             # then the full-body photo of the same angle and the frontal close-up (the person: 「放大圖：全身圖+正面放大圖」)
                             full_ = os.path.join(os.path.abspath(photos), FULL[int(n[5:8])] + '.jpg')
-                            if os.path.isfile(full_):
+                            # the back of the head: the close-up beside it. ChatGPT avatar_001 v181: the full-body back photo
+                            # has a bun half the model's, and the close-up drawn with it had that bun again
+                            side_ = os.path.join(os.path.abspath(photos), 'head_135deg.jpg')
+                            if n == 'head_180deg' and os.path.isfile(side_):
+                                hand[n].insert(1, (side_, '旁邊角度（左後）的頭部放大圖（之前畫好的）：同一個人的髮髻、髮色和髮絲照它，髮髻一樣大、一樣飽滿；'
+                                                          '角度照底圖：從正後面看，髮髻正對鏡頭'))
+                            elif os.path.isfile(full_):
                                 hand[n].insert(1, (full_, '同角度的全身照（最接近的、之前畫好的圖）：這個人在這個角度的臉、膚色、髮色和髮絲照它；'
                                                           '它是全身照，構圖和大小不要照它，照底圖（只畫頭）'))
                             seen_ = set(); hand[n] = [h for h in hand[n] if not (h[0] in seen_ or seen_.add(h[0]))]

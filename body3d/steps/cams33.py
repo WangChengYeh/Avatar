@@ -3,7 +3,7 @@
   image right r = (cosφ, 0, -sinφ);  image up u' = (-sinθ sinφ, cosθ, -sinθ cosφ)
   pixel:  col = cu + s * (P·r),   row = cv - s * (P·u')
 Main ring: φ,cu from the 8-view fit (v9), s = px/m from the figure height, cv from feet row.  Other views: registered
-against the main-ring hull by silhouette IoU: φ, cu, cv (θ is the ring's nominal tilt). When the photos passed the
+against the figure's model (model33.py) by silhouette IoU: φ, cu, cv (θ is the ring's nominal tilt). When the photos passed the
 check (fixed camera distance), s is the main-ring scale; otherwise s is fitted per view as well, and the +30° / −20°
 views may get a perspective distance D (diagnosis of photos that fail the spec)."""
 import numpy as np, cv2, json, glob, os, re, sys, importlib.util
@@ -45,30 +45,6 @@ for n, v in views.items():
         cams[n] = dict(phi=float(v['ang']), th=0.0, s=float(s), cu=float((xr.min() + xr.max()) / 2), cv=float(b_), kind='main')
 
 
-# ---- hull from the main ring (7-of-8 vote)
-def carve(cam_list, vs=0.006, K=None, dil=max(1, int(round(2 * KS)))):
-    xs = np.arange(-0.90, 0.90, vs) + vs / 2; ys = np.arange(0.0, 1.72, vs) + vs / 2; zs = np.arange(-0.38, 0.38, vs) + vs / 2
-    X, Y, Z = np.meshgrid(xs, ys, zs, indexing='ij')
-    P = np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1)
-    votes = np.zeros(len(P), np.uint8)
-    for n in cam_list:
-        m = cv2.dilate((cv2.imread(f'mask_{n}.png', 0) > 0).astype(np.uint8), np.ones((2 * dil + 1,) * 2, np.uint8))
-        c_, r_ = project(P, cams[n])
-        ci, ri = np.round(c_).astype(int), np.round(r_).astype(int)
-        ok = (ci >= 0) & (ci < W) & (ri >= 0) & (ri < H)
-        votes += ok & (m[np.clip(ri, 0, H - 1), np.clip(ci, 0, W - 1)] > 0)
-    K = len(cam_list) if K is None else K
-    occ = (votes >= K).reshape(X.shape)
-    return occ, (xs, ys, zs)
-
-
-def surface_points(occ, g):
-    from scipy import ndimage as ndi
-    sh = occ & ~ndi.binary_erosion(occ)
-    i, j, k = np.nonzero(sh)
-    return np.stack([g[0][i], g[1][j], g[2][k]], 1)
-
-
 def iou_view(P, c, m_small, ds):
     cc, rr = project(P, c)
     img = np.zeros(m_small.shape, np.uint8)
@@ -85,10 +61,10 @@ def ndi_fill(img):
     return ndi.binary_fill_holes(img).astype(np.uint8)
 
 
-main = [n for n in views if views[n]['kind'] == 'main']
-occ, g = carve(main, K=7)
-P = surface_points(occ, g)
-print('main hull surface points', len(P))
+import model33, trimesh
+MODEL = model33.build('.', sys.argv[2], cams, {n: cv2.imread(f'mask_{n}.png', 0) > 0 for n in cams})
+P = np.asarray(trimesh.sample.sample_surface(MODEL, 120000, seed=0)[0])
+
 
 EXTRA_BODY_RINGS = camera.FIXED_ELEVATION_RINGS | {'top'}
 PERSPECTIVE = os.environ.get('BODY3D_PERSPECTIVE', '1') != '0'
