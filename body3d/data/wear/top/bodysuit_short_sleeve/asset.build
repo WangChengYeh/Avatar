@@ -1,0 +1,7 @@
+{
+ "kind": "top",
+ "name": "bodysuit_short_sleeve",
+ "author": "Avatar project (from the MakeHuman base mesh)",
+ "license": "CC0",
+ "source": "body3d/model_wear.py --tight top bodysuit_short_sleeve 0.49 0.845"
+}
