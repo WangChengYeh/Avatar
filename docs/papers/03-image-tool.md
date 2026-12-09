@@ -1,6 +1,6 @@
 ---
 layout: paper
-number: 15
+number: 3
 revised: true
 title: 交給生圖工具的東西：畫出來的要是同一個人
 subtitle: 生圖工具只拿得到一段話和三張圖。三顆雷：每一項都量過畫出來卻是另一個人、工具把參考照片原樣交回來、工具只畫一種大小
@@ -19,7 +19,7 @@ learn:
 ---
 ## 背景：生圖工具只拿得到一段話和三張圖
 
-每一張照片，程式寫一段話（英文交出去，中文給人看），再列最多三張圖：第 1 張是模型從那台相機看的樣子（形狀照它），第 2、3 張是之前畫好的照片（長相照它）。執行者照列的交，一字不改（[第 11 篇]({{ '/papers/11-guides-first.html' | relative_url }})）。
+每一張照片，程式寫一段話（英文交出去，中文給人看），再列最多三張圖：第 1 張是模型從那台相機看的樣子（形狀照它），第 2、3 張是之前畫好的照片（長相照它）。執行者照列的交，一字不改（[第 2 篇]({{ '/papers/11-guides-first.html' | relative_url }})）。
 
 給什麼、怎麼說，決定畫出來的是不是同一個人。
 
@@ -62,7 +62,7 @@ Gemini 的人物從正面照整組重畫。正面照拿兩樣東西生成：灰�
 
 ### 新的做法
 
-人定的：**正面照要看過漂亮，才往下做。** 現在是正面、背面、兩張側面畫好之後一起看（[第 11 篇]({{ '/papers/11-guides-first.html' | relative_url }})）。
+人定的：**正面照要看過漂亮，才往下做。** 現在是正面、背面、兩張側面畫好之後一起看（[第 2 篇]({{ '/papers/11-guides-first.html' | relative_url }})）。
 
 照片量過之後，多一個狀態 **REVIEW**：
 
@@ -153,5 +153,5 @@ ChatGPT 的生圖工具只畫 1254 × 1254，而且會把整張圖**連人一起
 
 ## 參考
 
-- [第 11 篇]({{ '/papers/11-guides-first.html' | relative_url }})（先給底圖再畫）、[第 9 篇]({{ '/papers/09-agent-loop.html' | relative_url }})（三個 AI 的迴圈）。
+- [第 2 篇]({{ '/papers/11-guides-first.html' | relative_url }})（先給底圖再畫）、[第 14 篇]({{ '/papers/09-agent-loop.html' | relative_url }})（三個 AI 的迴圈）。
 - [版本與量測紀錄]({{ site.repo }}/blob/main/CHANGELOG.md)：2.66.71–2.66.84。

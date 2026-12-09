@@ -79,7 +79,7 @@ def test_the_file_list_has_every_program():
 
 def test_the_steps_and_the_number_of_checks_are_the_programs():
     import acceptance, run_all
-    n = len(run_all.STEPS); sop, flow, paper = (TEXT[f'docs/{f}.md'] for f in ('SOP', 'Workflow-and-Validation', 'papers/12-every-check'))
+    n = len(run_all.STEPS); sop, flow, paper = (TEXT[f'docs/{f}.md'] for f in ('SOP', 'Workflow-and-Validation', 'papers/13-every-check'))
     assert set(re.findall(r'\[ ?\d+/(\d+)\]', sop)) == {str(n)} and f'## {n} 步重建' in flow and f'{n} 步' in TEXT['docs/index.md']
     for k, name in enumerate(run_all.STEPS, 1):
         for at in re.findall(rf'\[ ?(\d+)/\d+\] {name}$', sop, flags=re.M): assert int(at) == k, name
