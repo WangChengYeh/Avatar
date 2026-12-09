@@ -2,7 +2,7 @@
 // 開啟：archer.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 import * as THREE from 'three';
 import { lightUp } from './lit.js';
-import { clip, PX } from './cut.js';
+import { clip, closeUp, PX } from './cut.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -205,7 +205,7 @@ const SHOTS = [
   [29.5, (s) => ({ pos: [2.2, .7 + .05 * s, 3.2], look: [8.8, 2.3 + .05 * s, -.2], fov: 46 })], [32.4, (s) => ({ pos: [-3.0, 1.9, 3.0], look: [4.2, 1.35, -.5], fov: 46 })], [35.3, (s) => ({ pos: [1.7, 1.35, 1.5], look: [.4, 1.4, -1.4], fov: 47 })], [36.7, (s) => ({ pos: [-2.5, 1.9, .4], look: [5, 1.6, -.6], fov: 46 })], [38.2, (s) => ({ pos: [1.4, 1.25, 1.1], look: [.4, 1.4, -1.4], fov: 50 })], [39.3, (s) => ({ pos: [3.2, 1.6, 8.6], look: [4, 1.6, -.4], fov: 46 })],
   [40.9, (s) => ({ pos: [.4, .6, 4.6], look: [-.5, 1.6, -.5], fov: 44 })], [42.4, (s) => ({ pos: [-4.2, 1.9, 1.9], look: [4, 1.5, -.2], fov: 46 })], [45.2, (s) => ({ pos: [-.5, 1.5, 2.1 - .1 * s], look: [me().x + .1, 1.36, 0], fov: 32 })], [46.6, (s) => { const a = -.6 + .55 * s; return { pos: [me().x + 2.9 * Math.sin(a), .9 + .15 * s, 2.9 * Math.cos(a)], look: [me().x + .15, 1.2, 0], fov: 42 }; }], [48.9, (s) => ({ pos: [me().x + 1.15 - .1 * s, 1.46, .95], look: [HEAD.x + .04, HEAD.y - .05, HEAD.z], fov: 34 })],
   [T_ULT, () => { const s = SHOTS_.at(-1), p = arrowAt(s, TIME.value), d = s.p1.clone().sub(s.p0).normalize(); return { pos: [p.x - 1.5 * d.x - .2, p.y + .42, p.z + 1.15], look: [p.x + 2.2, p.y + .05, p.z], fov: 52 }; }], [T_HIT - .12, (s) => ({ pos: [2.6, 1.3, 6.2 + .5 * s], look: [7.8, 2.2, -.2], fov: 52 })], [54.0, (s) => ({ pos: [me().x + 1.5 - .12 * s, .9, 4.0], look: [me().x, 1.25, 0], fov: 38 })], [56.8, (s) => ({ pos: [me().x + .6, 1.4, 2.75 + .12 * s], look: [me().x + .25, 1.3, 0], fov: 40 })]];
-function cameraAt(t) { let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++; const c = SHOTS[i][1](t - SHOTS[i][0]); let k = 0; for (const [a, p] of [[T_HIT, .10], [34.15, .05], [41.25, .05], [T_ULT, .03]]) if (t > a && t < a + .7) k = p * (1 - (t - a) / .7); camera.position.set(c.pos[0] + k * Math.sin(t * 90), c.pos[1] + k * Math.cos(t * 77), c.pos[2]); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(...c.look); camera.updateMatrixWorld(true); }
+function cameraAt(t) { if (closeUp(camera, BONES)) return; let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++; const c = SHOTS[i][1](t - SHOTS[i][0]); let k = 0; for (const [a, p] of [[T_HIT, .10], [34.15, .05], [41.25, .05], [T_ULT, .03]]) if (t > a && t < a + .7) k = p * (1 - (t - a) / .7); camera.position.set(c.pos[0] + k * Math.sin(t * 90), c.pos[1] + k * Math.cos(t * 77), c.pos[2]); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(...c.look); camera.updateMatrixWorld(true); }
 
 // ---------------------------------------------------------------- 字：血條、傷害、技能、擊倒
 const proj = (p) => { const q = p.clone().project(camera); return q.z < 1 ? [(q.x + 1) / 2 * W, (1 - q.y) / 2 * H] : null; };

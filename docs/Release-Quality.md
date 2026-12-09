@@ -73,6 +73,10 @@ uv run python body3d/release_score.py <重建的輸出資料夾> <seen.json>  > 
 uv run python body3d/release.py <重建的輸出資料夾> --agent gemini --release 0.3 --seen seen.json --review review.md --photos <照片> --tag --to <放哪裡>
 ```
 
+## 影片的特寫
+
+錄影片之前，照 [Demo-Camera.md](Demo-Camera.md) 用這個 avatar 的成品看一次特寫的檢查圖。
+
 ## 頭的數據用圖呈現
 
 人在 2026-12-09 定的：「以後的release 就是要用圖示的呈現頭的數據」。`release.py --photos <照片>` 自動做五張（`head_data.py`），沒有就發不出去：

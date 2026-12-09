@@ -2,7 +2,7 @@
 // 開啟：athlete.html?avatar=gemini|chatgpt      錄影：頁面上的按鈕，或 window.__sync(a, b)（一格一格算，送到 server.py 存成 JPEG）
 import * as THREE from 'three';
 import { lightUp } from './lit.js';
-import { clip, PX } from './cut.js';
+import { clip, closeUp, PX } from './cut.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -307,7 +307,7 @@ const SHOTS = [
   [REPLAY1, (s, p) => ({ pos: [HEAD.x - 0.45 + 0.06 * s, HEAD.y + 0.25, HEAD.z + 2.2 - 0.1 * s], look: [HEAD.x, HEAD.y, HEAD.z], fov: 24 })],
   [58.2, (s, p) => ({ pos: [2 + s * 1.2, 4.5 + s * 1.8, 13 + s * 2.2], look: [0, 3.6, -5], fov: 40 })],                      // 拉遠：大螢幕上的分數和彩帶
 ];
-function cameraAt(t, p) {
+function cameraAt(t, p) { if (closeUp(camera, BONES)) return;
   let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++;
   const c = SHOTS[i][1](t - SHOTS[i][0], p);
   camera.position.set(...c.pos); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(...c.look);
