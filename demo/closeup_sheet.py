@@ -4,7 +4,7 @@
 usage: python demo/closeup_sheet.py DEMO AVATAR.glb OUT.jpg [--every N] [--plain] [--rival OTHER.glb]"""
 import argparse, json, os, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, '..', 'body3d')]
-PAGE = {'yoga': 'yoga_gym.html', **{n: n + '.html' for n in ('athlete', 'fighter', 'ice', 'archer', 'house', 'beach', 'ktv')}}
+PAGE = {'yoga': 'yoga_gym.html', **{n: n + '.html' for n in ('athlete', 'fighter', 'ice', 'archer', 'house', 'beach', 'ktv', 'wrestle')}}
 
 
 def cuts(demo):
