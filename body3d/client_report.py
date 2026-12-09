@@ -7,7 +7,7 @@
 run_all.py 每一步開始與結束都更新一次（--no-render，只更新進度和已有的圖），全部結束時（包括中途停止）
 再完整產生一次（含 Blender 渲染的原圖對模型）。也可以單獨對既有的輸出目錄執行。未通過與需複核的項目全部列出。
     index.html            進度（4 個階段、18 個步驟、已用時間）、驗收總表、各階段的圖與清單
-    01_photos.jpg         階段 1 照片：33 張總覽（水平、俯角、仰角、頭部放大圖、俯視）
+    01_photos.jpg         階段 1 照片：17 張總覽（水平、頭部放大圖、俯視）
     02_head_review.png    階段 2 重建：全身照與頭部放大圖的頭部對照（照片檢查產生）
     02_head_overlap.png   階段 2 重建：頭部回投到正面的疊圖
     03_preview.jpg        階段 3 模型：正面 / 3/4 / 側面 / 背面渲染
@@ -112,7 +112,7 @@ def grid(rows, gap=6):
 
 def photo_sheet(img, dst, w=200):
     rows = [[tile(os.path.join(img, f + '.jpg'), w, f'水平 {a}°') for f, a in zip(MAIN, ANGLES)]]
-    for ring, lab in (('el30', '俯角 30°'), ('low20', '仰角 20°'), ('head', '頭部')):
+    for ring, lab in (('head', '頭部'),):
         rows.append([tile(os.path.join(img, f'{ring}_{a:03d}deg.jpg'), w, f'{lab} {a}°') for a in ANGLES])
     rows.append([tile(os.path.join(img, 'top.jpg'), w, '俯視')])
     cv2.imwrite(dst, grid(rows), [cv2.IMWRITE_JPEG_QUALITY, 88])

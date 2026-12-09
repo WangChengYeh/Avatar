@@ -11,7 +11,7 @@
 | 誰 | 做什麼 |
 | --- | --- |
 | **人** | 1. **準備輸入**：人物的參考圖或設定（給 AI 生圖用），以及雲端硬碟的 `avatar/` 資料夾（見[專案迴圈](Project-Loop.md#avatar-放在哪裡)）。<br>2. **提供 token**：AI 生圖、AI 寫程式所需的 API key 與額度；Google Drive 連結器（每個 agent 都要能讀寫 `avatar/`）；每個 agent 都要有 GitHub（`gh auth login` 或 GitHub 連結器），能在 `WangChengYeh/Avatar` 開 PR、留言。<br>其他都不用動手：不改圖、不改程式、不手動修中間檔。 |
-| **AI 生圖** | 依[生圖規格](Workflow-and-Validation.md#生圖規格)生 33 張照片：**分七次畫（階段 1.1–1.7）**：階段 1.1 是一個迴圈（第 1 張正面照照模型圖畫：模型有身體、頭髮、衣服；程式讓整個模型配合它；第 2 張起畫在配合過的模型圖上，對上之後畫背面和兩張側面，Claude 一次複核放行，四張和模型一起鎖住），之後每一段照 `next_step` 給的輪廓圖畫（[分段畫](Workflow-and-Validation.md#分段畫先給輪廓再畫)）；收到 **AI 修圖單**（`ai_fix_request/`）就照單重畫那幾張。每一張交給生圖工具的只有它那一段英文的話和列的圖（[交給生圖工具的東西](Workflow-and-Validation.md#交給生圖工具的東西)）；有點的 review 圖是給人對照的。 |
+| **AI 生圖** | 依[生圖規格](Workflow-and-Validation.md#生圖規格)生 17 張照片：**分六次畫（階段 1.1–1.6）**：階段 1.1 是一個迴圈（第 1 張正面照照模型圖畫：模型有身體、頭髮、衣服；程式讓整個模型配合它；第 2 張起畫在配合過的模型圖上，對上之後畫背面和兩張側面，Claude 一次複核放行，四張和模型一起鎖住），之後每一段照 `next_step` 給的輪廓圖畫（[分段畫](Workflow-and-Validation.md#分段畫先給輪廓再畫)）；收到 **AI 修圖單**（`ai_fix_request/`）就照單重畫那幾張。每一張交給生圖工具的只有它那一段英文的話和列的圖（[交給生圖工具的東西](Workflow-and-Validation.md#交給生圖工具的東西)）；有點的 review 圖是給人對照的。 |
 | **AI 寫程式**（Claude Code、ChatGPT 的工作、Antigravity 等） | 照[執行者 runbook](Agent-Runbook.md) 反覆跑 `next_step.py`（它會跑 `run_all.py`、自動抓新的 SOP，每一版跑完照它說的用連結器把結果放到雲端硬碟）、讀客戶頁與診斷；照片有問題就把 AI 修圖單交給 AI 生圖；程式有問題就照 **AI 改 code 單**（`ai_code_request/`）補檢查、改程式、驗收、開 PR；逐項看需複核（WARN）並寫進交付的訊息；在 Yoga2 做匯入驗收。 |
 
 ## 東西放在哪裡、怎麼交換（GitHub ＋ 雲端硬碟）
@@ -29,14 +29,14 @@ SOP、程式、問題、程式改動在 GitHub；照片與結果包在雲端硬�
 **雲端硬碟的規則**
 
 - 位置：`avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`，對應執行者機器上的 `~/avatar/<agent>/<avatar>/v<NNN>/`；每個執行者的 avatar 各自從 `avatar_001` 編號。
-- 每一版放：兩個壓縮檔（`<name>_vNNN_photos.zip` 是 33 張原圖；`<name>_vNNN_results.zip` 是處理產生的全部東西，四個階段的成果都在裡面，有關卡沒過時檔名是 `_results_FAIL`）、無光照 GLB（檔名帶版本：`<name>_vNNN_rigged.glb`，在 `output/deliver/`，有跑到第 3 關才有，讓人直接下載模型）、`gates.json`、`next_step.md`、`state_machine.html`（這個人物走過的路：狀態圖與每一站量到的數字，`next_step` 自動產生；裡面有照片小圖，不放 GitHub）（`next_step.md` 最後一段「雲端硬碟」會列出來）。新的一輪一律是新的版本資料夾，不覆蓋舊的。**上一版先放上雲端硬碟、登記了，才開下一輪**：跑完的版本還沒登記時，`next_step` 的答案是 UPLOAD，放好後跑 `next_step.py … --uploaded vNNN`。
+- 每一版放：兩個壓縮檔（`<name>_vNNN_photos.zip` 是 17 張原圖；`<name>_vNNN_results.zip` 是處理產生的全部東西，四個階段的成果都在裡面，有關卡沒過時檔名是 `_results_FAIL`）、無光照 GLB（檔名帶版本：`<name>_vNNN_rigged.glb`，在 `output/deliver/`，有跑到第 3 關才有，讓人直接下載模型）、`gates.json`、`next_step.md`、`state_machine.html`（這個人物走過的路：狀態圖與每一站量到的數字，`next_step` 自動產生；裡面有照片小圖，不放 GitHub）（`next_step.md` 最後一段「雲端硬碟」會列出來）。新的一輪一律是新的版本資料夾，不覆蓋舊的。**上一版先放上雲端硬碟、登記了，才開下一輪**：跑完的版本還沒登記時，`next_step` 的答案是 UPLOAD，放好後跑 `next_step.py … --uploaded vNNN`。
 - 照片與 GLB 不 commit 進 git、不放在 GitHub 的任何地方（PR、留言）：GitHub repo 是公開的，照片是人物照片。雲端硬碟的連結也不放，只寫路徑。
 
 執行者機器上的工作區長什麼樣，見 [runbook](Agent-Runbook.md#唯一的迴圈)。
 
 ## 流程（AI 跑，人看）
 
-1. **AI 生圖**：33 張照片放進一個新的資料夾；不是一次畫完，是照 `next_step` 的 DRAW 狀態一段一段畫（正面、背面、兩張側面 → **Claude 複核** → 四張斜角 → 頭部放大圖 → **Claude 複核** → 俯視 → 俯角仰角），每一段有輪廓圖。規格見[輸入照片](Workflow-and-Validation.md#輸入照片)與[生圖規格](Workflow-and-Validation.md#生圖規格)。
+1. **AI 生圖**：17 張照片放進一個新的資料夾；不是一次畫完，是照 `next_step` 的 DRAW 狀態一段一段畫（正面、背面、兩張側面 → **Claude 複核** → 四張斜角 → 頭部放大圖 → **Claude 複核** → 俯視），每一段有輪廓圖。規格見[輸入照片](Workflow-and-Validation.md#輸入照片)與[生圖規格](Workflow-and-Validation.md#生圖規格)。
 2. **AI 執行一行指令**，輸出到一個新的資料夾：
 
    ```sh
@@ -74,7 +74,7 @@ SOP、程式、問題、程式改動在 GitHub；照片與結果包在雲端硬�
      階段 1 成果（有未通過，標 _FAIL）：output-0601/deliver/body_stage1_photos_FAIL.zip
 
 驗收總表               FAIL  WARN  PASS  共計
-  1 照片檢查              4    11   104   119  ← FAIL
+  1 照片檢查              4     0    17    21  ← FAIL
   可交付: 否（有 FAIL）
 ```
 
@@ -93,11 +93,11 @@ SOP、程式、問題、程式改動在 GitHub；照片與結果包在雲端硬�
 [12/12] fit
 
 驗收總表               FAIL  WARN  PASS  共計
-  1 照片檢查              0    11   108   119
-  2 烘焙前檢查            0     8    39    47
+  1 照片檢查              0     0    21    21
+  2 烘焙前檢查            0     2    45    47
   3 GLB 驗證（unlit）     0     0    25    25
   3 GLB 驗證（lit）       0     0    24    24
-  4 最終驗收              0     4    97   101
+  4 最終驗收              0     1    66    67
   可交付: 是
      階段 4 成果（好，可交付）：output-0601/deliver/body_stage4_acceptance.zip
 ```
@@ -126,7 +126,7 @@ deliver/body_stage4_acceptance.zip
 
 | 階段 | 做什麼 | 客戶頁的圖 | 結果包 | 通過 | 未通過（停下） |
 | --- | --- | --- | --- | --- | --- |
-| 1 照片 | 檢查 33 張照片 | 33 張總覽 | `stage1_photos`：33 張原檔＋照片檢查報告 | 進階段 2 | 重畫照片 |
+| 1 照片 | 檢查 17 張照片 | 17 張總覽 | `stage1_photos`：17 張原檔＋照片檢查報告 | 進階段 2 | 重畫照片 |
 | 2 重建 | `cams` 到 `uv`：相機、把鎖住的模型調到照片、頭部對位、臉、UV；最後烘焙前檢查 | 全身與頭部放大圖的頭部對照、疊圖 | `stage2_reconstruction`：相機、人體網格、對照圖 | 進階段 3 | 多半是照片（放大圖角度、五官位置），回階段 1 |
 | 3 模型 | `bake` 到 `verify`：烘焙貼圖、匯出、骨架、材質、睫毛；最後驗證 GLB | 正面、3/4、側面、背面 | `stage3_models`：兩個 GLB＋預覽圖 | 進階段 4 | 程式的問題 |
 | 4 成品驗收 | `fit`：用照片的相機拍模型，和原圖比；再擺姿勢 | 左原圖、右模型（全身 8 角度、頭部 8 角度） | `stage4_acceptance`：對照圖、數字 | 四包都好 → 交付 | 不像照片的，先分是照片還是程式（[停下來時怎麼辦](#停下來時怎麼辦)） |
@@ -138,7 +138,7 @@ deliver/body_stage4_acceptance.zip
 1. **釐清是哪個階段的問題；多個 FAIL 時照順序，一次修一個階段。** 問題在哪個階段出現（它被哪一關抓到）不一定是它發生的階段：例如烘焙前檢查（階段 2）抓到的五官錯位，可能是照片（階段 1）畫錯，也可能是重建（階段 2）算錯。看診斷的路徑。
 2. **改那個階段的檢查，讓它抓得到這個問題（檢查要會 FAIL）。** 在那個階段加一項或改一項檢查，用出問題的那組照片驗證它會 FAIL，用兩組完美照片驗證它是 PASS。這樣問題就在它發生的階段被擋下，下次不用等到後面才發現。
 3. **在那個階段裡面修。**
-   - **照片（階段 1）**：照片是 AI 生的，就叫 AI 修圖。客戶頁與結果包有「**AI 修圖單**」（`ai_fix_request/AI修圖單.md`）：要修哪幾張、問題、怎麼修、量到的數字，附原圖與參考圖（頭部放大圖是「應該的樣子」，俯角／仰角圖是「輪廓上限」：人物在綠線以內、比綠線瘦，不是填滿綠線；斜角照手臂不對時另附「手臂位置」：手臂要畫在橘色裡）。把整個 `ai_fix_request/` 交給 AI 生圖，修好的照片放進新的照片資料夾。照片其實不夠好、照片檢查卻沒抓到時，先由 AI 改程式補上照片檢查（第 2 步），再叫 AI 生圖。 修圖單一次只列最上游沒過的照片（照片是一張生一張的：正面 → 背面 → 左右側面 → 斜角 → 放大圖 → 俯視 → 俯角仰角；前面的不對，後面的修了也要重來），其餘沒過的列在「先不要動的照片」。
+   - **照片（階段 1）**：照片是 AI 生的，就叫 AI 修圖。客戶頁與結果包有「**AI 修圖單**」（`ai_fix_request/AI修圖單.md`）：要修哪幾張、問題、怎麼修、量到的數字，附原圖與參考圖（頭部放大圖是「應該的樣子」）。把整個 `ai_fix_request/` 交給 AI 生圖，修好的照片放進新的照片資料夾。照片其實不夠好、照片檢查卻沒抓到時，先由 AI 改程式補上照片檢查（第 2 步），再叫 AI 生圖。 修圖單一次只列最上游沒過的照片（照片是一張生一張的：正面 → 背面 → 左右側面 → 斜角 → 放大圖 → 俯視；前面的不對，後面的修了也要重來），其餘沒過的列在「先不要動的照片」。
    - **程式（階段 2–4）**：交給 AI 改程式。客戶頁與結果包有「**AI 改 code 單**」（`ai_code_request/AI改code單.md`）：原因、數字、要補的檢查、要改的檔、驗收方式（這組照片的檢查由 FAIL 變 PASS、兩組完美照片四道關卡仍全部通過、測試通過），做完開 PR。一次只出一個階段的單：照片有問題時先出 AI 修圖單，程式的單等照片修好、重跑後再出。
 4. **用新的輸出資料夾再跑一次。** 照片改了就從頭跑；照片沒改、只是程式改了，程式沒有變的步驟沿用上一版的（見[改了程式之後從哪一步重跑](#改了程式之後從哪一步重跑)）。
 
@@ -225,7 +225,7 @@ python body3d/deliver.py stage1 ./photos ./output-0601
 
 | 結果包 | 內容 | 好的條件 |
 | --- | --- | --- |
-| `{name}_stage1_photos` | 33 張照片原檔（1024 × 1024 JPEG，檔名照規格）＋照片檢查報告 | 關卡 1 0 FAIL，33 張齊全 |
+| `{name}_stage1_photos` | 17 張照片原檔（1024 × 1024 JPEG，檔名照規格）＋照片檢查報告 | 關卡 1 0 FAIL，17 張齊全 |
 | `{name}_stage2_reconstruction` | 相機 `cams33.json`、人體網格（`body33s.ply`，MakeHuman 版 `body_mh.ply`）、頭部對照圖與回投疊圖 | 關卡 1–2 0 FAIL |
 | `{name}_stage3_models` | 兩個 GLB（`{name}_rigged.glb` 無光照、`{name}_rigged_lit.glb`）＋預覽圖 | 關卡 1–3 0 FAIL |
 | `{name}_stage4_acceptance` | 原圖對模型對照圖、`fit_report.json`、`gates.json` | 關卡 1–4 0 FAIL |
@@ -247,7 +247,7 @@ python body3d/deliver.py stage1 ./photos ./output-0601
 
 | 關卡 | 指令（`run_all.py` 自動執行） | 檢查什麼 |
 | --- | --- | --- |
-| 1 照片檢查 | `check_turnaround.py PHOTOS --staged` | 要 33 張一起看才知道的：齊不齊、人形輪廓互相合不合、24 張合起來看（覆蓋、切割、斜角照手臂、雙腳）、同一塊表面一樣亮。構圖、角度、相機、五官這些，分段畫的時候每一張已經量過，這裡只列出、不計（`--staged`，`run_all` 自動加）；不是分段畫的照片（沒有 `--staged`）才全部量 |
+| 1 照片檢查 | `check_turnaround.py PHOTOS --staged` | 要 17 張一起看才知道的：齊不齊、人形輪廓互相合不合、相鄰兩張同一塊表面一樣亮。構圖、角度、相機、五官這些，分段畫的時候每一張已經量過，這裡只列出、不計（`--staged`，`run_all` 自動加）；不是分段畫的照片（沒有 `--staged`）才全部量 |
 | 2 烘焙前檢查 | `check_turnaround.py PHOTOS --head-overlap-work WORK` | 重建後的相機與網格：頭部放大圖相機角度與對準點、網格落地、全身與放大圖的五官位置、頭部重疊區與臉頰亮度、相鄰頭部放大圖是否一致 |
 | 3 GLB 驗證 | `verify_glb.py OUT/*.glb` | GLB 結構、骨架與蒙皮（含 2.52.0 的「頂點都跟著骨架」：每個頂點的權重都在 Hips 底下的骨頭上）、身高、無光照材質、頭部貼圖條紋（unlit／lit 兩個檔各驗一次） |
 | 4 最終驗收 | `fit_report.py WORK --accept --glb … --photos …` | 成品和照片像不像：全身輪廓、依關節分區的形狀和顏色、五官、側臉、衣服的邊、亮度、手臂粗細；手放下來、九個瑜伽姿勢和握拳有沒有破圖。對照圖 `parts_compare.jpg`、`arms_down.jpg`、`poses.jpg` |
@@ -258,7 +258,7 @@ python body3d/deliver.py stage1 ./photos ./output-0601
 
 ### 門檻在哪裡
 
-每一條檢查的門檻、名字和白話說明都在 `body3d/checks.json`。檔案最上面的 `ease` 是整個流程的係數：1 是原來的門檻，2 是放寬兩倍；寫成 `[4, 2, 1]` 時，一級全過就自己換下一級。要單獨放寬某一條，改它的 `factor`。細節見[流程與驗證](Workflow-and-Validation.md#門檻在哪裡看在哪裡改)和[技術報告第 13 篇](https://wangchengyeh.github.io/Avatar/papers/12-every-check.html)。
+每一條檢查的門檻、名字和白話說明都在 `body3d/checks.json`。檔案最上面的 `ease` 是整個流程的係數：1 是原來的門檻，2 是放寬兩倍；寫成 `[4, 2, 1]` 時，一級全過就自己換下一級。要單獨放寬某一條，改它的 `factor`。細節見[流程與驗證](Workflow-and-Validation.md#門檻在哪裡看在哪裡改)和[技術報告第 12 篇](https://wangchengyeh.github.io/Avatar/papers/12-every-check.html)。
 
 ### PASS / WARN / FAIL
 
@@ -276,7 +276,7 @@ python body3d/deliver.py stage1 ./photos ./output-0601
 
 | 階段 | 圖 | 客戶看什麼 |
 | --- | --- | --- |
-| 1 照片 | `01_photos.jpg`：33 張總覽（水平、俯角 30°、仰角 20°、頭部放大圖、俯視） | 人、髮型、服裝、表情對不對 |
+| 1 照片 | `01_photos.jpg`：17 張總覽（水平、頭部放大圖、俯視） | 人、髮型、服裝、表情對不對 |
 | 2 重建 | `02_head_review.png`、`02_head_overlap.png` | 全身照和頭部放大圖的頭部是否一致 |
 | 3 模型 | `03_preview.jpg`：正面、3/4、側面、背面渲染 | 整體外觀、比例、貼圖 |
 | 4 成品驗收 | `04_body_compare.jpg`、`05_head_compare.jpg`：用照片的規格相機拍模型，左原圖、右模型 | 兩邊應該一樣：臉的朝向、五官、輪廓、顏色；剪影吻合度（平均 ≥ 92% 通過） |

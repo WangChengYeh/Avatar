@@ -46,7 +46,7 @@ python body3d/compare.py result out.jpg 之前=<舊的輸出> 現在=<新的輸�
   | --- | --- |
   | `head` 頭、`face` 臉、`eyes` 眼睛、`eye-l` `eye-r`、`nose` 鼻子、`mouth` 嘴、`chin` 下巴、`ear-l` `ear-r` 耳朵、`bun` 髮髻、`neck` 脖子 | `body` 全身、`chest` 上身、`waist` 腰、`hips` 臀、`armpit-l` `armpit-r` 腋下、`elbow-l` `elbow-r` 手肘、`hand-l` `hand-r` 手、`knee-l` `knee-r` 膝、`foot-l` `foot-r` 腳 |
 
-- `--angles` 角度（預設 `0,45,90,270`；90 是她的左邊）。也可以寫照片的名字，例如 `el30_045deg`、`top`。沒有那個角度的照片時，照片那一格寫「缺少」。
+- `--angles` 角度（預設 `0,45,90,270`；90 是她的左邊）。也可以寫照片的名字，例如 `head_045deg`、`top`。沒有那個角度的照片時，照片那一格寫「缺少」。
 - `--pose 手臂上舉`：擺姿勢再看（沒有照片可比）。姿勢的名字在 `pose_view.POSES`，另有 `握拳`。
 - `--lit`：打光看，用 `_rigged_lit.glb`。不加是原色，和照片比要用原色。
 - 睫毛、眉毛這些透明的也畫得出來。

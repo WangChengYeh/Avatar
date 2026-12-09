@@ -417,7 +417,7 @@ def make(photos, out, leaves, released=()):
     todo = [d for d in todo if any(p in by_photo for p in (photos_of(d) or ['（未指定照片）']))]
     lines += ['**這一輪只修最上游的照片**：' + '、'.join(f'`{p}.jpg`' for p in by_photo)
               + ('，和跟著它們重畫的放大圖 ' + '、'.join(f'`{c}.jpg`' for _, _, c in follow) if follow else '') + '。'
-              '照片是一張生一張的（正面 → 背面 → 左右側面 → 四張斜角 → 放大圖 → 俯視 → 俯角仰角）：前面的不對，後面的修了也要重來。', '']
+              '照片是一張生一張的（正面 → 背面 → 左右側面 → 四張斜角 → 放大圖 → 俯視）：前面的不對，後面的修了也要重來。', '']
     if later:
         lines += ['**先不要動的照片**（它們也沒過，但要等上面的修好、重跑之後再看；有些會跟著變好，有些要照新的重畫）：'
                   + '、'.join(f'`{p}.jpg`' for p in later), '']

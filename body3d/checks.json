@@ -60,22 +60,6 @@
    "where": "第 1 關",
    "what": "水平斜角照的角度誤差：通過"
   },
-  "gate1.ANGLE_RING_FAIL": {
-   "limit": 7.0,
-   "unit": "度",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "俯角仰角環的角度誤差：不合格"
-  },
-  "gate1.ANGLE_RING_PASS": {
-   "limit": 5.0,
-   "unit": "度",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "俯角仰角環的角度誤差：通過"
-  },
   "gate1.ANKLE_FAIL": {
    "limit": 0.05,
    "unit": "比例",
@@ -99,22 +83,6 @@
    "factor": 1,
    "where": "第 1 關",
    "what": "斜角照切掉外殼手臂的比例（沒有俯視照時）：通過"
-  },
-  "gate1.ARM_MISS_FAIL": {
-   "limit": 0.4,
-   "unit": "比例",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "斜角照手臂：不合格"
-  },
-  "gate1.ARM_MISS_PASS": {
-   "limit": 0.3,
-   "unit": "比例",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "重建的手臂在這張照片沒畫到的比例：通過"
   },
   "gate1.BALANCE_FAIL": {
    "limit": 25.0,
@@ -147,14 +115,6 @@
    "factor": 1,
    "where": "第 1 關",
    "what": "側面照的剪影藍色：超過不合格"
-  },
-  "gate1.BLUE_TILTED_WARN": {
-   "limit": 0.025,
-   "unit": "比例",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "俯角仰角照的剪影藍色：超過不合格"
   },
   "gate1.BLUE_WARN": {
    "limit": 0.02,
@@ -195,14 +155,6 @@
    "factor": 1,
    "where": "第 1 關",
    "what": "一對照片的旋轉軸離畫面中央：通過"
-  },
-  "gate1.CENTRE_TILTED_FAIL": {
-   "limit": 0.012,
-   "unit": "m",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "置中：俯角仰角環不合格"
   },
   "gate1.EAR_FAIL": {
    "limit": 0.005,
@@ -316,22 +268,6 @@
    "where": "第 1 關",
    "what": "構圖佔比和規格差多少：通過"
   },
-  "gate1.FOOT_CUT_WARN": {
-   "limit": 0.02,
-   "unit": "比例",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "這張削掉別張的腳：提醒"
-  },
-  "gate1.FOOT_OUT_WARN": {
-   "limit": 0.04,
-   "unit": "比例",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "這張的腳超出參考位置：提醒"
-  },
   "gate1.HANDS_FAIL": {
    "limit": 0.03,
    "unit": "身高的比例",
@@ -387,38 +323,6 @@
    "factor": 1,
    "where": "第 1 關",
    "what": "各張人物高度的差異：通過"
-  },
-  "gate1.HULL_COVER_FAIL": {
-   "limit": 0.95,
-   "unit": "比例，至少",
-   "kind": "至少",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "外殼覆蓋：低於這個不合格"
-  },
-  "gate1.HULL_COVER_PASS": {
-   "limit": 0.97,
-   "unit": "比例，至少",
-   "kind": "至少",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "24 張一起雕的外殼蓋住每張水平照的比例：通過"
-  },
-  "gate1.HULL_CUT_FAIL": {
-   "limit": 0.045,
-   "unit": "比例",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "外殼切割：不合格"
-  },
-  "gate1.HULL_CUT_PASS": {
-   "limit": 0.03,
-   "unit": "比例",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "一張俯角仰角照切掉身體的比例：通過"
   },
   "gate1.LIGHT_TURN_WARN": {
    "limit": 6.0,
@@ -484,22 +388,6 @@
    "where": "第 1 關",
    "what": "相對的兩張頭部放大圖鏡像重合：通過"
   },
-  "gate1.RATIO_HAND_WARN": {
-   "limit": 0.06,
-   "unit": "比例",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "俯角仰角的手寬比和水平照差多少：提醒"
-  },
-  "gate1.RATIO_HEAD_WARN": {
-   "limit": 0.12,
-   "unit": "比例",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "俯角仰角的頭寬比差多少：提醒"
-  },
   "gate1.RING_SIZE_FAIL": {
    "limit": 0.08,
    "unit": "比例",
@@ -514,7 +402,7 @@
    "kind": "最多",
    "factor": 1,
    "where": "第 1 關",
-   "what": "俯角、仰角環相差 180° 的兩張人物高度差：通過"
+   "what": "各環大小一致：通過"
   },
   "gate1.ROWS_FAIL": {
    "limit": 0.02,
@@ -604,30 +492,6 @@
    "where": "第 1 關",
    "what": "同一表面亮度差的第 90 百分位：通過"
   },
-  "gate1.TILT_FAIL": {
-   "limit": 4.0,
-   "unit": "度",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "俯仰角：不合格"
-  },
-  "gate1.TILT_HEIGHT_FAIL": {
-   "limit": 0.015,
-   "unit": "比例",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "俯仰角：人物高度和應有的高度差到這麼多才判不合格（差得少量不出俯仰角）"
-  },
-  "gate1.TILT_PASS": {
-   "limit": 2.0,
-   "unit": "度",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "俯仰角誤差：通過"
-  },
   "gate1.TOP_COVER_FAIL": {
    "limit": 0.98,
    "unit": "比例，至少",
@@ -659,14 +523,6 @@
    "factor": 1,
    "where": "第 1 關",
    "what": "相機距離：人物寬度和水平照差多少，通過"
-  },
-  "gate1.WIDTH_TILTED_FAIL": {
-   "limit": 0.02,
-   "unit": "比例",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 1 關",
-   "what": "相機距離：俯角仰角照不合格"
   },
   "gate1.YAW_FAIL": {
    "limit": 12.0,
@@ -916,22 +772,6 @@
    "where": "第 4 關",
    "what": "眼、眉、鼻、嘴的形狀：通過"
   },
-  "gate4.TILT_FAIL": {
-   "limit": 0.045,
-   "unit": "比例",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 4 關",
-   "what": "俯角仰角分區差異：不合格"
-  },
-  "gate4.TILT_PASS": {
-   "limit": 0.03,
-   "unit": "比例",
-   "kind": "最多",
-   "factor": 1,
-   "where": "第 4 關",
-   "what": "俯角仰角照每一區對不上的面積：通過"
-  },
   "gate4.BRIGHT_AREA_WARN": {
    "limit": 0.3,
    "unit": "比例",
@@ -1107,38 +947,6 @@
    "factor": 1,
    "where": "畫照片 1.3",
    "what": "左側面肩膀以下的外形，對模型的側面（平均）"
-  },
-  "stage.TILT_CENTRE_FAIL": {
-   "limit": 12.0,
-   "unit": "mm",
-   "kind": "最多",
-   "factor": 1,
-   "where": "畫照片 1.7",
-   "what": "俯角仰角照左右置中，對模型從那台相機看的樣子"
-  },
-  "stage.TILT_OUT_FAIL": {
-   "limit": 3.0,
-   "unit": "%",
-   "kind": "最多",
-   "factor": 1,
-   "where": "畫照片 1.7",
-   "what": "俯角仰角照畫到模型的輪廓外面的部分"
-  },
-  "stage.TILT_ROW_FAIL": {
-   "limit": 25.0,
-   "unit": "mm",
-   "kind": "最多",
-   "factor": 1,
-   "where": "畫照片 1.7",
-   "what": "俯角仰角照頭頂、最低點的高度，對模型（對模型時只算切到模型的那一邊：頭頂畫得比模型低、最低點畫得比模型高）"
-  },
-  "stage.TILT_SPAN_FAIL": {
-   "limit": 3.0,
-   "unit": "%",
-   "kind": "最多",
-   "factor": 1,
-   "where": "畫照片 1.7",
-   "what": "俯角仰角照的寬度，對模型"
   },
   "stage.TOP_ARM_FAIL": {
    "limit": 15.0,

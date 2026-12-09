@@ -1,4 +1,4 @@
-"""guides.py（先給輪廓再畫，docs/papers/11-guides-first.md）: the outlines a stage is drawn on come from the photos
+"""guides.py（先給輪廓再畫，docs/papers/02-guides-first.md）: the outlines a stage is drawn on come from the photos
 already drawn, perfect photos follow every one of them, and a photo that does not is named"""
 import json
 import os
@@ -332,11 +332,11 @@ def test_the_arm_is_the_first_run_from_the_top_of_a_column(synth_set):
     assert np.allclose(g.arm_band(m, L, c), clean, atol=1.0)
 
 
-def test_the_33_are_counted_by_name(synth_set, tmp_path):
-    assert set(ns.ALL33) == set(g.ALL) and len(ns.ALL33) == 33
+def test_the_17_are_counted_by_name(synth_set, tmp_path):
+    assert set(ns.ALL33) == set(g.ALL) and len(ns.ALL33) == 17
     ws = tmp_path / 'avatar' / 'gemini' / 'avatar_009'
     photos = some(synth_set, str(ws / 'v001' / 'photos'), [n for n in g.ALL if n != 'top'])
-    shutil.copyfile(os.path.join(photos, g.FULL[0] + '.jpg'), os.path.join(photos, 'extra.jpg'))   # 33 files, 32 of the spec
+    shutil.copyfile(os.path.join(photos, g.FULL[0] + '.jpg'), os.path.join(photos, 'extra.jpg'))   # 17 files, 16 of the spec
     r = ns.decide(str(ws), 'avatar_009', 'Gemini', 'avatar_009', {})
     assert r['state'] == 'DRAW' and '階段 1.6' in r['why'] and 'top' in r['steps'][0]
 
@@ -849,25 +849,6 @@ def test_a_tool_that_cannot_give_1024_draws_on_a_margin_that_is_cut_off(synth_se
     assert photo_size.wrong(str(d)) == ({}, {'a.jpg': (800, 800)})                  # cannot be cut to 1024: drawn again
 
 
-def test_a_tilted_photo_off_the_green_line_is_sent_back(synth_set, tmp_path):
-    """the user, 2026-11-30: "1.7 要補檢查". The 16 photos of the tilted rings were drawn in one go with an upper bound
-    and no measurement; Gemini avatar_001 had about 55 of its 77 items at gate 1 in them. Each is measured against the
-    level ring's hull seen from its camera: drawn lower, drawn larger, drawn to one side, it is drawn again"""
-    d = some(synth_set, str(tmp_path / 'p'))
-    assert g.status(d)['stage'] is None                                   # perfect photos: nothing to draw again
-    moved(os.path.join(d, 'el30_090deg.jpg'), dy=60)                      # the camera aimed 60 px higher
-    moved(os.path.join(d, 'low20_225deg.jpg'), dx=80)                     # the figure off the middle: off the hull's and off the arms'
-    f = os.path.join(d, 'el30_315deg.jpg'); im = cv2.imread(f); h, w = im.shape[:2]
-    M = cv2.getRotationMatrix2D((w / 2, h / 2), 0, 1.12)                  # the camera nearer: the figure 12 % larger
-    cv2.imwrite(f, cv2.warpAffine(im, M, (w, h), borderValue=(255, 255, 255)), [cv2.IMWRITE_JPEG_QUALITY, 95])
-    st = g.status(d)
-    # a ring is drawn in the level photos' waves (2.66.86): the 90° wave first, 315° and 225° when theirs comes
-    assert st['stage'] == 7 and st['redo'] == ['el30_090deg']
-    why = {r['photo']: [x['item'] for x in st['results'] if x['photo'] == r['photo'] and x['level'] == 'FAIL'] for r in st['results']}
-    assert '頭頂的高度' in why['el30_090deg'] and '左右置中' in why['low20_225deg'] and '寬度' in why['el30_315deg']
-    assert not why['el30_000deg'] and not why['low20_090deg']             # the others stand
-
-
 def test_the_front_photo_comes_first_and_the_model_follows_it(synth_set, tmp_path, monkeypatch):
     """the user, 2026-11-30: "改 flow：有一張漂亮的正面圖，要調模型配合，配合之後就正面跟模型都不能改"; "生正面照，之後改模型，
     再生正面照，之後改模型，每一個動作都要看有沒有 match，ok 就把正面照跟模型 freeze。所以生正面照要用最新的模型". Stage
@@ -1025,22 +1006,6 @@ def test_a_diagonal_photo_stands_where_the_model_does_seen_from_its_angle(tmp_pa
     assert item(45)['level'] == 'PASS' and abs(item(45)['value']) < 4
     assert item(135)['level'] == 'FAIL' and 30 < item(135)['value'] < 45
     assert not [x for x in g.check_level(P, 45, L, False) if x['item'] == '左右的位置（對模型）']      # only for a figure drawn on a model
-
-
-def test_a_tilted_photo_is_handed_its_guide_and_the_enlarged_head_not_the_level_photo(synth_set, tmp_path):
-    """Gemini avatar_001 v069: handed the pasted guide and the level full-body photo of the same angle, the image tool
-    gave the level photo back, 8 times of 9. Her body is in the guide already; what it lacks is the head"""
-    photos = some(synth_set, tmp_path / 'photos', [n for n in g.ALL if not n.startswith(('el30', 'low20'))])
-    st = g.make(photos, str(tmp_path / 'guides'))
-    assert st['stage'] == 7
-    said = open(st['guides'], encoding='utf-8').read()
-    if '貼出來的' in said:                                 # the pasted guide could be made here
-        assert 'el30_045deg' not in st['hand']                     # a ring is drawn in the level waves (2.66.86): 0° first
-        hand = st['hand']['el30_000deg']
-        assert [os.path.basename(h) for h in hand] == ['el30_000deg_tool.png', 'head_000deg.jpg'], hand   # the guide without points
-        assert '只用它補底圖上灰色的頭' in said and g.FULL[45] + '.jpg`　已經畫好的照片' not in said
-    else:
-        pytest.skip('no pasted guide here')
 
 
 def _model_photo(folder, name, angle, dy=0):
@@ -1340,10 +1305,10 @@ def test_depend_draws_again_what_was_drawn_from_a_photo_drawn_again(synth_set, t
     assert st['key'] == 'sides' and st['redo'] == [g.FULL[270]], st['redo']  # the right side is drawn from the left one
     assert any(r['item'] == '前面的照片改了（依賴）' for r in st['results'])
     # and what was drawn from those, all the way down (「depend 的 depend 也要自動加入」): the right side's close-up and
-    # its tilted photos come from the right side, which comes from the left one
+    # come from the right side, which comes from the left one
     P = g.Photos(photos); key = g.hashlib.sha1(g.json.dumps({}, sort_keys=True, default=str).encode()).hexdigest()[:12]
     down = g.stale_photos(P, log[g.DEPENDS], key)
-    assert {g.FULL[270], 'head_270deg', 'el30_270deg', 'low20_270deg', 'head_090deg'} <= set(down), sorted(down)
+    assert {g.FULL[270], 'head_270deg', 'head_090deg'} <= set(down), sorted(down)
     assert down['head_270deg'] == [g.FULL[270]] and g.FULL[0] not in down and g.FULL[180] not in down
     # a photo released with the model (frozen) sends nothing down (ChatGPT avatar_001 v160, 2026-12-06: its back
     # diagonals redrawn every round: the model tuned after the round marked the released back and sides stale, and
@@ -1647,26 +1612,3 @@ def test_a_tilted_photos_words_say_which_camera_is_right_and_which_is_wrong():
     assert g.camera_of('low20_315deg') != g.camera_of('08_315deg_front_right')
 
 
-def test_the_tilted_rings_are_drawn_in_the_level_order_and_take_the_level_photos_main_reference():
-    """the person, 2026-12-06: 「應該要跟平視的8張順序一樣」. Gemini avatar_001 v183: low20_135deg was handed
-    low20_090deg (the side) as its third image, the nearer of two as near by the smaller angle; the level 135° is
-    drawn from the back first. Each ring is drawn 0, 180, 90, 270, 45, 135, 225, 315, and its third image is the
-    nearest photo of the ring drawn before it, of two as near the one drawn first"""
-    tilted = next(names for k, _, names in g.STAGES if k == 'tilted')
-    order = [g.FULL[0], g.FULL[180]] + [g.FULL[a] for a in (90, 270)] + [g.FULL[a] for a in (45, 135, 225, 315)]
-    assert [a for _, _, names in g.STAGES[:4] for a in names] == order
-    assert tilted == [f'{r}_{a:03d}deg' for r in ('el30', 'low20') for a in g.LEVEL_ORDER]
-    assert [int(n[-6:-3]) for n in tilted[:8]] == [next(a for a, f in g.FULL.items() if f == n) for n in order]
-    # the third image: the ring's photo of the level photo's most important reference (the person, 2026-12-06:
-    # 「只改第三張的做法，順序跟平視的邏輯一樣，都有最重要的一張參考」); the second stays the level photo of its angle
-    main_ref = {180: 0, 90: 0, 270: 0, 45: 0, 315: 0, 135: 180, 225: 180}
-    for r in ('el30', 'low20'):
-        assert g.tilted_source(f'{r}_000deg') is None
-        for a, b in main_ref.items():
-            n = f'{r}_{a:03d}deg'
-            assert g.tilted_source(n) == f'{r}_{b:03d}deg' == g.retouch_third(n), n
-            second = f'head_{a:03d}deg' if n in g.LEVEL_COPIED else g.FULL[a]     # decision 46 A: low20_180deg
-            assert g.retouch_second(n) == second and g.references(n, type('P', (), {'has': lambda s, x: True, 'image': lambda s, x: 1})())[:2] == [second, f'{r}_{b:03d}deg']
-    assert g.TILTED_WAVES == ((0,), (180,), (90,), (270,), (45, 135, 225, 315))
-    assert g.LEVEL_COPIED == ('low20_180deg',)
-    assert g.PHOTO_LIMITS == {('low20_180deg', '在模型的輪廓裡面'): 6.0}      # decision 46: 「放寬這張圖的要求」

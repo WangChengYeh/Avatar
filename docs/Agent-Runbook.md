@@ -24,7 +24,7 @@
 一個 avatar 的溝通都放在雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/message/`：
 
 - **一則訊息一個子資料夾**，名字是流水編號＋發言者，後面可以加短標題：`0001_claude`、`0002_gemini_正面照請看`、`0003_claude_正面照的回覆`。短標題是讓人在資料夾清單就看得出每一則在講什麼。
-- **每過一段就報一次進度**：階段 1 的每一段畫好、量過，`next_step` 會先叫你把那一段的照片、`state_machine.html`、`next_step.md` 放到雲端硬碟那一版的資料夾，再放一則「進度」訊息（內文它寫好在 `progress.md`：到哪一段、量到的數字、接著做什麼）。33 張畫完要開始跑、整輪跑完，也各一則。人打開 `message/` 就知道跑到哪裡。
+- **每過一段就報一次進度**：階段 1 的每一段畫好、量過，`next_step` 會先叫你把那一段的照片、`state_machine.html`、`next_step.md` 放到雲端硬碟那一版的資料夾，再放一則「進度」訊息（內文它寫好在 `progress.md`：到哪一段、量到的數字、接著做什麼）。17 張畫完要開始跑、整輪跑完，也各一則。人打開 `message/` 就知道跑到哪裡。
 - **半小時沒有訊息就報一次**：距離上一則訊息超過 30 分鐘，`next_step` 下一個答案會多一步「進度_半小時」（現在在哪一版、答案是什麼、球在誰）。`run_all` 要跑約 45 分鐘：跑的時候每 30 分鐘看一次 `output/progress.json`，自己放一則進度訊息（跑到哪一步）。
 - **回覆也是一則訊息**：不管是誰回誰，都新增一則，不改舊的。**每一則 `message.md` 的第一行寫「球在：誰（要做什麼）」**：誰是 Claude、人，或執行者的名字。最新一則的第一行就是現在輪到誰，人打開資料夾就看得出來。**執行者的每一則 Claude 都會回**（就算只是「收到，球在你」）。
 - 文字寫在子資料夾裡的 `message.md`，圖片放在同一個子資料夾。
@@ -42,14 +42,14 @@
 python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 ```
 
-工作區在你自己的機器上（agent 與 avatar 名稱從路徑來，不用另外給）。每個版本做完，**用 Google Drive 連結器把結果放到雲端硬碟** `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`：`next_step.md` 最後一段「雲端硬碟」會列出要放的檔和位置：**兩個壓縮檔**（人在 2026-11-29 定的）：`<name>_vNNN_photos.zip` 只有 33 張原圖；`<name>_vNNN_results.zip`（有關卡沒過時是 `_results_FAIL`）是處理產生的全部東西（各階段的報告、重建、模型、驗收、`gates.json`、分段紀錄）。另外放無光照 GLB（檔名帶版本）、`gates.json`、`next_step.md`、`state_machine.html`（走過的路，在 avatar 資料夾；每一版都放當時最新的），以及 `review/` 裡驗收的幾個小檔（Claude 透過連結器只讀得到 10 MB 以下的檔案，結果包通常超過）。Claude 也用連結器從那裡讀。GitHub repo 是公開的，照片不放 GitHub，**雲端硬碟的連結也不貼**（PR、留言裡只寫路徑，Claude 用連結器依路徑找）：
+工作區在你自己的機器上（agent 與 avatar 名稱從路徑來，不用另外給）。每個版本做完，**用 Google Drive 連結器把結果放到雲端硬碟** `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`：`next_step.md` 最後一段「雲端硬碟」會列出要放的檔和位置：**兩個壓縮檔**（人在 2026-11-29 定的）：`<name>_vNNN_photos.zip` 只有 17 張原圖；`<name>_vNNN_results.zip`（有關卡沒過時是 `_results_FAIL`）是處理產生的全部東西（各階段的報告、重建、模型、驗收、`gates.json`、分段紀錄）。另外放無光照 GLB（檔名帶版本）、`gates.json`、`next_step.md`、`state_machine.html`（走過的路，在 avatar 資料夾；每一版都放當時最新的），以及 `review/` 裡驗收的幾個小檔（Claude 透過連結器只讀得到 10 MB 以下的檔案，結果包通常超過）。Claude 也用連結器從那裡讀。GitHub repo 是公開的，照片不放 GitHub，**雲端硬碟的連結也不貼**（PR、留言裡只寫路徑，Claude 用連結器依路徑找）：
 
 ```
 ~/avatar/
 ├── chatgpt/                      ← ChatGPT 負責的 avatar
 │   └── avatar_001/               ← 一個 avatar（工作區 WS）
 │       ├── v001/                 ← 一個版本（一輪）
-│       │   ├── photos/           ← 這一輪的 33 張照片（分段畫時一段一段放進來）
+│       │   ├── photos/           ← 這一輪的 17 張照片（分段畫時一段一段放進來）
 │       │   ├── guides/           ← 分段畫的輪廓圖與說明（guides.md、*_guide.png；狀態 DRAW 時 next_step 產生）
 │       │   └── output/           ← run_all 的輸出（deliver/、client/…）
 │       ├── v002/ …               ← 重畫或重跑都開下一個版本，複製上一版的照片，不覆蓋舊的
@@ -70,9 +70,9 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 | 狀態 | 你做什麼 | 可以停嗎 |
 | --- | --- | --- |
 | UPDATE | GitHub 上這個 avatar 的分支（`avatar_NNN`，沒有就是 `main`）有新的 SOP／程式：`git pull`，再跑一次 next_step。重建或檢查的程式有變、而且變的地方這一版有跑到，才需要重跑（next_step 會回 RUN：用目前的照片開新的版本，指令帶 `--reuse 上一版的輸出`，程式沒變的步驟沿用，從第一個有變的步驟開始）；只改文件或 next_step 本身就照原來的狀態繼續 | 不行 |
-| DRAW | **分段畫（先給輪廓再畫）**：33 張分七次畫（階段 1.1–1.7，見[編號](Workflow-and-Validation.md#整個流程只有一套編號)），每一次照 `vNNN/guides/guides.md` 畫指定的那幾張：每一張有一段「交給生圖工具的話」，英文那段一字不改，連同它列的圖（`*_tool.png` 是沒有點的底圖；有點的 `*_guide.png` 是給你和 Claude 對照的，不要交）交給生圖 AI。交出去的照片上不能留下模型的灰色、點和線。放進 `vNNN/photos`，再跑 next_step。它會量這一段有沒有照著線：沒照著的點名重畫（同一個版本裡覆蓋），照著了就給下一段的輪廓圖；七段都畫完才是 RUN。新的 avatar 從階段 1.1（拿模型圖生成正面全身照 1 張）開始；已經在做的 avatar 被 Claude 改成分段畫時，它會先叫你把照片複製到下一個版本，只重畫沒照著線的 | 不行，做完回第 1 步 |
+| DRAW | **分段畫（先給輪廓再畫）**：17 張分六次畫（階段 1.1–1.6，見[編號](Workflow-and-Validation.md#整個流程只有一套編號)），每一次照 `vNNN/guides/guides.md` 畫指定的那幾張：每一張有一段「交給生圖工具的話」，英文那段一字不改，連同它列的圖（`*_tool.png` 是沒有點的底圖；有點的 `*_guide.png` 是給你和 Claude 對照的，不要交）交給生圖 AI。交出去的照片上不能留下模型的灰色、點和線。放進 `vNNN/photos`，再跑 next_step。它會量這一段有沒有照著線：沒照著的點名重畫（同一個版本裡覆蓋），照著了就給下一段的輪廓圖；六段都畫完才是 RUN。新的 avatar 從階段 1.1（拿模型圖生成正面全身照 1 張）開始；已經在做的 avatar 被 Claude 改成分段畫時，它會先叫你把照片複製到下一個版本，只重畫沒照著線的 | 不行，做完回第 1 步 |
 | RUN | 跑它給的 `run_all.py`（可能先 `git pull`） | 不行 |
-| RETOUCH | 照 AI 修圖單最後一節「交給生圖工具的話（一張一段）」，一張一張交給生圖 AI：那一張的英文那段加上它列的圖（和第一次畫時一樣的規則，不交上一次畫的那張，見[交出去的圖](Workflow-and-Validation.md#交給生圖工具的東西)）。不要整份修圖單交出去；開下一個版本 `v(N+1)/photos`，複製整組再覆蓋重畫的，跑 `run_all.py` | 不行 **修圖單只列最上游沒過的照片**（正面 → 背面 → 左右側面 → 斜角 → 放大圖 → 俯視 → 俯角仰角）；單子上「先不要動的照片」這一輪不要修，等上游的修好、重跑之後再看。**放行的正面照不會在單子上**：別的照片和它對不上，改的是別的照片 |
+| RETOUCH | 照 AI 修圖單最後一節「交給生圖工具的話（一張一段）」，一張一張交給生圖 AI：那一張的英文那段加上它列的圖（和第一次畫時一樣的規則，不交上一次畫的那張，見[交出去的圖](Workflow-and-Validation.md#交給生圖工具的東西)）。不要整份修圖單交出去；開下一個版本 `v(N+1)/photos`，複製整組再覆蓋重畫的，跑 `run_all.py` | 不行 **修圖單只列最上游沒過的照片**（正面 → 背面 → 左右側面 → 斜角 → 放大圖 → 俯視）；單子上「先不要動的照片」這一輪不要修，等上游的修好、重跑之後再看。**放行的正面照不會在單子上**：別的照片和它對不上，改的是別的照片 |
 | CODE | 照 AI 改 code 單改程式、開 PR 給 Claude，用 `--waiting-pr N` 登記 | 不行，登記後回第 1 步 |
 | ESCALATE | 照它印的**放一則訊息**到雲端硬碟 `message/`（內文它已經寫在 `issue.md`，存成那一則的 `message.md`），再跑它印的 `next_step.py … --waiting-message` 登記等待 | 不行（登記後照 WAITING 等） |
 | WAITING | 等 Claude 處理求救的訊息或 PR：照它印的指令跑 `next_step.py … --wait`，**程式自己等**（每分鐘檢查一次 GitHub，Claude 的修正一合併就回來給下一步；等不到會在沙盒逾時之前回來，還是 WAITING 就再跑一次同一個指令）。沒有任何東西會主動通知你，只有再跑一次才會再檢查。Claude 合併了修正（pull 之後程式變了）就不再等：照新的 SOP 繼續，這一輪跑完放一則訊息回報。「vNNN 還在跑」的 WAITING 是等自己的重建跑完（超過 30 分鐘沒動靜會判定被中斷，改叫你重跑） | 等 Claude 時不停：一直跑 `--wait` |

@@ -1,6 +1,6 @@
 ---
 layout: paper
-number: 11
+number: 10
 revised: true
 title: 讓模型會動：骨架與人體模板
 subtitle: 成品要能擺姿勢。三顆雷：身體比照片胖、一彎腰頭髮被拉成一條、手一舉領口凸起來
@@ -71,7 +71,7 @@ charts:
 
 ### 新的做法
 
-- **水平那一圈說話大聲 6 倍。** 和上色用同一條規則（[第 9 篇]({{ '/papers/06-texture-bake.html' | relative_url }})）：水平的照片最可信，俯角、仰角的照片只是輔助。
+- **水平那一圈說話大聲 6 倍。** 和上色用同一條規則（[第 8 篇]({{ '/papers/08-texture-bake.html' | relative_url }})）：水平的照片最可信，俯角、仰角的照片只是輔助。
 - **每個點先量它離模型自己的輪廓多遠，再和照片比。** 在輪廓裡面 3 mm 的點，目標是照片輪廓裡面 3 mm，不是照片的輪廓上。
 
 試過只把修整多跑幾輪（4 輪改成 12、24 輪）：寬度不變。所以不是沒修完，是平均的對象不對。
@@ -180,6 +180,6 @@ python -m pytest -q tests/test_verify_glb.py
 
 - O. Sorkine et al., “Laplacian surface editing,” *Symposium on Geometry Processing*, 2004（貼合時「保留原本的局部形狀」的作法）。
 - [流程與驗收]({{ site.repo }}/blob/main/docs/Workflow-and-Validation.md)：「身體從哪裡來」一節。
-- [第 5 篇]({{ '/papers/02-visual-hull.html' | relative_url }})（雕出來的外形）、[第 9 篇]({{ '/papers/06-texture-bake.html' | relative_url }})（水平照片說話大聲）、[第 12 篇]({{ '/papers/07-acceptance.html' | relative_url }})（沒有人量的事）。
+- [第 8 篇]({{ '/papers/08-texture-bake.html' | relative_url }})（水平照片說話大聲）、[第 11 篇]({{ '/papers/11-acceptance.html' | relative_url }})（沒有人量的事）。
 - [版本與量測紀錄]({{ site.repo }}/blob/main/CHANGELOG.md)：模型檔驗證 1.2.0；body3d 2.8.0、2.17.0、2.18.0、2.34.0、2.36.0、2.37.0。
 - PR [#12]({{ site.repo }}/pull/12)；Issue [#65]({{ site.repo }}/issues/65)、PR [#69]({{ site.repo }}/pull/69)。
