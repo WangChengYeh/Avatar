@@ -123,18 +123,18 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 
 ### 一個 avatar 一個環境
 
-人（2026-12-09）：「環境不能互相干擾，包含source code version」。同一個執行者的第二個 avatar 起，各有自己的 base dir、程式分支、工作區和對話：
+人（2026-12-09）：「環境不能互相干擾，包含source code version」「GitHub tag & branch avatar_001, 繼續專門給001 用, main 要給_002 開發」「要ChatGPT 目錄也要分開」「Claude 目錄也要分開」。
 
-```text
-~/Documents/ChatGPT/            avatar_001：程式跟 main
-~/Documents/ChatGPT-avatar_002/ avatar_002：
-├── Avatar/                     程式停在分支 avatar/chatgpt/avatar_002，Claude 沒有更新那個分支就不會變
-└── avatar-run/chatgpt/avatar_002/
-```
+| | avatar_001 | avatar_002 |
+| --- | --- | --- |
+| GitHub | 分支 `avatar_001`（起點是標籤 `avatar_001-start`） | `main` |
+| ChatGPT | `~/Documents/ChatGPT/` | `~/Documents/ChatGPT-avatar_002/` |
+| Claude | `~/Documents/Claude/avatar_001/` | `~/Documents/Claude/avatar_002/` |
 
-- `next_step` 在分支 `avatar/<執行者>/<avatar>` 上只跟那個分支更新，不跟 main；拿去做別的 avatar 會拒絕。
-- `orders.json` 有 `"own_code": true` 的 avatar，用 main 的程式做也會拒絕。
-- 它的 `orders.json` 以它自己的分支為準。main 的修正要給它，由 Claude 合併到它的分支。
+- 每個資料夾都有自己的 `Avatar/`（程式）和工作區，ChatGPT 的對話也各開一個。
+- `next_step` 自己看 GitHub：有分支 `avatar_NNN` 的 avatar 就叫你換到那個分支，之後只跟它更新；沒有的跟 `main`。資料夾用錯會拒絕。
+- 001 的指令（`orders.json`）和修正只進 `avatar_001`。`main` 的修正要給 001，由 Claude 一個一個挑過去（`git cherry-pick`），不整個合併。
+- 做下一個（003）之前：在 `main` 標 `avatar_002-start`、開分支 `avatar_002`，`main` 就給 003 用。
 
 全新的 agent 在下這一句之前先做三件事：在 base dir 裡 clone 程式並照 README 裝好環境；讀這一份 runbook；用 Google Drive 連結器讀 `avatar/AGENT/AVATAR/message/` 裡編號最大的 `NNNN_claude…`（有的話）。
 

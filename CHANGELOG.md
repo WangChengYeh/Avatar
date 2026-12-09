@@ -6,7 +6,7 @@
 
 ## 一個 avatar 一個環境（2026-12-09，結果不變）
 
-- 人：「要準備ChatGPT avatar 002, 環境不能互相干擾，包含source code version」。`next_step` 在分支 `avatar/<執行者>/<avatar>` 上只跟那個分支更新；資料夾用錯就拒絕。
+- 人：「GitHub tag & branch avatar_001, 繼續專門給001 用, main 要給_002 開發」。`next_step` 自己叫 001 換到分支 `avatar_001`；002 跟 `main`；資料夾用錯就拒絕。
 
 ## 格鬥的衣服改亮、露大腿（2026-12-09）
 

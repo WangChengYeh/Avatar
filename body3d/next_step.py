@@ -199,26 +199,30 @@ def gh(*args):
         return None
 
 
-LINE = 'avatar/'
-
-
 def line():
-    """the branch this checkout takes its program from. One avatar may have a checkout and a version of its own (branch
-    avatar/<agent>/<avatar>), so a change made for another never reaches it (the person, 2026-12-09: 「環境不能互相干擾，包含source code
-    version」); every other checkout follows main"""
+    """the branch this checkout takes its program from: a finished avatar's own (avatar_NNN), or main, where the next one is developed
+    (the person, 2026-12-09: 「GitHub tag & branch avatar_001, 繼續專門給001 用, main 要給_002 開發」)"""
     try:
         b = subprocess.run(['git', '-C', REPO, 'symbolic-ref', '--short', '-q', 'HEAD'], capture_output=True, text=True, timeout=30).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         b = ''
-    return b if b.startswith(LINE) else 'main'
+    return b if re.fullmatch(r'avatar_\d+', b) else 'main'
 
 
-def wrong_place(agent, avatar, on):
+def home(avatar):
+    """the branch an avatar is made with: its own when GitHub has one, else main; None when GitHub cannot be asked"""
+    try:
+        r = subprocess.run(['git', '-C', REPO, 'ls-remote', '--heads', 'origin', f'refs/heads/{avatar}'], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return None if r.returncode else avatar if r.stdout.strip() else 'main'
+
+
+def wrong_place(avatar, on):
     """why this checkout must not touch this avatar, or None"""
-    if on != 'main' and on != f'{LINE}{agent}/{avatar}':
-        return f'這一份程式是 {on[len(LINE):]} 專用的，不能拿來做 {agent}/{avatar}'
-    own = load(os.path.join(AVATARS, agent, avatar, 'orders.json'), {}) or {}
-    return f'{agent}/{avatar} 有自己的程式（分支 {LINE}{agent}/{avatar}），不能用 main 的程式做' if on == 'main' and own.get('own_code') else None
+    base = re.findall(r'avatar_\d+', os.path.basename(os.path.dirname(os.path.abspath(REPO))))
+    own = on if on != 'main' else base[-1] if base else None
+    return f'這一份程式是 {own} 專用的，不能拿來做 {avatar}' if own and re.fullmatch(r'avatar_\d+', avatar) and own != avatar else None
 
 
 def behind_main():
@@ -318,7 +322,6 @@ def orders():
         photos: the dependency records of the photos are re-linked to the model and the guides of now, and nothing is
         drawn again for that change (guides.stale_photos; the person, 2026-12-07: 「微整型的時候，不重畫照片，只修正照片的依賴」)
     "hair_set": "<any word>": once per word, the order's model.hair_fit replaces the hair tuned to the photos (decision 51)
-    "own_code": true: this avatar is made only with its own branch (line)
     "hold": "<why>": the avatar waits (WAITING, asking again every few minutes) until Claude takes this away
     "through": "<any word>": once per word, a run that stopped at a gate is run again with --force to the end, into
     <version>/output_through, and its four gates are sent to Claude (the whole picture); then the work goes on"""
@@ -1489,6 +1492,10 @@ def decide(ws, avatar, agent, name, state):
     me = f'{q(sys.executable)} {q(os.path.join(REPO, "body3d", "next_step.py"))} --workspace {q(ws)}'   # the same Python, with the packages
     # a newer SOP / program on GitHub (Claude merged something): pull it first, then run again under it
     if not state.get('offline') and not os.environ.get('NEXT_STEP_OFFLINE'):
+        to = home(avatar) if re.fullmatch(r'avatar_\d+', avatar or '') else None
+        if to not in (None, 'main') and line() == 'main':
+            return dict(state='UPDATE', why=f'{avatar} 現在有自己的程式分支 {to}（main 給下一個 avatar 開發）：先換過去，再跑一次 next_step。照片和結果都不動',
+                        steps=[f'cd {q(REPO)} && git fetch origin +refs/heads/{to}:refs/remotes/origin/{to} && (git switch {to} || git switch -c {to} origin/{to})', me])
         n_behind, info = behind_main()
         if n_behind is None:
             state['update_check'] = f'查不到 GitHub 上的 main（{info}）：先用本機的版本繼續'
@@ -2362,7 +2369,7 @@ def main(argv=None):
     a.avatar = a.avatar or os.path.basename(ws)
     a.agent = a.agent or {'chatgpt': 'ChatGPT', 'gemini': 'Gemini'}.get(os.path.basename(os.path.dirname(ws)).lower(),
                                                                        os.path.basename(os.path.dirname(ws)))
-    why_not = wrong_place(a.agent.lower(), a.avatar, line())
+    why_not = wrong_place(a.avatar, line())
     if why_not:
         print(why_not + '。換到那個 avatar 自己的資料夾再跑（docs/Agent-Runbook.md「一個 avatar 一個環境」）。'); return 2
     a.name = a.name or a.avatar
