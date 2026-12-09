@@ -188,7 +188,7 @@ def result(out, results, photos=None, areas=('head',), angles=('0', '45', '90', 
                         im = cut(im, col * k, rw * k, half * c['s'] * k)
                     row.append((im, '照片 ' + label))
                 for i, r in enumerate(res):
-                    c = (r.cams or (first.cams if first else {})).get(name) or dict(phi=float(angle), th=0.0)
+                    c = (r.cams or {}).get(name) or (first.cams if first else {}).get(name) or dict(phi=float(angle), th=0.0)      # a result made without this photo: the camera of one that had it
                     f = os.path.join(tmp, f'{len(views)}.png'); views.append(dict(glb=file[i], out=f, centre=[float(x) for x in r.middle(area, first and first.face)], axes=[list(map(float, a)) for a in camera.axes(c['phi'], c['th'])], half=half))
                     row.append((f, f'{r.name} {label}'))
                 plan.append(row)
