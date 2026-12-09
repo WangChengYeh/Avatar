@@ -114,3 +114,10 @@ def test_handoff_tracks_every_paper():
         assert n in rows, f'交接清單「持續任務」少了第 {n} 篇'
         new = top(front, 'revised') == 'true'
         assert rows[n].strip().startswith('新' if new else '舊'), f'第 {n} 篇：交接清單寫「{rows[n].strip()}」，檔案是{"新" if new else "舊"}格式'
+
+
+def test_one_topic_and_at_most_three_mines():
+    """the person, 2026-12-09: 「不要講太舊&太難的坑，而且不要一篇講太多議題」"""
+    for p in PAPERS:
+        _, body = split(p)
+        assert len(re.findall(r'^## 第.{1,3}顆雷', body, re.M)) <= 3, f'{p.name}: 最多三顆雷'
