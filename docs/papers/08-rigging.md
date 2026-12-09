@@ -5,13 +5,13 @@ revised: true
 title: 讓模型會動：骨架與人體模板
 subtitle: 現成的人體模板會動，但它比人瘦、又比照片胖；頭換成模型自己的頭和頭髮；站著好看，還要擺姿勢來試
 summary: 成品要能在 App 裡做動作，所以用一個本來就會動的人體模板，把它變成這個人。本篇整理踩過的八顆雷：模板比人瘦、換了模板檢查就量不到、身體比照片胖、一彎腰頭髮被拉長、脖子的開口、頭要用模型的頭、模型的臉只從正面看過、舉手時領口凸起來。每一顆都寫原先的做法、遇到的問題、新的做法、結果。
-date_text: 2026-12-08
-version: body3d 2.67.5 · verify_glb 1.2.0
+date_text: 2026-12-09
+version: body3d 2.67.17 · verify_glb 1.4.0
 state: mitigated
 status: 身體是人體模板（MakeHuman），頭和頭髮是這個人物鎖住的模型，四道關卡和九個瑜伽姿勢都過。模型沒有表情；肩膀凹一塊這類毛病沒有檢查會抓。
 abstract: >
   成品要能在 App 裡做動作，所以模型裡要有骨頭，皮膚上的每個點要知道自己跟哪根骨頭走。
-  我們拿一個本來就會動的人體模板（MakeHuman），把它變成這個人的樣子：先撐大再貼合照片雕出來的外形，手腳另外對齊，再照輪廓修整。頭和頭髮用這個人物自己鎖住的模型。
+  我們拿一個本來就會動的人體模板（MakeHuman），把它變成這個人的樣子：從這個人物鎖住的模型開始，先對大小，再照 24 張照片的輪廓修整，手腳整塊移動不變形。頭和頭髮也是鎖住的模型。不從照片雕任何形狀。
   完美照片上，成品和照片的輪廓從差 14.4% 降到 6.4%。之後又發現身體比照片胖 11 mm，原因是修整時把 24 張照片一視同仁。會不會動則用九個瑜伽姿勢來試，不看檔案裡的數字。
 learn:
   - 模型怎麼動：骨頭，和皮膚上每個點「跟誰走、各佔幾成」的表。
@@ -63,7 +63,7 @@ charts:
 
 {% include figs/08-two.html %}
 
-要做的事是讓「會動的模型」變得像這個人。做法是**貼合**：把模板的每個點往照片雕出來的外形拉（[第 2 篇]({{ '/papers/02-visual-hull.html' | relative_url }})），同時盡量保留模板原本的局部形狀，不然關節的紋路會被扯亂。
+要做的事是讓「會動的模型」變得像這個人。做法是**照輪廓修整**：把模型放到每張照片的相機前面，輪廓不合的地方推過去，同時盡量保留原本的局部形狀，不然關節的紋路會被扯亂。2026-12-08 起模型一開始就是照這個人調好、鎖住的那一個，照片只做最後的修整；下面前幾顆雷裡「雕出來的外形」是那之前的做法。
 
 會不會動，用擺姿勢來檢查：
 
@@ -395,7 +395,7 @@ Gemini avatar_001 v124 的照片，臉對著背景的線，最差的一成：
 ## 重現
 
 ```sh
-python body3d/run_all.py ./photos ./output --name body                          # 預設：人體模板（MakeHuman）
+python body3d/run_all.py ./photos ./output --name body --model ./model_lock.json
 python body3d/verify_glb.py ./output/body_rigged.glb --renders ./renders        # 第三關：含擺姿勢
 python -m pytest -q tests/test_verify_glb.py
 ```
@@ -403,7 +403,7 @@ python -m pytest -q tests/test_verify_glb.py
 ## 參考
 
 - O. Sorkine et al., “Laplacian surface editing,” *Symposium on Geometry Processing*, 2004（貼合時「保留原本的局部形狀」的作法）。
-- [流程與驗收]({{ site.repo }}/blob/main/docs/Workflow-and-Validation.md)：「MakeHuman 模板」一節。
+- [流程與驗收]({{ site.repo }}/blob/main/docs/Workflow-and-Validation.md)：「身體從哪裡來」一節。
 - [第 2 篇]({{ '/papers/02-visual-hull.html' | relative_url }})（雕出來的外形）、[第 6 篇]({{ '/papers/06-texture-bake.html' | relative_url }})（水平照片說話大聲）、[第 7 篇]({{ '/papers/07-acceptance.html' | relative_url }})（沒有人量的事）。
 - [版本與量測紀錄]({{ site.repo }}/blob/main/CHANGELOG.md)：模型檔驗證 1.2.0；body3d 2.8.0、2.17.0、2.18.0、2.34.0、2.36.0、2.37.0。
 - PR [#12]({{ site.repo }}/pull/12)；Issue [#65]({{ site.repo }}/issues/65)、PR [#69]({{ site.repo }}/pull/69)。
