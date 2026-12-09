@@ -1,5 +1,7 @@
 # Avatar 專案總覽：Google Apps Script 版
 
+**現在不用這一頁：人看的是「Avatar 控制台」（下面最後一節）。** 它讀每一版的四個階段結果包，雲端硬碟從 2026-11-29 起每一版只放兩個壓縮檔（`…_photos.zip`、`…_results.zip`），所以新的版本它讀不到。
+
 在你的 Google 帳號裡執行，直接讀 Drive 的 `avatar/` 資料夾：不用 API 金鑰、不用 Google Cloud、資料夾不必公開。
 
 ## 安裝（約 5 分鐘，只做一次）
