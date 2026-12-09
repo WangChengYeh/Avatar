@@ -197,19 +197,24 @@ function lit(m, foe, face) {
   const n = new THREE.MeshStandardMaterial({ map: m.map, side: m.side, roughness: 0.72, metalness: 0, emissive: 0xffffff, emissiveMap: m.map, emissiveIntensity: 0.3 });
   n.onBeforeCompile = (s) => { if (face) faced(s, face);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vR; float suitOn;').replace('#include <color_fragment>', `#include <color_fragment>
-      suitOn = 0.; if (vR.y < .405) discard; ${foe ? '' : `{ vec3 c = diffuseColor.rgb; float ax = abs(vR.x), y = vR.y, ny = y - 1.355 - .42 * ax, arm = smoothstep(.168, .172, ax) * step(1.1, y), glove = smoothstep(.40, .403, ax) * smoothstep(.535, .532, ax) * step(1.1, y);
-        float on = max(smoothstep(.002, -.002, ny) * (1. - arm), glove); vec3 blue = vec3(.010, .055, .21), gold = vec3(.62, .42, .12), white = vec3(.62, .64, .68), navy = vec3(.010, .014, .03), k = blue;
-        k = mix(k, navy, step(y, .93)); k = mix(k, white, smoothstep(.032, .030, abs(vR.x - .10 * (1.36 - y))) * step(.995, y) * step(0., vR.z)); k = mix(k, gold, smoothstep(.005, .003, abs(abs(vR.x - .10 * (1.36 - y)) - .033)) * step(.995, y) * step(0., vR.z));
-        k = mix(k, white, smoothstep(.42, .417, y)); k = mix(k, gold, smoothstep(.009, .006, abs(y - .42))); k = mix(k, gold, max(smoothstep(.026, .023, abs(y - .985)), smoothstep(.007, .005, abs(ny + .007)))); k = mix(k, blue, glove); k = mix(k, gold, glove * smoothstep(.007, .005, abs(ax - .41)));
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vR; float suitOn, legOn;').replace('#include <color_fragment>', `#include <color_fragment>
+      suitOn = legOn = 0.; if (vR.y < .405) discard; ${foe ? '' : `{ vec3 c = diffuseColor.rgb; float ax = abs(vR.x), y = vR.y, ny = y - 1.355 - .42 * ax, arm = smoothstep(.168, .172, ax) * step(1.1, y), glove = smoothstep(.40, .403, ax) * smoothstep(.535, .532, ax) * step(1.1, y);
+        float on = max(smoothstep(.002, -.002, ny) * (1. - arm), glove); vec3 blue = vec3(.020, .20, .74), gold = vec3(.95, .62, .14), white = vec3(.86, .88, .92), k = blue;
+        float sash = .10 * (1.36 - y); k = mix(k, white, smoothstep(.034, .032, abs(vR.x - sash)) * step(.995, y) * step(0., vR.z)); k = mix(k, gold, smoothstep(.006, .004, abs(abs(vR.x - sash) - .035)) * step(.995, y) * step(0., vR.z));
+        k = mix(k, gold, smoothstep(.007, .005, abs(ny + .007))); k = mix(k, white, smoothstep(.030, .027, abs(y - .985))); k = mix(k, gold, smoothstep(.006, .004, abs(abs(y - .985) - .030)));
+        float fb = smoothstep(-.06, .03, vR.z + .01), hem = mix(.762 + .34 * ax, .772 + .62 * ax + .9 * ax * ax, fb), leg = smoothstep(hem + .002, hem - .002, y) * step(.40, y) * step(ax, .4);
+        k = mix(k, gold, smoothstep(.012, .009, y - hem) * step(y, .97)); on = max(on, smoothstep(1.03, 1.02, y) * step(ax, .4)); k = mix(k, vec3(.66, .39, .27), leg); legOn = leg;
+        k = mix(k, white, glove); k = mix(k, gold, glove * smoothstep(.007, .005, abs(ax - .41)));
         diffuseColor.rgb = mix(c, k, on); suitOn = on; }`} if (${foe ? 'true' : 'false'}) { vec3 c = diffuseColor.rgb; float ax = abs(vR.x), y = vR.y, ny = y - 1.372 - .42 * ax, arm = smoothstep(.17, .18, ax) * step(1.1, y), hand = smoothstep(.50, .504, ax) * step(1.1, y);
         float cloth = smoothstep(1.47, 1.45, y) * smoothstep(.27, .24, ax) * smoothstep(.74, .66, c.g / max(c.r, .001)) * smoothstep(-.015, .005, c.b - c.g), on = max(max(smoothstep(.002, -.002, ny), arm), cloth) * (1. - hand);
-        vec3 blk = vec3(.022, .024, .03), red = vec3(.42, .012, .03), k = blk; float side = abs(vR.z + .02);
-        k = mix(k, red, smoothstep(.040, .036, ax) * step(.98, y) * (1. - arm)); k = mix(k, red, smoothstep(.016, .013, side) * step(.08, ax) * step(y, .95)); k = mix(k, red, arm * smoothstep(.02, .016, abs(y - 1.40)) * 0.); k = mix(k, red * .8, step(.40, ax) * arm);
-        k = mix(k, vec3(.5, .36, .12), max(smoothstep(.02, .017, abs(y - .985)) * (1. - arm), smoothstep(.006, .004, abs(ny + .006)) * (1. - arm))); k = mix(k, blk * 1.6, smoothstep(.40, .395, y)); k = mix(k, red, smoothstep(.009, .006, abs(y - .40)));
+        vec3 red = vec3(.82, .030, .055), white = vec3(.90, .87, .82), gold = vec3(.95, .62, .14), k = red;
+        k = mix(k, white, smoothstep(.040, .036, ax) * step(.98, y) * (1. - arm)); k = mix(k, gold, smoothstep(.005, .003, abs(ax - .040)) * step(.98, y) * (1. - arm)); k = mix(k, white, step(.40, ax) * arm);
+        k = mix(k, gold, max(smoothstep(.02, .017, abs(y - .985)) * (1. - arm), smoothstep(.006, .004, abs(ny + .006)) * (1. - arm)));
+        float fb = smoothstep(-.06, .03, vR.z + .01), hem = mix(.762 + .34 * ax, .772 + .62 * ax + .9 * ax * ax, fb), leg = smoothstep(hem + .002, hem - .002, y) * step(.38, y) * step(ax, .4);
+        k = mix(k, white, smoothstep(.012, .009, y - hem) * step(y, .97)); on = max(on, smoothstep(1.03, 1.02, y) * step(ax, .4)); k = mix(k, vec3(.68, .42, .30), leg); legOn = leg;
         diffuseColor.rgb = mix(c, k, on); suitOn = on; }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .36, suitOn);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= (1. - suitOn) * (1. + .9 * smoothstep(1.36, 1.42, vR.y));\n' + (face ? YOUNG : '')); };
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(.36, .58, legOn), suitOn);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= (1. - suitOn) * (1. + .9 * smoothstep(1.36, 1.42, vR.y));\ntotalEmissiveRadiance += diffuseColor.rgb * .22 * legOn;\n' + (face ? YOUNG : '')); };
   n.customProgramCacheKey = () => 'lit' + foe + !!face; return n; }
 function actor(root, keys, foe, f) {
   const a = { root, keys, BONES: {}, REST: {}, WORLD: {}, WINV: {}, PQ: {}, floorRest: {}, HIP: V(), HEAD: V(), foe, face: f && faceUniforms(f) }; scene.add(root);
@@ -374,9 +379,9 @@ window.__sheet = (ts, cols = +params.get('cols') || 4) => { playing = false; con
 const load = (f) => new GLTFLoader().loadAsync(f);
 Promise.all([load(`assets/${WHO}.glb`), fetch('assets/rival.glb', { method: 'HEAD' }).then((r) => load(r.ok ? 'assets/rival.glb' : `assets/${WHO}.glb`))]).then(([a, b]) => {
   A_ = actor(a.scene, KEYS, false, FACES[WHO]); B_ = actor(b.scene, FOEKEYS, true, FACES[WHO === 'gemini' ? 'chatgpt' : 'gemini']);
-  A_.cloth = tails(scene, A_, { color: '#123a8c', trim: '#d9b04a', panels: [{ x: 0, w: .075, y: .975, z: .115, len: .52 }, { x: 0, w: .095, y: .975, z: -.14, len: .6 }] });
-  B_.cloth = tails(scene, B_, { color: '#15161b', trim: '#a01424', panels: [{ x: -.085, w: .07, y: .975, z: -.135, len: .62 }, { x: .085, w: .07, y: .975, z: -.135, len: .62 }] });
-  A_.ribbons = buns(A_, { cloth: 0xf4f4f8, ribbon: 0x1f56c8, gold: 0xd9b04a }); boots(A_, { color: 0xd8dce4, trim: 0xb8862a, sole: 0x3a3f4c }); boots(B_, { color: 0x1a1b21, trim: 0x8a1020, sole: 0x0c0c0f }); spacing({ use: (m) => { space = m; }, A: A_, B: B_, applyAt, strike, where, HITS, from: CUTS[0][0] - .2, to: CUTS[CUTS.length - 1][1], cuts: CUTS });
+  A_.cloth = tails(scene, A_, { color: '#2f86f2', trim: '#ffd45e', panels: [{ x: 0, w: .075, y: .975, z: .115, len: .36 }, { x: 0, w: .095, y: .975, z: -.14, len: .46 }] });
+  B_.cloth = tails(scene, B_, { color: '#ee2f45', trim: '#fff3d6', panels: [{ x: -.085, w: .07, y: .975, z: -.135, len: .62 }, { x: .085, w: .07, y: .975, z: -.135, len: .62 }] });
+  A_.ribbons = buns(A_, { cloth: 0xf4f4f8, ribbon: 0x2f86f2, gold: 0xffd45e }); boots(A_, { color: 0xffffff, trim: 0xe8a92c, sole: 0x5a6072 }); boots(B_, { color: 0xfff6ea, trim: 0xe02840, sole: 0x7a1826 }); spacing({ use: (m) => { space = m; }, A: A_, B: B_, applyAt, strike, where, HITS, from: CUTS[0][0] - .2, to: CUTS[CUTS.length - 1][1], cuts: CUTS });
   bracelets(A_); bracelets(B_); if (params.get('sheet')) console.log(JSON.stringify(space.report)); window.__ready = true; window.__draw = draw; statusEl.textContent = '載入完成';
   if (params.get('sheet')) { const x = new XMLHttpRequest(); x.open('POST', '/frame?i=0&run=sheet', false); const d = atob(window.__sheet(params.get('sheet').split(',').map(Number)).split(',')[1]), u = new Uint8Array(d.length); for (let k = 0; k < d.length; k++) u[k] = d.charCodeAt(k); x.send(u); fetch('/done?run=sheet', { method: 'POST' }); }
   else if (params.get('t')) draw(+params.get('t')); else if (params.get('record') === '1') record(0); else play();

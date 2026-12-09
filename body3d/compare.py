@@ -231,7 +231,7 @@ def video(out, files, at):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def demo(out, glbs, page, at, timeout=240):
+def demo(out, glbs, page, at, timeout=240, rival=None):
     import release as R
     if not R.chrome():
         raise SystemExit('這台機器沒有 Chrome')
@@ -241,6 +241,7 @@ def demo(out, glbs, page, at, timeout=240):
         try:
             site = os.path.join(tmp, 'demo'); shutil.copytree(R.DEMO, site, symlinks=True, ignore=shutil.ignore_patterns('frames', 'out', 'audio', '*.glb', '*.mp4', '*.wav'))
             os.makedirs(os.path.join(site, 'assets'), exist_ok=True); shutil.copyfile(glb, os.path.join(site, 'assets', 'chatgpt.glb'))
+            if rival: shutil.copyfile(rival, os.path.join(site, 'assets', 'rival.glb'))
             port = R.free_port(); ps.append(subprocess.Popen([sys.executable, os.path.join(site, 'server.py'), str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)); time.sleep(1)
             ps.append(subprocess.Popen([R.chrome(), '--headless=new', '--no-first-run', '--no-default-browser-check', '--mute-audio', '--enable-unsafe-swiftshader', '--window-size=1400,900', f'--user-data-dir={tmp}/profile',
                                         f'http://localhost:{port}/{page}?avatar=chatgpt&cols=1&sheet={",".join(f"{t:g}" for t in at)}'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
@@ -323,7 +324,7 @@ def main(argv=None):
     p.add_argument('--pose'); p.add_argument('--lit', action='store_true'); p.add_argument('--size', type=int, default=720)
     p = sub.add_parser('photos'); p.add_argument('out'); p.add_argument('items', nargs='+'); p.add_argument('--names', required=True)
     p = sub.add_parser('video'); p.add_argument('out'); p.add_argument('items', nargs='+'); p.add_argument('--at', required=True)
-    p = sub.add_parser('demo'); p.add_argument('out'); p.add_argument('items', nargs='+'); p.add_argument('--page', required=True); p.add_argument('--at', required=True)
+    p = sub.add_parser('demo'); p.add_argument('out'); p.add_argument('items', nargs='+'); p.add_argument('--page', required=True); p.add_argument('--rival', help='格鬥的對手（GLB）'); p.add_argument('--at', required=True)
     p = sub.add_parser('round'); p.add_argument('out'); p.add_argument('workspace'); p.add_argument('key'); p.add_argument('--angles', default='0,180,90,270')
     p = sub.add_parser('fails'); p.add_argument('out'); p.add_argument('dirs', nargs='+')
     a = ap.parse_args(argv)
@@ -335,7 +336,7 @@ def main(argv=None):
         done = video(a.out, named(a.items), seconds(a.at))
     elif a.cmd == 'demo':
         import release
-        pages = {n: pg for n, pg, *_ in release.demo_list()}; done = demo(a.out, named(a.items), pages[picked(a.page, pages, 'demo')[0]], seconds(a.at))
+        pages = {n: pg for n, pg, *_ in release.demo_list()}; done = demo(a.out, named(a.items), pages[picked(a.page, pages, 'demo')[0]], seconds(a.at), rival=a.rival)
     elif a.cmd == 'round':
         done = round_(a.out, a.workspace, a.key, [int(x) for x in picked(a.angles, [str(x) for x in FACES], '角度')])
     else:
