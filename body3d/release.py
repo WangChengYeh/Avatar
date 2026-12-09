@@ -240,7 +240,8 @@ def readme(pre, who, release, out, res, files, missing, below, notes=None, tag=N
     what = {'rigged.glb': '帶骨架，無光照材質（照片已含光影，建議用這個）', 'rigged_lit.glb': '帶骨架，一般 PBR 材質', 'preview.jpg': '成品四個方向',
             'arms_down.jpg': '手放下來，六個方向（第 4 關）', 'poses.jpg': '九個瑜伽姿勢（第 4 關）', 'yoga_coach_demo.mp4': '瑜伽教練 demo，60 秒，有聲音',
             'athlete_demo.mp4': '運動選手 demo，60 秒，有聲音', 'fighter_demo.mp4': '格鬥 demo，30 秒，有聲音', 'ice_demo.mp4': '冰雪魔法 demo，60 秒，有聲音', 'archer_demo.mp4': '精靈弓手 demo，60 秒，有聲音', 'house_demo.mp4': '看房 demo，60 秒，有聲音', 'beach_demo.mp4': '沙灘排球 demo，60 秒，有聲音', 'QUALITY.md': '品質分數', 'README.md': '這一頁',
-            'REVIEW.md': 'Claude 的評價：好的地方、毛病是誰的、接下來怎麼做（先看這一份）',
+            'REVIEW.md': 'Claude 的評價：好的地方、毛病是誰的、接下來怎麼做',
+            'report.jpg': '報告，先看這一張：分數，和臉的每一個點標在照片和成品上（五個角度）',
             'head_data.jpg': '頭的數據，一頁的圖：臉過幾項、頭的輪廓差幾 mm、每一個點、照片的角度', 'head_points.jpg': '臉的每一個點標在照片和成品上，跑掉幾 mm',
             'head_face_outline.jpg': '臉的輪廓，綠是照片、紅是成品', 'head_outline.jpg': '整顆頭的輪廓（含頭髮），綠是照片、紅是成品',
             'body_compare.jpg': '全身 8 個角度，一列一個角度，左邊是照片、右邊是成品', 'head_compare.jpg': '頭 8 個角度，一列一個角度，左邊是照片、右邊是成品'}
@@ -331,7 +332,7 @@ def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print,
     import head_data
     try:
         if not photos: raise RuntimeError('沒有給照片（--photos）')
-        files += head_data.make(out, photos, dest, pre, f'{who} Release {release}：頭的數據')
+        files += head_data.make(out, photos, dest, pre, f'{who} Release {release}', [f'品質 {res["total"]:.0f} 分' + ('' if bar is None else f'（門檻 {bar} 分，{"沒有達到" if below else "達到"}）')])
     except (Exception, SystemExit) as error:
         missing += [(f, f'頭的數據圖沒有做成：{error}') for f in head_data.FILES]
     if review and not review_gaps(review, release):
