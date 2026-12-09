@@ -2,7 +2,7 @@
 // 開啟：house.html?avatar=gemini|chatgpt      錄影：同 athlete.js；?t=12.5 停在那一秒
 import * as THREE from 'three';
 import { lightUp } from './lit.js';
-import { clip, PX } from './cut.js';
+import { clip, closeUp, PX } from './cut.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -157,7 +157,7 @@ const SHOTS = [[0, (s) => ({ pos: [mix(8.5, 3.4, ease(clamp(s / 4.5))), mix(4.2,
   [15, (s) => ({ pos: [-5.2 + .12 * s, 1.5, -4.5], look: [-2.7 - .06 * s, 1.12, -.6], fov: 52 })], [20.6, (s) => ({ pos: [-5.6, 1.62, -.45 - .03 * s], look: [-1.9, 1.02, -3.3], fov: 60 })],
   [25.5, (s) => ({ pos: [-1.7 - .12 * s, 1.55, -5.0], look: [-2.85, 1.15, -7.6], fov: 48 })], [33.5, (s) => ({ pos: [2.95 + .03 * s, 1.55, -4.05], look: [4.9, .98, -1.5], fov: 60 })], [38.8, (s) => ({ pos: [4.6 - .05 * s, 1.5, -.35], look: [4.35, 1.1, -3.6], fov: 62 })],
   [43, (s) => ({ pos: [3.05, 1.55, -5.25 - .04 * s], look: [4.75, .95, -8.0], fov: 58 })], [49.5, (s) => ({ pos: [1.9 - .06 * s, 1.5, 3.6], look: [-2.4, 1.2, 1.9], fov: 44 })], [56.2, (s) => ({ pos: [-2.5 - .1 * s, 1.45 + .1 * s, 5.0 + .5 * s], look: [-1.6, 1.15, 1], fov: 36 })]];
-function cameraAt(t) { let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++; const c = SHOTS[i][1](t - SHOTS[i][0]); camera.position.set(...c.pos); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(...c.look); camera.updateMatrixWorld(true); }
+function cameraAt(t) { if (closeUp(camera, BONES)) return; let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++; const c = SHOTS[i][1](t - SHOTS[i][0]); camera.position.set(...c.pos); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(...c.look); camera.updateMatrixWorld(true); }
 // ---------------------------------------------------------------- 字：開頭的名字、房間名、小地圖、字幕
 const ROOMS = [[15, 25.5, '客廳', '40 ㎡'], [25.5, 33.5, '開放式廚房', '32 ㎡'], [33.5, 43, '主臥', '22 ㎡'], [43, 49.5, '浴室', '18 ㎡'], [49.5, 60, '庭院與泳池', '池面 6 × 3.6 公尺']], PLAN = [['客廳', -3.2, -2.5], ['廚房', -3.2, -7], ['主臥', 4.8, -2.5], ['浴室', 4.8, -7], ['泳池', -3.5, 4.4]];
 const panel = (x, y, w, h, r = 12, c = 'rgba(20,26,30,.62)') => { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); };

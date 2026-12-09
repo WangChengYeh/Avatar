@@ -4,6 +4,10 @@
 
 以下數字來自各版本的測試或特定輸入，保留當時的測試條件與限制。
 
+## 影片有局部慢動作特寫（2026-12-09，成品不變）
+
+- 人：「我們做mp4 demo 相機位置不需要這麼死板，局部慢動作特寫畫面」。八支影片的特寫在 `demo/closeups.json`，檢查圖 `demo/closeup_sheet.py`，SOP 在 `docs/Demo-Camera.md`。
+
 ## release 的報告用關鍵點對照圖（2026-12-09，結果不變）
 
 - 人：「用這種圖出release report」。`head_data.py` 多一張 `report.jpg`，每份 release 都有。

@@ -10,6 +10,7 @@ import { FACES, faceUniforms, faced } from './face.js';
 import { tails } from './tails.js';
 import { boots, SOLE } from './boots.js';
 import { buns } from './buns.js';
+import { closeups, closeUp, ramp } from './closeup.js';
 import { spacing } from './contact.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -312,6 +313,7 @@ const xAt = (K, t) => { let i = 0; while (i < K.length - 2 && t >= K[i + 1][0]) 
 const calm = (K, t) => { let s = 0; for (let i = -4; i <= 4; i++) s += xAt(K, t + i * 0.09); return s / 9; };
 const DUEL = [[3.1, -0.45, 0.05, 0.95, 1], [5.6, 0.15, 0.6, 0.85, 0.95], [8.2, -0.6, -0.35, 1, 1], [13.2, -0.5, -0.1, 0.8, 0.95], [15.15, 0.5, 0.95, 0.7, 0.95], [17.9, -0.75, -0.45, 0.6, 0.95], [19.6, 0.45, 0.1, 1, 1], [22.4, -0.35, 0.3, 0.85, 1], [25.9, 0.65, 0.3, 0.95, 1], [30.5, -0.8, -0.45, 0.8, 0.95], [32.7, 0.3, 0.75, 0.75, 0.95], [35.75, -0.45, -0.1, 1, 1], [40.25, -0.75, -0.35, 0.75, 0.95], [41.95, 0.4, 0.95, 0.65, 0.95], [43.62, -0.85, -0.5, 0.6, 1.08], [45.4, -0.5, -0.5, 0.6, 1]];      // 對打的機位：[從這秒, 開始的角度, 結束的角度（弧度，正的在對手那邊）, 高度, 遠近]
 function cameraAt(t, shake) {
+  if (!params.get('face') && closeUp(camera, { A: A_.BONES, B: B_.BONES })) return;
   let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++;
   const xa = calm(KEYS, t), xb = calm(FOEKEYS, t), mid = (xa + xb) / 2, wide = Math.abs(xb - xa), high = Math.max(0, Math.max(A_.HIP.y, B_.HIP.y) - 1.1), di = Math.max(0, DUEL.findLastIndex((d) => t >= d[0])), [d0, ta, tb, hi, zoom] = DUEL[di], turn = ta + (tb - ta) * Math.min(1, (t - d0) / ((DUEL[di + 1]?.[0] ?? 46) - d0)), far = 3.95 * zoom + 0.6 * Math.max(0, wide - 1) + 2.0 * high;      // 兩個人從頭到腳都在畫面裡
   const c = SHOTS[i][1] ? SHOTS[i][1](t - SHOTS[i][0]) : { pos: [mid + far * Math.sin(turn), hi + 0.3 * high, far * Math.cos(turn)], look: [mid, 0.93 + 0.8 * high, 0], fov: 33 };
@@ -352,7 +354,7 @@ const STOPS = HITS.filter((h) => h.size >= 1.1 && h.d < 50).map((h) => [h.t, 0.0
 const warp = (t) => { for (const [a, d, e] of STOPS) if (t > a && t < a + e) { const u = t - a, k = 0.12; return u < d ? a + u * k : a + d * k + (u - d) * (e - d * k) / (e - d); } return koWarp(t); };
 const SHUTTER = 1 / 100, quick = (t) => HITS.some((h) => t > h.t - 0.14 && t < h.t + 0.16);      // 有人出招的時候：一格疊八個很近的時刻，是模糊不是殘影
 function draw(screen) {
-  const t = timeline(screen), n = quick(t) ? 8 : 1; let shake = 0;
+  const t = ramp(timeline(screen)), n = quick(t) ? 8 : 1; let shake = 0;
   for (let i = 0; i < n; i++) {
     const s = warp(t - (i / n) * SHUTTER); fight(s); shake = effects(s);
     for (const [k, l] of lanterns.entries()) l.rotation.z = 0.06 * Math.sin(t * 1.4 + k);
@@ -376,6 +378,7 @@ function record(i = 0) {
 document.getElementById('play').onclick = play; document.getElementById('rec').onclick = () => record(0);
 // 姿勢檢查表：__sheet([秒...]) 把那幾格拼成一張送到 frames/sheet
 window.__sheet = (ts, cols = +params.get('cols') || 4) => { playing = false; const c = document.createElement('canvas'), w = cols < 3 ? 960 : 480, h = w * 9 / 16; c.width = cols * w; c.height = Math.ceil(ts.length / cols) * h; const g = c.getContext('2d'); ts.forEach((t, i) => { draw(t); g.drawImage(out, (i % cols) * w, Math.floor(i / cols) * h, w, h); }); return c.toDataURL('image/jpeg', 0.9); };
+await closeups('fighter');
 const load = (f) => new GLTFLoader().loadAsync(f);
 Promise.all([load(`assets/${WHO}.glb`), fetch('assets/rival.glb', { method: 'HEAD' }).then((r) => load(r.ok ? 'assets/rival.glb' : `assets/${WHO}.glb`))]).then(([a, b]) => {
   A_ = actor(a.scene, KEYS, false, FACES[WHO]); B_ = actor(b.scene, FOEKEYS, true, FACES[WHO === 'gemini' ? 'chatgpt' : 'gemini']);
