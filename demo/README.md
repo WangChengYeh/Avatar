@@ -14,6 +14,7 @@
 | 精靈弓手 demo | `archer.html` | `archer.js`、`bow.js` | 月光下的森林：扮成精靈弓手，金色雕花、有發光藍翼的大弓，拉弓的兩隻手照弓和弦的位置算；連箭、扇射、大招打影子妖怪和魔王；聲音是弦樂、鼓、弓弦和招式名。人說的：「扮演傳說對決裡的特爾安娜絲」：造型、場景、技能名和聲音都是自己做的，沒有用遊戲的素材 |
 | 看房 demo | `house.html` | `house.js` | 一棟有家具、庭院和泳池的現代平房（程式建的）：avatar 走進去，用中文介紹客廳、廚房、主臥、浴室；嘴照聲音大小開合，有字幕和小地圖。人說的：「可以有個房子的3d 模型，然後avatar 可以去介紹房子」 |
 | 沙灘排球 demo | `beach.html` | `beach.js` | 海邊的球場：avatar 和自己的分身穿同款無肩帶的兩件式泳裝（一黑一綠，只畫在這一頁的材質裡）打三球；球照重力飛，每次擊球都打在手上；決勝球慢動作，夕陽收尾。人說的：「幫我換比基尼衣服到海邊打排球」 |
+| 女子摔角 demo | `wrestle.html` | `wrestle.js` | 坐滿人的場館、四角的擂台，和另一個 avatar（`assets/rival.glb`，沒有就用自己）打冠軍賽，摔角服只畫在這一頁 |
 | KTV demo | `ktv.html` | `ktv.js` | 夜景和玫瑰的舞台：拿麥克風唱歌，嘴跟著字開合，歌詞逐字變色。歌（譜和詞）放在 `assets/ktv/song.json`，歌聲放在 `assets/ktv/voice.s16`（60 秒、44.1 kHz、單聲道、16 位元；在本機用歌聲模型 espnet/opencpop_visinger2 唱出來），都不進 GitHub，沒有這個檔就不能開，所以 `release.py` 不錄這一支。格式：`title`、`credit`、`bpm`、`lines`，每一句有 `start`（第幾拍）和 `notes`，每個字是 `[字, [[音（MIDI）, 幾拍]…], 母音 a/e/i/o/u, 合成時唸的字（可省略）]`。自己有權利用的音檔和歌詞檔：`ktv.html?lrc=assets/ktv/song.lrc&audio=assets/ktv/song.mp3`。嘴只在這一頁的材質裡動，GLB 沒有改 |
 
 `index.html` 是 demo 的入口。
@@ -70,6 +71,7 @@ three.js 0.170 是頁面執行時從 jsdelivr 載入的，要連網。網址加 
     python3 demo/make_audio.py archer demo/audio/archer.wav
     python3 demo/make_audio.py house demo/audio/house.wav
     python3 demo/make_audio.py beach demo/audio/beach.wav
+    python3 demo/make_audio.py wrestle demo/audio/wrestle.wav
     python3 demo/make_audio.py ktv demo/audio/ktv.wav
 
 ## 合成 mp4（30 秒、1920×1080、60 fps）

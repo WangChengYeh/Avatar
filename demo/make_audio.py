@@ -471,6 +471,33 @@ def beach():
     return duck(music + fx, voice.mean(1), 0.55) + voice
 
 
+def wrestle():
+    """the wrestling ring (wrestle.js's E has the seconds): crowd, a rock beat, the mat, the count, the bell"""
+    music = np.zeros((N, 2)); fx = np.zeros((N, 2)); voice = np.zeros((N, 2)); beat = 60 / 138; b = 0; roots = [40, 40, 43, 45]
+    def mat(size):
+        n = int(.5 * SR); t = t_(n); return (np.sin(2 * np.pi * (48 + 60 * np.exp(-t * 18)) * t) * np.exp(-t * 9) + .5 * band(rng.standard_normal(n), 150, 1800) * np.exp(-t * 22)) * size
+    def bell():
+        n = int(1.4 * SR); t = t_(n); return sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * d) for f, a, d in ((1180, 1, 3), (2370, .6, 5), (3140, .4, 7), (4210, .2, 10))) * .4
+    while b * beat < 29:
+        at = b * beat; count = 14.1 < at < 15.3 or 23.6 < at < 25.7                                       # the count: no music
+        if not count:
+            put(music, kick() if b % 2 == 0 else snare(), at, .5); put(music, hat(), at + beat / 2, .25, pan=.3)
+            for h in (0, .5): put(music, np.tanh(4 * bass(roots[b // 8 % 4], beat * .45)), at + h * beat, .20); put(music, np.tanh(5 * bass(roots[b // 8 % 4] + 7, beat * .45)), at + h * beat, .10, pan=-.3)
+        b += 1
+    put(fx, crowd_bed(N, 1.0), 0, .55)
+    for at, d in ((0, 2.2), (6.0, 2.0), (9.05, 1.8), (13.3, 1.6), (15.4, 1.6), (19.6, 2.2), (21.6, 1.6), (23.6, 1.6), (25.6, 4.2)): put(fx, cheer(d), at, .5)
+    put(fx, applause(4.0), 25.8, .5)
+    for at in (2.0, 25.75, 26.15, 26.55): put(fx, bell(), at, .55)
+    for at, size in ((5.95, 1.3), (9.0, 1.6), (17.8, 1.1)): put(fx, whoosh(.16), at - .1, .4); put(fx, blow(size), at, .9)
+    for at, size in ((6.42, .9), (9.9, .7), (13.3, 1.4), (19.6, 1.6), (23.57, 1.6)): put(fx, mat(size), at, .9)
+    for at in (14.2, 14.9, 24.1, 24.8, 25.5): put(fx, mat(.7), at, .8)                                       # the referee's hand
+    for at in (5.2, 22.75): put(fx, whoosh(.4), at, .6)
+    for i in range(9): put(fx, thud(), 4.5 + i * .17, .22)                                                  # running
+    for at, text in ((14.2, 'One!'), (14.9, 'Two!'), (24.1, 'One!'), (24.8, 'Two!'), (25.5, 'Three!')): put(voice, say(text, 'Samantha', 200), at, .9)
+    for at, text in ((.2, '女子摔角冠軍賽！'), (9.2, '飛身雙腳踢！'), (19.0, '後翻摔！'), (26.4, '新的冠軍，露娜！')): put(voice, say(text, 'Meijia', 220), at, .85)
+    return duck(music * .8 + fx, voice.mean(1), .45) + voice
+
+
 def cut(x, which):
     """The pieces the video keeps (cuts.json, seconds), joined with a short crossfade; a sound that is not listed there stays whole"""
     import json
@@ -487,9 +514,9 @@ def cut(x, which):
 
 if __name__ == '__main__':
     which, out = sys.argv[1], sys.argv[2]
-    x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter, 'ice': ice, 'archer': archer, 'house': house, 'beach': beach, 'ktv': ktv}[which]()
+    x = {'yoga': yoga, 'athlete': athlete, 'fighter': fighter, 'ice': ice, 'archer': archer, 'house': house, 'beach': beach, 'ktv': ktv, 'wrestle': wrestle}[which]()
     x = cut(x, which)
     fade = int(0.4 * SR); x[:fade] *= np.linspace(0, 1, fade)[:, None]; x[-fade:] *= np.linspace(1, 0, fade)[:, None]
-    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85, 'ice': 0.8, 'archer': 0.85, 'house': 0.8, 'beach': 0.85, 'ktv': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
+    x = np.tanh(x / (np.percentile(np.abs(x), 99.9) + 1e-9) * 1.1) * {'yoga': 0.6, 'athlete': 0.85, 'fighter': 0.85, 'ice': 0.8, 'archer': 0.85, 'house': 0.8, 'beach': 0.85, 'ktv': 0.85, 'wrestle': 0.85}[which]   # level, with a soft ceiling; the yoga room is quieter
     f = wave.open(out, 'w'); f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR); f.writeframes((x * 32767).astype(np.int16).tobytes()); f.close()
     print(out, 'seconds', len(x) / SR, 'peak %.2f' % np.abs(x).max(), 'rms %.3f' % np.sqrt((x ** 2).mean()))

@@ -1,7 +1,8 @@
 """the head's figures of a release as pictures (the person, 2026-12-09: 「以後的release 就是要用圖示的呈現頭的數據」):
 
-  report.jpg              the release's report (the person, 2026-12-09: 「用這種圖出release report」): the score and the tally, then every key
-                          point of the face on the photo and on the result, one direction under the other
+  report.jpg              the release's report (the person, 2026-12-09: 「用這種圖出release report」): the score and the tally, then every
+                          picture of docs/Acceptance.md one under the other: the face's points, the face's outline, the head's outline, the
+                          eyes nose mouth, the ears and neck, head, body, parts, arms down, poses
   head_data.jpg           one page for a phone: how many points pass, the outline (hair included) in eight directions, every point of the
                           face in five, and where each close-up's camera stood
   head_points.jpg         every key point of the face, photo and result (face_sheet)
@@ -9,7 +10,7 @@
   head_outline.jpg        the whole head's outline, hair included (head_sheet)
 
 usage: python body3d/head_data.py RUN_OUTPUT PHOTOS FOLDER [PREFIX]"""
-import os, sys
+import os, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(HERE, 'steps'), HERE]
 import numpy as np
 import acceptance, client_report as cr
@@ -95,10 +96,25 @@ def page(face, outline, title, out):
     P.save(out)
 
 
-def report(face, outline, points, title, facts, out):
-    """the report: the title, the facts, the tally, and under them the sheet of key points"""
+def checks(run, photos, folder):
+    """the other pictures of the release check (acceptance.PICTURES): [(its name, its file or None)]"""
+    import compare
+    out = []
+    for name, areas, angles in (('五官放大', ('eyes', 'nose', 'mouth'), ('0', '45', '315')), ('耳朵和脖子放大', ('ear-l', 'ear-r', 'neck'), ('0', '90', '180', '270'))):
+        f = os.path.join(folder, areas[0] + '.jpg')
+        try: compare.result(f, [('成品', run)], photos, areas, angles)
+        except (Exception, SystemExit) as error: print(f'{name}：{error}')
+        out.append((name, f))
+    review = os.path.join(run, 'deliver', 'review')
+    out += [('頭部對照', os.path.join(review, '05_head_compare.jpg')), ('全身對照', os.path.join(review, '04_body_compare.jpg')), ('分區差異', os.path.join(run, 'parts_compare.jpg')),
+            ('手放下來', os.path.join(run, 'arms_down.jpg')), ('九個姿勢', os.path.join(run, 'poses.jpg'))]
+    return [(n, f if os.path.exists(f) else None) for n, f in out]
+
+
+def report(face, outline, sheets, title, facts, out):
+    """the report: the title, the facts, the tally, and under them the sheets, [(name, file or None)]; what is not there is said"""
     from PIL import Image
-    sheet = Image.open(points).convert('RGB'); sheet = sheet.resize((W, round(sheet.height * W / sheet.width)), Image.LANCZOS)
+    facts = [*facts, *(['這一次沒有的圖：' + '、'.join(x for x, f in sheets if not f)] if any(not f for _, f in sheets) else [])]
     n, unsure = tally(face); bad = [f'{NAMES[a]} {k} {mm:.1f} mm' for a in NAMES if a in face for k, mm in [*face[a]['points'], *face[a]['outline'].items()] if mm is not None and level(mm) == 'FAIL']
     lines = [*facts, '跑掉的：' + ('沒有' if not bad else '、'.join(bad[:4]) + (f'，還有 {len(bad) - 4} 項' if len(bad) > 4 else ''))]
     wrap = [x[i:i + 38] for x in lines for i in range(0, len(x), 38)]
@@ -109,7 +125,15 @@ def report(face, outline, points, title, facts, out):
         if colour: P.dot(x + 10, 228, colour)
         P.text(x + (30 if colour else 0), 228, small, 28, SOFT)
     for i, x in enumerate(wrap): P.text(40, 280 + 42 * i, x, 26, SOFT)
-    head = P.im.resize((W, tall), Image.LANCZOS); im = Image.new('RGB', (W, tall + sheet.height), PAPER); im.paste(head, (0, 0)); im.paste(sheet, (0, tall)); im.save(out, quality=92)
+    parts = [P.im.resize((W, tall), Image.LANCZOS)]
+    for k, (name, f) in enumerate([x for x in sheets if x[1]], 1):
+        P = Page(96); P.d.rectangle([0, 0, W * K, 96 * K], fill='#e1e0d9'); P.text(40, 48, f'{k}. {name}', 38); parts.append(P.im.resize((W, 96), Image.LANCZOS))
+        im = Image.open(f).convert('RGB'); parts.append(im.resize((W, round(im.height * W / im.width)), Image.LANCZOS))
+    im = Image.new('RGB', (W, sum(p.height for p in parts)), PAPER); y = 0
+    for p in parts: im.paste(p, (0, y)); y += p.height
+    for q in (90, 82, 74, 66):                                # the Drive takes about 7 MB
+        im.save(out, quality=q)
+        if os.path.getsize(out) < 6.8e6: break
 
 
 def make(run, photos, folder, prefix='', title='頭的數據', facts=()):
@@ -117,7 +141,10 @@ def make(run, photos, folder, prefix='', title='頭的數據', facts=()):
     import face_sheet, head_sheet
     at = lambda f: os.path.join(folder, prefix + f); os.makedirs(folder, exist_ok=True)
     face = face_sheet.sheets(run, photos, at(FILES[2]), at(FILES[3])); outline = head_sheet.sheet(os.path.join(run, 'work'), photos, at(FILES[4]))
-    page(face, outline, title, at(FILES[1])); report(face, outline, at(FILES[2]), title, facts, at(FILES[0])); return list(FILES)
+    page(face, outline, title, at(FILES[1])); 
+    with tempfile.TemporaryDirectory() as tmp:
+        report(face, outline, [('臉的每一個點', at(FILES[2])), ('臉的輪廓', at(FILES[3])), ('頭的輪廓（含頭髮）', at(FILES[4])), *checks(run, photos, tmp)], title, facts, at(FILES[0]))
+    return list(FILES)
 
 
 if __name__ == '__main__':
