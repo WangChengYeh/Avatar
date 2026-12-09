@@ -1,6 +1,6 @@
 ---
 layout: paper
-number: 8
+number: 7
 revised: true
 title: 臉是模型的臉：照五張頭部放大圖，調一張又像又好看的臉
 subtitle: 臉是人體模型的臉，照五張頭部放大圖調拉桿。三顆雷：照片的頭高低不一、調得越貼臉越老、照片的臉沒人檢查是不是照模型畫的
@@ -35,7 +35,7 @@ learn:
 
 ### 原先的演算法
 
-八張頭部放大圖共用一台相機（[第 7 篇]({{ '/papers/03-camera.html' | relative_url }})）。調臉時，每一張只左右對位，就拿模型的輪廓和照片比。
+八張頭部放大圖共用一台相機（[第 6 篇]({{ '/papers/06-camera.html' | relative_url }})）。調臉時，每一張只左右對位，就拿模型的輪廓和照片比。
 
 ### 遇到的問題
 
@@ -155,4 +155,4 @@ python -m pytest -q tests/test_face_points.py tests/test_model_wear.py
 
 - A. Laurentini, “The visual hull concept for silhouette-based image understanding,” *IEEE Trans. PAMI* 16(2), 1994。
 - [版本與量測紀錄]({{ site.repo }}/blob/main/CHANGELOG.md)：2.4.0、2.27.0、2.39.0（雕出來的臉）；2.65.9（頭換成模型的）；2.66.9（調臉先上下對位）；2.66.11（調臉的程式搬進 repo）；2.66.24、2.66.26（臉寬）；2.66.28（耳朵）；2.66.30（臉的輪廓對模型）。
-- [第 7 篇]({{ '/papers/03-camera.html' | relative_url }})（放大圖的相機）、[第 9 篇]({{ '/papers/06-texture-bake.html' | relative_url }})（上色）、[第 2 篇]({{ '/papers/11-guides-first.html' | relative_url }})（照輪廓圖畫）。
+- [第 6 篇]({{ '/papers/06-camera.html' | relative_url }})（放大圖的相機）、[第 8 篇]({{ '/papers/08-texture-bake.html' | relative_url }})（上色）、[第 2 篇]({{ '/papers/02-guides-first.html' | relative_url }})（照輪廓圖畫）。

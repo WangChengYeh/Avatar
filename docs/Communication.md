@@ -2,7 +2,7 @@
 
 [返回 README](../README.md)
 
-這個專案有一個人和三個 AI。三方之間有三條線，**每一條只有一種寫法**。為什麼是這樣、每一條踩過什麼雷，寫在[技術報告第 15 篇](https://wangchengyeh.github.io/Avatar/papers/13-three-lines.html)。Claude 每一步的做法在 [`CLAUDE.md`](../CLAUDE.md)，執行者的在 [`Agent-Runbook.md`](Agent-Runbook.md)。
+這個專案有一個人和三個 AI。三方之間有三條線，**每一條只有一種寫法**。為什麼是這樣、每一條踩過什麼雷，寫在[技術報告第 14 篇](https://wangchengyeh.github.io/Avatar/papers/14-three-lines.html)。Claude 每一步的做法在 [`CLAUDE.md`](../CLAUDE.md)，執行者的在 [`Agent-Runbook.md`](Agent-Runbook.md)。
 
 | 線 | 用什麼 | 誰寫 | 誰讀 | 在哪裡 |
 | --- | --- | --- | --- | --- |

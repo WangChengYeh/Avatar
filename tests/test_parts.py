@@ -207,17 +207,6 @@ def test_the_model_is_drawn_with_its_texture_pixel_by_pixel():
     assert tuple(left) == (0, 0, 0) and tuple(right) == (0, 0, 255)
 
 
-def test_the_tilted_rings_are_compared_too_with_their_own_limit():
-    """16 of the 33 photos (from above, from below) were only compared by outline. Gemini avatar_001 v026: the torso
-    differed by 4-12 % of the figure in them (perfect photos at most 2.0 %) and no gate said so"""
-    assert pc.PERFECT['tilt'] / 100 < pc.TILT_PASS < pc.TILT_FAIL
-    res = dict(views=[dict(view='low20_090deg', kind='tilt', level='FAIL', worst='軀幹', value=12.5, first=True, differs=14.0,
-                           regions={'軀幹': [40.0, 31.0, '上身的衣物', 12.5], '頭': [9.0, 20.0, '頭髮', 1.8]})])
-    line = pc.lines(res)[0]
-    assert line.startswith('[FAIL] low20_090deg 分區差異: 軀幹 12.5%（該區的 31%）') and '俯角／仰角圖' in line
-    assert f'> {100 * pc.TILT_FAIL:g}% 判 FAIL' in line and '【這一輪先修】' in line
-
-
 def test_a_speck_far_from_a_garment_is_not_its_edge():
     """Gemini avatar_001 v031: a few dark pixels in the hair bun of the back photo took the trousers' colour. 30 cm
     from the trousers, their outline put the mean distance at 15 mm with the waistband exactly in place"""

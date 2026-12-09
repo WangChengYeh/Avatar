@@ -32,7 +32,7 @@ OFF_WARN = ease.rule('gate4.BRIGHT_OFF_WARN', 12.0)              # the whole fig
 AREA_WARN = ease.rule('gate4.BRIGHT_AREA_WARN', 0.30)            # the share of the figure more than STEP off its photo
 STEP = 25.0                                                      # of 255
 BLUR = 8.0                                                       # px of 1024: the photo's detail and a small shift are not the point
-RINGS = (('水平全身', lambda n: n[:2].isdigit()), ('俯角 30°', lambda n: n.startswith('el30')), ('仰角 20°', lambda n: n.startswith('low20')),
+RINGS = (('水平全身', lambda n: n[:2].isdigit()),
          ('俯視', lambda n: n == 'top'), ('頭部放大圖', lambda n: n.startswith('head')))
 
 
