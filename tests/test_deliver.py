@@ -1,4 +1,4 @@
-"""stage 1 (docs/SOP.md): the 33 photos are always zipped; only a check without FAIL makes it the deliverable"""
+"""stage 1 (docs/SOP.md): the 17 photos are always zipped; only a check without FAIL makes it the deliverable"""
 import json
 import zipfile
 
@@ -18,15 +18,15 @@ def manifest(z):
         return f.namelist(), json.loads(f.read('manifest.json'))
 
 
-def test_stage1_zip_has_the_33_photos_and_a_manifest(tmp_path):
+def test_stage1_zip_has_the_17_photos_and_a_manifest(tmp_path):
     d = photos(tmp_path)
     z, ok = deliver.stage1(str(d), str(tmp_path / 'out'), 'body', (0, 5, 300), '1.39.0')
     names, m = manifest(z)
-    assert ok and z.endswith('body_stage1_photos.zip') and len(deliver.PHOTOS) == 33
+    assert ok and z.endswith('body_stage1_photos.zip') and len(deliver.PHOTOS) == 17
     assert sorted(n for n in names if n.startswith('photos/')) == sorted('photos/' + p for p in deliver.PHOTOS)
     assert m['deliverable'] and m['gates'] == {'1 照片檢查': dict(FAIL=0, WARN=5, PASS=300)}
     assert m['photo_check_version'] == '1.39.0'
-    assert len(m['sha256']) == 33 and m['failures'] == [] and m['missing'] == []
+    assert len(m['sha256']) == 17 and m['failures'] == [] and m['missing'] == []
 
 
 def test_failing_check_is_zipped_as_FAIL_and_replaces_the_delivery(tmp_path):
@@ -34,7 +34,7 @@ def test_failing_check_is_zipped_as_FAIL_and_replaces_the_delivery(tmp_path):
     good, _ = deliver.stage1(str(d), out, 'body', (0, 0, 300), '1.39.0')
     bad, ok = deliver.stage1(str(d), out, 'body', (2, 0, 300), '1.39.0', failures=['head 45° 臉部位置: 8.9 mm'])
     names, m = manifest(bad)
-    assert not ok and bad.endswith('body_stage1_photos_FAIL.zip') and len(names) == 34
+    assert not ok and bad.endswith('body_stage1_photos_FAIL.zip') and len(names) == 18
     assert not m['deliverable'] and m['failures'] == ['head 45° 臉部位置: 8.9 mm']
     assert not (tmp_path / 'out' / 'deliver' / 'body_stage1_photos.zip').exists()   # the old delivery is gone
     (d / 'top.jpg').unlink()

@@ -3,7 +3,7 @@
 
 每個階段結束一定打包成果（好或不好都有）：該階段與之前的關卡全部 0 FAIL 是 {name}_stageN_xxx.zip（好、可交付），
 否則是 {name}_stageN_xxx_FAIL.zip（不好，manifest 列出未通過項目）。
-    stage1_photos          33 張照片（原檔）＋照片檢查報告
+    stage1_photos          17 張照片（原檔）＋照片檢查報告
     stage2_reconstruction  相機 cams33.json、人體網格、頭部對照圖與疊圖
     stage3_models          兩個 GLB＋預覽圖
     stage4_acceptance      原圖對模型對照圖、fit_report.json
@@ -26,8 +26,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ANGLES = range(0, 360, 45)
 MAIN = ['01_000deg_front', '02_045deg_front_left', '03_090deg_left', '04_135deg_back_left', '05_180deg_back',
         '06_225deg_back_right', '07_270deg_right', '08_315deg_front_right']
-PHOTOS = ([f + '.jpg' for f in MAIN] + [f'{r}_{a:03d}deg.jpg' for r in ('el30', 'low20', 'head') for a in ANGLES]
-          + ['top.jpg'])                                 # the 33 file names of the input spec
+PHOTOS = ([f + '.jpg' for f in MAIN] + [f'head_{a:03d}deg.jpg' for a in ANGLES]
+          + ['top.jpg'])                                 # the 17 file names of the input spec (photoset.py)
 
 
 def sha256(path):
@@ -39,7 +39,7 @@ def sha256(path):
 
 
 STAGES = {1: 'photos', 2: 'reconstruction', 3: 'models', 4: 'acceptance'}
-STAGE_ZH = {1: '33 張照片', 2: '重建（相機與人體形狀）', 3: '模型（GLB）', 4: '成品驗收（原圖對模型）'}
+STAGE_ZH = {1: '17 張照片', 2: '重建（相機與人體形狀）', 3: '模型（GLB）', 4: '成品驗收（原圖對模型）'}
 
 
 def zip_paths(out, name, stage=1):
@@ -89,7 +89,7 @@ def pack(out, name, stage, files, gates, failures=(), missing=(), extra=None, st
 
 
 def stage1(img, out, name, summary, checker_version, report=None, failures=(), autofix=None, diagnosis=None):
-    """the 33 photos (+ check report). summary = (FAIL, WARN, PASS) of the photo check"""
+    """the 17 photos (+ check report). summary = (FAIL, WARN, PASS) of the photo check"""
     missing = [p for p in PHOTOS if not os.path.exists(os.path.join(img, p))]
     files = {f'photos/{p}': os.path.join(img, p) for p in PHOTOS}
     files['turnaround_report.png'] = report

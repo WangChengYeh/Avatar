@@ -9,7 +9,7 @@ import next_step as ns
 
 ALL33 = (['01_000deg_front', '02_045deg_front_left', '03_090deg_left', '04_135deg_back_left', '05_180deg_back',
           '06_225deg_back_right', '07_270deg_right', '08_315deg_front_right', 'top']
-         + [f'{r}_{a:03d}deg' for r in ('el30', 'low20', 'head') for a in range(0, 360, 45)])
+         + [f'{r}_{a:03d}deg' for r in ('head',) for a in range(0, 360, 45)])
 
 
 @pytest.fixture(autouse=True)
@@ -55,7 +55,7 @@ def test_states(tmp_path):
     assert r['state'] == 'DRAW' and '階段 1.1' in r['why'] and '01_000deg_front' in r['steps'][0]   # the front photo first
     for n in ALL33:
         (ws / 'v001' / 'photos' / f'{n}.jpg').write_bytes(b'x')
-    state = {}                                     # an avatar drawn the old way: 33 photos, no stages
+    state = {}                                     # an avatar drawn the old way: all 17 photos, no stages
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', state)
     assert r['state'] == 'RUN' and 'v001/output' in r['steps'][0]
@@ -805,7 +805,7 @@ def test_photos_gate_1_passed_are_not_sent_back_by_a_stage_check(tmp_path):
     (v3 / 'photos' / '06_225deg_back_right.jpg').write_bytes(b'redrawn')
     ns.EASE = 1.0
     same = ns.settled_photos(str(ws), 3, str(v3 / 'photos'))
-    assert len(same) == 32 and '06_225deg_back_right' not in same and '03_090deg_left' in same
+    assert len(same) == 16 and '06_225deg_back_right' not in same and '03_090deg_left' in same
     ns.EASE = 2.0                                                    # passed at another coefficient: not settled at this one
     assert ns.settled_photos(str(ws), 3, str(v3 / 'photos')) == []
     ns.EASE = 1.0
@@ -1306,11 +1306,11 @@ def test_front_drawn_again_with_the_rest_kept_gets_her_look(tmp_path, monkeypatc
     v1 = version(ws, 1, G1); (v1 / ns.LOOK).write_bytes(b'pretty'); (v1 / ns.LOOK_HEADS).mkdir()
     (v1 / ns.LOOK_HEADS / 'head_000deg.jpg').write_bytes(b'h')
     version(ws, 2, G1)
-    kept = [n for n in ns.ALL33 if n == 'top' or n.startswith(('el30_', 'low20_'))]
+    kept = [n for n in ns.ALL33 if n == 'top']
     for keep, again in ((kept, True), (['01_000deg_front'] + kept, False)):
         monkeypatch.setattr(ns, 'orders', lambda keep=keep: {'chatgpt/avatar_001': dict(do='staged', id='r' + str(len(keep)), stance=True, keep=keep)})
         r = ns.decide(str(ws), 'avatar_001', 'ChatGPT', 'avatar_001', {})
-        assert r['state'] == 'DRAW' and len(kept) == 17
+        assert r['state'] == 'DRAW' and len(kept) == 1
         step = r['steps'][0]
         assert (str(v1 / ns.LOOK) in step and ns.LOOK_HEADS in step and '長相的參考' in r['why']) == again, step
         assert '01_000deg_front.jpg' in step if not again else '01_000deg_front.jpg' not in step.split(' && ')[1]
@@ -1365,12 +1365,12 @@ def test_a_sheet_that_hands_back_a_close_up_drawn_the_wrong_way_round_is_written
 def test_keep_locks_and_force_takes_the_lock_off(monkeypatch):
     """the person, 2026-12-05: 「Keep 是要鎖住，需要一個 force 強制更新」: what an order keeps is never sent back by a stage
     check; "force" (names, or true for all) takes the lock off; the released front photo stays locked"""
-    monkeypatch.setattr(ns, 'settled_photos', lambda ws, n, photos: ['top', 'el30_000deg'])
+    monkeypatch.setattr(ns, 'settled_photos', lambda ws, n, photos: ['top', 'head_000deg'])
     monkeypatch.setattr(ns, 'front_released', lambda ws, n, photos, state: True)
     lock = lambda order: ns.locked_photos('ws', 3, 'photos', {}, order)
-    assert lock(None) == sorted(['01_000deg_front', 'top', 'el30_000deg'])
-    assert set(lock(dict(keep=['01_000deg_front', '05_180deg_back']))) == {'01_000deg_front', '05_180deg_back', 'top', 'el30_000deg'}
-    assert set(lock(dict(keep=['05_180deg_back'], redraw=['05_180deg_back', 'top']))) == {'01_000deg_front', 'el30_000deg'}
+    assert lock(None) == sorted(['01_000deg_front', 'top', 'head_000deg'])
+    assert set(lock(dict(keep=['01_000deg_front', '05_180deg_back']))) == {'01_000deg_front', '05_180deg_back', 'top', 'head_000deg'}
+    assert set(lock(dict(keep=['05_180deg_back'], redraw=['05_180deg_back', 'top']))) == {'01_000deg_front', 'head_000deg'}
     assert lock(dict(keep=['05_180deg_back'], redraw=True)) == ['01_000deg_front']     # the front photo has front_redo
     monkeypatch.setattr(ns, 'front_released', lambda ws, n, photos, state: False)
     assert '01_000deg_front' not in lock(dict(keep=['05_180deg_back']))

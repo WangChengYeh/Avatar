@@ -4,8 +4,8 @@
     python body3d/guides.py PHOTOS OUT          # 看畫到第幾段、寫出這一段的輪廓圖與 OUT/guides.md
     python body3d/guides.py PHOTOS --check      # 只量，不寫圖
 
-整個專案只有一套編號：階段 1 照片、階段 2 重建、階段 3 模型、階段 4 驗收（第 N 關收階段 N）。畫 33 張照片是階段 1，
-分成 1.1–1.7 七次畫（docs/papers/11-guides-first.md）。水平那一圈是「一生二、二生四、四生八」：每一次都照前面已經
+整個專案只有一套編號：階段 1 照片、階段 2 重建、階段 3 模型、階段 4 驗收（第 N 關收階段 N）。畫 17 張照片是階段 1，
+分成 1.1–1.6 六次畫（docs/papers/02-guides-first.md）。水平那一圈是「一生二、二生四、四生八」：每一次都照前面已經
 定下來的東西畫。
 
 人物的模型有身體、頭髮、上衣、褲子（model_build、model_wear；人定的，2026-12-03）。形狀全部是模型的：每一張輪廓圖都是
@@ -20,7 +20,6 @@
     1.4   左前、左後、右後、右前    模型圖本身（上面沒有照片），四張一起畫                高度、手臂、對模型的左右位置、頭髮
     1.5   頭部放大圖 8 張           同角度全身照的頭放大 4 倍（當底圖，只補細節）         頭的位置、和全身照的頭同一個輪廓
     1.6   俯視                      模型圖本身，從正上方看                                指尖、模型的輪廓、手臂的前後
-    1.7   俯角、仰角 16 張          模型圖本身，從那台相機看；附同角度的頭部放大圖        模型的輪廓、高度、寬度、置中
 
 階段 1.3 分兩輪：先畫左側面，量過了才畫右側面（右邊照左邊翻轉，左邊沒量過就不能當來源）。
 
@@ -49,7 +48,7 @@ sys.path.insert(0, HERE)
 import check_turnaround as ct          # noqa: E402
 import ease                            # noqa: E402
 
-__version__ = '1.16.0'
+__version__ = '1.17.0'
 
 FULL = {0: '01_000deg_front', 45: '02_045deg_front_left', 90: '03_090deg_left', 135: '04_135deg_back_left',
         180: '05_180deg_back', 225: '06_225deg_back_right', 270: '07_270deg_right', 315: '08_315deg_front_right'}
@@ -69,7 +68,6 @@ STAGES = (
     ('diagonals', '左前、左後、右後、右前', [FULL[a] for a in (45, 135, 225, 315)]),
     ('heads', '頭部放大圖', [f'head_{a:03d}deg' for a in ANGLES]),
     ('top', '俯視', ['top']),
-    ('tilted', '俯角與仰角', [f'{r}_{a:03d}deg' for r in ('el30', 'low20') for a in LEVEL_ORDER]),
 )
 ALL = [n for _, _, names in STAGES for n in names]
 LEVEL_KEYS = ('back', 'sides', 'diagonals')
@@ -77,7 +75,7 @@ LEVEL_KEYS = ('back', 'sides', 'diagonals')
 
 def stage_name(i):
     """how a drawing stage is called everywhere: 階段 1.i. The project has four stages (1 photos, 2 reconstruction,
-    3 model, 4 acceptance; gate N closes stage N) and drawing the 33 photos is stage 1, in seven parts. They used to
+    3 model, 4 acceptance; gate N closes stage N) and drawing the 17 photos is stage 1, in six parts. They used to
     be 'the 6th 段' beside 'stage 3 of 4': one numbering now (the user, 2026-11-29)"""
     return f'階段 1.{i}'
 
@@ -212,10 +210,6 @@ TOP_SPAN_FAIL = ease.rule('stage.TOP_SPAN_FAIL', 3.0, scale=False)              
 # 3 until 2026-12-01: Gemini avatar_001's top view read 3.15 % after three tries, a photo gate 1 passes (same rule as above)
 TOP_OUT_FAIL = ease.rule('stage.TOP_OUT_FAIL', 4.0, scale=False)               # %: of the top view's figure outside the level ring's hull seen from above
 TOP_ARM_FAIL = ease.rule('stage.TOP_ARM_FAIL', 15.0, scale=False)              # mm: how far before or behind the trunk the arms lie in the top view, against the model's
-TILT_OUT_FAIL = ease.rule('stage.TILT_OUT_FAIL', 3.0, scale=False)               # %: of a tilted photo's figure outside the level ring's hull seen from its camera
-TILT_ROW_FAIL = ease.rule('stage.TILT_ROW_FAIL', 25.0, scale=False)              # mm: head top / lowest point of a tilted photo against the hull's (gate 1: the aim height)
-TILT_SPAN_FAIL = ease.rule('stage.TILT_SPAN_FAIL', 3.0, scale=False)              # %: a tilted photo's width against the hull's (the camera's distance and its angle)
-TILT_CENTRE_FAIL = ease.rule('stage.TILT_CENTRE_FAIL', 12.0, scale=False)           # mm: the middle of a tilted photo's width against the hull's (gate 1: the pair's centre)
 FRONT_HEIGHT = (0.846, 0.03)     # the figure fills this share of the frame height, +- this much
 FRONT_CENTRE_FAIL = ease.rule('stage.FRONT_CENTRE_FAIL', 25.0, scale=False)         # mm: the figure's axis off the image centre
 # mm: the figure (hair and all) off the frame's middle, up or down, in the photos a review locks (front, back, sides).
@@ -1156,81 +1150,6 @@ def model_seen(name, size, L=None):
     return _MODEL_SEEN[key]
 
 
-def check_tilted(P, name, L, hull, stance=False):
-    """a photo of a tilted ring against the level ring's hull seen from its own camera (the green line of its guide).
-    The hull is an upper bound, fatter than the person, but its outermost points are the person's: the head top, the
-    lowest point, the hand tips. A photo drawn at another angle, another distance or another height shows there, and
-    in what it draws outside the line. The user, 2026-11-30: "1.7 要補檢查" (Gemini avatar_001 v041-v057: about 55 of
-    77 items at gate 1 were these 16 photos, drawn in one go and measured only after the whole run).
-    Perfect photos (synth, 1024): outside 0.0 %, rows <= 8 mm, width <= 0.7 %, centre <= 3 mm; Gemini v036 (drawn
-    without this check): outside up to 4.9 %, rows up to 44 mm, width up to 2.0 %, centre up to 25 mm"""
-    m = P.mask(name); ring, a = name.split('_')[0], int(name.split('_')[1][:3])
-    rows, cols = np.flatnonzero(m.any(1)), np.flatnonzero(m.any(0))
-    if len(rows) < 50 or len(cols) < 50:
-        return [dict(photo=name, item='人物', value=0, limit=0, unit='', level='FAIL', msg='照片裡找不到人物（背景要白）')]
-    whole = hull is None               # a model that wears everything (model_only): the photo is drawn on its picture alone
-    try:
-        h = model_seen(name, m.shape[0], None if stance else L) if whole else seen(hull[0], hull[1], a, ct.RING_TILT[ring], m.shape)
-    except Exception:
-        return []
-    hr, hc = np.flatnonzero(h.any(1)), np.flatnonzero(h.any(0))
-    if len(hr) < 50 or len(hc) < 50:
-        return []
-    # the hand tips are not the hull's to give: two diagonal photos a few cm off the axis in opposite ways pass gate 1
-    # as a pair and carve a hand off the hull (Gemini avatar_001 v061: the green line 30-57 mm off the orange arms and
-    # 5-6 % narrower at 0 and 180 deg; drawn on either, a photo failed here or at gate 1). The arms the reconstruction
-    # builds from the released front photo and the top view (the orange of the guide) say where the hands are; the
-    # hull says it only where the arms point at the camera and the body is the widest thing. Neither is right every
-    # time (on the synthetic set the rebuilt arms sit 25 mm off at the diagonals and the hull is right), so a photo's
-    # width and middle are held against the one it is nearer to: a photo that is wrong is off both
-    arms = None
-    if P.has('top') and not whole:      # the model has its arms: nothing is rebuilt from photos
-        try:
-            got = ct.rebuilt_arms(P.mask(FULL[0]), P.mask('top'))
-            arms = ct.arms_seen(got[0], got[1], a, ct.RING_TILT[ring], m.shape) > 0 if got else None
-        except Exception:
-            arms = None
-    sides = [hc]                                       # the photo is held against the one it is nearer to
-    if arms is not None and arms.any():
-        ac = np.flatnonzero(arms.any(0))
-        if ac[-1] - ac[0] >= 0.8 * (hc[-1] - hc[0]):
-            sides.append(ac)
-        h = h | arms
-    k = 2 * max(1, round(4 * m.shape[1] / 2048)) + 1                      # 9 px at 2048, 5 at 1024
-    bound = cv2.dilate(h.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
-    mm = lambda px: 1000.0 * px / L['s']
-    o = 100.0 * (m & ~bound).sum() / max(1, m.sum())
-    top, low = mm(rows[0] - hr[0]), mm(rows[-1] - hr[-1])
-    w = min((100.0 * ((cols[-1] - cols[0]) - (x[-1] - x[0])) / (x[-1] - x[0]) for x in sides), key=abs)
-    c = min((mm((cols[0] + cols[-1]) / 2 - (x[0] + x[-1]) / 2) for x in sides), key=abs)
-    way = lambda v, up, down: up if v < 0 else down
-    # in pixels, for the calibration (align): where the reference stands against the photo
-    RAW[name] = dict(top=int(rows[0] - hr[0]), low=int(rows[-1] - hr[-1]), height=int(rows[-1] - rows[0]),
-                     w=float(w), c=float(c) * L['s'] / 1000.0)
-    if whole:
-        # against the model, the head top and the lowest point fail only where the photo cuts the model: a head top
-        # drawn below the model's, a lowest point drawn above the model's. The user, 2026-12-05: "頭頂不能被切掉，最重要的是
-        # 跟輪廓圖比、跟模型比，這樣就好". Drawn past them is held by the outline item (outside the teal points). Gemini
-        # avatar_001 v170: all 16 tilted photos had the head top 11-24 mm above the model's and the lowest point
-        # 9-35 mm below it (its released front photo stands 2.3 % taller than the model and the AI draws every photo
-        # at that size), and low20_270deg was drawn 4 times for the lowest point alone; none of the 16 cut the model
-        cut_top, cut_low = max(0.0, top), max(0.0, -low)
-        say_top = (f'頭頂比模型的頭頂低 {top:.0f} mm：頭頂被切掉了（要畫到青色的點的頂端：相機的俯仰角和對準的高度照底圖）' if top > 0
-                   else f'頭頂比模型的頭頂高 {-top:.0f} mm（沒有切到模型；畫到青色的點外面多少看「在模型的輪廓裡面」）')
-        say_low = (f'人物的最低點比模型的最低點高 {-low:.0f} mm：腳被切掉了（要畫到青色的點的最低點）' if low < 0
-                   else f'人物的最低點比模型的最低點低 {low:.0f} mm（沒有切到模型；畫到青色的點外面多少看「在模型的輪廓裡面」）')
-        return [_r(name, '在模型的輪廓裡面', o, TILT_OUT_FAIL, '%', f'人物有 {o:.1f}% 畫到模型的輪廓（青色的點）外面'),
-                _r(name, '頭頂的高度', cut_top, TILT_ROW_FAIL, 'mm', say_top),
-                _r(name, '最低點的高度', cut_low, TILT_ROW_FAIL, 'mm', say_low),
-                _r(name, '寬度', w, TILT_SPAN_FAIL, '%', f'人物比模型{way(w, "窄", "寬")} {abs(w):.1f}%（最左到最右照青色的點：不要把人畫大或畫小）'),
-                _r(name, '左右置中', c, TILT_CENTRE_FAIL, 'mm', f'人物的中間比模型的中間偏{way(c, "左", "右")} {abs(c):.0f} mm（左右照青色的點）')]
-    return [_r(name, '在綠線裡面', o, TILT_OUT_FAIL, '%', f'人物有 {o:.1f}% 畫到綠線和橘色手臂的外面（它們是上限：整個人要在裡面）'),
-            _r(name, '頭頂的高度', top, TILT_ROW_FAIL, 'mm', f'頭頂比綠線的頂端{way(top, "高", "低")} {abs(top):.0f} mm（要一樣高：相機的俯仰角和對準的高度照規格）'),
-            _r(name, '最低點的高度', low, TILT_ROW_FAIL, 'mm', f'人物的最低點比綠線的最低點{way(low, "高", "低")} {abs(low):.0f} mm（要一樣高）'),
-            _r(name, '寬度', w, TILT_SPAN_FAIL, '%', f'人物比底圖{way(w, "窄", "寬")} {abs(w):.1f}%（指尖到指尖照橘色的手臂，手臂朝鏡頭的角度照綠線：相機的方向和距離照規格，不要把人畫大或畫小）'),
-            _r(name, '左右置中', c, TILT_CENTRE_FAIL, 'mm', f'人物的中間比底圖的中間偏{way(c, "左", "右")} {abs(c):.0f} mm（左右照橘色的手臂；身體中心在畫面正中央）')]
-
-
 def _locked(photo, item, value, limit, unit, msg):
     """an item of a photo the review locks: held to its limit as written, at every coefficient of the ladder (a
     locked photo is not drawn again when the ladder comes down to 1)"""
@@ -1249,7 +1168,6 @@ def vertical_centre(P, name, L):
                f'身體中心比畫面中心低 {off:+.0f} mm（頭頂（含頭髮）和腳底到上下邊緣要一樣遠，和正面照一樣）')]
 
 
-RAW = {}                          # {tilted photo: its offsets against its reference, in px} (check_tilted)
 
 # the program calibrates the small errors of a photo it has just been handed, before it is measured (the person,
 # 2026-12-06: 「最後要用程式把細微的誤差校準回來」, after ChatGPT's whole main ring stood 20-25 mm high): moved, and for
@@ -1258,8 +1176,6 @@ RAW = {}                          # {tilted photo: its offsets against its refer
 ALIGN = False                     # next_step turns it on: status() then calibrates the photos of the stage it measures
 ALIGN_SHIFT_MM = 30.0             # at most this far, up, down or sideways (gate 1's FAIL of 上下對準)
 ALIGN_SCALE = 0.03                # at most this much larger or smaller ...
-ALIGN_TILT_V = 'mid'
-ALIGN_AGREE = 0.01                # ... and only when the height and the width ask for the same scale (else it is drawn so)
 ALIGNED = '#aligned'              # in the stage log: {photo: {'digest': after, 'was': before, 'dx_mm', 'dy_mm', 'scale'}}
 BEFORE_ALIGN = 'photos_before_align'
 ALIGNED_FILE = 'aligned.json'       # beside the photos as drawn: {photo: the calibration, 'digest' of its result}
@@ -1284,20 +1200,6 @@ def align_one(P, n, key, L, stance=False):
             torso = np.flatnonzero(m[int(Lf['arm_bot'] + 0.05 * Lf['s']):int(Lf['arm_bot'] + 0.25 * Lf['s'])].any(0)) if Lf else []
             if len(torso):
                 dx = W / 2 - (torso[0] + torso[-1]) / 2
-    elif key == 'tilted':
-        RAW.pop(n, None)
-        whole = model_only(); hull = None if whole else level_hull(P)
-        if hull is None and not whole:
-            return None
-        check_tilted(P, n, L, hull, stance)
-        r = RAW.get(n)
-        if not r or not r['height']:
-            return None
-        kh = (r['height'] - r['low'] + r['top']) / r['height']; kw = 1.0 / (1.0 + r['w'] / 100.0)
-        if abs(kh - kw) <= ALIGN_AGREE and abs((kh + kw) / 2 - 1) <= ALIGN_SCALE:
-            k = (kh + kw) / 2
-        # the middle of the photo's figure goes to the middle of the reference's (scaled about the figure's middle)
-        dy = {'mid': -((r['top'] + r['low']) / 2), 'low': -r['low'], 'none': 0.0}[ALIGN_TILT_V]; dx = -r['c']
     else:
         return None
     mm = lambda px: 1000.0 * abs(px) / L['s']
@@ -1539,11 +1441,6 @@ def _check_stage(P, key, stance=False):
     whole = model_only()               # the guides of these photos are the model's own picture: they are held to it
     if key == 'top' and P.has('top'):
         return check_top(P, L, None if whole else level_hull(P), stance)
-    if key == 'tilted':
-        hull = None if whole else level_hull(P)
-        if hull is None and not whole:
-            return []
-        return [r for n in STAGES_BY_KEY[key] if P.has(n) for r in check_tilted(P, n, L, hull, stance)]
     return []
 
 
@@ -2811,7 +2708,7 @@ def stale_photos(P, deps, model_key, depend=True, guide=None, also=(), frozen=()
 
 
 def status(photos, log=None, stance=False, model=None, cache=None, released=(), depend=False, frozen=(), relink=False):
-    """{'stage': 1..7 (階段 1.1-1.7) or None when all 33 are drawn and measured, 'key', 'title', 'draw': the photos to draw now,
+    """{'stage': 1..6 (階段 1.1-1.6) or None when all 17 are drawn and measured, 'key', 'title', 'draw': the photos to draw now,
     'results': this stage's measurements, 'waived': photos let through after MAX_TRIES}. log: {photo: [digests of
     the versions that failed]} from earlier calls, updated here. depend: a photo whose sources (references) were drawn
     again after it passed is drawn again too, locked or not (the person, 2026-12-05: 「再加一個 depend，就是前面的有改就要
@@ -3242,7 +3139,7 @@ def make(photos, out, log_path=None, stance=False, model=None, cache=None, look=
     for f in os.listdir(out):                      # the guides of earlier stages were made from photos since redrawn
         if f.endswith(('_guide.png', '_tool.png', '_model_head.png')):
             os.remove(os.path.join(out, f))
-    lines = [f'# 輪廓圖：{stage_name(st["stage"])}（階段 1 照片，分 1.1–1.{len(STAGES)} 畫）　{st["title"]}' if st['stage'] else '# 33 張都畫好了：跑 run_all', '']
+    lines = [f'# 輪廓圖：{stage_name(st["stage"])}（階段 1 照片，分 1.1–1.{len(STAGES)} 畫）　{st["title"]}' if st['stage'] else '# 17 張都畫好了：跑 run_all', '']
     if shifted:
         lines += ['**程式移過位置、量過了的照片**（只差在整個人的位置：照它交的模型圖移好，當成生圖工具畫的收下；畫的原樣在 '
                   f'`{SHIFT_DIR}/`）：' + '、'.join(f'`{k}.jpg` 往{"右" if v[0] > 0 else "左"} {abs(v[0]):.0f} px、往{"下" if v[1] > 0 else "上"} {abs(v[1]):.0f} px'

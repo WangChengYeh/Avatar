@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整條流程一支 Python 指令）
+run_all.py — 17 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整條流程一支 Python 指令）
 
 用法:
     python run_all.py IMG_DIR OUT_DIR [--name body] [--blender /path/to/blender] [--force] [--from STEP] [--only STEP]
@@ -10,7 +10,7 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
 結束碼：全部完成且 0 FAIL 為 0，其餘為 1。
 
 步驟（每一步都是 Python；Blender 步驟以 `blender -b --python` 執行 Python 腳本）:
-   1 check     check_turnaround.py 檢查照片規範；打包階段 1 成果（33 張照片）
+   1 check     check_turnaround.py 檢查照片規範；打包階段 1 成果（17 張照片）
    2 cams      去背、建立正交相機，把鎖住的模型擺成照片的姿勢（cams33.py、model33.py）
    3 refine    聯合微調相機，把模型移到照片的人身上（refine33.py）
    4 headreg   頭部放大圖相機對位（headreg33.py）
@@ -35,13 +35,13 @@ run_all.py — 33 張 T-pose 環繞照片 → 附骨架、有貼圖的 GLB（整
     gates.json               4 道關卡各自的 FAIL / WARN / PASS / 共計、deliverable（見 docs/SOP.md）
     client/index.html        給客戶看的進度與各階段圖（中文，每一步更新；client_report.py）
     progress.json            18 個步驟的狀態與時間
-    deliver/{name}_stage1_photos.zip  階段 1 交付物：33 張照片 + 照片檢查報告 + manifest（照片檢查 0 FAIL）
+    deliver/{name}_stage1_photos.zip  階段 1 交付物：17 張照片 + 照片檢查報告 + manifest（照片檢查 0 FAIL）
     deliver/{name}_stage1_photos_FAIL.zip  照片檢查有 FAIL 時：一樣打包，不能交付，manifest 列出未通過項目
     turnaround_report.png    照片檢查報告；work/ 內是中間檔
 """
 import argparse, json, os, shutil, subprocess, sys, time
 
-__version__ = '2.67.18'
+__version__ = '2.68.0'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUTOFIX_ROUNDS = 3                 # photo-stage fix-and-check rounds (autofix.py)
 STEPS_DIR = os.path.join(HERE, 'steps')
@@ -344,6 +344,8 @@ def main(argv=None):
     # drawn stage by stage (next_step): the version's guides/stage.json, or the workspace's stage_log.json
     staged = any(os.path.exists(p_) for p_ in (os.path.join(os.path.dirname(img), 'guides', 'stage.json'),
                                                os.path.join(os.path.dirname(os.path.dirname(img)), 'stage_log.json')))
+    import photoset                                  # 17 photos: a folder that still holds the tilted rings is read without them
+    img = photoset.without_dropped(img, os.path.join(os.path.abspath(a.out_dir), 'photos_used'))
     photos0 = img                                    # the photos as given: what the fingerprints are of
     reused_from, nothing_to_run = None, False
     if a.reuse and a.start == 'check' and not a.only:
@@ -636,7 +638,7 @@ def main(argv=None):
             diagnose(1)
         if '1 照片檢查' not in gates:
             print('     照片檢查沒有印出總結，不打包階段 1 的照片')
-        else:                                        # stage 1: the 33 photos, zipped even when the check fails
+        else:                                        # stage 1: the 17 photos, zipped even when the check fails
             import deliver, re
             txt = open(log, errors='replace').read().split('\n$ ')[-1]
             v = re.search(r'check_turnaround 版本 (\S+?)（', txt)
