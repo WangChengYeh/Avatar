@@ -79,7 +79,7 @@ def test_the_file_list_has_every_program():
 
 def test_the_steps_and_the_number_of_checks_are_the_programs():
     import acceptance, run_all
-    n = len(run_all.STEPS); sop, flow, paper = (TEXT[f'docs/{f}.md'] for f in ('SOP', 'Workflow-and-Validation', 'papers/13-every-check'))
+    n = len(run_all.STEPS); sop, flow, paper = (TEXT[f'docs/{f}.md'] for f in ('SOP', 'Workflow-and-Validation', 'papers/12-every-check'))
     assert set(re.findall(r'\[ ?\d+/(\d+)\]', sop)) == {str(n)} and f'## {n} 步重建' in flow and f'{n} 步' in TEXT['docs/index.md']
     for k, name in enumerate(run_all.STEPS, 1):
         for at in re.findall(rf'\[ ?(\d+)/\d+\] {name}$', sop, flags=re.M): assert int(at) == k, name
@@ -111,3 +111,11 @@ def test_the_rules_of_the_executors_are_the_programs():
     for f in ('docs/Agent-Runbook.md', 'AGENTS.md', 'GEMINI.md'):
         for i, rule in enumerate(next_step.MUST, 1):
             assert f'{i}. {rule}' in TEXT[f], (f, i)
+
+
+def test_the_links_between_the_papers_lead_somewhere():
+    """the site's own links ({{ '/papers/NN-name.html' | relative_url }}, NN-name.html): renumbering the papers once left them on the old names"""
+    have = {os.path.basename(f)[:-3] for f in FILES if f.startswith('docs/papers/') and f.endswith('.md')}
+    bad = sorted({f'{f}：{n}' for f in FILES if f.startswith('docs/') and f.endswith(('.md', '.html')) and f in TEXT
+                  for n in re.findall(r"(?:papers/|(?<![\w/-]))(\d{2}-[a-z][a-z-]*)\.html", TEXT[f]) if n not in have})
+    assert not bad, '\n'.join(bad)

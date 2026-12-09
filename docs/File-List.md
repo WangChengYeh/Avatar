@@ -19,7 +19,7 @@
 | [AGENTS.md](../AGENTS.md)／[GEMINI.md](../GEMINI.md) | ChatGPT／Gemini | 自動讀到的入口，指向 runbook |
 | [docs/Project-Loop.md](Project-Loop.md) | 所有人 | 誰負責什麼、什麼時候放訊息給 Claude（雲端硬碟的 `message/`）、Claude 怎麼處理 |
 | [docs/Diagnosis-Tree.md](Diagnosis-Tree.md) | 遇到 FAIL 時 | 先找哪個階段、照片還是程式、修的順序 |
-| [docs/Workflow-and-Validation.md](Workflow-and-Validation.md) | 生圖、看門檻時 | 33 張照片規格、生圖提示詞、每一項檢查與門檻 |
+| [docs/Workflow-and-Validation.md](Workflow-and-Validation.md) | 生圖、看門檻時 | 17 張照片規格、生圖提示詞、每一項檢查與門檻 |
 | [CHANGELOG.md](../CHANGELOG.md) | 更新後 | 每次改了什麼、為什麼、前後數字 |
 
 ## 2. 程式入口
@@ -32,7 +32,7 @@
 | `body3d/run_all.py <photos> <output> --name <名稱>` | 整條流程（照片 → GLB），停或不停都打包各階段結果 |
 | `body3d/check_turnaround.py <photos>` | 只跑照片檢查（第 1 關） |
 | `body3d/run_all.py <photos> <新的輸出> --reuse <上一版的輸出>` | 同一組照片換了程式重跑：沿用上一版裡程式沒變的步驟（每一步的指紋記在 `work/checkpoint.json`），見 [SOP](SOP.md#改了程式之後從哪一步重跑) |
-| `body3d/guides.py <photos> [<out>]` | 分段畫（先給輪廓再畫）：照七段量已有的照片、寫出下一段的輪廓圖與 `guides.md`；`--check` 只量。模型的頭髮、上衣、褲子都有時，輪廓圖是模型圖加點，上面沒有照片（guides 1.14.0，`model_only`、`model_guide`、`model_seen`）。平常由 next_step 的 DRAW 狀態呼叫 |
+| `body3d/guides.py <photos> [<out>]` | 分段畫（先給輪廓再畫）：照六段量已有的照片、寫出下一段的輪廓圖與 `guides.md`；`--check` 只量。模型的頭髮、上衣、褲子都有時，輪廓圖是模型圖加點，上面沒有照片（guides 1.14.0，`model_only`、`model_guide`、`model_seen`）。平常由 next_step 的 DRAW 狀態呼叫 |
 | `body3d/shape_guide.py`、`body3d/data/mh_template.npz`、`body3d/data/mh_face.npz` | 模型圖與輪廓圖裡的線（guides 1.1.3）：`model_picture` 把人體模板從任一台規格相機畫成灰色人像（正面那張直接拿來生成正面照，其餘墊在輪廓圖底下）；把模板貼合到水平照片的輪廓，正面、背面、側面照貼上去，轉到要畫的角度得到衣服的邊線；`garment_levels` 讀正面照、背面照的衣服高度。由 `guides.py` 呼叫。模板檔是標準的 MakeHuman 網格，T 字姿勢、兩腿筆直（2026-11-29 重擺；原本那份是替 luna 擺的，手臂後斜、身體後仰）；`mh_face.npz` 是模板臉上 468 個特徵點在它表面的位置（`build_face` 跑一次） |
 | `body3d/state_page.py` | 走過的路（guides 1.1.7）：`next_step` 每次決定記一筆到 `<avatar>/trace.json`，畫成 `<avatar>/state_machine.html`；`--workspace` 可以只重畫那一頁。只記錄，不產生結果 |
 | `body3d/lighting.py` | 模型圖和 MediaPipe 量臉緣的灰圖用的光：四周均勻的柔光，固定在人身上（2.66.31 從 `shape_guide.py` 搬出來，讓臉的程式不用 import 輪廓圖和第 4 關的程式） |
@@ -47,6 +47,7 @@
 | `body3d/face_marks.py` | 修正模型臉上 468 個點（`data/mh_face.npz`）：左右對稱、都在皮膚上 |
 | `body3d/face_sliders.py` | 臉的拉桿表；把調好的臉加到模型上 |
 | `body3d/head_sheet.py` | 成品的頭八個角度的輪廓圖：照片綠、成品紅、差幾 mm |
+| `body3d/photoset.py` | 一個 avatar 用哪 17 張照片；資料夾裡還有俯角、仰角照片時，`run_all` 不讀它們 |
 | `body3d/head_data.py` | release 的報告 `report.jpg`（驗收的每一張圖）和頭的數據圖 |
 | `body3d/hair_specks.py` | 上色時：頭髮上的白點 |
 | `demo/`、`docs/Demo-Camera.md` | demo 影片的頁面、聲音、特寫（[demo/README](../demo/README.md)） |
@@ -60,15 +61,15 @@
 | `body3d/pose_view.py`、`body3d/brightness_compare.py`、`body3d/clothes_check.py` | 第 4 關的另外三項：手放下來和九個瑜伽姿勢（破圖）、成品和照片一樣亮嗎、褲腳和大腿內側 |
 | `body3d/release.py`、`body3d/release_score.py` | 組一個發行版的資料夾；算品質分數（[Release-Quality](Release-Quality.md)） |
 | `body3d/hair_tune.py` | 模型的頭髮照畫好的照片微調（一輪的四張；放大圖之後的八張） |
-| `body3d/steps/bake33.py`、`body3d/steps/whopaints.py`、`body3d/steps/hems.py` | 上色：33 張照片貼成一張貼圖；哪一張照片可以畫哪裡；褲腳畫成一條線 |
+| `body3d/steps/bake33.py`、`body3d/steps/whopaints.py`、`body3d/steps/hems.py` | 上色：17 張照片貼成一張貼圖；哪一張照片可以畫哪裡；褲腳畫成一條線 |
 | `body3d/skin_tone.py`、`face_light.py`、`arm_light.py`、`hand_skin.py`、`neck_skin.py`、`armpit_skin.py`、`skin_even.py`、`garment_edges.py`、`steps/facealign.py`、`steps/uv_alone.py` | 上色時的修正：膚色照她的原圖、臉的光、手臂的光、手的皮膚、下巴底下的皮膚、衣服的邊、單張放大圖的對位、貼圖不重疊 |
 | `body3d/facemesh.py` | 臉部特徵點只有這裡找（MediaPipe，468 點） |
 | `body3d/steps/` 其餘的檔 | 12 步重建的每一步（[流程與驗收](Workflow-and-Validation.md#12-步重建)），每個檔最上面寫它做什麼 |
-| `scripts/compare_turnaround.mjs` | 成品和 33 張照片的同姿勢對照圖（Three.js） |
+| `scripts/compare_turnaround.mjs` | 成品和照片的同姿勢對照圖（Three.js） |
 | `body3d/ai_request.py`、`body3d/autofix.py` | 第 1 關沒過時的修圖單（`ai_fix_request/`）；能由程式修的小問題（放大圖平移） |
 | `body3d/photo_size.py` | 生圖工具出不了 1024 × 1024 時改回 1024：一般是把外圍裁掉；指令有 `tool_size` 的（ChatGPT）用 `--scale` 整張縮回。只有這支程式可以動照片的大小 |
 | `body3d/deliver.py`、`body3d/client_report.py` | 把結果包成四個階段的成果（`deliver/`）和給客戶看的頁面（`client/`） |
-| `body3d/camera_benchmark.py` | 量相機估計的誤差（技術報告第 7 篇用） |
+| `body3d/camera_benchmark.py` | 量相機估計的誤差（技術報告第 6 篇用） |
 | `body3d/escalate.py <output> --agent … --avatar …` | 整理求救訊息的內文（給 Claude） |
 | `body3d/data_repo.py publish／fetch／list` | GitHub 資料 repo `WangChengYeh/avatar_data` 的 Release（備用，預設不用：repo 是公開的；只在 `AVATAR_DATA_PUBLISH=1` 時上傳） |
 | `body3d/diagnose.py photos|prebake …` | 單獨看一次診斷樹 |
@@ -90,7 +91,7 @@
 | `<avatar>/avatar_state.json` | next_step 的紀錄 | 每一輪的 FAIL、等待中的訊息／PR、`--wait` 學到的等待時限 |
 | `<avatar>/wait_heartbeat.json` | `--wait` 的心跳 | 上一次等待有沒有被沙盒砍掉（沒有「done」＝被砍） |
 | `<avatar>/issue.md`、`issue_title.txt` | 求救訊息的內文和標題（存成 `message/` 裡那一則的 `message.md`） | ESCALATE 時才有；執行者放到雲端硬碟 |
-| `<avatar>/vNNN/photos/` | 這一輪的 33 張照片 | 重畫只改要改的幾張，其他複製上一版 |
+| `<avatar>/vNNN/photos/` | 這一輪的 17 張照片 | 重畫只改要改的幾張，其他複製上一版 |
 | `<avatar>/vNNN/output/deliver/{name}_stage1_photos(_FAIL).zip` | 階段 1 結果包 | 照片、檢查報告、AI 修圖單（有 FAIL 時） |
 | `…/{name}_stage2_reconstruction(_FAIL).zip` | 階段 2 | 相機、網格、頭部對照圖 |
 | `…/{name}_stage3_models(_FAIL).zip` | 階段 3 | GLB（unlit／lit）與渲染圖 |

@@ -14,7 +14,7 @@ def test_the_page_is_the_register():
 def test_a_run_is_held_against_it():
     log = '\n$ a\n[PASS] 光線跟著相機轉: x\n[WARN] 新的檢查: y\n總結: 0 個 FAIL'; wrong, bad = acceptance.audit(log)
     assert any('跑了 1 關' in w for w in wrong) and any('沒有登記的檢查「新的檢查」' in w for w in wrong)
-    assert any('兩隻腳的位置' in w for w in wrong) and not any('光線固定' in w for w in wrong) and bad == [(acceptance.GATES[0], 'WARN', '新的檢查: y')]
+    assert any('17 張照片齊不齊' in w for w in wrong) and not any('光線固定' in w for w in wrong) and bad == [(acceptance.GATES[0], 'WARN', '新的檢查: y')]
 
 
 def test_a_drifted_point_and_a_line_that_stands_out():

@@ -45,7 +45,7 @@ def test_a_clean_set_at_1024_passes_and_another_size_does_not(synth_set, tmp_pat
         if ok:
             assert rc == 0 and '[FAIL]' not in out, [l for l in out.splitlines() if '[FAIL]' in l][:5]
         else:
-            assert rc != 0 and out.count('實際尺寸 1254 × 1254') == 33 and '規格是 1024 × 1024' in out and '不可以放大或縮小' in out
+            assert rc != 0 and out.count('實際尺寸 1254 × 1254') == 17 and '規格是 1024 × 1024' in out and '不可以放大或縮小' in out
 
 
 def test_missing_top_fails(broken):
@@ -56,7 +56,7 @@ def test_missing_top_fails(broken):
 
 
 def test_missing_ring_image_fails(broken):
-    (broken / 'low20_135deg.jpg').unlink()
+    (broken / 'head_135deg.jpg').unlink()
     rc, out = check(broken)
     assert rc == 1
     assert any('135' in l for l in lines(out, 'FAIL'))
@@ -98,17 +98,17 @@ def test_grey_smudge_fails(broken):
 
 def test_dark_image_flagged(broken):
     """曝光粗篩標記偏暗的視角（WARN）；同一表面亮差 > 6/255 判 FAIL。"""
-    f = broken / 'el30_090deg.jpg'
+    f = broken / '03_090deg_left.jpg'
     im = cv2.imread(str(f)).astype(np.float32)
     m = im.min(2) < 235
     im[m] *= 0.6
     cv2.imwrite(str(f), im.clip(0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
     rc, out = check(broken)
     assert any('90' in l and '曝光' in l for l in lines(out, 'WARN'))
-    # 1.53.0: one brightness per photo is balanced by the program, so a photo that is darker all over no longer fails
-    # as a pair; one that is too far off to balance (more than BALANCE_FAIL) is sent back by its own item
-    assert any('el30 90° 整張亮度' in l and '暗' in l for l in lines(out, 'FAIL')), lines(out, 'FAIL')
-    assert not any('el30 90° / 主環 90° 表面亮度' in l for l in lines(out, 'FAIL'))
+    # 1.53.0: one brightness per photo is balanced by the program, so a photo that is darker all over does not fail
+    # as a pair; what is left is told
+    assert any('主環 90°' in l and '表面亮度' in l for l in lines(out, 'WARN')), lines(out, 'WARN')
+    assert not any('表面亮度' in l for l in lines(out, 'FAIL'))
 
 
 def test_silhouette_sheet_and_perspective_pass_on_orthographic(synth_set, tmp_path):
@@ -117,45 +117,22 @@ def test_silhouette_sheet_and_perspective_pass_on_orthographic(synth_set, tmp_pa
     bad = [l for l in lines(out, 'FAIL') + lines(out, 'WARN') if '剪影:' in l or '透視:' in l]
     assert not bad, '\n'.join(bad)
     assert (tmp_path / 'r_silhouette_check.png').exists()
-    assert len([l for l in lines(out, 'PASS') if '剪影' in l]) == 24
-    assert len([l for l in lines(out, 'PASS') if '透視:' in l]) == 3
+    assert len([l for l in lines(out, 'PASS') if '剪影' in l]) == 8
+    assert len([l for l in lines(out, 'PASS') if '透視:' in l]) == 1
 
 
 def test_perspective_set_fails(persp_set, tmp_path):
-    """相機在 4 m 的透視照片：三個環的透視都要 FAIL，估計距離要接近 4 m；剪影藍色在手上"""
+    """相機在 4 m 的透視照片：水平環的透視要 FAIL，估計距離要接近 4 m；剪影藍色在手上"""
     import re
     rc, out = run_py('check_turnaround.py', persp_set, '--out', tmp_path / 'r.png')
     assert rc == 1
     fails = [l for l in lines(out, 'FAIL') if '透視:' in l]
-    assert len(fails) == 3
+    assert len(fails) == 1
     for l in fails:
         d = float(re.search(r'約 ([\d.]+) m', l).group(1))
         assert 3.0 < d < 6.5, l
     sil = [l for l in lines(out, 'FAIL') + lines(out, 'WARN') if '剪影' in l]
-    assert len(sil) >= 8 and sum('手' in l for l in sil) >= len(sil) // 2
-
-
-def test_widened_view_fails_silhouette(broken):
-    """把一張俯角圖左右拉寬 15%（手臂比主環長）：第 10 項這張要 FAIL，藍色在手上"""
-    f = broken / 'el30_000deg.jpg'
-    im = cv2.imread(str(f)); h, w = im.shape[:2]
-    m = im.min(2) < 235; cx = np.nonzero(m)[1].mean()
-    M = np.float32([[1.15, 0, cx * (1 - 1.15)], [0, 1, 0]])
-    im = cv2.warpAffine(im, M, (w, h), borderValue=(255, 255, 255))
-    cv2.imwrite(str(f), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
-    rc, out = check(broken)
-    hit = [l for l in lines(out, 'FAIL') + lines(out, 'WARN') if 'el30 0° 剪影' in l]
-    assert hit and '手' in hit[0]
-
-
-def test_ring_width_ratios(synth_set, persp_set, tmp_path):
-    """第 10c 項只提醒複核（髮髻讓頭寬隨俯仰角改變，完美照片頭寬比差到 10%）：完美照片全部 PASS，透視照片由
-    第 10b 項 FAIL，10c 不判 FAIL"""
-    rc, out = run_py('check_turnaround.py', synth_set, '--out', tmp_path / 'a.png')
-    assert len([l for l in lines(out, 'PASS') if '寬度比:' in l]) == 12
-    rc, out = run_py('check_turnaround.py', persp_set, '--out', tmp_path / 'b.png')
-    assert any('透視:' in l for l in lines(out, 'FAIL'))
-    assert not any('寬度比:' in l for l in lines(out, 'FAIL'))
+    assert len(sil) >= 4 and sum('手' in l for l in sil) >= len(sil) // 2
 
 
 def test_preflight_reports_incompatible_and_duplicate_photos(tmp_path):
@@ -237,20 +214,17 @@ def _zoom(path, k):
 
 
 def test_fixed_camera_distance(broken):
-    """10d: same framing in every full-body ring, a fixed zoom for the close-ups. The clean set passes; one el30
-    view drawn 4 % bigger, one close-up drawn 8 % smaller and a side close-up 8 % bigger fail at their own angle only"""
+    """10d: a fixed zoom for the close-ups. The clean set passes; one close-up drawn 8 % smaller and a side close-up 8 % bigger fail at their own angle only"""
     rc, out = check(broken)
     d = [l for l in out.splitlines() if '距離:' in l or '放大倍率' in l]
-    assert len(d) == 25 and all('[PASS]' in l for l in d), d      # 16 full-body widths, top, 8 close-ups
-    _zoom(broken / 'el30_135deg.jpg', 1.04)
+    assert len(d) == 9 and all('[PASS]' in l for l in d), d      # the top view, 8 close-ups
     _zoom(broken / 'head_045deg.jpg', 0.92)
     _zoom(broken / 'head_270deg.jpg', 1.08)          # side close-ups are checked too
     rc, out = check(broken)
     fails = [l for l in lines(out, 'FAIL') if '距離' in l or '放大倍率' in l]
-    assert any('el30 135° 距離' in l and '畫大了' in l for l in fails), fails
     assert any('head 45° 放大倍率' in l and '畫小了' in l for l in fails), fails
     assert any('head 270° 放大倍率' in l and '畫大了' in l for l in fails), fails
-    assert len(fails) == 3, fails
+    assert len(fails) == 2, fails
 
 
 def _shift(path, dx=0, dy=0, sy=1.0):
@@ -266,76 +240,6 @@ def _zoom(path, k):
     im = cv2.imread(str(path)); h, w = im.shape[:2]
     M = np.float32([[k, 0, (1 - k) * w / 2], [0, k, (1 - k) * h / 2]])
     cv2.imwrite(str(path), cv2.warpAffine(im, M, (w, h), borderValue=(255, 255, 255)), [cv2.IMWRITE_JPEG_QUALITY, 95])
-
-
-def test_a_photo_drawn_a_little_large_is_not_told_its_aim_is_wrong(broken):
-    """10e: a tilted photo drawn 2 % larger about the image centre is aimed where the others are. Its size is the
-    distance item's to tell (10d); the aim height may not count the same error again (it did: 20 mm for each 1 %,
-    because the row was measured from the top of the image in the photo's own scale)"""
-    _zoom(broken / 'el30_045deg.jpg', 1.02)
-    rc, out = check(broken)
-    e = [l for l in out.splitlines() if 'el30 45° 對準高度:' in l]
-    assert e and '[FAIL]' not in e[0], e
-    mm = abs(int(re.search(r'([+-]\d+) mm', e[0]).group(1)))
-    assert mm <= 12, e                                   # the aim point did not move
-
-
-def test_feet_drawn_differently_are_not_an_aim_error(broken):
-    """2.55.0: the aim height reads the lowest row of the person, 上下對準 the whole outline. A tilted photo whose feet reach
-    lower (toes drawn pointing down) with the body where it should be was failed by the first and passed by the second:
-    Gemini avatar_001 redrew three such photos for five rounds. The outline is believed: a note, not a redraw"""
-    f = broken / 'el30_045deg.jpg'
-    im = cv2.imread(str(f)); m = im.min(2) < 235; rows = np.flatnonzero(m.any(1)); top, feet = rows[0], rows[-1]
-    n = int(round(0.02 * (feet - top))); band = 14                       # the lowest rows of the feet drawn 2 % of the height longer
-    out = im.copy(); out[feet - band + 1:feet + n + 1] = cv2.resize(im[feet - band + 1:feet + 1], (im.shape[1], band + n), interpolation=cv2.INTER_LINEAR)
-    cv2.imwrite(str(f), out, [cv2.IMWRITE_JPEG_QUALITY, 95])
-    rc, text = check(broken)
-    e = [l for l in text.splitlines() if 'el30 45° 對準高度:' in l]
-    v = [l for l in text.splitlines() if '俯角環 45° 上下對準:' in l]
-    assert v and '[PASS]' in v[0], v
-    assert e and '[FAIL]' not in e[0], e
-    mm = abs(int(re.search(r'共同位置 ([+-]\d+) mm', e[0]).group(1)))
-    assert mm > 25, e                                                     # read as off by the feet ...
-    assert '[WARN]' in e[0] and '不用為這一項重畫' in e[0], e                # ... told so, not sent back
-
-
-def test_what_a_photo_cannot_hold_is_not_a_redraw(broken):
-    """2.55.0, the two items Gemini avatar_001 v110 was left with. A low20 view 1 % taller reads as some 5° of tilt (one
-    degree is 0.18 % of the height there): told, not failed. A side view whose arm, pointing at the camera, is drawn 1.5 cm
-    further out with the body the right size reads as 4-5 % of a width that is only the depth of the body: told, not failed"""
-    _shift(broken / 'low20_045deg.jpg', sy=1.02)
-    f = broken / 'el30_090deg.jpg'
-    im = cv2.imread(str(f)); m = im.min(2) < 235; rows = np.flatnonzero(m.any(1)); top, feet = rows[0], rows[-1]
-    y = int(top + 0.20 * (feet - top)); xs = np.flatnonzero(m[y]); far = np.flatnonzero(m.any(0))[-1]         # at the shoulders,
-    im[y - 6:y + 6, xs[-1]:far + int(round(0.009 * (feet - top)))] = im[y, xs[-1] - 3]                       # past the widest row
-    cv2.imwrite(str(f), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
-    rc, text = check(broken)
-    t = [l for l in text.splitlines() if 'low20 45° 俯仰角:' in l]
-    d = [l for l in text.splitlines() if 'el30 90° 距離:' in l]
-    assert t and abs(float(re.search(r'差 ([+-][\d.]+)°', t[0]).group(1))) > 4, t          # past the limit in degrees ...
-    assert '[WARN]' in t[0] and '不用為這一項重畫' in t[0], t                              # ... on a height 1.5 % or less off
-    assert d and abs(float(re.search(r'差 ([+-][\d.]+)%', d[0]).group(1))) > 2, d
-    assert '[WARN]' in d[0] and '不用為這一項重畫' in d[0], d
-
-
-def test_aim_point_and_tilt(broken):
-    """10e: the clean set passes; a low20 view shifted sideways, or an el30 pair framed off the image centre, fails centring, an el30 view moved up fails the aim
-    height, and a low20 view drawn without the −20° foreshortening (4 % taller) fails the tilt"""
-    rc, out = check(broken)
-    e = [l for l in out.splitlines() if '置中:' in l or '俯仰角:' in l or '對準高度:' in l]
-    assert len(e) >= 34 and all('[PASS]' in l for l in e), [l for l in e if '[PASS]' not in l]   # side views: no aim row
-    _shift(broken / 'low20_045deg.jpg', dx=40)
-    for g in ('el30_000deg.jpg', 'el30_180deg.jpg'):     # a whole pair framed off-centre: invisible to a ring median
-        _shift(broken / g, dx=20)
-    _shift(broken / 'el30_090deg.jpg', dy=-40)
-    _shift(broken / 'low20_000deg.jpg', sy=1.04)
-    rc, out = check(broken)
-    fails = lines(out, 'FAIL')
-    assert any('仰角環 45° / 225° 置中' in l for l in fails), fails
-    assert any('俯角環 0° / 180° 置中' in l for l in fails), fails
-    # side views have no ring aim row (1.34.0); the per-view vertical aim against the image centre catches it
-    assert any('俯角環 90° 上下對準' in l for l in fails), fails
-    assert any('low20 0° 俯仰角' in l and '沒有依投影縮短' in l for l in fails), fails
 
 
 @pytest.mark.parametrize('angle,elevation', [(0, 0), (45, 30), (225, -20), (0, 90)])
@@ -359,7 +263,7 @@ def test_lighting_fixed_to_the_person(broken):
     """A flat-lit set passes; camera-following light is flagged by the coarse direction check."""
     rc, out = check(broken)
     light = [l for l in out.splitlines() if '明暗方向:' in l or '表面亮度:' in l]
-    assert len(light) >= 30 and all('[PASS]' in l for l in light), [l for l in light if '[PASS]' not in l]
+    assert len(light) >= 16 and all('[PASS]' in l for l in light), [l for l in light if '[PASS]' not in l]
     f = broken / '03_090deg_left.jpg'
     im = cv2.imread(str(f)).astype(np.float32)
     m = im.min(2) < 235
@@ -484,7 +388,7 @@ def test_head_closeup_lighting_and_ears(broken):
 
 def test_framing_head_top_and_outline_sharpness(broken):
     """section 2 / 8b: the clean set passes; all level views drawn 8 % bigger warn on the framing fill, close-ups
-    moved up warn on the head-top position, and a blurred photo warns on outline sharpness"""
+    moved up warn on the head-top position"""
     rc, out = check(broken)
     e = [l for l in out.splitlines() if '構圖佔比:' in l or '放大圖頭頂位置:' in l or '輪廓清晰度:' in l]
     assert len(e) == 3 and all('[PASS]' in l for l in e), e
@@ -492,13 +396,10 @@ def test_framing_head_top_and_outline_sharpness(broken):
         _zoom(g, 1.08)
     for g in broken.glob('head_*.jpg'):
         _shift(g, dy=-200)
-    f = broken / 'el30_090deg.jpg'
-    cv2.imwrite(str(f), cv2.GaussianBlur(cv2.imread(str(f)), (0, 0), 4), [cv2.IMWRITE_JPEG_QUALITY, 95])
     rc, out = check(broken)
     warns = lines(out, 'WARN') + lines(out, 'FAIL')
     assert any('構圖佔比' in l and '太緊' in l for l in warns), [l for l in out.splitlines() if '構圖佔比' in l]
     assert any('放大圖頭頂位置' in l for l in warns), [l for l in out.splitlines() if '放大圖頭頂' in l]
-    assert any('輪廓清晰度' in l and 'el30_090deg' in l for l in warns), [l for l in out.splitlines() if '輪廓' in l]
 
 
 def test_head_yaw_check(monkeypatch):
@@ -573,32 +474,6 @@ def test_the_mouth_is_measured_against_the_models(monkeypatch):
     assert res['head 45° 嘴對模型'][0] == 'PASS' and res['head 315° 嘴對模型'][0] == 'PASS'
     assert 'FAIL' not in [lvl for lvl, _ in res.values()]
 
-def test_all_view_hull_coverage(broken):
-    """10i: the perfect set passes; the +30° side views drawn 60 px forward (each still within its own checks:
-    the 90° / 270° mirror pair keeps the axis centred) carve the body thin, and the culprits are named"""
-    rc, out = check(broken)
-    assert len([l for l in lines(out, 'PASS') if '全視角外殼覆蓋' in l]) == 8
-    assert len([l for l in lines(out, 'PASS') if '外殼切割' in l]) == 16
-    assert len([l for l in lines(out, 'PASS') if '頭部放大圖鏡像' in l]) == 4              # 11e on the clean set
-    for name, dx in (('el30_090deg.jpg', -60), ('el30_270deg.jpg', 60)):     # toward the face in both views
-        f = broken / name
-        im = cv2.imread(str(f)); h, w = im.shape[:2]
-        cv2.imwrite(str(f), cv2.warpAffine(im, np.float32([[1, 0, dx], [0, 1, 0]]), (w, h), borderValue=(255, 255, 255)),
-                    [cv2.IMWRITE_JPEG_QUALITY, 95])
-    rc, out = check(broken)
-    cut = [l for l in lines(out, 'FAIL') if '外殼切割' in l]
-    assert sorted(l.split()[1] for l in cut) == ['el30_090deg', 'el30_270deg'], cut
-    # 1.46: a short coverage at 90° names the tilted views at 90° and 270° (Gemini v009: its worst final views).
-    # The all-view hull tolerates two misses: a third side view off lowers it
-    f = broken / 'low20_090deg.jpg'
-    im = cv2.imread(str(f)); h, w = im.shape[:2]
-    cv2.imwrite(str(f), cv2.warpAffine(im, np.float32([[1, 0, -60], [0, 1, 0]]), (w, h), borderValue=(255, 255, 255)),
-                [cv2.IMWRITE_JPEG_QUALITY, 95])
-    rc, out = check(broken)
-    side = [l for l in lines(out, 'FAIL') + lines(out, 'WARN') if '全視角外殼覆蓋' in l and l.split()[1] == '90°']
-    assert side and 'el30_090deg' in side[0] and 'low20_270deg' in side[0], side
-
-
 def _hull_render(folder, ring, a, vs=0.01):
     """what R31 sent: the level-ring hull seen by the spec camera of a tilted view, filled with a skin colour"""
     import ai_request as ar
@@ -625,19 +500,6 @@ def _hull_render(folder, ring, a, vs=0.01):
     return im
 
 
-def test_tilted_view_drawn_from_hull(broken):
-    """10i floor: a tilted view that is the level-ring hull itself (R31: the green outline filled in) cuts nothing;
-    the perfect set cuts >= 2.2 % in every tilted view and passes"""
-    rc, out = check(broken)
-    assert not [l for l in lines(out, 'FAIL') + lines(out, 'WARN') if '斜角照是外殼形狀' in l]
-    for name in ('el30_000deg', 'low20_135deg'):
-        ring, a = name.split('_')[0], int(name.split('_')[1][:3])
-        cv2.imwrite(str(broken / (name + '.jpg')), _hull_render(broken, ring, a), [cv2.IMWRITE_JPEG_QUALITY, 95])
-    rc, out = check(broken)
-    fails = [l for l in lines(out, 'FAIL') if '斜角照是外殼形狀' in l]
-    assert sorted(l.split()[1] for l in fails) == ['el30_000deg', 'low20_135deg'], fails
-
-
 def test_head_samples_do_not_depend_on_mesh_density():
     """the cheek comparison samples the head surface, not the vertices: a coarse mesh (the MakeHuman template's
     cheek) and a fine one of the same surface give about the same number of samples"""
@@ -654,39 +516,6 @@ def test_head_samples_do_not_depend_on_mesh_density():
     coarse = ct.head_surface_samples(*plane(4))[0]
     fine = ct.head_surface_samples(*plane(60))[0]
     assert abs(len(coarse) - len(fine)) < 0.1 * len(fine) and len(fine) > 2000
-
-
-def test_tilted_arms_drawn_off(broken):
-    """10i arms: a diagonal tilted view whose arms are drawn 6 cm higher than the level ring's (R33-R41: a few
-    diagonal views, every other check WARN at most) FAILs as 斜角照手臂 for that view only; its body still passes"""
-    rc, out = check(broken)
-    assert not [l for l in lines(out, 'FAIL') + lines(out, 'WARN') if '斜角照手臂' in l]
-    f = broken / 'el30_315deg.jpg'
-    im = cv2.imread(str(f)); h, w = im.shape[:2]
-    band = int(0.25 * w / 1.95)                           # 25 cm either side of the axis: the body stays put
-    up = np.float32([[1, 0, 0], [0, 1, -int(0.06 * w / 1.95)]])
-    moved = cv2.warpAffine(im, up, (w, h), borderValue=(255, 255, 255))
-    out_im = moved.copy(); out_im[:, w // 2 - band:w // 2 + band] = im[:, w // 2 - band:w // 2 + band]
-    cv2.imwrite(str(f), out_im, [cv2.IMWRITE_JPEG_QUALITY, 95])
-    rc, out = check(broken)
-    arms = [l for l in lines(out, 'FAIL') if '斜角照手臂' in l]
-    assert [l.split()[1] for l in arms] == ['el30_315deg'], arms
-
-
-def test_tilted_arms_are_measured_against_the_arms_the_sheet_draws(broken):
-    """1.51.0: the arm item and the retouch sheet's orange picture use the same arms (front height, top depth, as
-    arms33 rebuilds them). Before, the item measured against the level ring's hull: ChatGPT R77 (#117) moved
-    el30_315deg's arms onto the orange picture and the item got worse (45 -> 48 %)"""
-    import ai_request as ar, check_turnaround as ct
-    front = ct.segment(cv2.imread(str(broken / '01_000deg_front.jpg')))[0]
-    top = ct.segment(cv2.imread(str(broken / 'top.jpg')))[0]
-    P, s = ct.rebuilt_arms(front, top)
-    for name, (a, th) in {'el30_315deg': (315, 30.0), 'low20_045deg': (45, -20.0)}.items():
-        m = ct.segment(cv2.imread(str(broken / (name + '.jpg'))))[0]
-        assert (ar.arm_mask(str(broken), name) == ct.arms_seen(P, s, a, th, m.shape)).all()
-        assert ct.arm_missing(m, P, s, a, th) < ct.ARM_MISS_PASS                 # perfect photos: 0-22 %
-    assert ct.arm_missing(np.zeros_like(m), P, s, 45, -20.0) == 1.0
-    assert ct.rebuilt_arms(front, np.zeros_like(top)) is None
 
 
 def test_arm_reference_shows_where_the_arms_belong(broken):
@@ -732,25 +561,6 @@ def test_head_profile_mirror(synth_set):
     assert ct.head_profile_mirror(m90, moved)[0] > 0.98
 
 
-def test_feet_position_and_where_the_hull_falls_short(broken):
-    """10j: the feet of every full-body photo lie inside the feet the level front, back and side photos agree on.
-    10i says where the all-view hull falls short. ChatGPT avatar_001 R63-R72: ten rounds at 94 % coverage redrawing
-    the tilted views' framing as the message said; the feet were off (low20_270: the sole 2 cm below the floor line)"""
-    import check_turnaround as ct
-    rc, out = check(broken)
-    assert len([l for l in lines(out, 'PASS') if '腳的位置' in l]) == 24, [l for l in lines(out, 'WARN') if '腳的位置' in l]
-    low = ('low20_000deg', 'low20_090deg', 'low20_270deg')
-    for name in low:                                                     # the feet drawn 4.5 cm lower in three low views
-        f = broken / (name + '.jpg')
-        im = cv2.imread(str(f)); m = ct.segment(im)[0]
-        bottom = int(np.flatnonzero(m.any(1))[-1]); top = bottom - 110; d = 48
-        im[top + d:bottom + d + 1] = im[top:bottom + 1].copy()
-        cv2.imwrite(str(f), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
-    rc, out = check(broken)
-    warned = sorted(l.split()[1] for l in lines(out, 'WARN') if '腳的位置' in l)
-    assert warned == sorted(low), warned
-
-
 def _erase_toes(folder, name, ct, cm=5):
     """paint out the front `cm` of both feet in a side view (the far foot stands higher in a tilted view)"""
     f = folder / (name + '.jpg')
@@ -762,61 +572,6 @@ def _erase_toes(folder, name, ct, cm=5):
     x0, x1 = (max(cols[0] - 4, 0), cols[0] + cut) if '_090deg' in name else (cols[-1] - cut, cols[-1] + 5)
     im[top:bottom + 8, x0:x1] = 255
     cv2.imwrite(str(f), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
-
-
-def test_feet_drawn_short_are_named_although_nothing_lies_outside(broken):
-    """10j, 1.51.0: a foot drawn shorter than the others' lies inside the reference (nothing "outside"), and still
-    carves the feet away. ChatGPT R77 (#117): el30_090deg 1.5 % outside, a PASS, while it removed 5.0 % of the feet.
-    Each photo is given its share of the level ring's feet the all-view hull loses"""
-    import check_turnaround as ct
-    short = ('el30_090deg', 'low20_090deg', 'el30_270deg')   # three photos: the hull forgives two that disagree
-    for name in short:
-        _erase_toes(broken, name, ct)
-    rc, out = check(broken)
-    warned = {l.split()[1]: l for l in lines(out, 'WARN') if '腳的位置' in l}
-    assert set(short) <= set(warned), sorted(warned)
-    for name in short:
-        cut_, over = (float(v) for v in re.search(r'缺 ([\d.]+)%.*?超出 ([\d.]+)%', warned[name]).groups())
-        assert cut_ > 100 * ct.FOOT_CUT_WARN and over < 100 * ct.FOOT_OUT_WARN, warned[name]     # only the new number sees it
-        assert '藍色的地方補上' in warned[name]
-
-
-def test_feet_reference_picture_marks_what_is_missing(broken):
-    """the retouch sheet's picture: blue where the other photos have a foot and this one has none"""
-    import ai_request as ar, check_turnaround as ct
-    ar._FEET_CUT.clear()
-    before = ar.feet_cut(str(broken)).get(('el30', 90), (0, None))[0]
-    assert before < ct.FOOT_CUT_WARN
-    for name in ('el30_090deg', 'low20_090deg', 'el30_270deg'):
-        _erase_toes(broken, name, ct)
-    ar._FEET_CUT.clear()
-    share, miss = ar.feet_cut(str(broken))[('el30', 90)]
-    assert share > ct.FOOT_CUT_WARN and miss.any()
-    pic = ar.feet_reference(str(broken), 'el30_090deg')
-    blue = (pic[..., 0] > 180) & (pic[..., 2] < 110) & (pic[..., 1] > 100) & (pic[..., 1] < 200)
-    assert blue.sum() > 500, 'no blue in the reference picture'
-    ar._FEET_CUT.clear()
-
-
-def test_where_the_hull_falls_short_decides_what_to_redraw():
-    """10i: the feet alone (ChatGPT R72, 90°) -> the feet of the photos named, framing left alone; the whole figure
-    (a tilted view drawn 6 cm off) -> the tilted views' framing; the arms' edges alone -> the arms"""
-    import check_turnaround as ct
-    bad = [('low20_270deg', 0.036, 0.09), ('el30_315deg', 0.033, 0.062)]      # (photo, feet it removes, feet outside)
-    r72 = dict(zip(('頭', '手臂的高度', '軀幹', '腿', '腳'), (1.2, 0.2, 0.5, 0.5, 3.8)))
-    t = ct.hull_short_advice(r72, bad, 'el30_090deg（切掉 2.0%）', '')
-    assert '腳 3.8' in t and '少掉的主要是腳' in t and '相機距離與構圖不要動' in t
-    assert 'low20_270deg（缺 3.6%、超出 9%）' in t and '藍色補上、紅色收掉' in t
-    assert re.findall(r'(?:el30|low20)_\d{3}deg', t) == ['low20_270deg', 'el30_315deg']       # not the tilted views at 90°
-    both = dict(r72, **{'手臂的高度': 2.1, '腳': 1.9})                                          # R72 at 45°: the arms too
-    assert '少掉的主要是腳' in ct.hull_short_advice(both, bad) and '手臂的上下緣也少了 2.1%' in ct.hull_short_advice(both, bad)
-    off = dict(zip(('頭', '手臂的高度', '軀幹', '腿', '腳'), (3.7, 0.8, 4.9, 8.0, 2.4)))       # everything short
-    t = ct.hull_short_advice(off, bad, 'el30_090deg（切掉 9.0%）', 'el30_090deg（切掉 9.0%）')
-    assert '少掉的主要是腳' not in t and '俯角／仰角的照片和水平環對不上' in t and 'el30_090deg' in t
-    arms = dict(zip(('頭', '手臂的高度', '軀幹', '腿', '腳'), (0.4, 3.0, 0.2, 0.5, 0.3)))
-    t = ct.hull_short_advice(arms, [])
-    assert '少掉的主要在手臂的上下緣' in t and 'el30' not in t
-    assert '俯角／仰角的照片和水平環對不上' in ct.hull_short_advice(r72, [])                    # feet short, no photo to name
 
 
 def test_a_closed_slit_between_the_thighs_is_not_a_wider_body(broken):
@@ -846,7 +601,7 @@ def test_photos_drawn_stage_by_stage_are_checked_only_for_what_needs_the_whole_s
     a.rename(t); b.rename(a); t.rename(b)
     rc, out = run_py('check_turnaround.py', broken, '--staged', '--out', broken.parent / 'report.png')
     assert not any('推算' in l for l in lines(out, 'FAIL')) and any('推算' in l for l in lines(out, 'INFO'))
-    assert '畫每張照片時已經量過' in out and '10i.' in out
+    assert '畫每張照片時已經量過' in out
 
 
 def test_a_flipped_copy_is_sent_back_as_it_is_handed_in(synth_set, tmp_path):

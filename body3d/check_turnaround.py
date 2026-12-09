@@ -276,9 +276,8 @@ check_turnaround.py — 檢查一組人物旋轉圖（turnaround）是否適合�
 八、檔名（全部放在同一個資料夾）
   A 主環     NN_AAAdeg_說明.jpg   例: 01_000deg_front.jpg … 08_315deg_front_right.jpg
   B 俯視     top.jpg
-  C 俯角環   el30_AAAdeg.jpg      例: el30_000deg.jpg、el30_045deg.jpg … el30_315deg.jpg
-  D 頭部放大圖 head_AAAdeg.jpg      例: head_000deg.jpg … head_315deg.jpg
-  E 仰角環   low20_AAAdeg.jpg     例: low20_000deg.jpg、low20_045deg.jpg … low20_315deg.jpg
+  C 頭部放大圖 head_AAAdeg.jpg      例: head_000deg.jpg … head_315deg.jpg
+  （俯角 el30_、仰角 low20_ 的照片 2026-12-09 起不畫；資料夾裡有也不讀）
   - 每組每個角度只放一張，主環正面以 01_000deg 開頭。
   - AAA 是三位數角度；角度方向：數字增加 = 相機往她的左側繞（從上往下看是逆時針）。
 
@@ -322,7 +321,7 @@ import argparse, csv, hashlib, json, os, re, sys
 from itertools import combinations
 from pathlib import Path
 
-__version__ = '1.56.0'
+__version__ = '1.57.0'
 import numpy as np
 import cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -529,7 +528,6 @@ def best_iou_shift(a, b, max_shift=20):
 # the reconstruction uses the file-name angle exactly (camera.MAX_DPHI = 0), so an angle drawn 5° off puts the
 # fingertips about 7 cm off: pass band = perfect photos + 1°.
 ANGLE_PASS, ANGLE_FAIL = ease.rule('gate1.ANGLE_PASS', 3), ease.rule('gate1.ANGLE_FAIL', 5)
-ANGLE_RING_PASS, ANGLE_RING_FAIL = ease.rule('gate1.ANGLE_RING_PASS', 5), ease.rule('gate1.ANGLE_RING_FAIL', 7)
 
 
 def hand_span(m):
@@ -608,12 +606,10 @@ def quick_hull(good, vs=0.01, height=None):
 # 1.46: tightened from 0.96 / 0.93. Per view, the coverage at an angle is the best photo-check predictor of the final
 # silhouette (gate 4): Gemini v009 90° / 270° 93.7-93.9 % (WARN) -> the 6 worst final views, all at 90° / 270°
 # (12.1-15.4 %, mean 9.9 %); ChatGPT R54 every angle 93.2-95.2 % (WARN) -> final 15.4 % FAIL. Both passed gate 1.
-HULL_COVER_PASS, HULL_COVER_FAIL = ease.rule('gate1.HULL_COVER_PASS', 0.97, kind='ge'), ease.rule('gate1.HULL_COVER_FAIL', 0.95, kind='ge')
 # per tilted view: share of the level-ring hull it cuts away. The all-view hull tolerates two misses, so one or two
 # bad views hardly lower the coverage; their own cut shows them (perfect photos <= 6.6 %, R17 culprits 23-26 %,
 # a +30° side view drawn 60 px forward 25 %)
 # 1.46: FAIL tightened from 0.06: R54 el30_315 / el30_270 / el30_090 cut 5.2-5.9 % (WARN), final 16-21 % each
-HULL_CUT_PASS, HULL_CUT_FAIL = ease.rule('gate1.HULL_CUT_PASS', 0.03), ease.rule('gate1.HULL_CUT_FAIL', 0.045)
 # 1.43: the cut counts the body only (the arms past ARM_X are rebuilt from the front and top views and a tilted view
 # does not carve them). Perfect photos: body cut <= 2.1 % per view (luna-v1 0.7-2.1, synth 0.4-1.2); R41 1.4-6.3 %.
 # The arms on their own: the level-ring hull is fat around them (it cannot see their thickness), so even a perfect
@@ -627,14 +623,13 @@ ARM_CUT_PASS, ARM_CUT_FAIL = ease.rule('gate1.ARM_CUT_PASS', 0.40), ease.rule('g
 # arms (FAIL), moved its arms onto the orange picture and got 48 %. Against the rebuilt arms it misses 15 %, and
 # el30_135deg, a WARN at 43 %, misses 49 %. Share of the rebuilt arms the photo does not show: perfect photos
 # 0-22 % (the model's ellipse is rounder than an arm seen from above), Gemini v015 0-9 %, R77 0-49 %.
-ARM_MISS_PASS, ARM_MISS_FAIL = ease.rule('gate1.ARM_MISS_PASS', 0.30), ease.rule('gate1.ARM_MISS_FAIL', 0.40)
 # ... and a floor: a real body seen from +30° / -20° is always thinner than the level-ring hull somewhere (arms are
 # round, not the slabs the level ring carves; the torso corners), so every tilted view cuts a little (perfect photos
 # synth 2.2-6.4 %, luna-v1 2.6-6.6 %). A view that cuts almost nothing has the hull's own outline: it was drawn by
 # filling the level-ring hull (the green "should-be outline" of the AI retouch request) or rendered from it, not
 # drawn as the person. R31: 15 of 16 tilted views 0.0-0.2 %, arms as flat slabs, final acceptance 18.8 %.
 HULL_CUT_MIN_PASS, HULL_CUT_MIN_FAIL = 0.04, 0.02   # 1.43: on the arm cut (perfect >= 7.7 %, R31 fakes 0-1 %)
-HULL_CUT_CULPRIT = HULL_CUT_PASS
+HULL_CUT_CULPRIT = 0.03                          # a tilted photo named as the one to redraw past this cut (ai_request)
 RING_TILT = {'el30': 30.0, 'low20': -20.0}
 ARM_X = 0.20                     # m from the axis (1.65 m figure): the arms, measured on their own, are past here
 # 1.49: where the all-view hull falls short of a level photo, by height (m above the floor on a 1.65 m figure), and
@@ -646,14 +641,12 @@ LOST_PERFECT = {'頭': 0.4, '手臂的高度': 0.8, '軀幹': 0.4, '腿': 1.0, '
 LOST_NAMED = 1.0                 # a band this many points over its perfect value is named as the place to fix
 FOOT_ZONE = 0.12                 # m above the floor: toes, heel and the base of the ankle
 FOOT_MARGIN = 0.015              # m: a foot drawn this far outside the reference feet still counts as inside
-FOOT_OUT_WARN = ease.rule('gate1.FOOT_OUT_WARN', 0.04)             # share of the reference feet's area (perfect: luna <= 2.6 %, synth <= 1.6 %)
 # 1.51: the other half. A foot drawn outside the reference is one way to lose the feet; a foot drawn shorter or
 # narrower than the others' is the other, and the "outside" number does not see it (ChatGPT R77, #117: el30_090deg
 # 1.5 % outside, a PASS, yet it removes 5.0 % of the feet). So each photo is also given its share of the feet the
 # level ring agrees on and the all-view hull loses: a lost piece is shared between the photos that do not show it.
 # Perfect photos: at most 1.2 % per photo (8.8-11 % lost in all, the rounding of the toes); R77 51 % lost, ten
 # photos at 2.0-5.5 %; R72 64 %; Gemini v015 45 %.
-FOOT_CUT_WARN = ease.rule('gate1.FOOT_CUT_WARN', 0.02)             # share of the level ring's feet this photo removes
 FOOT_BAND = 0.10                 # m above the floor (1.65 m figure): the feet
 
 
@@ -955,7 +948,6 @@ RING_EL = {'main': 0.0, 'el30': 30.0, 'low20': -20.0}
 # hull built without them, which cannot reproduce a profile: perfect photos give 1.8–2.9 % there.
 BLUE_PASS, BLUE_WARN = ease.rule('gate1.BLUE_PASS', 0.01), ease.rule('gate1.BLUE_WARN', 0.02)
 BLUE_SIDE_PASS, BLUE_SIDE_WARN = ease.rule('gate1.BLUE_SIDE_PASS', 0.035), ease.rule('gate1.BLUE_SIDE_WARN', 0.045)   # perfect photos: 270° up to 3.0 %
-BLUE_TILTED_WARN = ease.rule('gate1.BLUE_TILTED_WARN', 0.025)
 PERSP_PASS, PERSP_WARN = ease.rule('gate1.PERSP_PASS', 0.02), ease.rule('gate1.PERSP_WARN', 0.04)      # near-hand shift of the fingertip midpoint (section 10b); perfect photos: 0–0.2 %
 
 
@@ -972,7 +964,6 @@ def near_hand_shift(m):
 # section 10c: |ring ratio / level ratio - 1|. A head with a bun changes width with the elevation: perfect photos of
 # the Yoga2 model (luna-v1) reach 4 % on the hand ratio and 10 % on the head ratio, AI photos stay within 4 %, so
 # the check cannot separate good from bad and only asks for review.
-RATIO_HAND_WARN, RATIO_HEAD_WARN = ease.rule('gate1.RATIO_HAND_WARN', 0.06), ease.rule('gate1.RATIO_HEAD_WARN', 0.12)
 PROMPT_ORTHO = ('orthographic projection, 200mm telephoto lens, camera very far away, no perspective distortion, '
                 'head and feet drawn at the same scale, technical character turnaround sheet')
 
@@ -1025,7 +1016,6 @@ def ring_ratio_check(good, extra):
 BODY_FRAME, HEAD_ZOOM = 1.95, 4.0              # metres across a full-body image; close-up zoom (same in steps/camera.py)
 HEAD_FRAME = BODY_FRAME / HEAD_ZOOM            # 0.4875 m across a close-up
 WIDTH_PASS, WIDTH_FAIL = ease.rule('gate1.WIDTH_PASS', 0.01), ease.rule('gate1.WIDTH_FAIL', 0.02)            # |ring width / level width - 1|
-WIDTH_TILTED_FAIL = ease.rule('gate1.WIDTH_TILTED_FAIL', 0.02)                       # perfect photos <= 0.1 % (was 2.5 %, tuned to AI photos)
 ZOOM_PASS, ZOOM_FAIL = ease.rule('gate1.ZOOM_PASS', 0.05), ease.rule('gate1.ZOOM_FAIL', 0.06)            # perfect photos -0.2 to -0.6 %
 SHADE_REVIEW = ease.rule('gate1.SHADE_WARN', 0.06)                            # section 6c: image-side lighting heuristic
 
@@ -1164,12 +1154,9 @@ def outline_width(im):
 #   aim height: the foot row of a tilted view, corrected by the hull, is the row of the aim point; it must be the same
 #     in every view of the ring. Perfect photos: within 5.4 mm.
 CENTRE_PASS, CENTRE_FAIL = ease.rule('gate1.CENTRE_PASS', 0.005), ease.rule('gate1.CENTRE_FAIL', 0.010)        # metres off the median axis column
-CENTRE_TILTED_FAIL = ease.rule('gate1.CENTRE_TILTED_FAIL', 0.012)
-TILT_PASS, TILT_FAIL = ease.rule('gate1.TILT_PASS', 2.0), ease.rule('gate1.TILT_FAIL', 4.0)                # degrees off the nominal +30° / −20°; perfect photos <= 0.75°
 # 2.55.0: the tilt is read from the person's height, and under -20° one degree is 0.18 % of it (3 mm, 1.5 px): Gemini
 # avatar_001 v110 low20 45° was failed for 4.5° on a height 0.8 % (13 mm, 7 px) off, less than hair and feet differ from
 # one drawing to the next. A tilt is only failed when the height itself is off by more than this
-TILT_HEIGHT_FAIL = ease.rule('gate1.TILT_HEIGHT_FAIL', 0.015)                 # of the level photo's height
 AIMROW_PASS, AIMROW_FAIL = ease.rule('gate1.AIMROW_PASS', 0.010), ease.rule('gate1.AIMROW_FAIL', 0.025)        # metres off the median aim row of the ring
 # vertical offset of the body centre from the image centre, per view; perfect photos: up to 11.3 mm (the hull and
 # the head-top / foot bounds), so the pass band is that plus a small margin
@@ -3459,6 +3446,8 @@ def load_photos(folder, out):
         if not path.is_file() or path.suffix.lower() not in PHOTO_SUFFIXES or path.resolve() in own_outputs:
             continue
         slot = photo_slot(path.stem.lower())
+        if slot and slot[0] in ('el30', 'low20'):
+            continue   # no longer drawn (photoset.py): a set that still has them is checked without them
         if slot is None and path.suffix.lower() != '.jpg':
             continue   # Other preview formats are not read by the reconstruction.
         if slot is None:
@@ -3665,17 +3654,9 @@ def main():
         report(PASS, 'B 俯視', '有')
     else:
         report(FAIL, 'B 俯視', '缺 top.jpg：水平相機看不到手臂的上下厚度與肩膀頂部，手臂會變成扁板')
-    miss = [a for a in ring if a not in extra['el30']]
-    report(FAIL if miss else PASS, 'C 俯角環 30°',
-           ('全部缺（el30_000deg … el30_315deg）' if len(miss) == 8 else f'缺 {", ".join(f"el30_{a:03d}deg" for a in miss)}')
-           if miss else '8 張都有')
     miss = [a for a in ring if a not in extra['head']]
     report(FAIL if miss else PASS, 'D 頭部放大圖環',
            ('全部缺（head_000deg … head_315deg）' if len(miss) == 8 else f'缺 {", ".join(f"head_{a:03d}deg" for a in miss)}')
-           if miss else '8 張都有')
-    miss = [a for a in ring if a not in extra['low20']]
-    report(FAIL if miss else PASS, 'E 仰角環 20°',
-           ('全部缺（low20_000deg … low20_315deg）' if len(miss) == 8 else f'缺 {", ".join(f"low20_{a:03d}deg" for a in miss)}')
            if miss else '8 張都有')
 
     if any(item[0] == FAIL for item in results):
@@ -4000,28 +3981,9 @@ def main():
             sp_fail = HEAD_SIZE_FAIL if cat == 'head' else RING_SIZE_FAIL
             report(PASS if sp < sp_pass else WARN if sp < sp_fail else FAIL, f'{cat} 大小一致',
                    f'{what} {100 * sp:.1f}%（應 < {100 * sp_pass:.1f}%）')
-        if cat not in ('el30', 'head', 'low20'):
+        if cat != 'head':
             continue
         okv = {a: v for a, v in items.items() if v.get('m') is not None}
-        # (a) real angles for the body rings, from the hand span relative to that ring's own 000 view
-        if cat in ('el30', 'low20') and 0 in okv:
-            sp0, h0_ = hand_span(okv[0]['m'])
-            for a, v in sorted(okv.items()):
-                if a in (0, 180):
-                    continue
-                sp_, hh_ = hand_span(v['m'])
-                r_ = min(1.0, (sp_ / hh_) / (sp0 / h0_))
-                exp_ = min(a % 180, 180 - a % 180)
-                if exp_ == 90:
-                    report(PASS if r_ < SIDE_SPAN_FAIL else FAIL, f'{cat} {a}° 角度',
-                           f'展開寬比例 {r_:.2f}（真側面應 < {SIDE_SPAN_FAIL:g}）' + ('' if r_ < SIDE_SPAN_FAIL else '，角度不到 90°'))
-                else:
-                    est_ = np.degrees(np.arccos(r_))
-                    e_ = abs(est_ - exp_)
-                    p_, f_ = ANGLE_RING_PASS, ANGLE_RING_FAIL
-                    report(PASS if e_ <= p_ else WARN if e_ <= f_ else FAIL, f'{cat} {a}° 角度',
-                           f'推算約 {est_:.1f}°（應為 {exp_}°，誤差 {e_:.1f}°，應 ≤ {p_}°，> {f_}° 判 FAIL；'
-                           f'俯 / 仰角會讓推算略有偏差，完美照片最多 4°）')
         # (b) flipped copies inside the ring
         angs_ = sorted(okv)
         flips = []
@@ -4108,8 +4070,6 @@ def main():
             blue = 1 - r_['cover']
             side = r_['cat'] == 'main' and r_['ang'] in (90, 270)
             bp, bw = (BLUE_SIDE_PASS, BLUE_SIDE_WARN) if side else (BLUE_PASS, BLUE_WARN)
-            if r_['cat'] in ('el30', 'low20'):
-                bw = BLUE_TILTED_WARN
             lvl = PASS if blue <= bp else WARN if blue <= bw else FAIL
             msg = (f"藍色（照片有、主環形狀沒有）{100 * blue:.1f}%（應 ≤ {100 * bp:g}%，> {100 * bw:g}% 判 FAIL"
                    + ('；側面不參與建形狀，方法本身就有 2–3%' if side else '') + '）；'
@@ -4138,14 +4098,6 @@ def main():
                 msg += (' → 照片是透視投影（相機太近），重建程式假設正交投影：手臂長度、方向在不同角度會不一致'
                         '（第 10 項藍色多在手上）。提示詞加 orthographic projection / 200mm telephoto / camera far away')
             report(lvl, lab + ' 透視', msg)
-        begin('10c', '俯角 / 仰角環和水平主環的寬度比（手寬 / 臀寬、頭寬 / 臀寬）')
-        for (cat, a), (dh, dd) in ring_ratio_check(good, extra).items():
-            lvl = WARN if abs(dh) > RATIO_HAND_WARN or abs(dd) > RATIO_HEAD_WARN else PASS
-            msg = (f'手寬比差 {100 * dh:+.0f}%、頭寬比差 {100 * dd:+.0f}%（和主環 {a}° 比，手 > {100 * RATIO_HAND_WARN:.0f}% '
-                   f'或頭 > {100 * RATIO_HEAD_WARN:.0f}% 提醒複核；髮髻等立體造型在俯仰角下寬度本來就會變）')
-            if lvl != PASS:
-                msg += ' → 複核這張與同角度主環的手臂姿勢與頭部輪廓（俯仰角、透視或畫法不同）'
-            report(lvl, f'{cat} {a}° 寬度比', msg)
 
     # ---- 10d. fixed camera distance
     dist = distance_check(good, extra) if args.pose == 'tpose' else {}
@@ -4154,8 +4106,6 @@ def main():
         for (cat, a), (dv, dl) in dist.items():
             head = cat == 'head'
             p_, f_ = (ZOOM_PASS, ZOOM_FAIL) if head else (WIDTH_PASS, WIDTH_FAIL)
-            if cat in ('el30', 'low20'):
-                f_ = WIDTH_TILTED_FAIL
             lvl = PASS if abs(dv) <= p_ else WARN if abs(dv) <= f_ else FAIL
             if head:
                 msg = (f'頭寬是主環 {a}° 的 {HEAD_ZOOM * (1 + dv):.2f} 倍，規格 {HEAD_ZOOM:.2f} 倍（差 {100 * dv:+.1f}%，'
@@ -4197,7 +4147,7 @@ def main():
         name = {'main': '主環', 'el30': '俯角環', 'low20': '仰角環', 'top': '俯視', 'head': '頭部放大圖'}
         for key in ('centre', 'head_centre'):
             for (cat, a), dv in aim[key].items():
-                lvl, p_, f_ = lvl3(dv, CENTRE_PASS, CENTRE_TILTED_FAIL if cat in ('el30', 'low20') else CENTRE_FAIL)
+                lvl, p_, f_ = lvl3(dv, CENTRE_PASS, CENTRE_FAIL)
                 where = f'{name[cat]} 俯視 vs 正面' if cat == 'top' else f'{name[cat]} {a}° / {a + 180}°'
                 ref_ = '本組共同位置' if key == 'head_centre' else '畫面中央'
                 msg = (f'旋轉軸偏離{ref_} {1000 * dv:+.0f} mm（應 ≤ {1000 * p_:g} mm，'
@@ -4206,21 +4156,6 @@ def main():
                     msg += (' → 相機沒有對準身體中心：這一對照片的旋轉軸不在' + ('同組其他張的位置' if key == 'head_centre' else '畫面正中央')
                             + '（常見：手臂斜、構圖跟著人物外框置中），重新生成，旋轉軸（身體中心）固定在畫面正中央')
                 report(lvl, f'{where} 置中', msg)
-        for (cat, a), (dv, ratio, expect) in aim['tilt'].items():
-            lvl, p_, f_ = lvl3(dv, TILT_PASS, TILT_FAIL)
-            msg = (f'人物高度是主環的 {100 * ratio:.1f}%，{RING_EL[cat]:+.0f}° 正交投影應為 {100 * expect:.1f}%'
-                   f'（相當於俯仰角 {RING_EL[cat] + dv:+.1f}°，差 {dv:+.1f}°，'
-                   f'應 ≤ {p_:g}°，偏差絕對值 > {f_:g}° 判 FAIL）')
-            if lvl == FAIL and abs(ratio - expect) <= TILT_HEIGHT_FAIL:
-                lvl = WARN
-                msg += (f' → 高度只差 {100 * abs(ratio - expect):.1f}%（應 ≤ {100 * TILT_HEIGHT_FAIL:g}% 才判 FAIL）：這個角度下 1° 只是身高的 0.2%，'
-                        '頭髮和腳畫得不一樣就有這麼多，量不出俯仰角。不用為這一項重畫')
-            elif lvl != PASS:
-                msg += (' → 人物高度和規格的俯仰角不符：' + ('沒有依投影縮短（AI 常只改視角、身高照畫），'
-                        if abs(RING_EL[cat] + dv) < abs(RING_EL[cat]) else '縮短過頭，') +
-                        '重新生成，提示詞寫明 camera tilted ' + ('down 30 degrees' if cat == 'el30' else 'up 20 degrees') +
-                        ', orthographic, same distance as the eye-level views')
-            report(lvl, f'{cat} {a}° 俯仰角', msg)
         for (cat, a), dv in aim['aim_row'].items():
             lvl, p_, f_ = lvl3(dv, AIMROW_PASS, AIMROW_FAIL)
             msg = (f'對準點上下偏離本環共同位置 {1000 * dv:+.0f} mm（應 ≤ {1000 * p_:g} mm，'
@@ -4341,93 +4276,6 @@ def main():
                 msg += (' → 放大圖裡的耳朵位置和全身圖不同：烘焙時兩張疊在一起會有耳朵重影（#17）。'
                         '重新生成這張放大圖，耳朵的高度與前後位置和同角度全身圖一致')
             report(lvl, f'head {a}° 耳朵位置', msg)
-
-    # ---- 10i. all-view hull coverage: what the full-body photos carve together
-    if extra.get('el30') or extra.get('low20'):
-        feet_cut = {}
-        cov, cut, arm_cut, lost = all_view_hull(good, extra, feet=feet_cut)
-        feet = {}                                    # full-body photo -> (share of the ring's feet it removes, share
-        fr = feet_reference(good)                    # of its own feet outside the reference feet)
-        if fr:
-            for ring_, th_, items_ in [('main', 0.0, good)] + [(r_, RING_TILT[r_], extra.get(r_, {})) for r_ in RING_TILT]:
-                for a_, v_ in items_.items():
-                    nm_ = v_.get('name') or (f'{ring_}_{a_:03d}deg' if ring_ != 'main' else f'主環 {a_}°')
-                    feet[nm_.removesuffix('.jpg')] = (feet_cut.get((ring_, a_), (0.0, None))[0],
-                                                      feet_outside(v_['m'], fr[0], fr[1], a_, th_)[0])
-        feet_bad = [(n, c, f) for n, (c, f) in sorted(feet.items(), key=lambda kv: -max(kv[1][0] / FOOT_CUT_WARN,
-                                                                                         kv[1][1] / FOOT_OUT_WARN))
-                    if c > FOOT_CUT_WARN or f > FOOT_OUT_WARN][:10]
-        top_ = next(iter(extra.get('top', {}).values()), None)
-        arms_ = rebuilt_arms(good[0]['m'], top_['m']) if 0 in good and top_ is not None and top_.get('m') is not None else None
-        arm_miss = {}                                # tilted photo -> share of the rebuilt arms it does not show
-        if arms_:
-            for r_ in RING_TILT:
-                for a_, v_ in extra.get(r_, {}).items():
-                    arm_miss[v_.get('name', f'{r_}_{a_:03d}deg')] = arm_missing(v_['m'], arms_[0], arms_[1], a_, RING_TILT[r_])
-        worst = sorted(cut.items(), key=lambda kv: -kv[1])[:4]
-        culprits = '、'.join(f'{n.removesuffix(".jpg")}（切掉 {100 * c:.1f}%）' for n, c in worst if c > HULL_CUT_CULPRIT)
-        begin('10i', '全視角外殼覆蓋（24 張全身圖用規格相機一起雕出的外殼，還蓋得住每張水平全身圖多少）')
-        for a, c in sorted(cov.items()):
-            lvl = PASS if c >= HULL_COVER_PASS else WARN if c >= HULL_COVER_FAIL else FAIL
-            # the tilted views at this angle and the opposite one see the same outline: they are the ones to redraw
-            # (Gemini v009: low 90° / 270° coverage, worst final views el30_090, el30_270, low20_090, low20_270)
-            here = sorted(((n, cc) for n, cc in cut.items()
-                           if re.search(r'_(\d{3})deg', n) and int(re.search(r'_(\d{3})deg', n).group(1)) in (a, (a + 180) % 360)),
-                          key=lambda kv: -kv[1])
-            here = '、'.join(f'{n.removesuffix(".jpg")}（切掉 {100 * cc:.1f}%）' for n, cc in here)
-            msg = (f'外殼蓋住照片人物的 {100 * c:.1f}%（應 ≥ {100 * HULL_COVER_PASS:g}%，< {100 * HULL_COVER_FAIL:g}% 判 FAIL；'
-                   f'完美照片 ≥ 97.2%）')
-            if lvl != PASS:
-                msg += hull_short_advice(lost[a]['bands'], feet_bad, here, culprits)
-            report(lvl, f'{a}° 全視角外殼覆蓋', msg)
-        for n, c in sorted(cut.items()):
-            ac = arm_cut.get(n)
-            n = n.removesuffix('.jpg')
-            if ac is not None and ac < HULL_CUT_MIN_PASS:
-                lvl = FAIL if ac < HULL_CUT_MIN_FAIL else WARN
-                report(lvl, f'{n} 斜角照是外殼形狀',
-                       f'這張的手臂幾乎不切水平環外殼：{100 * ac:.1f}%（應 ≥ {100 * HULL_CUT_MIN_PASS:g}%，'
-                       f'< {100 * HULL_CUT_MIN_FAIL:g}% 判 FAIL；完美照片每張 ≥ 7.7%：真實的手臂從斜角看一定比外殼細）'
-                       f' → {n} 的人物輪廓就是水平環外殼的投影：照片是把「輪廓上限」綠線填滿、或從外殼／重建模型渲染'
-                       '出來的，不是畫出來的人（手臂會變成扁平的厚板、側面出現方塊）。用 AI 重新生成這張：同一個人、同一姿勢、'
-                       '真實的俯角 30°／仰角 20° 視角，人物在綠線以內、比綠線瘦；不要用渲染或投影產生照片')
-                continue
-            lvl = PASS if c <= HULL_CUT_PASS else WARN if c <= HULL_CUT_FAIL else FAIL
-            msg = (f'這張用規格相機看，切掉水平環外殼身體部分（手臂以外）的 {100 * c:.1f}%（應 ≤ {100 * HULL_CUT_PASS:g}%，'
-                   f'> {100 * HULL_CUT_FAIL:g}% 判 FAIL；完美照片每張 ≤ 2.1%）')
-            if lvl != PASS:
-                msg += (f' → {n} 和水平環對不上（人物位置、大小或俯仰角不同），重建時會把身體切掉。'
-                        '重新生成這張：和水平環同一個相機距離與構圖、身體中心在畫面正中央、正交投影')
-            report(lvl, f'{n} 外殼切割', msg)
-            am = arm_miss.get(n + '.jpg', arm_miss.get(n))
-            if am is not None:                       # the arms the rebuild makes: the same ones the sheet draws
-                lvl = PASS if am <= ARM_MISS_PASS else WARN if am <= ARM_MISS_FAIL else FAIL
-                msg = (f'重建的手臂（正面照定高度、俯視照定前後，就是修圖單的橘色區域）有 {100 * am:.0f}% 這張沒有畫到'
-                       f'（應 ≤ {100 * ARM_MISS_PASS:g}%，> {100 * ARM_MISS_FAIL:g}% 判 FAIL；完美照片 ≤ 22%）')
-            elif ac is None:
-                continue
-            else:                                    # no top photo: against the level ring's hull, as before 1.51
-                lvl = PASS if ac <= ARM_CUT_PASS else WARN if ac <= ARM_CUT_FAIL else FAIL
-                msg = (f'這張的手臂切掉水平環外殼手臂部分的 {100 * ac:.0f}%（應 ≤ {100 * ARM_CUT_PASS:g}%，'
-                       f'> {100 * ARM_CUT_FAIL:g}% 判 FAIL；外殼在手臂很胖，完美照片也有 8–36%）')
-            if lvl != PASS:
-                msg += (f' → {n} 的手臂和水平環的手臂不一樣（抬的高度、前後角度或長短不同）：手臂只用正面與俯視照重建，'
-                        '這張的手臂貼圖會貼錯位置，成品也比對不上這張照片。重新生成這張，只改手臂：T-pose 手臂完全水平、'
-                        '和水平環同一高度、同樣筆直向兩側伸，手腕與手指方向相同')
-            report(lvl, f'{n} 斜角照手臂', msg)
-
-        if feet:
-            begin('10j', '雙腳的位置（每張全身照的腳和別張比：缺 = 別張有腳、這張沒畫到，會把腳削掉；超出 = 這張畫到別張沒有的地方）')
-            for n, (c, f) in sorted(feet.items()):
-                msg = (f'缺 {100 * c:.1f}%（這張削掉的腳，佔水平環的腳；應 ≤ {100 * FOOT_CUT_WARN:g}%，完美照片 ≤ 1.2%）、'
-                       f'超出 {100 * f:.1f}%（佔參考位置；應 ≤ {100 * FOOT_OUT_WARN:g}%，完美照片 ≤ 2.6%）')
-                if c > FOOT_CUT_WARN:
-                    msg += (f' → {n} 的腳比別張短、窄，或位置不同：別張看得到的腳，這張沒有畫到，一起雕會把那一塊削掉。'
-                            '只修這張的腳：照「腳的位置」參考圖把藍色的地方補上，腳底踩在同一條地面線上')
-                elif f > FOOT_OUT_WARN:
-                    msg += (f' → {n} 的腳和水平環的腳不在同一個位置（腳尖的朝向、兩腳的前後、或腳底的高度不同）：一起雕會把腳削掉。'
-                            '只修這張的腳：同一個站姿、腳底踩在同一條地面線上')
-                report(WARN if c > FOOT_CUT_WARN or f > FOOT_OUT_WARN else PASS, f'{n} 腳的位置', msg)
 
     # ---- 11. face consistency of the head close-ups
     if extra.get('head'):

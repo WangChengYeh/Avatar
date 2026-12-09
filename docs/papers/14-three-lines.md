@@ -1,6 +1,6 @@
 ---
 layout: paper
-number: 15
+number: 14
 revised: true
 title: 人、Claude、執行者怎麼說話：三條線，各一種寫法
 subtitle: 人用手機看。三顆雷：訊息指揮不了執行者、手機上點不到、找不到那一頁
@@ -150,5 +150,5 @@ Claude 在回覆裡貼一次連結。人回答之後，等 Claude 下一次定�
 - 怎麼用三條線：repo 的 `docs/Communication.md`。
 - 程式：`body3d/next_step.py`（下一步怎麼決定、指令檔的欄位）、`body3d/state_page.py`（走過的路）、`body3d/release.py`（發行版和評價）、`dashboard/decisions/index.html`（控制台）。
 - 改動的紀錄：`CHANGELOG.md` 2026-12-03、2026-12-04 的各則。
-- 相關的報告：[第 14 篇](14-agent-loop.html)（三個 AI 的迴圈）、[第 13 篇](13-every-check.html)（檢查的嚴格程度分級）。
+- 相關的報告：[第 13 篇](13-agent-loop.html)（三個 AI 的迴圈）、[第 12 篇](12-every-check.html)（檢查的嚴格程度分級）。
 - 名詞：[名詞表](../glossary.html)。

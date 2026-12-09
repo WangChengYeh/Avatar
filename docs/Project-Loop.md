@@ -82,7 +82,7 @@ SOP 在這個 avatar 的分支上（avatar_001 是 `avatar_001`，新的是 `mai
 **實際做法很簡單：照 [執行者 runbook](Agent-Runbook.md) 反覆跑 `python Avatar/body3d/next_step.py --workspace avatar-run/<chatgpt|gemini>/<avatar_NNN>`（路徑相對於 agent 啟動的資料夾，見 runbook 的「啟動」），照它說的做，跑完的版本先放上雲端硬碟並登記（UPLOAD）才有下一步；只有 DONE 才停；REVIEW、WAITING、STOP 是等 Claude，每 10 分鐘再問一次，不找人。每個狀態怎麼做見 runbook。**（操作摘要見上面「三個角色怎麼操作」） 下面是 next_step 背後的規則。AGENTS.md（ChatGPT／Codex）、GEMINI.md（Gemini）會自動讀到這些指示。
 
 1. `git pull`（next_step 每次都會自動檢查，這個 avatar 的分支比本機新就給 UPDATE：pull、再跑一次 next_step），記下 SOP 版本：`python body3d/run_all.py --version` 與 `python body3d/check_turnaround.py --version`，以及 commit。
-2. 照 [SOP](SOP.md) 做：生圖（階段 1.1–1.7，照 `next_step` 的 DRAW 給的輪廓圖）→ `run_all.py`（新的輸出資料夾）→ 看客戶頁。
+2. 照 [SOP](SOP.md) 做：生圖（階段 1.1–1.6，照 `next_step` 的 DRAW 給的輪廓圖）→ `run_all.py`（新的輸出資料夾）→ 看客戶頁。
 3. 有 FAIL：照[診斷 SOP](Diagnosis-Tree.md#診斷-sop)：照順序（前面階段先修、信心高先修），照片就照 AI 修圖單重畫，程式就照 AI 改 code 單改程式、**開 PR 給 Claude review**（不直接推 main）。
 4. 符合下面「什麼時候求救」任何一條 → 放一則求救訊息，這個 avatar 停在原地等 Claude；可以同時做別的、但不要繞過問題。
 5. Claude 合併修正後：`git pull` main，**用新的輸出資料夾從頭重跑**，放一則訊息回報結果（沒解決就附新的診斷）。
@@ -116,7 +116,7 @@ SOP 在這個 avatar 的分支上（avatar_001 是 `avatar_001`，新的是 `mai
 
 ### Claude 處理求救
 
-1. **重現**：用 Google Drive 連結器拿訊息寫的雲端硬碟路徑裡的 `<name>_vNNN_photos.zip`（33 張原圖），用同一版 SOP 從頭跑。
+1. **重現**：用 Google Drive 連結器拿訊息寫的雲端硬碟路徑裡的 `<name>_vNNN_photos.zip`（17 張原圖），用同一版 SOP 從頭跑。
 2. **照診斷 SOP 找原因所在的階段**（[診斷 SOP](Diagnosis-Tree.md#診斷-sop)）：照片、檢查缺口、程式、還是 SOP 本身。必要時做對照實驗（同一組照片只差一個變數）。
 3. **改**：
    - 檢查缺口 → 在那個階段補檢查：這組照片會 FAIL、兩組完美照片仍 0 FAIL／0 WARN。
@@ -151,7 +151,7 @@ SOP 在這個 avatar 的分支上（avatar_001 是 `avatar_001`，新的是 `mai
 | --- | --- |
 | 合併了會改變程式行為的 PR（修了一顆雷） | 在對應那一篇加一節或改寫：這顆雷的四段，更新 front matter 的 `state`、`status`、`version` |
 | 發現一個新的難題，現有的幾篇都放不進去（篇數沒有上限；流程本身的理論也算一個難題，例如第 2 篇） | 加一篇（`docs/papers/NN-名稱.md`，`number` 接著編） |
-| 一個結論被推翻（例：第 8 篇撤回的量測） | 改那一篇，寫明原本的結論、為什麼錯 |
+| 一個結論被推翻（例：第 7 篇撤回的量測） | 改那一篇，寫明原本的結論、為什麼錯 |
 | 「還沒解決的」有一項解決了 | 從那一節移到對應的那顆雷，補上結果 |
 | 一種做法被新的取代了 | **把舊的做法從報告移除**：報告只寫現在用得到的技術（人，2026-12-07）。「原先的演算法」只留到看得懂新做法為什麼這樣的程度 |
 | 一篇超過三顆雷，或講了兩個題目 | 拆成兩篇，或留最貼近現在、最好懂的三顆；太舊、太難的刪掉（人，2026-12-09：「不要講太舊&太難的坑，而且不要一篇講太多議題」） |
@@ -160,7 +160,7 @@ SOP 在這個 avatar 的分支上（avatar_001 是 `avatar_001`，新的是 `mai
 ### 每一篇怎麼寫
 
 0. **寫給外行人。** 假設讀者沒學過影像處理、3D、遊戲或攝影。每個專有名詞第一次出現時用一句白話解釋，並收進[名詞小辭典](https://wangchengyeh.github.io/Avatar/glossary.html)（`docs/glossary.md`）；程式裡的名稱（檔名、參數、第幾項檢查）放在括號或表格裡，不當主詞。每篇開頭有「看完會知道」（front matter 的 `learn`，3–5 條讀者帶得走的知識，不是我們做了什麼）。
-1. **每一顆雷四段**：原先的演算法、遇到的問題、新的做法、結果。一篇可以有好幾顆雷，照時間排。範例：[第 8 篇](https://wangchengyeh.github.io/Avatar/papers/05-face-relief.html)。
+1. **每一顆雷四段**：原先的演算法、遇到的問題、新的做法、結果。一篇可以有好幾顆雷，照時間排。範例：[第 7 篇](https://wangchengyeh.github.io/Avatar/papers/07-face-relief.html)。
 2. **圖和白話要能單獨看懂。** 人看得懂圖，式子不一定（2026-11-28 的回饋：「圖都看得懂，公式就不一定，圖多一點」）。所以每一個道理先用圖和一兩句白話講完，跳過式子也要讀得下去；式子放在後面當補充，一篇裡留最必要的幾條。
 3. **圖要多。** 每一個道理、每一顆雷的「遇到的問題」和「新的做法」都配圖，一篇大約 6 張以上。線條圖放在 `docs/_includes/figs/NN-名稱.html`（SVG，樣式用 `paper.css` 的 `dg-*`）；數字的比較用 front matter 的 `charts`（`_includes/chart.html`）。示意圖要在說明裡寫明是示意、不是量測。
 4. **數字要查得到。** 每個數字出自 CHANGELOG、訊息或 PR，旁邊寫量測條件（哪一版程式、哪一組照片）。自己的推導與估計要標明。

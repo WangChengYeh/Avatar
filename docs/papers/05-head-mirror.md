@@ -1,6 +1,6 @@
 ---
 layout: paper
-number: 6
+number: 5
 revised: true
 title: 八張放大圖，是不是同一顆頭
 subtitle: 八張頭部放大圖是八次各自畫出來的。三顆雷：相鄰兩張不一樣亮、左右兩張不是同一顆頭、頭髮一放大人就變光頭
@@ -75,7 +75,7 @@ Gemini 的第 3、第 6 版和 ChatGPT 的第 52 版，四道關卡都沒有 FAI
 
 {% include figs/04-adjacent.html %}
 
-照片不一致的問題，貼圖那一步只能緩解（[第 9 篇]({{ '/papers/06-texture-bake.html' | relative_url }})），所以在照片這一端就要擋。
+照片不一致的問題，貼圖那一步只能緩解（[第 8 篇]({{ '/papers/08-texture-bake.html' | relative_url }})），所以在照片這一端就要擋。
 
 ### 結果
 
@@ -102,7 +102,7 @@ Gemini 的第 10 版：四道關卡 0 FAIL，側臉仍糊、下巴突出。
 
 把模型一步一步投回照片，看差異在哪一步出現：頭修到符合右側面的放大圖之後，左側面的放大圖還有 7.0% 落在輪廓外。兩張都是同一顆頭的側面，為什麼不能同時符合？
 
-答案要用到[第 4 篇]({{ '/papers/01-consistency.html' | relative_url }})圖 5 的道理：正對面的兩張照片互為鏡像。先說怎麼量「兩個形狀有多像」：
+答案要用到[第 4 篇]({{ '/papers/04-consistency.html' | relative_url }})圖 5 的道理：正對面的兩張照片互為鏡像。先說怎麼量「兩個形狀有多像」：
 
 {% include figs/04-ioudef.html %}
 

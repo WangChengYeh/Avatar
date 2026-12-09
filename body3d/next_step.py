@@ -4,7 +4,7 @@
     python body3d/next_step.py --workspace ~/avatar/chatgpt/avatar_001
 
 WS 是這個 avatar 的資料夾：…/avatar/<chatgpt|gemini>/<avatar_NNN>/（agent 與 avatar 名稱從路徑來）。
-每一輪是一個版本 vNNN/：vNNN/photos（33 張照片）、vNNN/output（run_all 的輸出）；狀態檔 avatar_state.json 在 WS。
+每一輪是一個版本 vNNN/：vNNN/photos（17 張照片）、vNNN/output（run_all 的輸出）；狀態檔 avatar_state.json 在 WS。
 重畫或重跑都開下一個版本（複製上一版的照片），不覆蓋舊的版本。
 next_step 看最新的版本，讀它的驗收結果、診斷、工作單與過去每一輪的記錄，給出**一個**狀態與要照做的指令：
 
@@ -258,7 +258,7 @@ def code_changed_since(commit):
 
 ALL33 = (['01_000deg_front', '02_045deg_front_left', '03_090deg_left', '04_135deg_back_left', '05_180deg_back',
           '06_225deg_back_right', '07_270deg_right', '08_315deg_front_right', 'top']
-         + [f'{r}_{a:03d}deg' for r in ('el30', 'low20', 'head') for a in range(0, 360, 45)])    # = guides.ALL, without cv2
+         + [f'head_{a:03d}deg' for a in range(0, 360, 45)])    # = guides.ALL, without cv2: 17 photos (photoset.py)
 
 
 AVATARS = os.path.join(os.path.dirname(HERE), 'avatars')      # one folder per avatar: its orders and its model
@@ -582,7 +582,7 @@ def front_review(ws, n, photos, state, agent, avatar, order, me, measured=()):
     note = os.path.join(ws, 'front_review.md')
     open(note, 'w', encoding='utf-8').write(
         f'球在：Claude（複核正面照，放行或退回）\n\n> 由 **{agent}** 回報（執行者，{avatar}）\n\n**正面照畫好了，請 Claude 複核。** `{os.path.basename(v)}` 的正面照已經量過'
-        f'（姿勢、身材、五官的位置都照模型），但漂不漂亮、像不像這個人，程式量不到。後面 32 張都照這一張畫，所以先停在這裡。\n\n'
+        f'（姿勢、身材、五官的位置都照模型），但漂不漂亮、像不像這個人，程式量不到。後面 16 張都照這一張畫，所以先停在這裡。\n\n'
         + (('量到的（都在門檻內才會送到這裡）：\n\n| 項目 | 量到 | 門檻 |\n| --- | --- | --- |\n'
             + ''.join(f'| {x["item"]} | {x["value"]:.1f} {x["unit"]} | {x["limit"]:g} |\n' for x in measured) + '\n') if measured else '')
         + 
@@ -777,7 +777,7 @@ def hair_from_order(state, order_):
 
 
 def draw_step(ws, n, photos, me, stance=False, model=None, state=None, agent=None, avatar=None):
-    """the DRAW state for version n, or None when its seven parts (階段 1.1-1.7) are drawn and measured"""
+    """the DRAW state for version n, or None when its six parts (階段 1.1-1.6) are drawn and measured"""
     sys.path.insert(0, HERE)
     import guides
     # the face Claude tuned on the close-ups (an order's "face") goes with the model to the guides. 2.66.0 handed it over
@@ -1539,7 +1539,7 @@ def decide(ws, avatar, agent, name, state):
             sheet_ = garment_pictures.request(ws, src, wrong=todo)
             what = '、'.join(garment_pictures.NAMES[k][2] + ('（還沒畫）' if v is None else '（要重畫：' + '；'.join(v) + '）') for k, v in todo.items())
             return dict(state='DRAW', why=f'Claude 請影像工具畫「衣服圖」：只留下衣服、人去掉，根據 {order_["garments"]} 的正面、背面、左側面、右側面、俯視照各一張（已經畫好、檢查過的不用再畫）。要畫的：{what}。'
-                                          '這幾張不是 33 張照片，33 張都不要動',
+                                          '這幾張不是 17 張照片，17 張都不要動',
                         steps=[f'讀 {q(sheet_)}，照它把圖交給影像工具，畫好存到它寫的檔名', me])
     if hold:
         return dict(state='WAITING', why=f'Claude 請這個 avatar 先停在這裡：{hold}。不要畫、不要跑；Claude 改好之後會從 GitHub 解除',
@@ -1720,16 +1720,16 @@ def decide(ws, avatar, agent, name, state):
             f'{me} --wait   # 程式自己等：每分鐘檢查一次 GitHub，Claude 的修正一合併就回來告訴你下一步；'
             '等不到也會在沙盒逾時之前回來，再跑一次同一個指令繼續等'])
     if not out or not (os.path.exists(os.path.join(out, 'gates.json')) or os.path.exists(os.path.join(out, 'progress.json'))):
-        # drawn in stages: this version is run only when the seven parts of stage 1 are drawn and follow their lines
-        n_spec = sum(os.path.isfile(os.path.join(photos, n_ + '.jpg')) for n_ in ALL33)   # the 33 of the spec, by name
-        if state.get('staged') or n_spec < 33:
+        # drawn in stages: this version is run only when the six parts of stage 1 are drawn and follow their lines
+        n_spec = sum(os.path.isfile(os.path.join(photos, n_ + '.jpg')) for n_ in ALL33)   # the 17 of the spec, by name (photoset)
+        if state.get('staged') or n_spec < len(ALL33):
             state.setdefault('staged', dict(order=None, version=cn))
             d = draw_step(ws, cn, photos, me, stance=bool((state.get('staged') or {}).get('stance')),
                       model=(orders().get(f'{agent.lower()}/{avatar}') or {}).get('model'), state=state, agent=agent, avatar=avatar)
             if d:
                 return d
-        told = progress_steps(ws, cn, agent, state, f'v{cn}:run', '33 張畫完 開始跑',
-                              ['33 張都畫好、量過了，`run_all` 開始跑了（重建、模型、驗收，約 45 分鐘）。'],
+        told = progress_steps(ws, cn, agent, state, f'v{cn}:run', '17 張畫完 開始跑',
+                              ['17 張都畫好、量過了，`run_all` 開始跑了（重建、模型、驗收，約 45 分鐘）。'],
                               [os.path.join(photos, '*.jpg'), os.path.join(ws, 'state_machine.html'), os.path.join(ws, 'next_step.md')],
                               '跑 run_all，跑完回報結果')
         return dict(state='RUN', why=f'{os.path.basename(cur)} 的照片還沒跑過', steps=[
@@ -2449,7 +2449,7 @@ def main(argv=None):
         up = (state.get('uploaded_at') or {}).get(os.path.basename(df[0]))
         text += ['', f'**雲端硬碟**：用 Google Drive 連結器把這一版的 {"、".join(df[1])} 放到 `{df[0]}/`'
                      + (f'（你在 {up[:16].replace("T", " ")} 登記放過了；state_machine.html、next_step.md 之後有變，放最新的）' if up else '（已經放過就略過）')]
-        text += ['（兩個壓縮檔：`…_photos.zip` 只有 33 張原圖；`…_results….zip` 是處理產生的全部東西。`review/` 是驗收的幾個小檔，'
+        text += ['（兩個壓縮檔：`…_photos.zip` 只有 17 張原圖；`…_results….zip` 是處理產生的全部東西。`review/` 是驗收的幾個小檔，'
                  'Claude 透過連結器只讀得到 10 MB 以下的檔案，靠它看結果。都在 `output/deliver/`。）']
     pub = state.get('published', {})
     if pub:
