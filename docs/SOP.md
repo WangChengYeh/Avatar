@@ -20,7 +20,7 @@ SOP、程式、問題、程式改動在 GitHub；照片與結果包在雲端硬�
 
 | 東西 | 放在哪裡 | 誰放、什麼時候 | 誰拿、怎麼拿 |
 | --- | --- | --- | --- |
-| SOP、程式、檢查 | [`WangChengYeh/Avatar`](https://github.com/WangChengYeh/Avatar) 的 main | Claude 合併 PR | 執行者：`next_step.py` 每次自動 `git fetch`，main 有新的就叫你 `git pull`、再跑一次 next_step（重建或檢查的程式有變才需要重跑）；需要時重跑（UPDATE） |
+| SOP、程式、檢查 | [`WangChengYeh/Avatar`](https://github.com/WangChengYeh/Avatar)：`avatar_001` 分支給 avatar_001，`main` 給新的 avatar（[一個 avatar 一個環境](Agent-Runbook.md#一個-avatar-一個環境)） | Claude 合併 PR | 執行者：`next_step.py` 每次自動 `git fetch`，它的分支有新的就叫你 `git pull`、再跑一次 next_step（重建或檢查的程式有變才需要重跑）；需要時重跑（UPDATE） |
 | 照片、結果包 | 雲端硬碟 `avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`（一個版本一個資料夾） | 執行者每個版本跑完放上去 | 所有人（Claude、ChatGPT、Gemini）都用 Google Drive 連結器讀寫，依資料夾或檔名找 |
 | 同上（備用，預設不用） | [`WangChengYeh/avatar_data`](https://github.com/WangChengYeh/avatar_data) 的 **Release**（公開 repo） | 只在設 `AVATAR_DATA_PUBLISH=1` 時由 next_step 上傳 | `python body3d/data_repo.py fetch <tag> DIR` |
 | 處理不掉的問題、回報、回覆 | 雲端硬碟 `avatar/<chatgpt\|gemini>/<avatar_NNN>/message/`：一則一個子資料夾 `NNNN_<發言者>_<短標題>`，文字是 `message.md`，第一行「球在：誰」 | 執行者（next_step 走到 ESCALATE 時內文已寫好，寫這一版在雲端硬碟的路徑） | Claude：用連結器從雲端硬碟拿結果包重現、修好開 PR、放一則回覆；每一則執行者的訊息都回 |
@@ -29,19 +29,21 @@ SOP、程式、問題、程式改動在 GitHub；照片與結果包在雲端硬�
 **雲端硬碟的規則**
 
 - 位置：`avatar/<chatgpt|gemini>/<avatar_NNN>/vNNN/`，對應執行者機器上的 `~/avatar/<agent>/<avatar>/v<NNN>/`；每個執行者的 avatar 各自從 `avatar_001` 編號。
-- 每一版放：四個階段的結果包（好或 `_FAIL`）、無光照 GLB（檔名帶版本：`<name>_vNNN_rigged.glb`，在 `output/deliver/`，有跑到第 3 關才有，讓人直接下載模型）、`gates.json`、`next_step.md`、`state_machine.html`（這個人物走過的路：狀態圖與每一站量到的數字，`next_step` 自動產生；裡面有照片小圖，不放 GitHub）（`next_step.md` 最後一段「雲端硬碟」會列出來）。新的一輪一律是新的版本資料夾，不覆蓋舊的。**上一版先放上雲端硬碟、登記了，才開下一輪**：跑完的版本還沒登記時，`next_step` 的答案是 UPLOAD，放好後跑 `next_step.py … --uploaded vNNN`。
+- 每一版放：兩個壓縮檔（`<name>_vNNN_photos.zip` 是 33 張原圖；`<name>_vNNN_results.zip` 是處理產生的全部東西，四個階段的成果都在裡面，有關卡沒過時檔名是 `_results_FAIL`）、無光照 GLB（檔名帶版本：`<name>_vNNN_rigged.glb`，在 `output/deliver/`，有跑到第 3 關才有，讓人直接下載模型）、`gates.json`、`next_step.md`、`state_machine.html`（這個人物走過的路：狀態圖與每一站量到的數字，`next_step` 自動產生；裡面有照片小圖，不放 GitHub）（`next_step.md` 最後一段「雲端硬碟」會列出來）。新的一輪一律是新的版本資料夾，不覆蓋舊的。**上一版先放上雲端硬碟、登記了，才開下一輪**：跑完的版本還沒登記時，`next_step` 的答案是 UPLOAD，放好後跑 `next_step.py … --uploaded vNNN`。
 - 照片與 GLB 不 commit 進 git、不放在 GitHub 的任何地方（PR、留言）：GitHub repo 是公開的，照片是人物照片。雲端硬碟的連結也不放，只寫路徑。
 
 執行者機器上的工作區長什麼樣，見 [runbook](Agent-Runbook.md#唯一的迴圈)。
 
 ## 流程（AI 跑，人看）
 
-1. **AI 生圖**：33 張照片放進一個新的資料夾；不是一次畫完，是照 `next_step` 的 DRAW 狀態一段一段畫（正面照 → 其他水平照 → 頭部放大圖 → 俯視 → 俯角仰角），每一段有輪廓圖。規格見[輸入照片](Workflow-and-Validation.md#輸入照片)與[生圖規格](Workflow-and-Validation.md#生圖規格)。
+1. **AI 生圖**：33 張照片放進一個新的資料夾；不是一次畫完，是照 `next_step` 的 DRAW 狀態一段一段畫（正面、背面、兩張側面 → **Claude 複核** → 四張斜角 → 頭部放大圖 → **Claude 複核** → 俯視 → 俯角仰角），每一段有輪廓圖。規格見[輸入照片](Workflow-and-Validation.md#輸入照片)與[生圖規格](Workflow-and-Validation.md#生圖規格)。
 2. **AI 執行一行指令**，輸出到一個新的資料夾：
 
    ```sh
-   python body3d/run_all.py ./photos ./output-0601 --name body
+   python body3d/run_all.py ./photos ./output-0601 --name body --model ./model_lock.json
    ```
+
+   `--model` 是這個人物鎖住的模型。在執行者的工作區裡會自己找到；單獨跑一定要給，沒給會用預設的身材，而且不會報錯
 
 3. **打開 `output-0601/client/index.html`** 看結果（人隨時可以看；跑的時候每 20 秒自動更新）。
 4. 看畫面最上面：
@@ -67,35 +69,35 @@ SOP、程式、問題、程式改動在 GitHub；照片與結果包在雲端硬�
 停下來時（最後幾行）：
 
 ```
-[ 1/18] check
+[ 1/12] check
 停在步驟 check: 照片檢查有 FAIL（見 run_all.log / turnaround_report.png）。修正照片，或加 --force 繼續做完供診斷
      階段 1 成果（有未通過，標 _FAIL）：output-0601/deliver/body_stage1_photos_FAIL.zip
 
 驗收總表               FAIL  WARN  PASS  共計
-  1 照片檢查              4   126   214   344  ← FAIL
+  1 照片檢查              4    11   104   119  ← FAIL
   可交付: 否（有 FAIL）
 ```
 
 全部通過時：
 
 ```
-[ 1/18] check
+[ 1/12] check
      階段 1 成果（好，可交付）：output-0601/deliver/body_stage1_photos.zip
-[ 2/18] cams
+[ 2/12] cams
    …
-[12/18] bake
+[ 8/12] bake
      階段 2 成果（好，可交付）：output-0601/deliver/body_stage2_reconstruction.zip
    …
-[17/18] verify
+[11/12] verify
      階段 3 成果（好，可交付）：output-0601/deliver/body_stage3_models.zip
-[18/18] fit
+[12/12] fit
 
 驗收總表               FAIL  WARN  PASS  共計
-  1 照片檢查              0     0   344   344
-  2 烘焙前檢查            0     0    39    39
-  3 GLB 驗證（unlit）     0     0    22    22
-  3 GLB 驗證（lit）       0     0    21    21
-  4 最終驗收              0     0    25    25
+  1 照片檢查              0    11   108   119
+  2 烘焙前檢查            0     8    39    47
+  3 GLB 驗證（unlit）     0     0    25    25
+  3 GLB 驗證（lit）       0     0    24    24
+  4 最終驗收              0     4    97   101
   可交付: 是
      階段 4 成果（好，可交付）：output-0601/deliver/body_stage4_acceptance.zip
 ```
@@ -125,9 +127,9 @@ deliver/body_stage4_acceptance.zip
 | 階段 | 做什麼 | 客戶頁的圖 | 結果包 | 通過 | 未通過（停下） |
 | --- | --- | --- | --- | --- | --- |
 | 1 照片 | 檢查 33 張照片 | 33 張總覽 | `stage1_photos`：33 張原檔＋照片檢查報告 | 進階段 2 | 重畫照片 |
-| 2 重建 | 第 2–11 步：相機、外形、網格、頭部對位、臉部、UV；最後烘焙前檢查 | 全身與頭部放大圖的頭部對照、疊圖 | `stage2_reconstruction`：相機、人體網格、對照圖 | 進階段 3 | 多半是照片（放大圖角度、五官位置），回階段 1 |
-| 3 模型 | 第 12–17 步：烘焙貼圖、匯出、骨架、材質；最後驗證 GLB | 正面、3/4、側面、背面 | `stage3_models`：兩個 GLB＋預覽圖 | 進階段 4 | 程式的問題 |
-| 4 成品驗收 | 最後一步：用照片的相機拍模型，和原圖比 | 左原圖、右模型（全身 8 角度、頭部 8 角度） | `stage4_acceptance`：對照圖、數字 | 四包都好 → 交付 | 先看照片檢查第 10 / 10d / 10e 項 |
+| 2 重建 | `cams` 到 `uv`：相機、把鎖住的模型調到照片、頭部對位、臉、UV；最後烘焙前檢查 | 全身與頭部放大圖的頭部對照、疊圖 | `stage2_reconstruction`：相機、人體網格、對照圖 | 進階段 3 | 多半是照片（放大圖角度、五官位置），回階段 1 |
+| 3 模型 | `bake` 到 `verify`：烘焙貼圖、匯出、骨架、材質、睫毛；最後驗證 GLB | 正面、3/4、側面、背面 | `stage3_models`：兩個 GLB＋預覽圖 | 進階段 4 | 程式的問題 |
+| 4 成品驗收 | `fit`：用照片的相機拍模型，和原圖比；再擺姿勢 | 左原圖、右模型（全身 8 角度、頭部 8 角度） | `stage4_acceptance`：對照圖、數字 | 四包都好 → 交付 | 不像照片的，先分是照片還是程式（[停下來時怎麼辦](#停下來時怎麼辦)） |
 
 ## 停下來時怎麼辦
 
@@ -156,17 +158,17 @@ python body3d/run_all.py ./photos ./v022/output --name body --reuse ./v021/outpu
 
 - **每一步有自己的指紋**：這組照片、選項、這一步用到的程式檔（連同它 import 或呼叫的），以及前面每一步的指紋。記在 `work/checkpoint.json`。
 - **新的版本沿用上一版裡指紋沒變的那幾步**：把上一版的輸出複製到新的資料夾，從第一個指紋有變的步驟開始跑；前面幾關的結果、診斷、紀錄檔照那一步結束時的樣子還原，後面步驟上次留下的成品、結果包、報告先刪掉。
-- **只在量過的步驟接續**：`cams`、`headreg`、`face`、`face3d`、`uv`、`bake`、`export`、`verify`、`fit`。量法：完美照片從頭跑兩次，所有檔案逐位元相同；從這九步各接續一次，最後每一個檔（中間檔、GLB、`gates.json`、`fit_report.json`）也都和從頭跑相同。改動落在其他步驟時，退回前一個量過的步驟。
+- **只在量過的步驟接續**：`check`、`cams`、`headreg`、`face`、`face3d`、`uv`、`bake`、`export`、`verify`、`fit`（`run_all.SAFE_FROM`）。量法：完美照片從頭跑兩次，所有檔案逐位元相同；從這幾步各接續一次，最後每一個檔（中間檔、GLB、`gates.json`、`fit_report.json`）也都和從頭跑相同。改動落在其他步驟時，退回前一個量過的步驟。
 - **沒有任何一步受影響就不重跑**：例如停在第 1 關的版本，改的是烘焙。`next_step` 不會回 RUN。
 - **沒有記錄的版本（2.38.0 以前跑的）從頭跑。** 沒有任何一個步驟認領的程式檔（`run_all.py`、報告、診斷）有改，也是從頭跑。
 
-| 改動在哪一步 | 從哪裡接續 | 本機重跑的時間（從頭 4.7 分鐘） |
-| --- | --- | --- |
-| 最終驗收（`fit_report.py`、`part_compare.py`） | `fit` | 16 秒 |
-| 烘焙（`bake33.py`、`whopaints.py`） | `bake` | 2.1 分鐘 |
-| 模板貼合（`mh_fit.py`、`silfit.py`） | `uv` | 2.3 分鐘 |
-| 頭部相機（`headreg33.py`、`facemask.py`） | `headreg` | 3.2 分鐘 |
-| 照片檢查（`check_turnaround.py`） | 從頭 | 4.7 分鐘 |
+| 改動在哪一步 | 從哪裡接續 |
+| --- | --- |
+| 最終驗收（`fit_report.py`、`part_compare.py`） | `fit` |
+| 烘焙（`bake33.py`、`whopaints.py`） | `bake` |
+| 模板貼合（`mh_fit.py`、`silfit.py`） | `uv` |
+| 頭部相機（`headreg33.py`、`facemask.py`） | `headreg` |
+| 照片檢查（`check_turnaround.py`） | 從頭 |
 
 ### 想先看到 GLB：`--force`
 
@@ -200,12 +202,12 @@ python body3d/deliver.py stage1 ./photos ./output-0601
 全部打勾才交付：
 
 - [ ] 客戶頁顯示綠色「可以交付」，`gates.json` 的 `deliverable` 為 `true`。
-- [ ] `deliver/` 有四包，沒有任何 `_FAIL`；雲端硬碟 `avatar/<agent>/<avatar>/vNNN/` 也放了這四包與 `gates.json`、`next_step.md`。
-- [ ] 這次是從頭在新的輸出資料夾跑的：沒有 `--force`，沒有 `--from`／`--only`；照片在新的資料夾、沒有改名或覆蓋；用最新版 main。
+- [ ] `deliver/` 有四包，沒有任何 `_FAIL`；雲端硬碟 `avatar/<agent>/<avatar>/vNNN/` 放了兩個壓縮檔、GLB、`gates.json`、`next_step.md`。
+- [ ] 這次是從頭在新的輸出資料夾跑的：沒有 `--force`，沒有 `--from`／`--only`（`next_step` 給的 `--reuse` 可以）；照片在新的資料夾、沒有改名或覆蓋；程式是這個 avatar 的分支最新的。
 - [ ] AI 逐項看過需複核（WARN），寫進交付的那一則訊息。
 - [ ] AI 在 Three.js／Yoga2 匯入 GLB，比對 0°／90°／180°（有疑點加 45°／315° 與放大圖），並測站姿與抬手。
 
-交付內容：雲端硬碟上那個版本的資料夾（四個好的結果包）、`client/` 整個資料夾、Yoga2 站姿／抬手截圖。放一則交付的訊息：雲端硬碟的路徑、驗收總表與前後對照圖。**交付要 Claude 複核過才算**：Claude 看結果包、對照圖、WARN，把成品和輸入的照片並排看，放一則回覆；複核不過就寫明要重做什麼（例：Gemini v006 四關 0 FAIL，但頭部側面糊掉，不能交付）。
+交付內容：雲端硬碟上那個版本的資料夾、`client/` 整個資料夾、Yoga2 站姿／抬手截圖。放一則交付的訊息：雲端硬碟的路徑、驗收總表與前後對照圖。**交付要 Claude 複核過才算**：Claude 看結果包、對照圖、WARN，把成品和輸入的照片並排看，放一則回覆；複核不過就寫明要重做什麼（例：Gemini v006 四關 0 FAIL，但頭部側面糊掉，不能交付）。
 
 ---
 
@@ -245,12 +247,14 @@ python body3d/deliver.py stage1 ./photos ./output-0601
 
 | 關卡 | 指令（`run_all.py` 自動執行） | 檢查什麼 |
 | --- | --- | --- |
-| 1 照片檢查 | `check_turnaround.py PHOTOS` | 33 張照片本身：檔名、解析度、構圖、角度、相機距離、對準點、透視、光線、耳朵、臉部比例、頭部朝向、放大圖與全身的臉部位置；24 張全身圖一起雕出的外殼（覆蓋、身體切割、斜角照手臂、斜角照是外殼形狀） |
+| 1 照片檢查 | `check_turnaround.py PHOTOS --staged` | 要 33 張一起看才知道的：齊不齊、人形輪廓互相合不合、24 張合起來看（覆蓋、切割、斜角照手臂、雙腳）、同一塊表面一樣亮。構圖、角度、相機、五官這些，分段畫的時候每一張已經量過，這裡只列出、不計（`--staged`，`run_all` 自動加）；不是分段畫的照片（沒有 `--staged`）才全部量 |
 | 2 烘焙前檢查 | `check_turnaround.py PHOTOS --head-overlap-work WORK` | 重建後的相機與網格：頭部放大圖相機角度與對準點、網格落地、全身與放大圖的五官位置、頭部重疊區與臉頰亮度、相鄰頭部放大圖是否一致 |
 | 3 GLB 驗證 | `verify_glb.py OUT/*.glb` | GLB 結構、骨架與蒙皮（含 2.52.0 的「頂點都跟著骨架」：每個頂點的權重都在 Hips 底下的骨頭上）、身高、無光照材質、頭部貼圖條紋（unlit／lit 兩個檔各驗一次） |
-| 4 最終驗收 | `fit_report.py WORK --accept --glb … --photos …` | ① 成品網格投影回 24 張全身原圖的剪影不一致：平均 ≤ 8% PASS、> 10% FAIL；單張 > 12% WARN。② 全身差異依關節分區（body3d 2.35.0 起）：成品 GLB 用照片的相機畫出來，和 8 張水平全身圖、8 張頭部放大圖比，先找出整個人物哪裡對不上，再依模型的關節分成頭、軀幹、上臂、前臂、手、大腿、小腿、腳。全身圖每一區對不上的面積佔人物 ≤ 1.5% PASS、> 2.5% FAIL；頭部放大圖的頭 ≤ 6% PASS、> 9% FAIL。差最多的 3 個角度標【這一輪先修】。對照圖 `parts_compare.jpg` ③ 五官逐項比（2.41.0）：正面／左前／右前放大圖的眼、眉、鼻、嘴，位置 ≤ 6 mm PASS、> 9 mm FAIL，形狀 ≤ 2.2 mm PASS、> 3.5 mm FAIL；左右側面放大圖的側臉線每段 ±4.5 mm 內 PASS、超過 ±7 mm FAIL。④ 衣物的邊界（2.41.0）：8 張水平全身圖，每件衣物的邊界離照片裡的邊界平均 ≤ 8 mm PASS、> 12 mm FAIL。⑤ 俯角、仰角 16 張的分區差異（2.41.0）：每一區 ≤ 3% PASS、> 4.5% FAIL。⑥ 手放下來的樣子（2.50.0，`pose_view.py`）：用成品的骨架把兩隻手臂放下，畫一張圖 `arms_down.jpg`；每隻手臂的肩膀、上臂、前臂，T 字站姿朝上的那一條（放下來是手臂外側）和同一段前面後面的平均比，差 ≤ 15／255 PASS、> 25／255 FAIL；手臂下面差 > 35／255 只提醒。⑦ 衣服（2.51.0，`clothes_check.py`，只看成品）：褲腳的邊繞腿一圈最高和最低差 ≤ 1 公分 PASS、> 2 公分 FAIL；大腿內側的亮度超出同一段腿其他地方的範圍 ≤ 12／255 PASS、> 20／255 FAIL。⑧ 姿勢（2.54.0，`pose_view.py`）：九個瑜伽姿勢，三角形的邊最多被拉長 ≤ 10 公分 PASS、> 15 公分 FAIL（破圖），附 `poses.jpg` |
+| 4 最終驗收 | `fit_report.py WORK --accept --glb … --photos …` | 成品和照片像不像：全身輪廓、依關節分區的形狀和顏色、五官、側臉、衣服的邊、亮度、手臂粗細；手放下來、九個瑜伽姿勢和握拳有沒有破圖。對照圖 `parts_compare.jpg`、`arms_down.jpg`、`poses.jpg` |
 
-每道關卡最後都印：`總結: N 個 FAIL, N 個 WARN, N 個 PASS，共 N 項`。各項門檻見[流程與驗收](Workflow-and-Validation.md)。
+每道關卡最後都印：`總結: N 個 FAIL, N 個 WARN, N 個 PASS，共 N 項`。每一關幾項、每一項多少算過，列在[驗收標準](Acceptance.md)（由程式產生）；量法見[流程與驗收](Workflow-and-Validation.md)。
+
+四道關卡全過之後，還有第二關：AI 看比較圖，臉的關鍵點一點一點量（[驗收標準](Acceptance.md)）；發行另外打分數（[Release 的品質分數](Release-Quality.md)）。
 
 ### 門檻在哪裡
 
