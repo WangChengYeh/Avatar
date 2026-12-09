@@ -74,7 +74,7 @@ def table():
     e = d.get('ease', 1)
     out = ['# 每一條檢查規則', '',
            '這一頁是 `body3d/checks.json` 的內容，由 `python body3d/ease.py > docs/Checks.md` 產生；要改門檻改那個檔，再重新產生這一頁。',
-           '白話的說明和圖在[技術報告第 12 篇](https://wangchengyeh.github.io/Avatar/papers/12-every-check.html)。', '',
+           '白話的說明和圖在[技術報告第 13 篇](https://wangchengyeh.github.io/Avatar/papers/12-every-check.html)。', '',
            '- 實際用的門檻 = 門檻 × 這一條的倍數 × 整體係數。',
            f'- 整體係數（`ease`）現在是 `{json.dumps(e)}`。1 是原來的門檻；2 是每一條放寬兩倍；寫成階梯時，一級全過就換下一級。',
            '- 「至少」的規則（重合、覆蓋）放寬的是可以少掉的那一段：0.95 在係數 2 時是 0.90。',
