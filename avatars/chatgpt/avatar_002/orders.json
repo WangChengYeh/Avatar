@@ -1,4 +1,21 @@
 {
  "own_code": true,
- "hold": "等人給 avatar_002 的圖片（長相、髮型、衣服）。圖片到了，Claude 會寫好指令再放行。"
+ "stance": true,
+ "follow": true,
+ "why": "人（2026-12-09）給的圖：藍色戰鬥服、雙髮髻的女格鬥家。長相照 look_original.jpg，身體照模型。",
+ "look": "look_original.jpg",
+ "model": {
+  "hair": "two_buns",
+  "top": "bodysuit_short_sleeve",
+  "bottom": "tights",
+  "colours": {
+   "hair": "#241c1a",
+   "top": "#1b55c8",
+   "bottom": "#a5664b"
+  },
+  "person": {
+   "zh": "真人照片，不是漫畫：二十多歲的東亞女格鬥家，臉漂亮、鳳眼、眉毛有英氣、紅褐色的口紅，白色珍珠耳環；黑髮往後梳，有斜的短瀏海，頭的左右兩側上方各一個圓髮髻，用白色布套包住，沒有垂下來的緞帶。寶藍色的連身戰鬥服，緊貼身體，立領和袖口鑲金邊，胸前有金色的弧線花紋，短袖貼著手臂，腰上一條白色腰帶，下緣到大腿根；紅褐色、不透明的緊身褲襪；膝蓋下面是貼腿的白色綁帶靴。衣服沒有裙片、沒有蓬袖，手腕沒有護腕。表情是自信的微笑，嘴巴閉著。33 張照片都是同一個人、同一個表情。",
+   "en": "a real photograph, not a drawing or a comic: an East Asian woman martial artist in her twenties, a beautiful face with almond eyes, strong brows and a reddish-brown lip colour, white pearl earrings; black hair combed back with a short side-swept fringe, and one round bun high on each side of the head, each bun in a white cloth cover, with no hanging ribbons. A royal-blue one-piece fighting suit that fits the body closely: a stand-up collar and cuffs edged in gold, curved gold embroidery on the chest, short sleeves close to the arms, a white sash at the waist, its hem at the top of the thighs; opaque reddish-brown tights; white lace-up boots close to the leg from just below the knee. No skirt panels, no puffed sleeves, nothing on the wrists. Her expression is a confident smile with the mouth closed. The same person with the same expression in all 33 photos."
+  }
+ }
 }

@@ -1,0 +1,7 @@
+{
+ "kind": "bottom",
+ "name": "tights",
+ "author": "Avatar project (from the MakeHuman base mesh)",
+ "license": "CC0",
+ "source": "body3d/model_wear.py --tight bottom tights 0.24 0.49"
+}
