@@ -2079,7 +2079,7 @@ SIDE_WORD = {0: ('正前方', 'directly in front of'), 45: ('左前方（她的�
 
 TOOL_DONT = ('不要：不要加任何配件（耳機、耳環、項鍊、手錶、髮飾）；不要畫第一張沒有的髮髻或辮子（頭頂不要多一個髮髻）；不要加陰影、高光或有方向的光；不要把標記、點、線或灰色留在照片上；'
              '不要改變底圖上人物的位置、大小和姿勢；不要柔焦、不要棚拍的打光。背景純白。')
-TOOL_DONT_EN = ('Do not: add any accessory (earbuds, earrings, necklace, watch, hair ornament); draw any bun or braid the first image does not have (no second bun on top of the head); add shadows, highlights or light from '
+TOOL_DONT_EN = ('Do not: add any accessory (earbuds, earrings, necklace, watch, hair ornament); draw any bun or braid the first image does not have (exactly two buns, one on each side); add shadows, highlights or light from '
                 'one side; leave marks, points, lines or grey in the photo; change the place, size or pose of the person on the base '
                 'image; soften the focus or light it like a studio portrait. Pure white background.')
 # what a check found, said as how to draw it (the person, 2026-12-05: the words for the image tool tell it the scene and
@@ -2170,8 +2170,8 @@ USES_EN = [
     # ChatGPT avatar_001 v160, 2026-12-06: five front photos, each with a fringe the model does not have, the first one
     # larger than the model and off its place: "make the front photo from it" never said to draw on it in place
     ('頭髮照它：沒有瀏海', 'the model picture: draw the front photo on it in place: the outline of the person, her place, size, '
-     'pose and build, and where the features are, all as in it; her hair as in it: no fringe, the forehead bare, the hair drawn '
-     "back into the model's bun"),
+     'pose and build, and where the features are, all as in it; her hair as in it: drawn back, with the two round buns '
+     'exactly where the model has them, and a short side-swept fringe lying flat on the forehead inside its outline'),
     ('直接拿它生成正面照：在它上面原地畫', 'the model picture: draw the front photo on it in place: the outline of the person, her '
      'place, size, pose and build, and where the features are, all as in it'),
     ('直接拿它生成正面照', 'the model picture: make the front photo from it (pose, build and where the features are as in it)'),
@@ -2185,8 +2185,8 @@ USES_EN = [
      'head, the top, the trousers). Face, expression, brows, hair colour, skin, the colour and fabric of the clothes as in it; '
      'not her hair style, the cut of her clothes, her build, pose, head size or where the features are: those follow the model '
      "picture (the model's hair and clothes are how this person is now: where her fringe, the place of the bun, the neckline "
-     'or the trouser hems differ from the model, follow the model). She has no fringe now: do not copy the fringe in this '
-     'sheet; the forehead is bare'),
+     'or the trouser hems differ from the model, follow the model). Her fringe is as in this '
+     'sheet, flat on the forehead'),
     ('身材、姿勢、頭的大小、五官的位置不要照它', 'a look sheet: this person as she was, cut in three (the enlarged head, the top, '
      'the trousers). Face, expression, brows, hair style and colour, skin, the cut and colour of the clothes as in it; not her '
      'build, pose, head size or where the features are: those follow the model picture'),
