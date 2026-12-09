@@ -3,7 +3,7 @@
 // 換成自己的歌：ktv.html?lrc=assets/ktv/song.lrc&audio=assets/ktv/song.mp3（自己有權利用的檔；assets/ktv/ 不進 GitHub）
 import * as THREE from 'three';
 import { lightUp } from './lit.js';
-import { clip, PX } from './cut.js';
+import { clip, closeUp, PX } from './cut.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -133,7 +133,7 @@ const B0 = 60 / 92, SHOTS = [
   [64 * B0 - .2, (u) => orbit(26 - 14 * u, 3.0 - .2 * u, 1.3, V3(0, 1.2, 0), 27)],
   [72 * B0 - .2, (u) => orbit(-20 + 14 * u, 2.0, 1.45, V3(HEAD.x * .6, 1.40, 0), 20)],
   [80 * B0 - .2, (u) => orbit(-12 + 12 * u, 2.5 + 2.6 * ease(clamp(u * 1.25)), 1.45 + .2 * u, V3(0, 1.36 - .16 * u, 0), 27 + 7 * u)]];
-function cameraAt(t) { const T = params.get('lrc') ? t % (88 * B0) : t; let i = 0; while (i < SHOTS.length - 1 && T >= SHOTS[i + 1][0]) i++; const [p, to, fov] = SHOTS[i][1](clamp((T - SHOTS[i][0]) / ((SHOTS[i + 1]?.[0] ?? 60) - SHOTS[i][0]))); camera.position.copy(p); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(to); }
+function cameraAt(t) { if (closeUp(camera, BONES)) return; const T = params.get('lrc') ? t % (88 * B0) : t; let i = 0; while (i < SHOTS.length - 1 && T >= SHOTS[i + 1][0]) i++; const [p, to, fov] = SHOTS[i][1](clamp((T - SHOTS[i][0]) / ((SHOTS[i + 1]?.[0] ?? 60) - SHOTS[i][0]))); camera.position.copy(p); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(to); }
 
 // ---------------------------------------------------------------- 字幕：兩行輪流，唱到的字由左往右變色
 function words(l, x, y, right, t, size) {

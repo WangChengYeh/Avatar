@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { load, mat, scatter, light, growPine, plant, leafMat, rnd, occlusion, clean } from './scan.js';
 import * as THREE from 'three';
 import { lightUp } from './lit.js';
-import { clip, PX } from './cut.js';
+import { clip, closeUp, PX } from './cut.js';
 import { mu, mouthed, mouthAt, songLines } from './mouth.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -318,7 +318,7 @@ const SHOTS = [
   [52.3, (s) => ({ pos: [0.18, 1.48, 1.9 - 0.06 * s], look: [-0.02, 1.47, 0], fov: 30 })],
   [56.6, (s) => ({ pos: [0, 1.2 + 0.3 * s, 5.4 + 1.1 * s], look: [0, 2.3, -3], fov: 58 })],
 ];
-function cameraAt(t) { let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++; const c = SHOTS[i][1](t - SHOTS[i][0]), k = t > T_FLOOR && t < T_FLOOR + 0.5 ? 0.03 * (1 - (t - T_FLOOR) * 2) : 0; camera.position.set(c.pos[0] + k * Math.sin(t * 90), c.pos[1] + k * Math.cos(t * 77), c.pos[2]); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(...c.look); }
+function cameraAt(t) { if (closeUp(camera, BONES)) return; let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++; const c = SHOTS[i][1](t - SHOTS[i][0]), k = t > T_FLOOR && t < T_FLOOR + 0.5 ? 0.03 * (1 - (t - T_FLOOR) * 2) : 0; camera.position.set(c.pos[0] + k * Math.sin(t * 90), c.pos[1] + k * Math.cos(t * 77), c.pos[2]); camera.fov = c.fov; camera.updateProjectionMatrix(); camera.lookAt(...c.look); }
 
 // ---------------------------------------------------------------- 畫面邊的霜、片頭片尾
 const frost = (() => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.lineCap = 'round'; let k = 1;

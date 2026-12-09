@@ -2,7 +2,7 @@
 // 開啟：yoga_gym.html?avatar=gemini|chatgpt      錄影：頁面上的按鈕，或 window.__sync(a, b)（一格一格算，送到 server.py 存成 JPEG）
 import * as THREE from 'three';
 import { lightUp } from './lit.js';
-import { clip, PX } from './cut.js';
+import { clip, closeUp, PX } from './cut.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { occludeScreen } from './scan.js';
 import { buildGym } from './gym3d.js';
@@ -141,6 +141,7 @@ function level(x, y, z) {
   e[9] = e[5] * (y - p.y) / Math.hypot(x - p.x, z - p.z); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 }
 function cameraAt(t) {
+  if (closeUp(camera, BONES, FACE)) return;
   // 場景是立體的：相機慢慢繞到左右兩邊
   const az = THREE.MathUtils.degToRad(FACE) + SWAY * Math.sin(2 * Math.PI * t / 24);
   const dist = DIST - 0.15 * Math.sin(2 * Math.PI * t / 30), h = 1.4 + 0.08 * Math.sin(2 * Math.PI * t / 17);
