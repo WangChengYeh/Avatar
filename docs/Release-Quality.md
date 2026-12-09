@@ -139,9 +139,9 @@ uv run python body3d/release.py <重建的輸出資料夾> --agent gemini --rele
 
 `--tag`（正式發的都要，人 2026-12-08）：在做出成品的 commit 標 GitHub 標籤 `<執行者>-<avatar>-release-<N>`，寫進 release 的 README。重建和錄影都要用那個 commit 的乾淨 checkout。
 
-`release.py` 在 `<放哪裡>/Release 0.3/` 組出整個 release，檔名都帶 release 號碼：兩個 GLB、四個方向的預覽圖、手放下來的圖、九個瑜伽姿勢的圖、**兩支 demo 影片**（瑜伽教練、運動選手，各 60 秒、有聲音）、品質頁、說明頁。
+`release.py` 在 `<放哪裡>/Release 0.3/` 組出整個 release，檔名都帶 release 號碼：兩個 GLB、四個方向的預覽圖、手放下來的圖、九個瑜伽姿勢的圖、頭的數據圖和報告、**demo 影片**（`release.demo_list`，現在 8 支，各 30 秒、60 格、1080p、有聲音；KTV 另外錄）、品質頁、說明頁。
 
-- 兩支影片整個由程式做（人在 2026-12-02 定的：「demo mp4 影片是release 的一部分，整個code 製作mp4 放進release script」）：把這個 release 的 GLB 放進 `demo/`，開無頭 Chrome 載入頁面，一格一格算 1800 格；`demo/make_audio.py` 合成聲音；ffmpeg 合成 mp4。兩支大約 4 分鐘。要有 Chrome、ffmpeg 和 macOS 的 `say`；沒有的話加 `--no-demos`，說明頁會寫缺哪一支。
+- 影片整個由程式做（人在 2026-12-02 定的：「demo mp4 影片是release 的一部分，整個code 製作mp4 放進release script」）：把這個 release 的 GLB 放進 `demo/`，開無頭 Chrome 載入頁面，一格一格算 1800 格；`demo/make_audio.py` 合成聲音；ffmpeg 合成 mp4，超過 7 MB 的再壓小。一支約 10 分鐘。要有 Chrome、ffmpeg 和 macOS 的 `say`；沒有的話加 `--no-demos`，說明頁會寫缺哪一支。
 - 沒有達到這一號的門檻：資料夾照樣組出來，品質頁和說明頁寫「沒有達到」，程式的結束碼是 2；要照發加 `--below-bar`。
 - 做不出來的東西列在說明頁「這一次沒有的」，不會默默少掉。
 - 程式只組資料夾，不上傳：組好的資料夾放到雲端硬碟 `avatar/<執行者>/<avatar>/Release <N>/`。GLB 和影片不放 GitHub。
@@ -152,20 +152,9 @@ Release 資料夾裡每個檔名都帶 release 號碼：`<執行者>_<avatar>_re
 
 ## 已經發的
 
-照控制台和每一份的 `QUALITY.md`。0.3 以後的門檻是 80。
-
-| Release | ChatGPT avatar_001 | Gemini avatar_001 |
+| | 最新 | 分數 |
 | --- | --- | --- |
-| 0.1 | 69 | 66 |
-| 0.2 | 69（沒有達到 70） | 72 |
-| 0.3 | 52（沒有達到） | 59（沒有達到） |
-| 0.4 | 55（沒有達到） | 52（沒有達到） |
-| 0.5 | 74（沒有達到） | 70（沒有達到） |
-| 0.6 | 39（沒有達到，只算量出來的） | 38（沒有達到） |
-| 0.7 | **83** | 沒有算，放寬發行 |
-| 0.8 | **89** | 40（沒有達到） |
-| 0.9 | — | 40（沒有達到） |
-| 0.10 | — | 40（沒有達到） |
-| 1.0 | **90** | — |
+| ChatGPT avatar_001 | Release 1.6 | 94 |
+| Gemini avatar_001 | Release 1.3 | 89 |
 
-Gemini 另有一份 0.2.1。看出來的 30 分都是 Claude 填的。
+每一份的分數在雲端硬碟那個資料夾的 `QUALITY.md`，評價在 `REVIEW.md`；看出來的 30 分是 Claude 填的。

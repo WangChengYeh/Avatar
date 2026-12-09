@@ -1,5 +1,6 @@
 """next_step.py (docs/Agent-Runbook.md): one next action per state; the avatar folder is
 <Google Drive>/avatar/<chatgpt|gemini>/<avatar_NNN>/ with one version vNNN/{photos,output} per round"""
+import pytest
 import json
 import os
 
@@ -9,6 +10,12 @@ import next_step as ns
 ALL33 = (['01_000deg_front', '02_045deg_front_left', '03_090deg_left', '04_135deg_back_left', '05_180deg_back',
           '06_225deg_back_right', '07_270deg_right', '08_315deg_front_right', 'top']
          + [f'{r}_{a:03d}deg' for r in ('el30', 'low20', 'head') for a in range(0, 360, 45)])
+
+
+@pytest.fixture(autouse=True)
+def _a_checkout_of_no_avatar(monkeypatch):
+    """the checkout under test may lie in the folder of one avatar (avatar_002/Avatar): the tests make avatar_001 (tests/test_own_code.py tests the guard)"""
+    monkeypatch.setattr(ns, 'wrong_place', lambda avatar, on: None)
 
 
 def setup_module():
@@ -106,6 +113,7 @@ def test_stuck_caps_at_five_runs():
 
 def test_update_when_main_is_newer(tmp_path, monkeypatch):
     monkeypatch.delenv('NEXT_STEP_OFFLINE', raising=False)
+    monkeypatch.setattr(ns, 'home', lambda avatar: 'main')
     monkeypatch.setattr(ns, 'behind_main', lambda: (2, ['abc123 photo check 1.42', 'def456 docs']))
     ws = avatar(tmp_path); version(ws, 1, G0, deliverable=True)
     r = ns.decide(str(ws), 'avatar_001', 'Gemini', 'avatar_001', {})

@@ -14,7 +14,7 @@
 
 | 誰 | 用 GitHub 做什麼 | 用雲端硬碟做什麼 | 什麼時候停 |
 | --- | --- | --- | --- |
-| **ChatGPT／Gemini**（執行者） | `git pull` main（next_step 自動檢查）；程式改動開 PR | 處理不掉時**放一則求救訊息**到 `message/`，回報結果也放訊息；每一版跑完，把結果包、無光照 GLB、`gates.json`、`next_step.md` 放到 `avatar/<自己>/<avatar_NNN>/vNNN/`（`next_step.md` 最後一段列出來） | 只有 DONE（等 Claude 時一直跑 `--wait`） |
+| **ChatGPT／Gemini**（執行者） | `git pull` 自己 avatar 的分支（next_step 自動檢查）；程式改動開 PR | 處理不掉時**放一則求救訊息**到 `message/`，回報結果也放訊息；每一版跑完，把結果包、無光照 GLB、`gates.json`、`next_step.md` 放到 `avatar/<自己>/<avatar_NNN>/vNNN/`（`next_step.md` 最後一段列出來） | 只有 DONE（等 Claude 時一直跑 `--wait`） |
 | **Claude**（維護者） | 看 PR；修 SOP／程式、開 PR；會改程式行為的 PR 看數據自己決定合不合併（2026-11-29 起，條件見 `CLAUDE.md`），只改文件或測試的自己合併；平常只跑小測試（`CLAUDE.md` 第 7 節），合併後告訴人；每天依當天的 PR 更新技術報告；更新[交接清單](Handoff.md)；**持續寫[技術報告](#claude-的持續任務技術報告)** | 讀執行者的結果包重現問題（依路徑或檔名找） | 每個 session 結束前更新交接清單 |
 | **人** | 不用做什麼：Claude 看數據自己合併，事後告訴人 | 看 `next_step.md`、客戶頁、`message/` 最新一則的第一行（球在誰）；準備 `avatar/` 資料夾與連結器權限 | — |
 
@@ -59,15 +59,15 @@ next_step 寫好的訊息內文已經帶好這一行。人在 GitHub 用 label �
 | **ChatGPT** | 執行者：照 SOP 開發自己的 avatar（`avatar/chatgpt/avatar_001`…）：生圖、跑流程、照診斷修圖或改程式 | 從 main 取 SOP 與程式；程式改動開 PR 給 Claude review；處理不掉的放求救訊息 |
 | **Gemini** | 執行者：照 SOP 開發自己的 avatar（`avatar/gemini/avatar_001`…，同上） | 同上 |
 
-SOP 只有一份，在 main：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/Workflow-and-Validation.md` 與 `body3d/`。執行者不改 SOP 本身；要改就放一則訊息給 Claude。
+SOP 在這個 avatar 的分支上（avatar_001 是 `avatar_001`，新的是 `main`，見 [runbook](Agent-Runbook.md#一個-avatar-一個環境)）：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/Workflow-and-Validation.md` 與 `body3d/`。執行者不改 SOP 本身；要改就放一則訊息給 Claude。
 
 ## 迴圈
 
 ```
             ┌───────────────────────── Claude ─────────────────────────┐
-            │  SOP + 程式（main）  ←── PR、review、合併 ←── 處理求救      │
+            │  SOP + 程式（分支）  ←── PR、review、合併 ←── 處理求救      │
             └──────────┬───────────────────────────────────▲──────────┘
-                git pull main（SOP 版本）          雲端硬碟 message/（求救）
+                git pull 分支（SOP 版本）          雲端硬碟 message/（求救）
                        │                                   │
         ┌──────────────▼──────────────┐     ┌──────────────┴──────────────┐
         │ ChatGPT：chatgpt/avatar_001  │     │ Gemini：gemini/avatar_001    │
@@ -81,7 +81,7 @@ SOP 只有一份，在 main：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/W
 
 **實際做法很簡單：照 [執行者 runbook](Agent-Runbook.md) 反覆跑 `python Avatar/body3d/next_step.py --workspace avatar-run/<chatgpt|gemini>/<avatar_NNN>`（路徑相對於 agent 啟動的資料夾，見 runbook 的「啟動」），照它說的做，跑完的版本先放上雲端硬碟並登記（UPLOAD）才有下一步；只有 DONE 才停；REVIEW、WAITING、STOP 是等 Claude，每 10 分鐘再問一次，不找人。每個狀態怎麼做見 runbook。**（操作摘要見上面「三個角色怎麼操作」） 下面是 next_step 背後的規則。AGENTS.md（ChatGPT／Codex）、GEMINI.md（Gemini）會自動讀到這些指示。
 
-1. `git pull` main（next_step 每次都會自動檢查，main 比本機新就給 UPDATE：pull、再跑一次 next_step），記下 SOP 版本：`python body3d/run_all.py --version` 與 `python body3d/check_turnaround.py --version`，以及 commit。
+1. `git pull`（next_step 每次都會自動檢查，這個 avatar 的分支比本機新就給 UPDATE：pull、再跑一次 next_step），記下 SOP 版本：`python body3d/run_all.py --version` 與 `python body3d/check_turnaround.py --version`，以及 commit。
 2. 照 [SOP](SOP.md) 做：生圖（階段 1.1–1.7，照 `next_step` 的 DRAW 給的輪廓圖）→ `run_all.py`（新的輸出資料夾）→ 看客戶頁。
 3. 有 FAIL：照[診斷 SOP](Diagnosis-Tree.md#診斷-sop)：照順序（前面階段先修、信心高先修），照片就照 AI 修圖單重畫，程式就照 AI 改 code 單改程式、**開 PR 給 Claude review**（不直接推 main）。
 4. 符合下面「什麼時候求救」任何一條 → 放一則求救訊息，這個 avatar 停在原地等 Claude；可以同時做別的、但不要繞過問題。
@@ -181,8 +181,8 @@ SOP 只有一份，在 main：`docs/SOP.md`、`docs/Diagnosis-Tree.md`、`docs/W
 
 資料夾的樣子和每一版要放哪些檔，寫在 [runbook](Agent-Runbook.md#唯一的迴圈)。
 
-## 兩個 avatar 共用一份 SOP
+## 幾個 avatar 共用一份 SOP
 
-- 一個 avatar 引起的修正會影響另一個：Claude 合併後在兩邊的 `message/` 各放一則，另一個執行者 pull 後也要從頭重跑一次。
+- 兩個分支都要的修正，Claude 先合併到 `main`，再挑到 `avatar_001`；合併後在兩邊的 `message/` 各放一則，另一個執行者 pull 後也要從頭重跑一次。
 - 門檻只依兩組完美照片校準，不依某一個 avatar 調；某個 avatar 的照片一直過不了，修的是照片（或補檢查），不是放寬門檻。
 - 程式、SOP、PR 在 GitHub `WangChengYeh/Avatar`；照片、結果、訊息在雲端硬碟 `avatar/`。

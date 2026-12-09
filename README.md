@@ -53,7 +53,7 @@ uv run python body3d/run_all.py ./photos ./output --name body --model ./model_lo
 - `./photos`：33 張 1024 × 1024 的 `.jpg`（2048 × 2048 也收），檔名和角度見[輸入照片](docs/Workflow-and-Validation.md#輸入照片)。
 - `--model`：這個人物鎖住的模型。沒有的話拿掉這個參數，程式會用預設的身材，成品會比較不像。
 - Blender 裝在別的地方時，加 `--blender /path/to/blender`。
-- 建身體用的 MakeHuman 擴充（MPFB），Blender 裡沒有的話程式會自己裝；裝不了會退回簡化的模型（22 根骨頭，沒有手指）。
+- 建身體用的 MakeHuman 擴充（MPFB），Blender 裡沒有的話程式會自己裝；裝不了就停下來，說明怎麼手動裝。
 
 ## 輸出
 
@@ -106,8 +106,10 @@ uv run python -m pytest -q tests/test_steps.py
 | 照片怎麼畫、怎麼重建、怎麼驗收 | [流程與驗收](docs/Workflow-and-Validation.md) |
 | 四個階段、四道關卡、交付條件 | [SOP](docs/SOP.md) |
 | 每一條檢查和門檻 | [檢查清單](docs/Checks.md) |
+| 怎樣算驗收通過 | [驗收標準](docs/Acceptance.md) |
+| 模型哪裡不對、怎麼調 | [怎麼調模型](docs/Model-Tuning.md) |
 | 執行者怎麼做 | [執行者 runbook](docs/Agent-Runbook.md) |
 | 發行版怎麼打分數 | [發行版的品質分數](docs/Release-Quality.md) |
-| 瑜伽教練、運動選手的 3D demo | [demo](demo/README.md) |
+| 瑜伽、體操、格鬥、摔角、KTV 等 9 個 3D demo | [demo](demo/README.md) |
 | 每個難題怎麼解（13 篇技術報告） | <https://wangchengyeh.github.io/Avatar/> |
 | 每一版改了什麼 | [CHANGELOG](CHANGELOG.md) |

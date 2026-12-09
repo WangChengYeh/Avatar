@@ -341,7 +341,7 @@ def arm_angles(photos, name):
 
 
 def arm_mask(photos, name, step=0.004):
-    """where the arms of this tilted view should be: the arms the reconstruction builds (arms33: past 20 cm from the
+    """where the arms of this tilted view should be: the arms the front and the top photo give (past 20 cm from the
     axis, height from the front view, depth from the top view), elliptical in cross-section, seen by the spec camera
     of this view, as a mask. R47: a +30° view whose near arm was drawn a few cm too high; the
     hull outline is fat around the arms, so the photo's arm sat inside it and looked right."""
@@ -503,9 +503,9 @@ def make(photos, out, leaves, released=()):
 STAGE_FILES = {
     1: ('body3d/check_turnaround.py（照片檢查）', 'AI 生圖規格（docs/Workflow-and-Validation.md#生圖規格）'),
     2: ('body3d/check_turnaround.py 的烘焙前檢查（--head-overlap-work：report_head_overlap 起）、body3d/diagnose.py',
-        'body3d/steps/cams33.py、refine33.py、arms33.py、round33.py、legs33.py、mesh33s.py、headreg33.py、'
-        'face_landmarks.py、face33.py、bl_uv33s.py、camera.py'),
-    3: ('body3d/verify_glb.py', 'body3d/steps/bake33.py、bl_export.py、joints.py、rig.py、glb_unlit.py'),
+        'body3d/steps/cams33.py、model33.py、refine33.py、headreg33.py、face_landmarks.py、face33.py、camera.py、'
+        'mh33.py、mh_prep.py、mh_fit.py、headfuse.py、head_outline.py、mh_build.py'),
+    3: ('body3d/verify_glb.py', 'body3d/steps/bake33.py、mh_export.py、skin_smooth.py、glb_unlit.py、glb_lit.py、lashes.py'),
     4: ('body3d/fit_report.py', '最早出錯的那一步（依 README 的 Loop engineering 第 2 步往前找）'),
 }
 

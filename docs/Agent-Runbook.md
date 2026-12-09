@@ -10,8 +10,8 @@
 
 1. **只照 `next_step` 印的做，做完一步再跑一次。** 它印的和訊息、文件、你自己的判斷不一樣時，照它印的做，並把它印的那幾行寫成一則訊息放到雲端硬碟的 `message/`。
 2. **只有 DONE 可以停。** REVIEW、WAITING、STOP 都是等 Claude：照它印的每 10 分鐘再問一次，不要停下來問人。其他答案都要接著做。
-3. **正面照要 Claude 複核放行才往下畫（REVIEW）。** 放行之前（或人親自說可以之前），後面的照片一張都不畫。
-4. **放行的正面照，和照它配合出來的模型，都不可以再改。** 後面的照片照它們畫；不可以反過來拿別張照片去改它們，也不可以自己重做模型。
+3. **Claude 複核放行才往下畫（REVIEW），有兩次：** 正面、背面、兩張側面畫好之後；八張頭部放大圖畫好之後。放行之前（或人親自說可以之前），後面的照片一張都不畫。
+4. **放行的照片，和照它們配合出來的模型，都不可以再改。** 後面的照片照它們畫；不可以反過來拿別張照片去改它們，也不可以自己重做模型。
 5. **人的回答只有人可以給**（ok、重畫、go、繼續）：人直接在對話框對你說。用 `--said "<原話>"` 登記，一字不改；人沒說的不可以登記。你放的訊息只能放在 `NNNN_你的名字` 的子資料夾，不可以用別人的名字。
 6. **照片要是生圖 AI 直接畫出來的樣子。** 不可以用自己的程式後製：不去陰影、不改膚色、不合成、不把一張照片的頭或身體貼到另一張。大小也一樣：每一張都是 1024 × 1024，生圖工具直接輸出的大小；不可以自己放大或縮小。交給生圖工具的圖（底圖和參考圖）照 `next_step` 列的那幾張交。生圖工具畫出來不是 1024 × 1024 時，照 `next_step` 印的用 `body3d/photo_size.py` 改回 1024（只有這支程式可以）：一般是把外圍裁掉；指令有 `tool_size` 的（ChatGPT），交出去的圖是程式放大過的，畫好由它整張縮回 1024。畫好交回來的照片，`next_step` 量之前會由程式把細微的位置和大小誤差校準回來（上下左右最多 30 mm、大小最多 3%；人說的：「最後要用程式把細微的誤差校準回來」；原圖留在 `photos_before_align/`），更大的誤差照修圖單重畫。這是程式做的，你不要自己改。
 7. **只畫這一步列出的那幾張。** 沒有列出的照片不要動，後面幾段的照片不要先畫、不要一起放進來。
@@ -69,7 +69,7 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 
 | 狀態 | 你做什麼 | 可以停嗎 |
 | --- | --- | --- |
-| UPDATE | GitHub 上的 main 有新的 SOP／程式：`git pull`，再跑一次 next_step。重建或檢查的程式有變、而且變的地方這一版有跑到，才需要重跑（next_step 會回 RUN：用目前的照片開新的版本，指令帶 `--reuse 上一版的輸出`，程式沒變的步驟沿用，從第一個有變的步驟開始）；只改文件或 next_step 本身就照原來的狀態繼續 | 不行 |
+| UPDATE | GitHub 上這個 avatar 的分支（`avatar_NNN`，沒有就是 `main`）有新的 SOP／程式：`git pull`，再跑一次 next_step。重建或檢查的程式有變、而且變的地方這一版有跑到，才需要重跑（next_step 會回 RUN：用目前的照片開新的版本，指令帶 `--reuse 上一版的輸出`，程式沒變的步驟沿用，從第一個有變的步驟開始）；只改文件或 next_step 本身就照原來的狀態繼續 | 不行 |
 | DRAW | **分段畫（先給輪廓再畫）**：33 張分七次畫（階段 1.1–1.7，見[編號](Workflow-and-Validation.md#整個流程只有一套編號)），每一次照 `vNNN/guides/guides.md` 畫指定的那幾張：每一張有一段「交給生圖工具的話」，英文那段一字不改，連同它列的圖（`*_tool.png` 是沒有點的底圖；有點的 `*_guide.png` 是給你和 Claude 對照的，不要交）交給生圖 AI。交出去的照片上不能留下模型的灰色、點和線。放進 `vNNN/photos`，再跑 next_step。它會量這一段有沒有照著線：沒照著的點名重畫（同一個版本裡覆蓋），照著了就給下一段的輪廓圖；七段都畫完才是 RUN。新的 avatar 從階段 1.1（拿模型圖生成正面全身照 1 張）開始；已經在做的 avatar 被 Claude 改成分段畫時，它會先叫你把照片複製到下一個版本，只重畫沒照著線的 | 不行，做完回第 1 步 |
 | RUN | 跑它給的 `run_all.py`（可能先 `git pull`） | 不行 |
 | RETOUCH | 照 AI 修圖單最後一節「交給生圖工具的話（一張一段）」，一張一張交給生圖 AI：那一張的英文那段加上它列的圖（和第一次畫時一樣的規則，不交上一次畫的那張，見[交出去的圖](Workflow-and-Validation.md#交給生圖工具的東西)）。不要整份修圖單交出去；開下一個版本 `v(N+1)/photos`，複製整組再覆蓋重畫的，跑 `run_all.py` | 不行 **修圖單只列最上游沒過的照片**（正面 → 背面 → 左右側面 → 斜角 → 放大圖 → 俯視 → 俯角仰角）；單子上「先不要動的照片」這一輪不要修，等上游的修好、重跑之後再看。**放行的正面照不會在單子上**：別的照片和它對不上，改的是別的照片 |
@@ -93,7 +93,7 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 - `next_step` 印 WAITING「Claude 請這個 avatar 先停在這裡」：Claude 在改東西。不要畫、不要跑，照印的每 10 分鐘再問一次。
 
 - **程式更新了就一定重跑**：每份結果都記錄是哪一版程式跑的（程式內容的指紋，加上 git commit）。最新的結果如果是舊程式跑的（之後 `body3d/` 改過，不管是 next_step 的 UPDATE、你手動 pull、還是別的工具更新的），next_step 一律給 RUN：同一組照片用新程式重跑。只改文件、或只改決定下一步的程式（`next_step.py`、`escalate.py`、`data_repo.py`：不產生任何結果）不會重跑。
-- **不用自己記得去 GitHub 抓新的**：next_step 每次都先 `git fetch`，main 比本機新就給 UPDATE（pull，再跑一次 next_step）。Claude 合併的修正（不管是不是為你的 avatar），你下一次跑 next_step 就會拿到。抓不到 GitHub（沒網路）時它照本機的版本繼續，並在 `avatar_state.json` 的 `update_check` 寫原因。
+- **不用自己記得去 GitHub 抓新的**：next_step 每次都先 `git fetch`，它的分支比本機新就給 UPDATE（pull，再跑一次 next_step）。Claude 合併的修正（不管是不是為你的 avatar），你下一次跑 next_step 就會拿到。抓不到 GitHub（沒網路）時它照本機的版本繼續，並在 `avatar_state.json` 的 `update_check` 寫原因。
 
 - 只有 **DONE** 可以停下來。等 Claude 的 **WAITING** 一直跑 `--wait`（見上表）；其他狀態一律照做、再跑 next_step。
 - **`--wait` 一次等多久**：沒有哪個執行環境公布一個指令能跑多久，所以程式自己量。第一次等 5 分鐘；每次順利等完，下一次加長 1.5 倍，最多 20 分鐘；如果某一次等到一半被沙盒砍掉（沒有寫下「完成」），之後每次只等它撐過時間的 70%。也可以自己指定：`--wait 3`（分鐘）。記錄在 avatar 資料夾的 `wait_heartbeat.json` 與 `avatar_state.json` 的 `wait`。
@@ -140,7 +140,7 @@ python body3d/next_step.py --workspace ~/avatar/<chatgpt|gemini>/<avatar_NNN>
 
 用的工具沒有 `/goal`、每回覆一次就結束一輪時：把同一句話貼給它，後面加「在同一個回覆裡一直做下去；因為長度或工具限制必須中斷時，最後一行寫『未完成：下一步是 <next_step.md 的狀態>』，我回『繼續』就從 next_step 接著做，不要重新規劃、不要問問題」。
 
-**還沒有單機的走法**：REVIEW（正面照複核）、STOP（5 輪沒過）、一級係數過了之後的 `ease_to` 都是等 Claude 寫 `avatars/<執行者>/<avatar>/orders.json`，UPLOAD 要雲端硬碟。沒有 Claude 的人要自己扮這個角色（自己寫 `orders.json` 的 `front_ok`、`go`、`ease_to`）。
+**還沒有單機的走法**：REVIEW（照片複核）、STOP（5 輪沒過）、一級係數過了之後的 `ease_to` 都是等 Claude 寫 `avatars/<執行者>/<avatar>/orders.json`，UPLOAD 要雲端硬碟。沒有 Claude 的人要自己扮這個角色（自己寫 `orders.json` 的 `round_ok`、`heads_ok`、`go`、`ease_to`）。
 
 agent 進到 repo 會自己讀 `AGENTS.md`（ChatGPT）或 `GEMINI.md`（Gemini）；`/goal` 還是要下，它才會一直做到 DONE。
 

@@ -59,7 +59,7 @@ DEMO = os.path.join(os.path.dirname(HERE), 'demo')
 
 
 def demo_list():
-    """(name, page, sound, title, crf, note) of the seven videos"""
+    """(name, page, sound, title, crf, note) of the videos a release holds"""
     return (('yoga_coach', 'yoga_gym.html', 'yoga', '瑜伽教練 demo', 20, '3D 建的健身房'),
             ('athlete', 'athlete.html', 'athlete', '運動選手 demo', 23, '體操賽的場館'),
             ('fighter', 'fighter.html', 'fighter', '格鬥 demo', 23, '老街的夜市，和另一個 avatar 對打'),
