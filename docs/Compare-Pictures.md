@@ -28,6 +28,7 @@
 | 畫失敗的圖 | [`compare.py fails`](#其他五種) |
 | 臉的關鍵點、臉的輪廓，哪裡跑掉幾 mm | `face_sheet.py`（[驗收標準](Acceptance.md)） |
 | 頭的輪廓，差幾 mm | `head_sheet.py`（[怎麼調模型](Model-Tuning.md)） |
+| 頭的數據一頁看完（每份 release 都有） | `head_data.py <輸出> <照片> <放哪裡>`（[Release 的品質分數](Release-Quality.md#頭的數據用圖呈現)） |
 | 調臉前後 | `model_face.py` 的 `…_turns.jpg` |
 | 調側臉前後 | `model_profile.py` 的 `.jpg` |
 

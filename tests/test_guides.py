@@ -961,7 +961,7 @@ def test_the_model_is_fitted_to_a_front_photo(synth_set, tmp_path):
         assert rec['fitted_to'] == ns.front_digest(str(synth_set)) and set(rec['place']) == {'top', 'floor', 'cx'} and rec['targets']
         assert all(-1 <= v <= 1 for v in list(rec['weights']['body'].values()) + list(rec['weights']['face'].values()))
         # the record says what the fitted model measures, not what it started from, and the executor is told that
-        assert rec['started_from']['kg'] and rec['measured']['kg'] and rec['measured']['cup'] is None and '調過的模型' in model_build.words(rec)
+        assert rec['started_from']['kg'] and rec['measured']['kg'] and rec['measured']['cup'] and '調過的模型' in model_build.words(rec)
         P = g.Photos(str(synth_set)); before = {x['item']: abs(x['value']) for x in g.check_front(P, True)}
         shape_guide.use_model(npz, place=rec['place']); after = {x['item']: abs(x['value']) for x in g.check_front(P, True)}
         # the synthetic figure is no body of the template's kind: the model comes nearer (19 mm -> 14 mm), it does not reach it.

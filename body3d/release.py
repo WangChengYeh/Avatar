@@ -21,6 +21,8 @@ DEST/Release <N>/ gets (the person, 2026-12-02: "Release 內的file name 要有r
     <agent>_<avatar>_release_<N>_beach_demo.mp4      the beach volleyball demo, 60 s, with sound (demo/)
     <agent>_<avatar>_release_<N>_body_compare.jpg    photo beside result, the body from eight sides (run_all's deliver/review)
     <agent>_<avatar>_release_<N>_head_compare.jpg    photo beside result, the head from eight sides
+    <agent>_<avatar>_release_<N>_head_data.jpg       the head's figures as a chart, and head_points, head_face_outline, head_outline .jpg:
+                                                     where on the head they lie (head_data.py; --photos)
     <agent>_<avatar>_release_<N>_REVIEW.md           Claude's review: what is good, what is wrong and whose it is, what
                                                      happens next (--review; without it the script ends with code 3)
     <agent>_<avatar>_release_<N>_QUALITY.md          the quality out of 100 (release_score.py)
@@ -215,7 +217,16 @@ def demo_video(name, page, sound, crf, glb, agent, dest, say=print, timeout=1800
 REPO = 'https://github.com/WangChengYeh/Avatar'
 
 
-def readme(pre, who, release, out, res, files, missing, below, notes=None, tag=None):
+def shape_of(out, glb):
+    """the figure's cup and girths, measured; None where there is no Blender or no locked model"""
+    import model_build
+    try:
+        with tempfile.TemporaryDirectory() as w: return model_build.said(model_build.measured(json.load(open(os.path.join(out, 'work', 'mh_model.json'), encoding='utf-8')), w, glb=glb))
+    except Exception:
+        return None
+
+
+def readme(pre, who, release, out, res, files, missing, below, notes=None, tag=None, build=None):
     g = json.load(open(os.path.join(out, 'gates.json'))); code = g.get('code') or {}
     gates = '、'.join(f'{k} {v["FAIL"]} FAIL' for k, v in g['gates'].items())
     bar = release_score.bar_of(release)
@@ -224,12 +235,14 @@ def readme(pre, who, release, out, res, files, missing, below, notes=None, tag=N
              *([f'- GitHub 標籤：**`{tag[0]}`**（{REPO}/tree/{tag[0]}，commit `{tag[1]}`）。這一份就是用這個標籤的程式做的。'] if tag else []),
              f'- 四道關卡：{gates}。可交付：{"是" if g.get("deliverable") else "否"}。',
              f'- 品質：**{res["total"]:.0f} 分**' + ('' if bar is None else f'，這一號的門檻 {bar} 分：{"達到" if not below else "**沒有達到**"}') + f'。細項在 `{pre}QUALITY.md`。',
-             f'- 破圖（九個瑜伽姿勢）：{ {"none": "沒有", "torn": "有", "unknown": "不知道"}[res["tear"][0]] }（{res["tear"][1]}）。', '',
+             f'- 破圖（九個瑜伽姿勢）：{ {"none": "沒有", "torn": "有", "unknown": "不知道"}[res["tear"][0]] }（{res["tear"][1]}）。', *([f'- 身材：{build}。'] if build else []), '',
              '## 檔案', '']
     what = {'rigged.glb': '帶骨架，無光照材質（照片已含光影，建議用這個）', 'rigged_lit.glb': '帶骨架，一般 PBR 材質', 'preview.jpg': '成品四個方向',
             'arms_down.jpg': '手放下來，六個方向（第 4 關）', 'poses.jpg': '九個瑜伽姿勢（第 4 關）', 'yoga_coach_demo.mp4': '瑜伽教練 demo，60 秒，有聲音',
             'athlete_demo.mp4': '運動選手 demo，60 秒，有聲音', 'fighter_demo.mp4': '格鬥 demo，30 秒，有聲音', 'ice_demo.mp4': '冰雪魔法 demo，60 秒，有聲音', 'archer_demo.mp4': '精靈弓手 demo，60 秒，有聲音', 'house_demo.mp4': '看房 demo，60 秒，有聲音', 'beach_demo.mp4': '沙灘排球 demo，60 秒，有聲音', 'QUALITY.md': '品質分數', 'README.md': '這一頁',
             'REVIEW.md': 'Claude 的評價：好的地方、毛病是誰的、接下來怎麼做（先看這一份）',
+            'head_data.jpg': '頭的數據，一頁的圖：臉過幾項、頭的輪廓差幾 mm、每一個點、照片的角度', 'head_points.jpg': '臉的每一個點標在照片和成品上，跑掉幾 mm',
+            'head_face_outline.jpg': '臉的輪廓，綠是照片、紅是成品', 'head_outline.jpg': '整顆頭的輪廓（含頭髮），綠是照片、紅是成品',
             'body_compare.jpg': '全身 8 個角度，一列一個角度，左邊是照片、右邊是成品', 'head_compare.jpg': '頭 8 個角度，一列一個角度，左邊是照片、右邊是成品'}
     lines += [f'- `{pre}{f}`：{what[f]}' + (f'（{notes[f]}）' if notes and f in notes else '') for f in files]
     if missing:
@@ -282,7 +295,7 @@ def tag_of(out, agent, avatar, release, push=False, git=None):
     return name, commit
 
 
-def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print, review=None, tag=None):
+def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print, review=None, tag=None, photos=None):
     """put the release together; returns (folder, files, missing, reaches its bar)"""
     pre = prefix(agent, avatar, release); dest = os.path.join(to, f'Release {release}'); os.makedirs(dest, exist_ok=True)
     who = f'{agent[:1].upper() + agent[1:]} {avatar}' if agent != 'chatgpt' else f'ChatGPT {avatar}'
@@ -315,13 +328,19 @@ def build(out, agent, avatar, release, seen=None, to='.', demos=True, say=print,
             upright(f, os.path.join(dest, pre + name)); files.append(name)
         else:
             missing.append((name, '這一次的輸出沒有照片和成品的對照圖（deliver/review/）'))
+    import head_data
+    try:
+        if not photos: raise RuntimeError('沒有給照片（--photos）')
+        files += head_data.make(out, photos, dest, pre, f'{who} Release {release}：頭的數據')
+    except (Exception, SystemExit) as error:
+        missing += [(f, f'頭的數據圖沒有做成：{error}') for f in head_data.FILES]
     if review and not review_gaps(review, release):
         shutil.copyfile(review, os.path.join(dest, pre + 'REVIEW.md')); files.append('REVIEW.md')
     else:
         missing.append(('REVIEW.md', 'Claude 的評價：' + '、'.join(review_gaps(review, release))))
     open(os.path.join(dest, pre + 'QUALITY.md'), 'w', encoding='utf-8').write(release_score.page(res, release=str(release), who=who)); files.append('QUALITY.md')
     files.append('README.md')
-    open(os.path.join(dest, pre + 'README.md'), 'w', encoding='utf-8').write(readme(pre, who, release, out, res, files, missing, below, notes, tag))
+    open(os.path.join(dest, pre + 'README.md'), 'w', encoding='utf-8').write(readme(pre, who, release, out, res, files, missing, below, notes, tag, shape_of(out, unlit)))
     return dest, files, missing, not below
 
 
@@ -330,11 +349,12 @@ def main(argv=None):
     ap.add_argument('out'); ap.add_argument('--agent', required=True); ap.add_argument('--avatar', default='avatar_001'); ap.add_argument('--release', required=True)
     ap.add_argument('--seen', help='看出來的分數（release_score.py 的 seen.json）'); ap.add_argument('--to', default='.')
     ap.add_argument('--no-demos', action='store_true', help='不錄三支 demo 影片'); ap.add_argument('--below-bar', action='store_true', help='沒有達到門檻也照發（結束碼 0）')
+    ap.add_argument('--photos', required=True, help='做出這一份的 33 張照片：頭的數據圖要用（head_data.py）')
     ap.add_argument('--review', help='Claude 對這一份的評價（Markdown；要有「一句話」「好的地方」「毛病」「決定」四段，見 docs/Release-Quality.md）')
     ap.add_argument('--tag', action='store_true', help='在做出這一份的 commit 標 GitHub 標籤（<執行者>-<avatar>-release-<N>）並推上去，寫進 README（正式發的都要）')
     a = ap.parse_args(argv)
     tag = tag_of(a.out, a.agent, a.avatar, a.release, push=True) if a.tag else None
-    dest, files, missing, reached = build(a.out, a.agent, a.avatar, a.release, a.seen, a.to, not a.no_demos, review=a.review, tag=tag)
+    dest, files, missing, reached = build(a.out, a.agent, a.avatar, a.release, a.seen, a.to, not a.no_demos, review=a.review, tag=tag, photos=a.photos)
     print(f'{dest}：{len(files)} 個檔')
     for f in files:
         print('  ' + prefix(a.agent, a.avatar, a.release) + f)
@@ -345,6 +365,9 @@ def main(argv=None):
     gaps = review_gaps(a.review, a.release)
     if gaps:
         print('這一份不能發：每一個 release 都要有 Claude 的評價（' + '、'.join(gaps) + '）。寫好再用 --review 帶進來。')
+        return 3
+    if any(f == 'head_data.jpg' for f, _ in missing):
+        print('這一份不能發：沒有頭的數據圖（人，2026-12-09：「以後的release 就是要用圖示的呈現頭的數據」）。')
         return 3
     return 0 if reached or a.below_bar else 2
 
