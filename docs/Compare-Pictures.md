@@ -67,7 +67,7 @@ python body3d/compare.py video out.jpg 之前=<a.mp4> 現在=<b.mp4> --at 2,8
 python body3d/compare.py demo out.jpg 現在=<成品.glb> --page ice --at 3,12
 ```
 
-`--page` 是 `yoga_coach`、`athlete`、`fighter`、`ice`、`archer`、`house`、`beach`；一個 GLB 約一分鐘。
+`--page` 是 `yoga_coach`、`athlete`、`fighter`、`ice`、`archer`、`house`、`beach`、`wrestle`；一個 GLB 約一分鐘。
 
 ```sh
 python body3d/compare.py round out.jpg <工作區> gemini/avatar_001 --angles 0,180,90,270

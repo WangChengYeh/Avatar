@@ -14,7 +14,7 @@
    python demo/closeup_sheet.py fighter <成品的 rigged.glb> fighter.jpg
    ```
 
-   八支：`yoga athlete fighter ice archer house beach ktv`。格鬥加 `--rival <對手.glb>`。
+   九支：`yoga athlete fighter ice archer house beach ktv wrestle`。格鬥和摔角加 `--rival <對手.glb>`。
 2. 逐張看（下面的表）。不對就改 `closeups.json` 的角度或遠近，再產生一次。
 3. 照平常發 release（`release.py`），影片裡就有特寫。
 
