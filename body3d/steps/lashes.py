@@ -135,6 +135,24 @@ def brows(skin, faces, px, hexcolour):
     return out, cv2.imencode('.png', pic)[1].tobytes()
 
 
+def fit(gl, data):
+    """the pictures within what Yoga2 takes (vg.PIXELS): the body's, the first, is made smaller by what the others are over, in place"""
+    import cv2
+    n = vg.pixels(gl, data); over = sum(n) - vg.PIXELS
+    if over <= 0:
+        return
+    im = vg.picture(gl, data, 0); k = (1 - over / n[0]) ** 0.5; im = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA); im = im[:, :, :3]
+    while im.shape[0] * im.shape[1] > n[0] - over:                       # the rounding of its sides
+        im = cv2.resize(im, (im.shape[1] - 1, im.shape[0] - 1), interpolation=cv2.INTER_AREA)
+    v = gl['bufferViews'][gl['images'][0]['bufferView']]
+    for q in range(95, 60, -3):
+        raw = cv2.imencode('.jpg', im, [cv2.IMWRITE_JPEG_QUALITY, q])[1].tobytes()
+        if len(raw) <= v['byteLength']:
+            o = v.get('byteOffset', 0); data[o:o + len(raw)] = raw; v['byteLength'] = len(raw); gl['images'][0]['mimeType'] = 'image/jpeg'
+            return
+    raise ValueError('lashes: the pictures are over the limit')
+
+
 def add(path, head_v, px, name=NAME, brow='5f4838'):
     gl, bin_ = vg.load_glb(path)
     if any(m.get('name') == MATERIAL for m in gl['materials']):
@@ -174,6 +192,7 @@ def add(path, head_v, px, name=NAME, brow='5f4838'):
     card(MATERIAL, png, DARK, v[key[:, 0]], np.tile([0., 0, 1], (len(key), 1)), np.c_[h['vt'][key[:, 1], 0], 1 - h['vt'][key[:, 1], 1]], idx)
     strips, png = brows(skin, tris, px, brow); n = np.cumsum([0] + [len(x[0]) for x in strips])
     card(MATERIAL + 'Brows', png, BROW_DARK, *(np.vstack([x[k] for x in strips]) for k in range(3)), np.vstack([x[3] + o for x, o in zip(strips, n)]))
+    fit(gl, data)
     data.extend(b'\0' * (-len(data) % 4)); gl['buffers'][0]['byteLength'] = len(data)
     js = json.dumps(gl, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
     body = struct.pack('<I4s', len(js), b'JSON') + js + struct.pack('<I4s', len(data), b'BIN\0') + bytes(data)

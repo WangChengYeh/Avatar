@@ -22,3 +22,13 @@ def test_the_lashes_point_forward_and_curl_up():
     assert (P[0] == root).all() and (d[:, 2] > np.abs(d[:, :2]).max(1)).all()                 # forward more than up or out
     assert (np.diff(P[:, 6, 1], 2) > 0).all() and d[-1, 0] > 0 and d[0, 2] < 0.2 * d[6, 2]    # the tip curls up; out at the corner; short by the nose
     assert np.allclose(lashes.forward(root * [-1, 1, 1], t, 5, -1), P * [-1, 1, 1])
+
+
+def test_the_pictures_stay_within_what_yoga2_takes(monkeypatch):
+    import cv2
+    jpg = lambda n, q: cv2.imencode('.jpg', np.random.default_rng(0).integers(0, 255, (n, n, 3), np.uint8), [cv2.IMWRITE_JPEG_QUALITY, q])[1].tobytes()
+    a, b = jpg(200, 92), jpg(64, 92); data = bytearray(a + b); monkeypatch.setattr(verify_glb, 'PIXELS', 200 * 200)
+    gl = dict(images=[dict(bufferView=0, mimeType='image/jpeg'), dict(bufferView=1, mimeType='image/jpeg')], bufferViews=[dict(byteOffset=0, byteLength=len(a)), dict(byteOffset=len(a), byteLength=len(b))])
+    assert sum(verify_glb.pixels(gl, data)) > verify_glb.PIXELS
+    lashes.fit(gl, data); n = verify_glb.pixels(gl, data)
+    assert sum(n) <= verify_glb.PIXELS and n[0] > 185 ** 2 and n[1] == 64 * 64 and bytes(data[len(a):]) == b
