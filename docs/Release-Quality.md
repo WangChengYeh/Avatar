@@ -75,10 +75,11 @@ uv run python body3d/release.py <重建的輸出資料夾> --agent gemini --rele
 
 ## 頭的數據用圖呈現
 
-人在 2026-12-09 定的：「以後的release 就是要用圖示的呈現頭的數據」。`release.py --photos <照片>` 自動做四張（`head_data.py`），沒有就發不出去：
+人在 2026-12-09 定的：「以後的release 就是要用圖示的呈現頭的數據」。`release.py --photos <照片>` 自動做五張（`head_data.py`），沒有就發不出去：
 
 | 圖 | 內容 |
 | --- | --- |
+| **`report`** | **Release 的報告，先看這一張**（人，2026-12-09：「用這種圖出release report」）：分數、過幾項、跑掉哪幾項，下面是五個角度的照片和成品，臉的每一個點都標出差幾 mm |
 | `head_data` | 一頁看完：臉過幾項、頭的輪廓（含頭髮）八個方向差幾 mm、臉的每一個點、照片真正的角度 |
 | `head_points` | 臉的每一個點標在照片和成品上 |
 | `head_face_outline` | 臉的輪廓 |
