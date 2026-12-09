@@ -3,6 +3,7 @@
 picks the build of its model: cup size, weight, height; then the model picture is made. Default: F cup, 45 kg, 165 cm)
 
     python body3d/model_build.py --cup F --kg 45 --cm 165 OUT_DIR     # search the template's settings, write the model
+    python body3d/model_build.py --lock model_lock.json [--glb RESULT.glb]   # what a figure's model measures: its cup and girths
     python body3d/model_build.py --measure body3d/data/mh_template.npz
 
 The model is the MakeHuman template of stage 3 (steps/mh_prep.py), in the T-pose with the arms straight out and the
@@ -105,8 +106,14 @@ def girth(V, F, y, reach=0.17):
 def measure(npz, cm=165.0):
     """{'kg', 'litres', 'bust_cm', 'underbust_cm', 'waist_cm', 'hip_cm'} of a model (its cup: measure_build). The bust is taped where
     the chest stands furthest forward; the widest girth of the upper trunk is under the arms, not at the bust"""
-    V, F = body(npz, cm); h = cm / 100
+    V, F = body(npz, cm); m = tape(V, F, cm)
     tri = V[F]; litres = abs(float(np.einsum('ij,ij->i', tri[:, 0], np.cross(tri[:, 1], tri[:, 2])).sum()) / 6) * 1000
+    return dict(kg=round(litres * DENSITY, 2), litres=litres, **m)
+
+
+def tape(V, F, cm=165.0):
+    """the girths of a body standing on y = 0, arms out (cm)"""
+    h = cm / 100
     ys = np.arange(0.66, 0.765, 0.004) * h
     front = [cut(V, F, y)[:, 1].max() if len(cut(V, F, y)) else -9 for y in ys]; yb = float(ys[int(np.argmax(front))])
     # the underbust tape lies in the fold under the breast: where the front of the trunk is furthest back, a little
@@ -116,8 +123,30 @@ def measure(npz, cm=165.0):
     bust, under = girth(V, F, yb), girth(V, F, yu)
     waist = min(girth(V, F, y) for y in np.arange(0.58, 0.66, 0.004) * h)
     hip = max(girth(V, F, y) for y in np.arange(0.47, 0.56, 0.004) * h)
-    return dict(kg=round(litres * DENSITY, 2), litres=litres, bust_cm=round(bust, 1), underbust_cm=round(under, 1),
-                waist_cm=round(waist, 1), hip_cm=round(hip, 1))
+    return dict(bust_cm=round(bust, 1), underbust_cm=round(under, 1), waist_cm=round(waist, 1), hip_cm=round(hip, 1))
+
+
+def cup_of(ml, under):
+    """'80C': the size of a breast of this volume over this underbust (cm). CUPS are a 65 band's; each band up, the same volume is
+    one letter down"""
+    band = int(round(under / 5) * 5); names = sorted(CUPS); i = min(range(len(names)), key=lambda k: abs(CUPS[names[k]] - ml)) - (band - 65) // 5
+    return f"{band}{names[min(i, len(names) - 1)] if i >= 0 else 'AA'}"
+
+
+def measured(lock, work, cm=165.0, glb=None, npz=None):
+    """what a locked or fitted model measures, nothing of it written by hand (the person, 2026-12-09: 「身材是什麼罩杯要用程式量，就不用直接
+    寫」): the breast's volume on the model (with and without the cup slider, its targets kept), the girths on the finished model when given"""
+    lock = lock.get('model_lock', lock); sliders, targets = lock['sliders'], lock.get('targets') or {}
+    m = measure(npz or make(sliders, os.path.join(work, 'try'), cm, targets), cm); flat = measure(make(dict(sliders, cupsize=0.0), os.path.join(work, 'flat'), cm, targets), cm)
+    ml = 1000 * (m.pop('litres') - flat['litres']) / 2
+    if glb:
+        import part_compare
+        V, F = part_compare.load_glb(glb)[:2]; V = np.asarray(V, float); m = dict(m, **tape(V - [0, V[:, 1].min(), 0], F, cm)); m.pop('kg')
+    return dict(m, breast_ml=round(ml), cup=cup_of(ml, m['underbust_cm']))
+
+
+def said(m):
+    return f"{m['cup']}（程式量的：一邊約 {m['breast_ml']} 毫升），胸圍 {m['bust_cm']:.0f}、下胸圍 {m['underbust_cm']:.0f}、腰圍 {m['waist_cm']:.0f}、臀圍 {m['hip_cm']:.0f} 公分"
 
 
 def measure_build(sliders, work, cm=165.0):
@@ -502,7 +531,7 @@ def fit(photo, build=None, cache=None, say=print):
     # what the fitted model measures itself: it is no longer the build it started from (ChatGPT avatar_001: started at
     # 45 kg, waist 60.7 cm; fitted to the front photo it is 50.5 kg, waist 65.9 cm). The record said 45 kg all the same
     try:
-        now = dict(measure(npz, have['build']['cm']), cup=None, breast_ml=None)
+        now = measured(dict(sliders=dict(have['sliders'], **FIXED), targets=targets), os.path.join(d, 'measure'), have['build']['cm'], npz=npz)
     except Exception:
         now = None
     # the sliders the fitted model was built with: those of its build that are not FIXED, and FIXED (in_blender)
@@ -521,8 +550,7 @@ def words(record):
         if not m or 'started_from' not in record:     # a record of the first day wrote the starting build's numbers as the fitted model's
             return f"照正面照（編號 {record['fitted_to']}）調過的模型，{b['cm']:g} 公分；身材照模型圖，不要照數字"
         return (f"照正面照（編號 {record['fitted_to']}）調過的模型，{b['cm']:g} 公分、約 {m['kg']:.0f} 公斤；"
-                f"模型量到：胸圍 {m['bust_cm']:.0f}、下胸圍 {m['underbust_cm']:.0f}、腰圍 {m['waist_cm']:.0f}、臀圍 {m['hip_cm']:.0f} 公分"
-                f"（起點是 {b['cup']} 罩杯、{b['kg']:g} 公斤，配合照片之後不是了）")
+                + (said(m) if m.get('cup') else f"模型量到：胸圍 {m['bust_cm']:.0f}、下胸圍 {m['underbust_cm']:.0f}、腰圍 {m['waist_cm']:.0f}、臀圍 {m['hip_cm']:.0f} 公分"))
     return (f"{b['cup']} 罩杯（每邊胸部約 {m['breast_ml']} 毫升）、{b['kg']:g} 公斤、{b['cm']:g} 公分；"
             f"模型量到：胸圍 {m['bust_cm']:.0f}、下胸圍 {m['underbust_cm']:.0f}、腰圍 {m['waist_cm']:.0f}、臀圍 {m['hip_cm']:.0f} 公分")
 
@@ -532,10 +560,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='the model of a figure, by its build')
     ap.add_argument('out', nargs='?'); ap.add_argument('--cup', default=DEFAULT['cup'], choices=sorted(CUPS))
     ap.add_argument('--kg', type=float, default=DEFAULT['kg']); ap.add_argument('--cm', type=float, default=DEFAULT['cm'])
-    ap.add_argument('--measure')
+    ap.add_argument('--measure'); ap.add_argument('--lock', help='model_lock.json：量這個模型的罩杯和三圍'); ap.add_argument('--glb', help='三圍改在這個成品上量')
     a = ap.parse_args(argv)
     if a.measure:
         m = measure(a.measure, a.cm); m.pop('litres'); print(json.dumps(m, ensure_ascii=False)); return 0
+    if a.lock:
+        import tempfile
+        sys.path.insert(0, os.path.join(HERE, 'steps'))
+        with tempfile.TemporaryDirectory() as w: print(said(measured(json.load(open(a.lock, encoding='utf-8')), w, a.cm, a.glb)))
+        return 0
     sliders, m, npz = search(a.cup, a.kg, a.cm, a.out)
     json.dump(dict(build=dict(cup=a.cup, kg=a.kg, cm=a.cm), sliders=dict(FIXED, **sliders), measured=m),
               open(os.path.join(a.out, 'model.json'), 'w'), ensure_ascii=False, indent=1)
