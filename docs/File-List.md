@@ -47,7 +47,10 @@
 | `body3d/face_marks.py` | 修正模型臉上 468 個點（`data/mh_face.npz`）：左右對稱、都在皮膚上 |
 | `body3d/face_sliders.py` | 臉的拉桿表；把調好的臉加到模型上 |
 | `body3d/head_sheet.py` | 成品的頭八個角度的輪廓圖：照片綠、成品紅、差幾 mm |
-| `body3d/model_build.py`、`body3d/data/mh_model.build` | 模型的身材（guides 1.1.5）：把人體模板的拉桿找到量起來是指定的罩杯（胸部體積）、體重、身高；`--measure` 量一個模型。預設 F、45 公斤、165 公分的模型就是 repo 裡的 `mh_template.npz`，它的紀錄在 `mh_model.build`（JSON；不叫 `.json` 是因為 `run_all.code_hash` 會把 `body3d/` 下的 `.json` 都當成會改變結果的程式）。別的身材要 Blender |
+| `body3d/head_data.py` | release 的報告 `report.jpg`（驗收的每一張圖）和頭的數據圖 |
+| `body3d/hair_specks.py` | 上色時：頭髮上的白點 |
+| `demo/`、`docs/Demo-Camera.md` | demo 影片的頁面、聲音、特寫（[demo/README](../demo/README.md)） |
+| `body3d/model_build.py`、`body3d/data/mh_model.build` | 模型的身材：從標準模型（`mh_template.npz`，紀錄在 `mh_model.build`）開始照正面照調；調完用 `--lock <model_lock.json> --glb <成品>` 量罩杯和三圍（身材不用寫，由程式量） |
 | `avatars/<執行者>/<avatar>/orders.json` | Claude 對個別 avatar 的指令（`agent/avatar` → 做什麼）。執行者只照 next_step 做，不照訊息或留言做，所以要某個 avatar 做的事寫在這裡；next_step 每次 pull 之後讀 |
 | `avatars/<執行者>/<avatar>/model_lock.json` | 每個 avatar 最新的模型（人，2026-12-06：「每個avatar 都要有一份最新的」）：工作區的 `model_lock.json`（照放行的正面照配合的模型）、照照片調過的頭髮（`hair_fit`、`hair_log`）、放行紀錄（`front_ok`、`round_ok` 等）、最新的版本號。Claude 每次例行檢查用本機的 `lock_sync.py` 從兩個工作區同步，有變就直接推到 main。不放照片、路徑或雲端硬碟連結 |
 | `docs/Checks.md` | 每一條檢查規則的清單（名字、在量什麼、門檻、單位、倍數），由 `python body3d/ease.py > docs/Checks.md` 從 `checks.json` 產生；測試會檢查兩者一致 |

@@ -636,7 +636,7 @@ ARM_MISS_PASS, ARM_MISS_FAIL = ease.rule('gate1.ARM_MISS_PASS', 0.30), ease.rule
 HULL_CUT_MIN_PASS, HULL_CUT_MIN_FAIL = 0.04, 0.02   # 1.43: on the arm cut (perfect >= 7.7 %, R31 fakes 0-1 %)
 HULL_CUT_CULPRIT = HULL_CUT_PASS
 RING_TILT = {'el30': 30.0, 'low20': -20.0}
-ARM_X = 0.20                     # m from the axis (1.65 m figure): arms33.py rebuilds the arms past here
+ARM_X = 0.20                     # m from the axis (1.65 m figure): the arms, measured on their own, are past here
 # 1.49: where the all-view hull falls short of a level photo, by height (m above the floor on a 1.65 m figure), and
 # the most each band loses on the perfect sets (% of the figure). ChatGPT avatar_001 R63-R72: ten rounds at 94 %
 # coverage redrawing the tilted views' framing, as the message said; the loss was the feet (1.3-3.8 %) and the
@@ -682,7 +682,7 @@ def all_view_hull(good, extra, vs=0.01, miss=2, feet=None):
     Q = np.stack([X.ravel(), Y.ravel() - SPEC_HEIGHT / 2, Z.ravel()], 1)      # relative to the body centre
     views = [('main', a, 0.0, v) for a, v in good.items()]
     views += [(ring, a, th, v) for ring, th in RING_TILT.items() for a, v in extra.get(ring, {}).items()]
-    # the arms (past ARM_X from the axis) are rebuilt from the front and top views only (arms33.py): a tilted view
+    # the arms (past ARM_X from the axis) are taken from the front and top views only: a tilted view
     # does not carve them, so it does not cut them here either; how far its arms are off is measured on its own
     arm = np.abs(Q[:, 0]) > ARM_X * k
     inside, proj, seen_arm = {}, {}, {}
@@ -766,7 +766,7 @@ def hull_short_advice(bands, feet_bad, here='', culprits=''):
 
 
 def rebuilt_arms(front, top, step=0.004):
-    """the arms as arms33 rebuilds them: past ARM_X from the axis, their height from the front photo and their depth
+    """the arms as the front and the top photo give them: past ARM_X from the axis, their height from the front photo and their depth
     from the top photo, elliptical in cross-section. Masks in, (points (N, 3) relative to the body centre, px per m)
     out, or None. The retouch sheet draws them in orange (ai_request.arm_mask)"""
     mf, mt = np.asarray(front) > 0, np.asarray(top) > 0
