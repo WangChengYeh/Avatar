@@ -15,3 +15,6 @@
 - 頭髮那一款：官方的素材包頁面把 Hair 01 整包列為 CC0，但它的 `.mhclo` 檔頭寫 `AGPL3 (see also http://www.makehuman.org/doc/node/external_tools_license.html)`，兩邊不一致。這裡照比較嚴的那一個（AGPL3）看待。人在 2026-12-03 看過，說：「AGPL ok」。
 - 貼身的衣物（緊身褲）不用找素材：`python body3d/model_wear.py --tight <種類> <名稱> <下緣> <上緣>`（兩個數字是離地的高度佔身高的比例）直接取模型那一段的皮膚表面、往外 3 mm。
 - 加一款新的：`python body3d/model_wear.py <hair|top|bottom> <名稱> <這台機器 MakeHuman 擴充的素材資料夾>`，再把它加進這張表。
+
+- `hair/two_buns`：從 `rehmanpolanski_hair_bun_brown` 改的（AGPL3），`model_wear.py --two-buns`。
+- `top/bodysuit_short_sleeve`、`bottom/tights`：從 MakeHuman 身體做的（CC0），`model_wear.py --tight`。

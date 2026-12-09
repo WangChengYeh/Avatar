@@ -15,7 +15,8 @@ build of the figure and the template fitted to its photos.
 
     python body3d/model_wear.py                            # what is in the repository
     python body3d/model_wear.py KIND NAME FOLDER           # copy an asset of this machine's MakeHuman extension into it
-    python body3d/model_wear.py --tight KIND NAME LOW HIGH # make a skin-tight garment from the model itself (shares of her height)
+    python body3d/model_wear.py --two-buns NAME            # the bun hair with two round buns high on the sides instead of its own
+    python body3d/model_wear.py --tight KIND NAME LOW HIGH [WIDE] # make a skin-tight garment from the model itself (shares of her height)
 
 An asset has no sliders: a figure picks each by name ("hair", "top", "bottom" in the build of its model, beside cup,
 kg and cm). KIND is one of those three words.
@@ -233,7 +234,7 @@ def install(kind, name, source):
     return rec
 
 
-def tight(kind, name, low, high, lift=0.003, template=None):
+def tight(kind, name, low, high, lift=0.003, template=None, wide=None):
     """a skin-tight garment made from the model itself: the skin of the body between two heights (shares of her
     height from the floor), lifted `lift` m off it. The person, 2026-12-03: 「瑜伽緊身褲」; the nearest garment among
     MakeHuman's was a straight-legged trouser, and leggings are the shape of the legs. Written as an asset like any
@@ -245,6 +246,8 @@ def tight(kind, name, low, high, lift=0.003, template=None):
     V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]; f4, n4 = d['faces'], d['nfv']
     F = np.vstack([f4[n4 == 3][:, :3], f4[n4 == 4][:, [0, 1, 2]], f4[n4 == 4][:, [0, 2, 3]]]); F = F[d['body'][F].all(1)]
     body = np.unique(F); floor = V[body, 1].min(); h = np.ptp(V[body, 1]); y = (V[:, 1] - floor) / h
+    if wide:                                             # sleeves end this far from her middle (a share of her height)
+        x = np.abs(V[:, 0]) / h; y = np.where((x > 0.12) & (y > 0.6), np.maximum(y, high + x - wide), y)
     # the body's own normals, outward (the garment is lifted along them)
     tri = V[F]; fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); bn = np.zeros((len(V), 3))
     for k in range(3):
@@ -332,9 +335,46 @@ def tight(kind, name, low, high, lift=0.003, template=None):
     return rec
 
 
+def two_buns(name, radius=0.040, out=0.078, down=0.022, back=0.035, source='rehmanpolanski_hair_bun_brown'):
+    """the bun hair without its bun, and a round bun high on each side of the head (metres on the template: how far out, under the top
+    of the head, behind its middle). ChatGPT avatar_002, 2026-12-09: no hair of MakeHuman's has two"""
+    from scipy.spatial import cKDTree
+    src = os.path.join(FOLDER, 'hair', source); h = read(src, source + '.mhclo')
+    d = np.load(os.path.join(HERE, 'data', 'mh_template.npz')); p = d['posed'].astype(float); V = np.c_[p[:, 0], p[:, 2], -p[:, 1]]
+    body = np.flatnonzero(d['body']); v = lay(h, V); far = cKDTree(V[body]).query(v)[0] > .022; keep = h['faces'][~far[h['faces']].any(1)]
+    s = np.array([abs(V[h['scale'][k][0], i] - V[h['scale'][k][1], i]) / h['scale'][k][2] for i, k in enumerate('xyz')])
+    tall = np.ptp(V[body, 1]); k = tall / 1.65; top = V[body, 1].max(); head = V[body][V[body, 1] > top - .10 * k]; mid = (head[:, 2].min() + head[:, 2].max()) / 2
+    a, b = np.linspace(0, np.pi, 15), np.arange(24) * np.pi / 12
+    ball = np.array([[np.sin(x) * np.cos(y), np.cos(x), np.sin(x) * np.sin(y)] for x in a for y in b])
+    quad = [(i * 24 + j, i * 24 + (j + 1) % 24, (i + 1) * 24 + (j + 1) % 24, (i + 1) * 24 + j) for i in range(14) for j in range(24)]
+    tri = np.array([t for q0, q1, q2, q3 in quad for t in ((q0, q1, q2), (q0, q2, q3))])
+    rows, faces, n = [], [keep], len(v); pts = [v]
+    for side in (1, -1):
+        c = np.array([side * out * k, top - down * k, mid - back * k]); r = int(body[np.argmin(((V[body] - c) ** 2).sum(1))]); q = c + ball * radius * k
+        rows += [(r, (x - V[r]) / s) for x in q]; faces.append(tri + n); n += len(q); pts.append(q)
+    P, G = np.vstack(pts), np.vstack(faces); to = os.path.join(FOLDER, 'hair', name); os.makedirs(to, exist_ok=True)
+    lines, put, seen = [], False, False
+    for l in open(os.path.join(src, source + '.mhclo'), encoding='utf-8', errors='replace'):
+        t = l.split()
+        if t[:1] == ['obj_file']: l = f'obj_file {name}.obj\n'
+        if t[:1] == ['verts']: seen = True
+        elif seen and not put and t and len(t) not in (1, 9):
+            put = True; lines += [f'{r} {r} {r} 1 0 0 {o[0]:.5f} {o[1]:.5f} {o[2]:.5f}\n' for r, o in rows]
+        lines.append(l)
+    if not put: lines += [f'{r} {r} {r} 1 0 0 {o[0]:.5f} {o[1]:.5f} {o[2]:.5f}\n' for r, o in rows]
+    open(os.path.join(to, name + '.mhclo'), 'w', encoding='utf-8').writelines(lines)
+    with open(os.path.join(to, name + '.obj'), 'w') as f:
+        f.writelines(f'v {x[0]:.4f} {x[1]:.4f} {x[2]:.4f}\n' for x in P); f.writelines(f'f {t[0]} {t[1]} {t[2]}\n' for t in G + 1)
+    rec = dict(json.load(open(os.path.join(src, 'asset.build'), encoding='utf-8')), name=name); rec['source'] = f"{rec.get('source', '')}; changed by body3d/model_wear.py --two-buns {name}"
+    json.dump(rec, open(os.path.join(to, 'asset.build'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1); _ASSETS.pop(('hair', name), None)
+    return rec
+
+
 if __name__ == '__main__':
-    if len(sys.argv) == 6 and sys.argv[1] == '--tight':
-        print(json.dumps(tight(sys.argv[2], sys.argv[3], float(sys.argv[4]), float(sys.argv[5])), ensure_ascii=False))
+    if len(sys.argv) in (6, 7) and sys.argv[1] == '--tight':
+        print(json.dumps(tight(sys.argv[2], sys.argv[3], float(sys.argv[4]), float(sys.argv[5]), wide=float(sys.argv[6]) if len(sys.argv) == 7 else None), ensure_ascii=False))
+    elif len(sys.argv) == 3 and sys.argv[1] == '--two-buns':
+        print(json.dumps(two_buns(sys.argv[2]), ensure_ascii=False))
     elif len(sys.argv) == 4:
         print(json.dumps(install(sys.argv[1], sys.argv[2], sys.argv[3]), ensure_ascii=False))
     else:
