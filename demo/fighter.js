@@ -12,6 +12,9 @@ import { boots, SOLE } from './boots.js';
 import { buns } from './buns.js';
 import { closeups, closeUp, ramp } from './closeup.js';
 import { spacing } from './contact.js';
+import { footing } from './footing.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { depthOfField } from './lens.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const W = 1280, H = 720, PX = 1.5, FPS = 60, SECONDS = 30;
@@ -24,7 +27,8 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 const out = document.createElement('canvas'); out.width = W * PX; out.height = H * PX; document.getElementById('stage').appendChild(out);
 const ctx = out.getContext('2d'); ctx.scale(PX, PX);      // 字照 1280×720 排，畫成 1920×1080
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, W / H, 0.1, 120);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W * PX, H * PX, { type: THREE.HalfFloatType, samples: 4 })); composer.addPass(new RenderPass(scene, camera)); composer.addPass(occlusion(scene, camera, W * PX, H * PX, { radius: .4 })); composer.addPass(new OutputPass());
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W * PX, H * PX, { type: THREE.HalfFloatType, samples: 4 })); const ao = occlusion(scene, camera, W * PX, H * PX, { radius: .4 }), dof = depthOfField(ao, camera, W * PX, H * PX), PLAIN = params.get('lens') === '0';      // 背景退焦、亮的地方一圈光暈（?lens=0 關掉）
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(ao); if (!PLAIN) { composer.addPass(dof); composer.addPass(new UnrealBloomPass(new THREE.Vector2(W * PX / 2, H * PX / 2), .22, .55, .92)); } composer.addPass(new OutputPass());
 function rnd(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 function tex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o }), glow = (o) => new THREE.MeshBasicMaterial({ toneMapped: false, ...o });
@@ -214,8 +218,8 @@ function lit(m, foe, face) {
         float fb = smoothstep(-.06, .03, vR.z + .01), hem = mix(.762 + .34 * ax, .772 + .62 * ax + .9 * ax * ax, fb), leg = smoothstep(hem + .002, hem - .002, y) * step(.38, y) * step(ax, .4);
         k = mix(k, white, smoothstep(.012, .009, y - hem) * step(y, .97)); on = max(on, smoothstep(1.03, 1.02, y) * step(ax, .4)); k = mix(k, vec3(.68, .42, .30), leg); legOn = leg;
         diffuseColor.rgb = mix(c, k, on); suitOn = on; }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(.36, .58, legOn), suitOn);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= (1. - suitOn) * (1. + .9 * smoothstep(1.36, 1.42, vR.y));\ntotalEmissiveRadiance += diffuseColor.rgb * .22 * legOn;\n' + (face ? YOUNG : '')); };
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n{ float cloth = suitOn * (1. - legOn), sweat = .5 + .5 * sin(vR.x * 61. + sin(vR.y * 47.) * 2.) * sin(vR.y * 53. + vR.z * 40.); roughnessFactor = mix(mix(.60, .44, sweat), .70, cloth); }')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= (1. - suitOn) * (1. + .9 * smoothstep(1.36, 1.42, vR.y));\ntotalEmissiveRadiance += diffuseColor.rgb * .22 * legOn;\n{ float cloth = suitOn * (1. - legOn), rim = pow(1. - clamp(dot(normalize(normal), normalize(vViewPosition)), 0., 1.), 3.); totalEmissiveRadiance += rim * mix(vec3(.16, .045, .02), diffuseColor.rgb * .5 + .04, cloth); }\n' + (face ? YOUNG : '')); };
   n.customProgramCacheKey = () => 'lit' + foe + !!face; return n; }
 function actor(root, keys, foe, f) {
   const a = { root, keys, BONES: {}, REST: {}, WORLD: {}, WINV: {}, PQ: {}, floorRest: {}, HIP: V(), HEAD: V(), foe, face: f && faceUniforms(f) }; scene.add(root);
@@ -253,10 +257,13 @@ function reach(a, h, w) {                                       // 兩段骨頭�
 function mood(a, t) {                                           // 打的時候板著臉；挨打閉眼張嘴；贏了才笑
   if (!a.face) return; const by = a === A_ ? 'B' : 'A'; let p = 0; for (const h of HITS) { const d = t - h.t; if (h.by === by && !h.block && d >= -0.02 && d < 0.5) p = Math.max(p, Math.min(1, (d + 0.02) / 0.05) * Math.min(1, (0.5 - d) / 0.25)); }
   if (a === B_ && t > KO) p = Math.max(p, Math.min(1, (t - KO) / 0.05) * (t > KO + 2 ? 0.95 : 1)); a.face.pain.value = p; a.face.stern.value = a === A_ && t > 50 ? 0 : 1; }
+const SWAY = { head: [['Neck', 9], ['Spine2', 3]], chest: [['Spine1', 5], ['Neck', -5]], leg: [['Spine', 3]], guard: [['Spine2', 2.5]], top: [['Neck', 7]] };
+function recoil(t) { for (const h of HITS) { const d = t - h.t; if (d < 0 || d > 0.7) continue; const v = h.by === 'A' ? B_ : A_, k = Math.min(1.6, h.size) * Math.exp(-6 * d) * Math.sin(19 * d) * (h.by === 'A' ? -1 : 1); for (const [n, g] of SWAY[h.part]) spin(v.BONES[n], q2.setFromAxisAngle(v1.set(0, 0, 1), THREE.MathUtils.degToRad(g * k)).clone()); } }      // 挨打之後身體再晃一下才停
+let tremble = 0;                                                // 停格的時候，挨打的人抖
 function strike(t) { for (const a of [A_, B_]) { const by = a === A_ ? 'A' : 'B', h = HITS.filter((x) => x.by === by && x.limb && t > x.t - 0.08 && t < x.t + 0.12).sort((x, y) => Math.abs(x.t - t) - Math.abs(y.t - t))[0]; if (h) { const u = t < h.t ? (t - h.t + 0.08) / 0.08 : Math.min(1, 1 - (t - h.t - 0.06) / 0.06); reach(a, h, u * u * (3 - 2 * u)); } } }
 function fight(t) {
-  A_.cloth.remember(t, applyAt); B_.cloth.remember(t, applyAt); mood(A_, t); mood(B_, t);
-  strike(t); A_.cloth.drape(t); B_.cloth.drape(t); A_.ribbons(t, Math.abs(xAt(KEYS, t + 0.05) - xAt(KEYS, t - 0.05)) * 10);
+  A_.cloth.remember(t, applyAt); B_.cloth.remember(t, applyAt); mood(A_, t); mood(B_, t); for (const a of [A_, B_]) a.feet?.(t);
+  strike(t); recoil(t); if (tremble) { const v = tremble > 0 ? B_ : A_; v.root.position.x += Math.sin(t * 9000) * Math.abs(tremble); v.root.updateMatrixWorld(true); } A_.cloth.drape(t); B_.cloth.drape(t); A_.ribbons(t, Math.abs(xAt(KEYS, t + 0.05) - xAt(KEYS, t - 0.05)) * 10);
   const m = (A_.HIP.x + B_.HIP.x) / 2; rimL.position.set(m - 1.6, 2.1, -1.5); rimR.position.set(m + 1.8, 2.2, -1.3); key.position.set(m - 3, 7, 6); key.target.position.set(m, 0, 0); key.target.updateMatrixWorld();
 }
 function bracelets({ BONES }) {                                         // 護腕：黑色的環加釘
@@ -316,9 +323,9 @@ function cameraAt(t, shake) {
   if (!params.get('face') && closeUp(camera, { A: A_.BONES, B: B_.BONES })) return;
   let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++;
   const xa = calm(KEYS, t), xb = calm(FOEKEYS, t), mid = (xa + xb) / 2, wide = Math.abs(xb - xa), high = Math.max(0, Math.max(A_.HIP.y, B_.HIP.y) - 1.1), di = Math.max(0, DUEL.findLastIndex((d) => t >= d[0])), [d0, ta, tb, hi, zoom] = DUEL[di], turn = ta + (tb - ta) * Math.min(1, (t - d0) / ((DUEL[di + 1]?.[0] ?? 46) - d0)), far = 3.95 * zoom + 0.6 * Math.max(0, wide - 1) + 2.0 * high;      // 兩個人從頭到腳都在畫面裡
-  const c = SHOTS[i][1] ? SHOTS[i][1](t - SHOTS[i][0]) : { pos: [mid + far * Math.sin(turn), hi + 0.3 * high, far * Math.cos(turn)], look: [mid, 0.93 + 0.8 * high, 0], fov: 33 };
+  const c = SHOTS[i][1] ? SHOTS[i][1](t - SHOTS[i][0]) : { pos: [mid + far * Math.sin(turn), hi + 0.3 * high, far * Math.cos(turn)], look: [mid, 0.93 + 0.8 * high, 0], fov: 33 }; const hand = (k, a) => a * (Math.sin(t * 1.7 + k) + 0.6 * Math.sin(t * 3.1 + 2.3 * k)); c.pos[0] += hand(0, .022); c.pos[1] += hand(2, .014); c.look = [c.look[0] + hand(4, .012), c.look[1] + hand(6, .01), c.look[2]];      // 手持的晃動
   if (params.get('face')) { const who = params.get('face') === 'B' ? B_ : A_, f = V().set(Math.sin(+params.get('turn') || 0), 0, Math.cos(+params.get('turn') || 0)).applyQuaternion(who.BONES.Head.getWorldQuaternion(Q()).multiply(who.WINV.Head)); camera.position.copy(who.HEAD).addScaledVector(f, 1.1); camera.fov = 17; camera.updateProjectionMatrix(); camera.lookAt(who.HEAD); return; }      // ?face=A&turn=0.6：看臉
-  const r = rnd(Math.round(t * 60) + 9); camera.position.set(c.pos[0] + shake * (r() - 0.5) * 2, c.pos[1] + shake * (r() - 0.5) * 2, c.pos[2]); const punch = HITS.reduce((m, h) => t >= h.t && t < h.t + 0.35 && h.size > 1.2 ? Math.max(m, h.size * (1 - (t - h.t) / 0.35) ** 2) : m, 0); camera.fov = c.fov - 1.6 * punch; camera.updateProjectionMatrix(); camera.lookAt(...c.look); camera.rotateZ(0.012 * punch);      // 打重時鏡頭往前一頓
+  const r = rnd(Math.round(t * 60) + 9); camera.position.set(c.pos[0] + shake * (r() - 0.5) * 2, c.pos[1] + shake * (r() - 0.5) * 2, c.pos[2]); const punch = HITS.reduce((m, h) => t >= h.t && t < h.t + 0.35 && h.size > 1.2 ? Math.max(m, h.size * (1 - (t - h.t) / 0.35) ** 2) : m, 0); camera.fov = c.fov - 1.6 * punch; camera.updateProjectionMatrix(); camera.lookAt(...c.look); const kick = HITS.reduce((m, h) => { const d = t - h.t; return d >= 0 && d < 0.5 && h.size > 1 ? m + (h.by === 'A' ? 1 : -1) * h.size * Math.exp(-9 * d) * Math.sin(24 * d) : m; }, 0); camera.rotateZ(0.012 * punch + 0.01 * kick); camera.rotateY(-0.008 * kick);      // 打重時鏡頭往前一頓
 }
 
 // ---------------------------------------------------------------- 畫面上的字：血條、回合、連擊、招式名
@@ -350,18 +357,19 @@ function ink(t) {                                               // 氣勢線：�
   for (const [a, d] of [[38.5, 0.25], [KO, 0.3]]) if (t >= a && t < a + d) { ctx.fillStyle = `rgba(255,255,255,${0.85 * (1 - (t - a) / d)})`; ctx.fillRect(0, 0, W, H); }
 }
 const koWarp = (t) => t > SLOW[0] && t < SLOW[1] ? SLOW[0] + (t - SLOW[0]) * 0.45 : t >= SLOW[1] && t < 48.6 ? SLOW[0] + (SLOW[1] - SLOW[0]) * 0.45 + (t - SLOW[1]) * (48.6 - SLOW[0] - (SLOW[1] - SLOW[0]) * 0.45) / (48.6 - SLOW[1]) : t;
-const STOPS = HITS.filter((h) => h.size >= 1.1 && h.d < 50).map((h) => [h.t, 0.075 * h.size, Math.min(0.28 * h.size, (HITS.find((g) => g.t > h.t + 0.01)?.t ?? 99) - h.t - 0.03)]).filter(([, d, e]) => e > d + 0.08);      // 打中停一下：[秒, 停多久, 到這時趕上]
-const warp = (t) => { for (const [a, d, e] of STOPS) if (t > a && t < a + e) { const u = t - a, k = 0.12; return u < d ? a + u * k : a + d * k + (u - d) * (e - d * k) / (e - d); } return koWarp(t); };
+const STOPS = HITS.filter((h) => h.size >= 1.1 && h.d < 50).map((h) => [h.t, 0.11 * Math.min(1.5, h.size), Math.min(0.36 * h.size, (HITS.find((g) => g.t > h.t + 0.01)?.t ?? 99) - h.t - 0.03), h]).filter(([, d, e]) => e > d + 0.08);      // 打中停一下：[秒, 停多久, 到這時趕上]
+const warp = (t) => { for (const [a, d, e] of STOPS) if (t > a && t < a + e) { const u = t - a, k = 0.04; return u < d ? a + u * k : a + d * k + (u - d) * (e - d * k) / (e - d); } return koWarp(t); };
 const SHUTTER = 1 / 100, quick = (t) => HITS.some((h) => t > h.t - 0.14 && t < h.t + 0.16);      // 有人出招的時候：一格疊八個很近的時刻，是模糊不是殘影
 function draw(screen) {
   const t = ramp(timeline(screen)), n = quick(t) ? 8 : 1; let shake = 0;
   for (let i = 0; i < n; i++) {
-    const s = warp(t - (i / n) * SHUTTER); fight(s); shake = effects(s);
+    const at = t - (i / n) * SHUTTER, s = warp(at), stop = STOPS.find(([a, d]) => at > a && at < a + d); tremble = stop ? (stop[3].by === 'A' ? 1 : -1) * 0.012 * stop[3].size * (1 - (at - stop[0]) / stop[1]) : 0; fight(s); shake = effects(s);
     for (const [k, l] of lanterns.entries()) l.rotation.z = 0.06 * Math.sin(t * 1.4 + k);
-    if (i === 0) cameraAt(t, shake);
+    if (i === 0) { cameraAt(t, shake); dof.focus(camera.position.distanceTo(v1.copy(A_.HEAD).lerp(B_.HEAD, .5)), v1.copy(A_.HEAD).sub(B_.HEAD).length()); }
     composer.render(); ctx.globalAlpha = 1 / (i + 1); ctx.drawImage(renderer.domElement, 0, 0, W, H); ctx.globalAlpha = 1;
   }
   ink(t); overlay(t, screen);
+  if (params.get('feet')) text(`腳滑（公分／秒） 她 ${A_.feet.report.before}→${A_.feet.report.after}  對手 ${B_.feet.report.before}→${B_.feet.report.after}`, 640, 620, 26, '#fff');      // ?feet=1：腳滑了多少
 }
 
 // ---------------------------------------------------------------- 播放和錄影（同 athlete.js）
@@ -385,7 +393,7 @@ Promise.all([load(`assets/${WHO}.glb`), fetch('assets/rival.glb', { method: 'HEA
   A_.cloth = tails(scene, A_, { color: '#2f86f2', trim: '#ffd45e', panels: [{ x: 0, w: .075, y: .975, z: .115, len: .36 }, { x: 0, w: .095, y: .975, z: -.14, len: .46 }] });
   B_.cloth = tails(scene, B_, { color: '#ee2f45', trim: '#fff3d6', panels: [{ x: -.085, w: .07, y: .975, z: -.135, len: .62 }, { x: .085, w: .07, y: .975, z: -.135, len: .62 }] });
   A_.ribbons = buns(A_, { cloth: 0xf4f4f8, ribbon: 0x2f86f2, gold: 0xffd45e }); boots(A_, { color: 0xffffff, trim: 0xe8a92c, sole: 0x5a6072 }); boots(B_, { color: 0xfff6ea, trim: 0xe02840, sole: 0x7a1826 }); spacing({ use: (m) => { space = m; }, A: A_, B: B_, applyAt, strike, where, HITS, from: CUTS[0][0] - .2, to: CUTS[CUTS.length - 1][1], cuts: CUTS });
-  bracelets(A_); bracelets(B_); if (params.get('sheet')) console.log(JSON.stringify(space.report)); window.__ready = true; window.__draw = draw; statusEl.textContent = '載入完成';
+  A_.feet = footing(A_, { applyAt, spin, cuts: CUTS, HITS, by: 'A' }); B_.feet = footing(B_, { applyAt, spin, cuts: CUTS, HITS, by: 'B' }); bracelets(A_); bracelets(B_); if (params.get('sheet')) console.log(JSON.stringify(space.report)); window.__ready = true; window.__draw = draw; statusEl.textContent = '載入完成';
   if (params.get('sheet')) { const x = new XMLHttpRequest(); x.open('POST', '/frame?i=0&run=sheet', false); const d = atob(window.__sheet(params.get('sheet').split(',').map(Number)).split(',')[1]), u = new Uint8Array(d.length); for (let k = 0; k < d.length; k++) u[k] = d.charCodeAt(k); x.send(u); fetch('/done?run=sheet', { method: 'POST' }); }
   else if (params.get('t')) draw(+params.get('t')); else if (params.get('record') === '1') record(0); else play();
 }).catch((e) => { statusEl.textContent = '載入失敗（assets/ 裡要有這個 avatar 的 GLB）：' + e; window.__error = String(e); console.error(e); });
